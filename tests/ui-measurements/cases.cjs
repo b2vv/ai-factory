@@ -616,7 +616,7 @@ assert.equal(r.actual.viewport.visual.offsetAgrees, true); assert.deepEqual(r.ac
 assert.deepEqual(r.checks.map(c => c.elements[0].inVisualViewport), ['inside', 'partial', 'inside']);
 assert.equal(r.actual.activeElement, null);
 // Missing or partial API, child frame: null facts, not guesses.
-for (const vv of [undefined, { scale: 1 }, { ...iphone, height: 0 }, { ...iphone, pageTop: NaN }]) {
+for (const vv of [undefined, { scale: 1 }, { ...iphone, height: 0 }, { ...iphone, height: -132 }, { ...iphone, pageTop: NaN }]) {
   page(vv, [0, 0], null); r = measureUI({ context, checks: [st('bottom', '#bottom')] });
   assert.equal(r.actual.viewport.visual, null); assert.equal(r.checks[0].elements[0].inVisualViewport, null);
 }

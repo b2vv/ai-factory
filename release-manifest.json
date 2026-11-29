@@ -520,7 +520,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "f83158c52079de2a99a620cee5adf4e1ecd40a731c57ec8eade52fe231f6ce89",
+      "sha256": "a583e6235047dce6d239ba65288dfb8f599fdc066eaca865b97707139a02d352",
       "component": "core"
     },
     {
@@ -590,7 +590,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "c0c0ad333fb6cd2c5a0abae976d6435f4307b2fbff5cf10505460605278eee3a",
+      "sha256": "5ecb44b29aee62bc2dd5351a596fe3bcefa3f152370e5952e30ae5baa94cc3b6",
       "component": "core"
     },
     {
@@ -3170,7 +3170,7 @@
     },
     {
       "path": "skills/design-pass/references/viewport-coverage.md",
-      "sha256": "3ae01580deb044e9858a7ee371660945c140f72c175696794bd33fcfd24004c2",
+      "sha256": "500186af6765fea5d2d8f3f61041cd6cfc3168273a596d8ca5a58e9758e0bdb2",
       "component": "skills"
     },
     {
@@ -4236,7 +4236,7 @@
     {
       "path": "skills/ui-measurements/references/contract.md",
       "component": "skills",
-      "sha256": "bbb50861e87d8300b058aaba7f69450d59974b1992cbf1ee298e7d35089e098e"
+      "sha256": "14219693fe438c59a92d71368e6b0408fcd2ec9f5f3b457eada53c4fe0ec5911"
     },
     {
       "path": "skills/ui-measurements/scripts/measure-ui.cjs",
@@ -4756,7 +4756,7 @@
     {
       "path": "tests/ui-measurements/cases.cjs",
       "component": "core",
-      "sha256": "97f52da6e672d01d281c34afe452fa96a6acbd374037f1389699cbcec74083cc"
+      "sha256": "1b85196b558f3462e05352993aad7cec0669ce1c1d57b179c382ab9effada9b6"
     },
     {
       "path": "tests/ui-measurements/test_browser.py",

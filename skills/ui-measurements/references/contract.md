@@ -336,8 +336,12 @@ activeElement: { tag, type, inputmode, editable, rect: { x, y, width, height } |
   A smaller visual viewport height after focusing a field is the evidence that a keyboard took
   space; an unchanged one proves neither open nor closed. A floating or split keyboard, a picker
   popover (`select`, date), an autofill bar or a system sheet can cover the page without changing
-  these numbers, so the keyboard-open state also needs a screenshot. Width emulation in a desktop
-  browser shows no keyboard at all.
+  these numbers, so the keyboard-open state also needs a screenshot. With a hardware keyboard
+  connected, iPadOS shows a small floating shortcut bar instead: the visual viewport still shrinks
+  by about 100 px while the page around the bar stays visible, so a height drop is not proof of an
+  on-screen keyboard and `outside` near the bottom edge can be wrong. During the keyboard animation
+  the height can briefly be 0 or negative (measured −132); that reading is `visual: null`. Width
+  emulation in a desktop browser shows no keyboard at all.
 - **`activeElement`** follows `document.activeElement` into open shadow roots (`inShadow: true`);
   `null` when nothing but the body or root is focused. Any element can be focused: a button or
   link has `editable: false`. `editable: true` means a text input (`text`, `search`, `email`,
