@@ -197,7 +197,7 @@
     },
     {
       "destination": "skills/colosseum/SKILL.md",
-      "sha256": "f4fce0aa9c29facd8deab6813be8d08ab598613e3c2e0d5a0d26b2e5a0213397",
+      "sha256": "5baf952f5cbf2a4372d37dbf6273e47375ecbb7562d560dd1d2ce5724f01b3d7",
       "kind": "Owner-authorized authored first-party skill (colosseum, T38); user-invoked; one winner among given candidates, bouts judged in both orders; shared rules in ai-factory/adversarial-core.md; see PROVENANCE.md"
     },
     {

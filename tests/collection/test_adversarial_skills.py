@@ -53,7 +53,16 @@ class AdversarialSkills(unittest.TestCase):
         self.assertIn('knockout', s)
         self.assertIn('cost per candidate', s)
         self.assertRegex(s, r'Each losing candidate gets the reason it lost')
-        self.assertIn('no cap', s)
+        self.assertIn('no fixed cap', s)
+
+    def test_colosseum_size_budget_by_model_cost(self):
+        # Owner 29.11: no fixed cap, but tokens run out, so the default budget depends on model cost.
+        s = skill('colosseum')
+        for line in ('up to 4 candidates', 'up to 8 candidates', 'up to 6 candidates'):
+            self.assertIn(line, s)
+        for choice in ('shortlist', 'screening', 'confirm the full N explicitly'):
+            self.assertIn(choice, s)
+        self.assertIn('never merges or rewrites a candidate', s)
 
     def test_debate_finalizer_is_not_a_judge_and_lists_dissent(self):
         s = skill('debate')

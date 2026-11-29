@@ -520,7 +520,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "24d9f488c89998c53c7689f43f063779bab1d872c7659b4ea38b1ed1af7b74ba",
+      "sha256": "f04c88b9180bddbbb24f6a17fa4b7aabf389d6614bfffa805a76a3ccda89f566",
       "component": "core"
     },
     {
@@ -3025,7 +3025,7 @@
     },
     {
       "path": "skills/colosseum/SKILL.md",
-      "sha256": "f4fce0aa9c29facd8deab6813be8d08ab598613e3c2e0d5a0d26b2e5a0213397",
+      "sha256": "5baf952f5cbf2a4372d37dbf6273e47375ecbb7562d560dd1d2ce5724f01b3d7",
       "component": "skills"
     },
     {
@@ -4410,7 +4410,7 @@
     },
     {
       "path": "tests/collection/test_adversarial_skills.py",
-      "sha256": "22946962796e3a36515d0e4f8c1796fc51668c7e870c78f6786cb6d38707284e",
+      "sha256": "7f920c6e952e598d7e40ae4c3c87c98ca373ee019000d1bf400e1e0e96b99e2c",
       "component": "core"
     },
     {
