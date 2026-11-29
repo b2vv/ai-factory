@@ -335,14 +335,14 @@
     },
     {
       "source": "~/.agents/skills/plan/ask-matt/SKILL.md",
-      "name": "ask-matt",
+      "name": "ask-factory",
       "group": "shared",
-      "destination": "skills/plan/ask-matt/SKILL.md",
+      "destination": "skills/plan/ask-factory/SKILL.md",
       "source_sha256": "3322c8a6efca04a193a933093c7d7d0c2a802b1b87edd73b2a70212846aa48c0",
       "status": "INCLUDED",
       "notice_files": [],
       "previous_release_destination": "collection/agents/skills/plan/ask-matt/SKILL.md",
-      "id": "plan/ask-matt"
+      "id": "plan/ask-factory"
     },
     {
       "source": "~/.agents/skills/plan/cto-agenda/SKILL.md",
@@ -1800,36 +1800,41 @@
     },
     {
       "source": "~/.agents/skills/plan/ask-matt/PHASE-BOUNDARIES.md",
-      "destination": "skills/plan/ask-matt/PHASE-BOUNDARIES.md",
+      "destination": "skills/plan/ask-factory/PHASE-BOUNDARIES.md",
       "source_sha256": "a8aa20158609ef39e2b308b6ba0660c91066838d07a867202e63a7744a88a3ed",
-      "sha256": "a8aa20158609ef39e2b308b6ba0660c91066838d07a867202e63a7744a88a3ed",
+      "sha256": "5f919ea14b9d7d9dfb8c7c3fc6abe456f5dfe7c2903076e145a2ff9b784b05b5",
       "source_mode": "0o644",
-      "transformations": [],
+      "transformations": [
+        "Owner-authorized rename (T40, 2026-11-29): ask-matt -> ask-factory; router names every non-synced kit skill (adversarial review, repository setup and git, ponytail companions, CRG skills by name, utilities); upstream author title and external glossary link replaced by a plain definition; routing paths unchanged; upstream source identity retained."
+      ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/ask-matt/PHASE-BOUNDARIES.md"
     },
     {
       "source": "~/.agents/skills/plan/ask-matt/SKILL.md",
-      "destination": "skills/plan/ask-matt/SKILL.md",
+      "destination": "skills/plan/ask-factory/SKILL.md",
       "source_sha256": "3322c8a6efca04a193a933093c7d7d0c2a802b1b87edd73b2a70212846aa48c0",
-      "sha256": "e547c6b2f2e4c6864e52f799ab46dac97a068d133db663f231294282cad17382",
+      "sha256": "1d7a246ae7ccb27ed66f52629ef6ac9ae98c004753542b9f5db571a4b6fdf142",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
         "Inherited WIP adaptation reviewed under current user-authorized takeover; historical date/authorship unverified. Portable anti-pattern/process guidance; immutable source identity preserved.",
         "Inherited historical attribution remains unverified; reviewed current takeover qualifies the portable adaptation.",
-        "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained."
+        "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
+        "Owner-authorized rename (T40, 2026-11-29): ask-matt -> ask-factory; router names every non-synced kit skill (adversarial review, repository setup and git, ponytail companions, CRG skills by name, utilities); upstream author title and external glossary link replaced by a plain definition; routing paths unchanged; upstream source identity retained."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/ask-matt/SKILL.md"
     },
     {
       "source": "~/.agents/skills/plan/ask-matt/agents/openai.yaml",
-      "destination": "skills/plan/ask-matt/agents/openai.yaml",
+      "destination": "skills/plan/ask-factory/agents/openai.yaml",
       "source_sha256": "bdffbc5a0a99ed1b6ef3253d251d755fd18162b9845972e380007f844b09b05c",
-      "sha256": "bdffbc5a0a99ed1b6ef3253d251d755fd18162b9845972e380007f844b09b05c",
+      "sha256": "feef09c6fdf3de86d8c67fb0d5c43c3e40de0195d8aca00375243577baaa3a33",
       "source_mode": "0o644",
-      "transformations": [],
+      "transformations": [
+        "Owner-authorized rename (T40, 2026-11-29): ask-matt -> ask-factory; router names every non-synced kit skill (adversarial review, repository setup and git, ponytail companions, CRG skills by name, utilities); upstream author title and external glossary link replaced by a plain definition; routing paths unchanged; upstream source identity retained."
+      ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/ask-matt/agents/openai.yaml"
     },
@@ -4582,8 +4587,8 @@
       "status": "mapped"
     },
     {
-      "alias": "~/.agents/skills/ask-matt",
-      "target": "skills/plan/ask-matt",
+      "alias": "~/.agents/skills/ask-factory",
+      "target": "skills/plan/ask-factory",
       "status": "mapped"
     },
     {
@@ -6662,7 +6667,7 @@
       "status": "RESOLVED"
     },
     {
-      "file": "skills/plan/ask-matt/SKILL.md",
+      "file": "skills/plan/ask-factory/SKILL.md",
       "target": "PHASE-BOUNDARIES.md",
       "status": "RESOLVED"
     },

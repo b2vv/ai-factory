@@ -1192,7 +1192,8 @@
       "new_path": "skills/plan/ask-matt/PHASE-BOUNDARIES.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "a8aa20158609ef39e2b308b6ba0660c91066838d07a867202e63a7744a88a3ed"
+      "new_sha256": "a8aa20158609ef39e2b308b6ba0660c91066838d07a867202e63a7744a88a3ed",
+      "removed_after_migration": "renamed by T40 (2026-11-29) to skills/plan/ask-factory/PHASE-BOUNDARIES.md"
     },
     {
       "old_path": "collection/agents/skills/plan/ask-matt/SKILL.md",
@@ -1204,7 +1205,8 @@
         "Current user-authorized takeover correction; immutable original hash retained.",
         "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained."
       ],
-      "new_sha256": "e547c6b2f2e4c6864e52f799ab46dac97a068d133db663f231294282cad17382"
+      "new_sha256": "e547c6b2f2e4c6864e52f799ab46dac97a068d133db663f231294282cad17382",
+      "removed_after_migration": "renamed by T40 (2026-11-29) to skills/plan/ask-factory/SKILL.md"
     },
     {
       "old_path": "collection/agents/skills/plan/ask-matt/agents/openai.yaml",
@@ -1212,7 +1214,8 @@
       "new_path": "skills/plan/ask-matt/agents/openai.yaml",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "bdffbc5a0a99ed1b6ef3253d251d755fd18162b9845972e380007f844b09b05c"
+      "new_sha256": "bdffbc5a0a99ed1b6ef3253d251d755fd18162b9845972e380007f844b09b05c",
+      "removed_after_migration": "renamed by T40 (2026-11-29) to skills/plan/ask-factory/agents/openai.yaml"
     },
     {
       "old_path": "collection/agents/skills/plan/cto-agenda/SKILL.md",

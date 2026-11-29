@@ -155,7 +155,7 @@
     },
     {
       "path": "PROVENANCE.md",
-      "sha256": "7fb7031c84af4da7ad045846aaf4611469a299348253550015183cd4b8eb96fe",
+      "sha256": "2523166143c0e4951df0f6e6ae3a194cc6c53b432c9437311670166488742532",
       "component": "core"
     },
     {
@@ -530,7 +530,7 @@
     },
     {
       "path": "provenance/layout-migration.json",
-      "sha256": "7693a3e498dd2e612b7a1efd4fd3cbe6d3844a71a06d0e65bb72a7ef446fb06d",
+      "sha256": "48a389f4aea48a6e9558144fcf82f755a1d7f0dd745589bca25bd35ee8b1040c",
       "component": "core"
     },
     {
@@ -585,12 +585,12 @@
     },
     {
       "path": "provenance/skill-registry.json",
-      "sha256": "5670135ff8be7870147b363749f60729795727421afe64ccea556ed0bec64bc4",
+      "sha256": "b3b59806026c8dee832476858940a76b3e3b3704ae520d82f392c6f2dd0f36cd",
       "component": "core"
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "b0c5f7d218c6f83b974c92c1a1f17d890acbd807e02964c6dff93150913aeca8",
+      "sha256": "f06511703c87863ea801e375ede7af2c87a688220567b05f665f5c836e6ffd16",
       "component": "core"
     },
     {
@@ -3294,18 +3294,18 @@
       "component": "skills"
     },
     {
-      "path": "skills/plan/ask-matt/PHASE-BOUNDARIES.md",
-      "sha256": "a8aa20158609ef39e2b308b6ba0660c91066838d07a867202e63a7744a88a3ed",
+      "path": "skills/plan/ask-factory/PHASE-BOUNDARIES.md",
+      "sha256": "5f919ea14b9d7d9dfb8c7c3fc6abe456f5dfe7c2903076e145a2ff9b784b05b5",
       "component": "skills"
     },
     {
-      "path": "skills/plan/ask-matt/SKILL.md",
-      "sha256": "e547c6b2f2e4c6864e52f799ab46dac97a068d133db663f231294282cad17382",
+      "path": "skills/plan/ask-factory/SKILL.md",
+      "sha256": "1d7a246ae7ccb27ed66f52629ef6ac9ae98c004753542b9f5db571a4b6fdf142",
       "component": "skills"
     },
     {
-      "path": "skills/plan/ask-matt/agents/openai.yaml",
-      "sha256": "bdffbc5a0a99ed1b6ef3253d251d755fd18162b9845972e380007f844b09b05c",
+      "path": "skills/plan/ask-factory/agents/openai.yaml",
+      "sha256": "feef09c6fdf3de86d8c67fb0d5c43c3e40de0195d8aca00375243577baaa3a33",
       "component": "skills"
     },
     {
@@ -4411,6 +4411,11 @@
     {
       "path": "tests/collection/test_adversarial_skills.py",
       "sha256": "7f920c6e952e598d7e40ae4c3c87c98ca373ee019000d1bf400e1e0e96b99e2c",
+      "component": "core"
+    },
+    {
+      "path": "tests/collection/test_ask_factory_router.py",
+      "sha256": "0a5cdf96f03c4266799f2832ab8311de9da99532024ce61ca59f7e5609e1fa73",
       "component": "core"
     },
     {

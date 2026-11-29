@@ -1,12 +1,12 @@
 ---
-name: ask-matt
-description: "Suggests which skill or process fits the situation. A router for this repository's skills."
+name: ask-factory
+description: "Suggests which AI Factory skill or process fits the situation. A router over every skill in the kit."
 disable-model-invocation: true
 ---
 
-# Ask Matt
+# Ask Factory
 
-You don't remember every skill, so ask.
+Nobody remembers every skill in the kit, so ask. Every kit skill is named below at least once; pick by the situation, not by the skill's name.
 
 A **flow** is a path through the skills. Most paths run along one **main flow**, and two **on-ramps** merge onto it. Everything else is standalone, or a vocabulary layer that runs underneath.
 
@@ -44,7 +44,7 @@ The route most work travels. You have an idea and want it built.
 
 Keep steps 1–3 in **one unbroken context window** (don't compact or clear until after `/to-tickets`) so the grilling, spec, and tickets all build on the same thinking. Each `/implement` then starts fresh, working from the ticket. Run `/retro` in the session it's looking back on, before you clear; after clearing, point it at that session's log instead.
 
-The limit on this is the **[smart zone](https://www.aihero.dev/ai-coding-dictionary/smart-zone)**: the window (~150k tokens on state-of-the-art models) within which the model still reasons sharply. If a session approaches it before `/to-tickets`, don't push on degraded; `/compact` at the nearest phase boundary and carry on (see Phase boundaries).
+The limit on this is the **smart zone**: the part of the context window (~150k tokens on state-of-the-art models) within which the model still reasons sharply. If a session approaches it before `/to-tickets`, don't push on degraded; `/compact` at the nearest phase boundary and carry on (see Phase boundaries).
 
 ## On-ramps
 
@@ -69,6 +69,17 @@ Each answers a different question; pick by the question, not by the word "review
 - **Acting on review feedback** → **`/receiving-code-review`**. **A check fails or a change seems to weaken tests or thresholds** → **`/constraint-driven-development`**.
 - **Feature done** → **`/ship-report`**; **after rollout** → **`/post-deploy-check`**.
 
+## Adversarial review
+
+User-invoked only: each costs several clean-context agents, so it runs when you ask, never on its own. Pick by what you have in hand.
+
+- **Not sure which one** → **`/adversarial`** picks among the three below for your input, states the cost, runs the chosen one and chains modes when you ask.
+- **Several ready candidates, and exactly one must win** → **`/colosseum`**: one champion per candidate, a clean judge decides each bout in both orders, with a size budget by model cost.
+- **An open question with no ready answer** → **`/debate`**: advocates defend assigned positions over rounds, and a finalizer writes the outcome with dissent and open points.
+- **One artifact checked against rules** (requirements, contracts, owner decisions, skill rules) → **`/court`**: cited charges, a defense per charge, and per-charge rulings by a judge.
+
+A persisting dispute over a review finding is offered to `/court` by `/receiving-code-review`.
+
 ## Interfaces
 
 - **Build or rework a screen** → **`/design-pass`**. It draws on **`/frontend-design`** (direction), **`/anti-slop-design`** (catalog of templated tells) and, when a screenshot or mockup is the target, **`/reference-ui-reconstruction`**.
@@ -81,8 +92,15 @@ Each answers a different question; pick by the question, not by the word "review
 Not feature work, just upkeep.
 
 - **`/improve-codebase-architecture`** runs whenever you have a spare moment to keep the codebase good for agents to operate in. It surfaces **deepening opportunities**; picking one _generates an idea_ you can take into the main flow at `/grill-with-docs`. It's the survey that finds the candidates; **`/codebase-design`** (below) is the bench you design the chosen one on.
-- **Navigating or tracing code through a graph** → the **`/crg-*`** skills (explore, debug, refactor, review changes) or **`/graphify-local`** when Graphify is requested. A graph result is a lead; confirm it in the current files.
+- **Navigating or tracing code through a graph** → the CRG skills: **`/crg-explore-codebase`** (architecture and modules), **`/crg-debug-issue`** (callers, callees, impact of a defect), **`/crg-refactor-safely`** (impact and rename preview before a move or removal), **`/crg-review-changes`** (affected flows of a diff); or **`/graphify-local`** when Graphify is requested. A graph result is a lead; confirm it in the current files.
 - **`/pattern-architecture-review`** is a focused, read-only review for GoF pattern fit and Clean Code / Clean Architecture findings, each backed by code evidence. Use it when the user asks which pattern fits specific code; use `/improve-codebase-architecture` for a broader survey of module-deepening opportunities.
+
+- **Simplest thing that works** → **`/ponytail`** (a working mode: YAGNI, reuse before writing). Its companions: **`/ponytail-debt`** lists the deliberate shortcuts left as `ponytail:` comments and their revisit triggers, **`/ponytail-gain`** shows the measured effect from the published benchmark, **`/ponytail-help`** is the reference card for the set.
+
+## Repository setup and git
+
+- **Block destructive git commands in Claude Code** → **`/git-guardrails-claude-code`**. **Formatting, typecheck and tests at commit time** → **`/setup-pre-commit`**.
+- **A merge or rebase stopped on conflicts** → **`/resolving-merge-conflicts`**. **Writing a PR body** → **`/pr`** (see the main flow).
 
 ## Vocabulary underneath
 
@@ -115,6 +133,8 @@ Off the main flow entirely.
 - **`/wizard`** is for the steps only a **human** can take: provisioning infrastructure, setting up credentials or CI secrets, clicking through an unfamiliar third-party dashboard, running a one-off migration or cutover. It generates an interactive bash script that opens each URL, captures each value, and writes it into `.env` and GitHub secrets, so the procedure stops being something you re-explain to an agent every time. Model-invoked, so the agent reaches for it the moment it hits a wall only you can pass. If the agent could just do it itself, it should; this is for where a human is genuinely in the loop.
 - **`/wait-what`** is the corrective for a message that didn't land. Use it mid-conversation, inside any other skill, and the agent re-pitches what it just said with the context you were missing, in plain English, using the `GLOSSARY.md` vocabulary. It works after the fact; `/grill-with-docs` is the upfront cure, because a shared language agreed early is what stops the jargon arriving at all.
 - **`/teach`**: learn a concept over multiple sessions, using the current directory as a stateful workspace.
+- **`/caveman`**: an ultra-concise reply mode when you want fewer tokens and no filler.
+- **`/migrate-to-shoehorn`**: move test files from `as` assertions to `@total-typescript/shoehorn`. **`/scaffold-exercises`**: generate an exercise directory structure that passes linting.
 - **`/writing-for-agents`** is the reference for writing documents agents consume: skills, AGENTS.md, pointed-at docs.
 
 ## Precondition

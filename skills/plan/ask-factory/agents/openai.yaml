@@ -1,0 +1,5 @@
+interface:
+  display_name: "Ask Factory"
+  short_description: "Find the right AI Factory skill or workflow"
+policy:
+  allow_implicit_invocation: false

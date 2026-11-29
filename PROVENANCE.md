@@ -511,6 +511,17 @@ text is copied. `skills/arch/receiving-code-review/SKILL.md` gains a pointer to 
 persisting dispute over a finding; no rule is removed. All are registered as authorized
 additions; native discovery and live behavior are NOT_TESTED.
 
+Router rename (T40, 2026-11-29, owner-authorized): `skills/plan/ask-matt` becomes
+`skills/plan/ask-factory` (name `ask-factory`, title "Ask Factory"). The router now names
+every non-synced kit skill at least once: new sections route to the adversarial review
+skills and to the repository setup and git skills, and the ponytail companions, the four
+CRG skills by name, caveman, migrate-to-shoehorn and scaffold-exercises are added. The
+upstream author's title and the external "smart zone" glossary link are replaced by a plain
+definition; the routing paths, phase-boundary tree and precondition are unchanged. The
+upstream source identity and digest stay recorded; the old layout rows are marked as renamed.
+A collection test checks that the router names every kit skill and only existing ones.
+Native discovery and live behavior are NOT_TESTED.
+
 ## Optional runtime dependencies: dashboard and web-to-md (2026-11-21)
 
 The dashboard and web-to-md source is authored for this kit. Their third-party
