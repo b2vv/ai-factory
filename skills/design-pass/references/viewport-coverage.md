@@ -16,6 +16,15 @@ For each applicable surface × class, retain in the existing plan/report: route/
 
 Retain checks at an intermediate width near a changed breakpoint and for applicable states/interactions: open/active, loading/empty/error/recovery, keyboard/focus, overflow and long text. Check them where the change can have an effect; one default screenshot does not cover these states. After a fix, repeat the affected viewports/states at the final revision.
 
+## On-screen keyboard and low height — phone and tablet
+
+Every Phone and Tablet surface with text fields adds a **keyboard-open** state: focus a field with the on-screen keyboard shown, in portrait and landscape (landscape with the keyboard is the low-height case). Cover every field on one environment; on a second environment, the first field, the last field and the field with the smallest `font-size`. Foldable postures follow the same rule where the project supports foldables; otherwise N/A as above.
+
+- **Environment.** A real device, Android Emulator or iOS Simulator with the on-screen keyboard visible. Desktop width emulation shows no keyboard: those rows are NOT_TESTED. A simulator with a hardware keyboard attached may hide the on-screen one; the screenshot must show it.
+- **Evidence.** Visual viewport height before and after focusing (the drop is the evidence that the keyboard took space), and the focused element and primary action positions from [ui-measurements](../../ui-measurements/SKILL.md) (`inVisualViewport`), captured right after focusing; plus an inspected screenshot with the keyboard shown. A floating or split keyboard, a picker popover (`select`, date), an autofill bar or a system sheet can cover the page without changing the numbers: there the screenshot decides.
+- **Expected.** The focused field is inside the visible part. With the last field focused, the primary action is inside or reachable by scrolling without closing the keyboard. Fixed headers, footers and toasts may not cover either. CSS viewport units and `interactive-widget` do not guarantee this; measure.
+- **iOS focus zoom.** On iOS Simulator (and a device when available), focusing the smallest-font field must not change `visual.scale`. A change is a functional FAIL, not a style preference. Android Emulator is the second environment for the other checks.
+
 
 ## Scaling and accessibility — separate checks
 

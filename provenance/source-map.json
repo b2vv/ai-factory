@@ -1502,7 +1502,7 @@
       "source": "~/.agents/skills/design-pass/SKILL.md",
       "destination": "skills/design-pass/SKILL.md",
       "source_sha256": "07122d78ab13c894ac9399686d00a63cfd682c6048780652cf2d200987958c6e",
-      "sha256": "4abc2f29132fa04588cac6c37630b12c3dde7619ef802bf9aa94f60c43241ae3",
+      "sha256": "d16a653225b7ea701be91c15557e851b1b36b18df62fb430d57936312048bd9b",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -1521,7 +1521,8 @@
         "Owner-authorized (T09, 2026-11-23): ui-audit handoffs stated on both sides (requirement failures enter the interface-review merge whatever the owner answered; design-pass brief and Done cover ui-audit entries); no other behavior change.",
         "Owner-authorized (T12, 2026-11-23, decision D3 a): relative skill links are opened from the skill's real location in the kit (realpath, no-shell fallback via the kit root); no other behavior change.",
         "Owner-authorized (T10, 2026-11-23): design-skill vocabulary aligned (one severity scale, gate owners named consistently, Targeted dials N/A, concept-fit storage without a task record); no rule removed.",
-        "Owner-authorized (L16a, 2026-11-23, revised): the agent offers the owner a ui-measurements contrast run (also beside an existing project measurement, as a cross-check) and runs it after a yes; both measurements recorded, a disagreement is a finding, neither means NOT_TESTED; no rule removed."
+        "Owner-authorized (L16a, 2026-11-23, revised): the agent offers the owner a ui-measurements contrast run (also beside an existing project measurement, as a cross-check) and runs it after a yes; both measurements recorded, a disagreement is a finding, neither means NOT_TESTED; no rule removed.",
+        "Owner-authorized (mobile viewport rules, 2026-11-29): on-screen keyboard-open state for phone and tablet screens with fields (device/emulator/simulator evidence, visual viewport facts, iOS focus zoom), measured on simulators, emulator and a device; no rule removed."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/design-pass/SKILL.md"
@@ -1747,7 +1748,7 @@
       "source": "~/.agents/skills/interface-review/SKILL.md",
       "destination": "skills/interface-review/SKILL.md",
       "source_sha256": "4f61c763bed1f84d6105128fc7efe67eb9c5e280c546cf1e1afee8ad6bcd5f70",
-      "sha256": "67cf242c3a6987fc036ffd4e507747c8c1a4595f982162291f3b319bbfc64121",
+      "sha256": "4dac8cf449402e3e13e170d2a7f510adced15a5b152dfdd747db73cf0f5466c4",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized viewport coverage correction: shared four-class baseline and separate text/reflow evidence, 2026-10-24",
@@ -1765,7 +1766,8 @@
         "Owner-authorized (T10, 2026-11-23): design-skill vocabulary aligned (one severity scale, gate owners named consistently, Targeted dials N/A, concept-fit storage without a task record); no rule removed.",
         "Owner-authorized (L16a, 2026-11-23, revised): the agent offers the owner a ui-measurements contrast run (also beside an existing project measurement, as a cross-check) and runs it after a yes; both measurements recorded, a disagreement is a finding, neither means NOT_TESTED; no rule removed.",
         "Owner-authorized (T11 F1, 2026-11-23): description names audit mode (read-only audit of an existing product's screens) so the product-audit phrase routes here; no rule removed.",
-        "Owner-authorized (T11 F1/F3, 2026-11-23): description says to use the skill for any interface critique, review or product audit even when a quick look seems enough, names the single-lens neighbours and takes the trigger \"critique the design\"; no rule removed."
+        "Owner-authorized (T11 F1/F3, 2026-11-23): description says to use the skill for any interface critique, review or product audit even when a quick look seems enough, names the single-lens neighbours and takes the trigger \"critique the design\"; no rule removed.",
+        "Owner-authorized (mobile viewport rules, 2026-11-29): on-screen keyboard-open state for phone and tablet screens with fields (device/emulator/simulator evidence, visual viewport facts, iOS focus zoom), measured on simulators, emulator and a device; no rule removed."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/interface-review/SKILL.md"
@@ -4000,7 +4002,7 @@
       "source": "~/.agents/skills/ux-review/references/rules.md",
       "destination": "skills/ux-review/references/rules.md",
       "source_sha256": "86360cabff2457f170bc4c38d3a6c69859425f817f36e425c701b9e9455d19b6",
-      "sha256": "a377050e8a0cee34c01130ad0712f742884f4b575f713bd459473090e7126c58",
+      "sha256": "f981c1d429a014de54fa3a9e060c79b56267a2ccffc99850eedc2495a2300c7b",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -4008,7 +4010,8 @@
         "Inherited WIP adaptation reviewed under current user-authorized takeover; historical date/authorship unverified. Portable anti-pattern/process guidance; immutable source identity preserved.",
         "Current user-authorized takeover correction; original source digest retained.",
         "Inherited historical attribution remains unverified; reviewed current takeover qualifies the portable adaptation.",
-        "Owner-authorized semantic-consistency rules added as rules.md §12 (2026-11-18); original identities retained."
+        "Owner-authorized semantic-consistency rules added as rules.md §12 (2026-11-18); original identities retained.",
+        "Owner-authorized (mobile viewport rules, 2026-11-29): on-screen keyboard-open state for phone and tablet screens with fields (device/emulator/simulator evidence, visual viewport facts, iOS focus zoom), measured on simulators, emulator and a device; no rule removed."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/ux-review/references/rules.md"
@@ -4476,10 +4479,11 @@
       "source": "~/.agents/skills/design-pass/references/viewport-coverage.md",
       "destination": "skills/design-pass/references/viewport-coverage.md",
       "source_sha256": "f11b42f76cbe6b873b681202417c2a0ebbe4d1774e329fd9ffbb9b91fcf64882",
-      "sha256": "dba1e9c2f15b0cded329b9dfa4e337a2479bf0b4995d8225ab786f344ed42428",
+      "sha256": "3ae01580deb044e9858a7ee371660945c140f72c175696794bd33fcfd24004c2",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
-        "Owner-authorized English section-anchor migration: redundant Cyrillic compatibility anchors removed and actual internal fragments migrated to existing English heading IDs; immutable original identities and prior adaptation history retained. See english-translations.json anchor_migration for exact source-bound mappings and removed historical literal records."
+        "Owner-authorized English section-anchor migration: redundant Cyrillic compatibility anchors removed and actual internal fragments migrated to existing English heading IDs; immutable original identities and prior adaptation history retained. See english-translations.json anchor_migration for exact source-bound mappings and removed historical literal records.",
+        "Owner-authorized (mobile viewport rules, 2026-11-29): on-screen keyboard-open state for phone and tablet screens with fields (device/emulator/simulator evidence, visual viewport facts, iOS focus zoom), measured on simulators, emulator and a device; no rule removed."
       ],
       "source_mode": "0o644",
       "category": "owner-authored-ui-reference"

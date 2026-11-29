@@ -154,7 +154,7 @@ global.getComputedStyle = originalStyle;
 node.scrollHeight = 100; assert.equal(one(cc()).status, 'NOT_TESTED'); node.scrollHeight = 20;
 const observed = measureUI(config());
 assert.deepEqual(observed.context, context); assert.equal(observed.checks.length, 1);
-assert.deepEqual(observed.actual, { route: '/fixture', viewport: { width: 390, height: 844, dpr: 2, visualScale: 1 }, frame: 'top' });
+assert.deepEqual(observed.actual, { route: '/fixture', viewport: { width: 390, height: 844, dpr: 2, visualScale: 1, visual: null }, frame: 'top', activeElement: null });
 assert.equal(observed.checks[0].id, 'label'); assert.equal(observed.checks[0].kind, 'fit'); assert.equal(observed.checks[0].selector, '#label');
 assert.deepEqual(observed.checks[0].expected, { horizontal: 'fit', vertical: 'fit', axis: 'both', tolerance: 1, scrollX: null });
 assert.deepEqual(observed.checks[0].actual, { clientWidth: 60, scrollWidth: 60, clientHeight: 20, scrollHeight: 20, overflowX: 'visible', overflowY: 'visible' });
@@ -264,7 +264,7 @@ let values = {};
 function el(over = {}) {
   const inline = over.inline || [];
   return { namespaceURI: HTML, localName: 'div', parentElement: null, clientWidth: 10, clientHeight: 10, shadowRoot: null,
-    getClientRects: () => [{}], getAnimations: () => [], getBoundingClientRect: () => ({ width: 112.4, height: 63.6 }),
+    getClientRects: () => [{}], getAnimations: () => [], getBoundingClientRect: () => ({ x: 3.6, y: 10.2, width: 112.4, height: 63.6 }),
     getAttribute: k => (k === 'role' ? over.role ?? null : null), cs: { ...base, ...(over.cs || {}) },
     style: { length: inline.length, item: i => inline[i] }, ...over };
 }
@@ -282,7 +282,7 @@ nodes = [el({ role: 'group', inline: ['padding-top', 'padding-left'] })];
 let r = measureUI({ context: { ...context, colorScheme: 'dark' }, checks: [style({ properties: ['padding-top', 'line-height', 'font-family', 'box-shadow'] })] });
 let row = r.checks[0];
 assert.equal(row.status, 'OBSERVED'); assert.equal(row.reason, undefined); assert.equal(r.status, 'OBSERVED'); assert.equal(r.styleStatus, 'OBSERVED');
-assert.deepEqual(row.elements[0], { index: 0, tag: 'div', ariaRole: 'group', box: { width: 112, height: 64 },
+assert.deepEqual(row.elements[0], { index: 0, tag: 'div', ariaRole: 'group', box: { x: 4, y: 10, width: 112, height: 64 }, inVisualViewport: null,
   values: { 'padding-top': '9px', 'line-height': 'normal' }, derived: { 'font-family-first': 'Inter Display', 'box-shadow-layers': 2 },
   inlineProperties: ['padding-top', 'padding-left'], oversized: [] });
 assert.deepEqual(row.untraversed, { openShadowHosts: 0, iframes: 0, canvases: 0, constructedSheets: 0 });
@@ -576,3 +576,69 @@ r = withBound(2097152)({ context, checks: [text(0), st] }); assert.equal(r.check
 console.log('PASS defensive whole-report fallbacks (report-budget rows, style admission) under a reduced bound');
 })();
 
+
+// Visual viewport, element position and focused element: facts only, never PASS.
+// Numbers come from simulator, emulator and device measurements (iPhone zoom 1.232, iPad scroll, Android pinch).
+(() => {
+const HTML = 'http://www.w3.org/1999/xhtml';
+const rectOf = r => () => ({ x: r[0], y: r[1], width: r[2], height: r[3] });
+const el = (rect, over = {}) => ({ namespaceURI: HTML, localName: 'div', parentElement: null, children: [], clientWidth: 5, clientHeight: 5,
+  getClientRects: () => [{}], getAnimations: () => [], getBoundingClientRect: rectOf(rect), getAttribute: () => null,
+  style: { length: 0, item: () => null }, ...over });
+const context = { revision: 'r', state: 'keyboard open', fixture: 'f', evidence: 'e', route: '/x', settled: true };
+const st = (id, selector) => ({ id, kind: 'style', selector, properties: ['font-size'] });
+let map = {};
+const page = (vv, scroll, active) => {
+  global.window = { location: { pathname: '/x' }, innerWidth: 304, innerHeight: 539, devicePixelRatio: 3,
+    scrollX: scroll[0], scrollY: scroll[1], visualViewport: vv };
+  window.top = window;
+  global.document = { fonts: { status: 'loaded' }, adoptedStyleSheets: [], activeElement: active, body: { b: 1 }, documentElement: { d: 1 },
+    querySelectorAll: s => s === '*' || s === 'iframe, frame' || s === 'canvas' ? [] : map[s] || [] };
+  global.getComputedStyle = () => ({ display: 'block', visibility: 'visible', opacity: '1', contentVisibility: 'visible', getPropertyValue: () => '13px' });
+};
+const iphone = { width: 304, height: 264, offsetTop: 177, offsetLeft: 71, pageTop: 177, pageLeft: 71, scale: 1.232 };
+// iPhone zoomed and panned: WebKit offsets equal page offsets, so only pageTop - scrollY gives the client box.
+const field = el([-59, -67, 330, 31], { localName: 'input', type: 'text', inputMode: '', matches: s => s === '#small' });
+map = { '#small': [field], '#date': [el([12, 62, 330, 43])], '#act': [el([-71, 431, 375, 56])] };
+page(iphone, [71, 177], field);
+let r = measureUI({ context, checks: [st('small', '#small'), st('date', '#date'), st('act', '#act')] });
+assert.deepEqual(r.actual.viewport.visual, { width: 304, height: 264, offsetTop: 177, offsetLeft: 71, pageTop: 177, pageLeft: 71,
+  scale: 1.232, box: { left: 0, top: 0, right: 304, bottom: 264 }, offsetAgrees: false });
+assert.deepEqual(r.checks.map(c => c.elements[0].inVisualViewport), ['outside', 'partial', 'outside']);
+assert.deepEqual(r.actual.activeElement, { tag: 'input', type: 'text', inputmode: null, editable: true,
+  rect: { x: -59, y: -67, width: 330, height: 31 }, inVisualViewport: 'outside', matches: ['small'], crossesFrame: false, inShadow: false });
+assert.equal(r.status, 'OBSERVED'); assert.ok(!JSON.stringify(r).includes('"PASS"'), 'viewport facts never produce PASS');
+// Chrome: visual viewport scrolled inside the layout viewport; offsets agree; tolerance edge and partial bottom action.
+map = { '#bottom': [el([12, 550, 365, 34])], '#act': [el([0, 734, 412, 56])], '#edge': [el([0, 312.5, 412.5, 10])] };
+page({ width: 412, height: 430, offsetTop: 312, offsetLeft: 0, pageTop: 561, pageLeft: 0, scale: 1 }, [0, 249], null);
+r = measureUI({ context, checks: [st('bottom', '#bottom'), st('act', '#act'), st('edge', '#edge')] });
+assert.equal(r.actual.viewport.visual.offsetAgrees, true); assert.deepEqual(r.actual.viewport.visual.box, { left: 0, top: 312, right: 412, bottom: 742 });
+assert.deepEqual(r.checks.map(c => c.elements[0].inVisualViewport), ['inside', 'partial', 'inside']);
+assert.equal(r.actual.activeElement, null);
+// Missing or partial API, child frame: null facts, not guesses.
+for (const vv of [undefined, { scale: 1 }, { ...iphone, height: 0 }, { ...iphone, pageTop: NaN }]) {
+  page(vv, [0, 0], null); r = measureUI({ context, checks: [st('bottom', '#bottom')] });
+  assert.equal(r.actual.viewport.visual, null); assert.equal(r.checks[0].elements[0].inVisualViewport, null);
+}
+page(iphone, [71, 177], null); window.top = {}; r = measureUI({ context, checks: [st('bottom', '#bottom')] });
+assert.equal(r.actual.frame, 'child'); assert.notEqual(r.actual.viewport.visual, null); assert.equal(r.checks[0].elements[0].inVisualViewport, null);
+console.log('PASS visual viewport box from page offsets, in/out facts, null when unknown');
+// Focused element: any element; editable means a keyboard is expected, not that one is open.
+const focus = over => { page(iphone, [71, 177], over === null ? null : el([10, 10, 100, 20], over)); return measureUI({ context, checks: [st('bottom', '#bottom')] }).actual.activeElement; };
+assert.equal(focus({ localName: 'button' }).editable, false);
+assert.equal(focus({ localName: 'a' }).type, null);
+assert.equal(focus({ localName: 'textarea' }).editable, true);
+assert.equal(focus({ localName: 'div', isContentEditable: true }).editable, true);
+for (const over of [{ type: 'date' }, { type: 'checkbox' }, { type: 'text', readOnly: true }, { type: 'text', disabled: true }, { type: 'text', inputMode: 'none' }])
+  assert.equal(focus({ localName: 'input', ...over }).editable, false, JSON.stringify(over));
+assert.equal(focus({ localName: 'input', type: 'email', inputMode: 'email' }).inputmode, 'email');
+assert.equal(focus({ localName: 'input', type: 'x'.repeat(65) }).type, null, 'oversized type is dropped');
+const frame = focus({ localName: 'iframe' }); assert.deepEqual([frame.crossesFrame, frame.editable, frame.inVisualViewport], [true, null, null]);
+const inner = el([10, 20, 30, 40], { localName: 'input', type: 'search' });
+const host = focus({ localName: 'my-field', shadowRoot: { activeElement: inner } });
+assert.deepEqual([host.tag, host.inShadow, host.editable, host.rect.y], ['input', true, true, 20]);
+page(iphone, [0, 0], null); document.activeElement = document.body; assert.equal(measureUI({ context, checks: [st('b', '#bottom')] }).actual.activeElement, null, 'body is not a focus');
+const bad = el([1, 1, 1, 1], { localName: 'input', type: 'text', matches: s => { if (s === '((') throw new Error('bad'); return true; } });
+page(iphone, [0, 0], bad); assert.deepEqual(measureUI({ context, checks: [st('a', '#a'), st('b', '((')] }).actual.activeElement.matches, ['a']);
+console.log('PASS focused element facts: any element, editable rules, shadow, frame, matches');
+})();

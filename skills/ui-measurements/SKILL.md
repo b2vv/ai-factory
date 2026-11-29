@@ -82,6 +82,13 @@ helper. It does not authorize navigation, test data changes or host registration
   are correct, intended or consistent, and a style row never changes the PASS/FAIL aggregate.
   Origin (token vs literal) is not read; establish it from the source. Skipped, truncated or
   `oversized` elements are not observed; a check that needs them stays NOT_TESTED.
+- **Visible part and focus (every report):** the visual viewport box, each style element's
+  `inVisualViewport` (inside/partial/outside) and the focused element (any element; `editable`
+  says a keyboard is expected). Facts at the moment of the call, never PASS. They do not show
+  that an on-screen keyboard is open or what covers the page: pair them with a screenshot on a
+  device, emulator or simulator. A `visual.scale` change after focusing a field is the iOS
+  focus-zoom fact; read the field's `font-size` with a `style` check. See the
+  [contract](references/contract.md#visual-viewport-and-focused-element).
 
 Typography families, accent counts, radius variants and motion choices remain
 contextual design decisions under the facade's priority rules. A subjective

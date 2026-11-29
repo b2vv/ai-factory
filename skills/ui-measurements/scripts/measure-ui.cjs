@@ -55,13 +55,34 @@ function measureUI(config) {
   const REPORT_BYTES = 2097152;
   const pathname = window.location.pathname;
   const tolerance = config.tolerance === undefined ? 1 : config.tolerance;
+  const finite = v => typeof v === 'number' && Number.isFinite(v);
+  const topFrame = window === window.top;
+  // Visible part of the page in getBoundingClientRect coordinates: page offset of the visual
+  // viewport minus the document scroll. offsetTop/offsetLeft are echoed but not used (WebKit
+  // reports them in another frame of reference); offsetAgrees flags that disagreement.
+  const vv = window.visualViewport;
+  const visual = vv && ['width', 'height', 'offsetTop', 'offsetLeft', 'pageTop', 'pageLeft', 'scale'].every(k => finite(vv[k]))
+    && vv.width > 0 && vv.height > 0 && finite(window.scrollX) && finite(window.scrollY) ? (() => {
+      const left = vv.pageLeft - window.scrollX, top = vv.pageTop - window.scrollY;
+      return { width: vv.width, height: vv.height, offsetTop: vv.offsetTop, offsetLeft: vv.offsetLeft,
+        pageTop: vv.pageTop, pageLeft: vv.pageLeft, scale: vv.scale,
+        box: { left, top, right: left + vv.width, bottom: top + vv.height },
+        offsetAgrees: Math.abs(vv.offsetLeft - left) <= 1 && Math.abs(vv.offsetTop - top) <= 1 };
+    })() : null;
+  function inVisualViewport(rect) {
+    if (!visual || !topFrame || !rect || !['x', 'y', 'width', 'height'].every(k => finite(rect[k]))) return null;
+    const b = visual.box, l = rect.x, t = rect.y, r = rect.x + rect.width, d = rect.y + rect.height;
+    if (r <= b.left || l >= b.right || d <= b.top || t >= b.bottom) return 'outside';
+    return l >= b.left - tolerance && r <= b.right + tolerance && t >= b.top - tolerance && d <= b.bottom + tolerance
+      ? 'inside' : 'partial';
+  }
   const report = {
     context: { ...context },
     actual: {
       route: fits(pathname, ROUTE_BYTES) && bytes(JSON.stringify(pathname)) <= ROUTE_BYTES ? pathname : null,
       viewport: { width: window.innerWidth, height: window.innerHeight,
-        dpr: window.devicePixelRatio, visualScale: window.visualViewport?.scale ?? null },
-      frame: window === window.top ? 'top' : 'child'
+        dpr: window.devicePixelRatio, visualScale: vv?.scale ?? null, visual },
+      frame: topFrame ? 'top' : 'child'
     },
     checks: [],
     scope: 'Selected observations only; no visual, keyboard, ink-clipping or WCAG certification.'
@@ -187,7 +208,8 @@ function measureUI(config) {
     const computed = getComputedStyle(node);
     const rect = node.getBoundingClientRect();
     const element = { index, tag: node.localName, ariaRole: node.getAttribute('role'),
-      box: { width: Math.round(rect.width), height: Math.round(rect.height) },
+      box: { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) },
+      inVisualViewport: inVisualViewport(rect),
       values: {}, derived: {}, inlineProperties: [], oversized: [] };
     if (!fits(element.tag, 64)) { element.tag = null; element.oversized.push('tag'); }
     if (element.ariaRole !== null && !fits(element.ariaRole, 64)) { element.ariaRole = null; element.oversized.push('ariaRole'); }
@@ -296,6 +318,25 @@ function measureUI(config) {
     report.actual.media = { prefersColorScheme: dark === null ? null : dark ? 'dark' : light ? 'light' : 'no-preference',
       forcedColors: media('(forced-colors: active)') === null ? null : media('(forced-colors: active)') ? 'active' : 'none' };
   }
+  report.actual.activeElement = (() => {
+    let node = document.activeElement, inShadow = false;
+    while (node && node.shadowRoot && node.shadowRoot.activeElement) { node = node.shadowRoot.activeElement; inShadow = true; }
+    if (!node || node === document.body || node === document.documentElement) return null;
+    const small = v => typeof v === 'string' && v && fits(v, 64) ? v : null;
+    const tag = small(node.localName), crossesFrame = tag === 'iframe' || tag === 'frame';
+    const type = tag === 'input' ? small(node.type) : null;
+    const editable = crossesFrame ? null : !(node.readOnly === true || node.disabled === true || node.inputMode === 'none')
+      && (node.isContentEditable === true || tag === 'textarea'
+        || (tag === 'input' && ['text', 'search', 'email', 'url', 'tel', 'password', 'number'].includes(type)));
+    const rect = typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null;
+    const box = rect && ['x', 'y', 'width', 'height'].every(k => finite(rect[k]))
+      ? { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) } : null;
+    const matches = config.checks.filter(c => {
+      try { return typeof node.matches === 'function' && node.matches(c.selector); } catch (_) { return false; }
+    }).map(c => c.id);
+    return { tag, type, inputmode: small(node.inputMode), editable, rect: box,
+      inVisualViewport: crossesFrame ? null : inVisualViewport(rect), matches, crossesFrame, inShadow };
+  })();
   if (report.actual.route === null) report.actual.routeOversized = true;
   // Whole-report byte bound: measure with every style row as its fixed budget row and the longest
   // status strings; non-style rows that do not fit become NOT_TESTED report-budget (never PASS).

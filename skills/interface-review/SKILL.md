@@ -74,11 +74,12 @@ accepted by the user (magnitude/mechanism). An open **gating** decision blocks P
 BLOCKED / NOT_TESTED); open **stylistic** decisions do not. Moving an open acceptance criterion or required
 evidence into the decisions section does not make it pass. Run on a screenshot/live screen, not from memory.
 
-**Minimum evidence for keyboard, contrast and interaction claims.** These three checks are PASS or FAIL only with the evidence below; details are in the [ux-review measurement rules](../ux-review/SKILL.md#measurement-and-rule-priority) and [ui-measurements](../ui-measurements/SKILL.md). Purely visual findings need no live interaction when a matching screenshot shows them.
+**Minimum evidence for keyboard, contrast, interaction and on-screen keyboard claims.** These four checks are PASS or FAIL only with the evidence below; details are in the [ux-review measurement rules](../ux-review/SKILL.md#measurement-and-rule-priority) and [ui-measurements](../ui-measurements/SKILL.md). Purely visual findings need no live interaction when a matching screenshot shows them.
 - Keyboard: actual key presses with focus observed at each stop; DOM or source order is not keyboard evidence.
 - Contrast: an existing project/a11y measurement of the actual paint and the `measureUI` `contrast` result when the owner accepted the offered run, as the ux-review measurement rules define it; a ratio calculated by hand is not evidence.
 - Interaction: a safe action (changes no live or shared data) and the result observed after it.
-- For these three checks, missing evidence is `NOT_TESTED`: never PASS, and it never satisfies an acceptance criterion.
+- On-screen keyboard (phone and tablet screens with fields; not the Keyboard check above): PASS only when all hold: a device, Android Emulator or iOS Simulator; `frame: top`; the visual viewport height dropped after focusing; the focused element is `editable` and `inside`, and the primary action is `inside` or reachable as [viewport coverage](../design-pass/references/viewport-coverage.md#on-screen-keyboard-and-low-height--phone-and-tablet) defines (from [ui-measurements](../ui-measurements/SKILL.md)); and an inspected screenshot shows the keyboard and agrees with the numbers. On iOS, a `visual.scale` change after focusing is a FAIL. Desktop width emulation is `NOT_TESTED`.
+- For these four checks, missing evidence is `NOT_TESTED`: never PASS, and it never satisfies an acceptance criterion.
 
 [`ui-audit`](../ui-audit/SKILL.md) evidence is reused only when it matches the same build, viewport and UI state.
 

@@ -40,8 +40,10 @@ private identifiers in them or in a route you intend to measure.
 `settled` is the runner's declaration, supplemented by runtime font and animation
 checks, not proof against future async changes. Wrong route or unsettled runtime
 state is NOT_TESTED. `declaredZoom` is optional and explicitly declared: DPR or
-visualViewport scale is not proof of browser zoom. Actual width/height are CSS
-pixels of the evaluated frame; `frame: child` is not top-level viewport acceptance.
+visualViewport scale is not proof of browser zoom; on a device, emulator or simulator a scale
+change after focusing a field is the focus-zoom fact (see "Visual viewport and focused element").
+Actual width/height are CSS pixels of the evaluated frame; `frame: child` is not top-level
+viewport acceptance.
 
 State labels retain their attribution: `context.state` is caller-declared, not independently
 observed by the helper. A data state such as `loaded` says nothing about interaction state
@@ -164,7 +166,8 @@ elements; callers must not count it as the full set (the calling review lens dec
              'animation-state-unavailable': 0, 'active-animation': 0 },
   elements: [{ index: 0,                       // position among raw matches (0-based)
                tag: 'div', ariaRole: 'group' | null,
-               box: { width: 112, height: 64 },                          // CSS px, integers
+               box: { x: 12, y: 108, width: 112, height: 64 },           // CSS px, integers, getBoundingClientRect
+               inVisualViewport: 'inside' | 'partial' | 'outside' | null, // fact, see "Visual viewport and focused element"
                values: { 'padding-top': '9px', 'line-height': 'normal' }, // exact strings as returned
                derived: { 'font-family-first': 'Inter', 'box-shadow-layers': 0 },
                // font-family / box-shadow, when listed in properties, appear in derived instead of values
@@ -294,7 +297,8 @@ returned and each required property is present.
 - **Unknown or custom elements** are read like any other element; their tag is reported.
 - **Privacy:** style rows contain tags, ARIA roles, integer boxes, allowlisted computed values,
   the two derived fields and inline property names only, plus the caller's own `id` and
-  `selector`; the report also echoes `context` and the capped pathname. Evidence storage follows
+  `selector`; the report also echoes `context`, the capped pathname and the focused-element
+  facts (tag, input `type`, `inputmode`, box, matched check IDs; never its value or text). Evidence storage follows
   the redaction policy above.
 - **Version:** results are attributed by kit release and helper file hash (the helper reports no
   version of its own).
@@ -302,3 +306,44 @@ returned and each required property is present.
   reader does not wait or drive the page.
 - **Meaning:** an `OBSERVED` row proves only the listed computed values on the returned elements
   in the declared context. It is not a design PASS, not a role, not a reason.
+
+## Visual viewport and focused element
+
+Every report carries two more facts in `actual`. They are observations, not verdicts: no row
+becomes `PASS` or `FAIL` from them, and they do not change the aggregate.
+
+```js
+viewport: { width, height, dpr, visualScale,              // visualScale = visual.scale, kept as an alias
+  visual: { width, height, offsetTop, offsetLeft, pageTop, pageLeft, scale,
+            box: { left, top, right, bottom },             // visible part, getBoundingClientRect coordinates
+            offsetAgrees: true | false } | null },
+activeElement: { tag, type, inputmode, editable, rect: { x, y, width, height } | null,
+                 inVisualViewport, matches: ['check-id'], crossesFrame, inShadow } | null
+```
+
+- **Visible part.** `box.left = pageLeft − scrollX`, `box.top = pageTop − scrollY`, plus the visual
+  viewport width and height. This is the same frame of reference as `getBoundingClientRect` in
+  Chrome and Safari. `offsetTop`/`offsetLeft` are echoed but not used: Safari reports them as page
+  offsets, so on a scrolled or zoomed page they are not client coordinates (measured on iPhone and
+  iPad simulators). `offsetAgrees: false` records that disagreement; it is diagnostic only.
+  `visual` is `null` when the API or any of its numbers is missing, or the height or width is 0.
+- **`inVisualViewport`** on each style element and on the focused element compares its rect with
+  `box`, within the call's geometry `tolerance`: `inside`, `partial` (cut by an edge), `outside`
+  (no overlap), or `null` when `visual` is `null`, the frame is a child frame or the rect is not
+  finite. It is true only at the moment of the call: a user can scroll a focused field out of view
+  with the keyboard open, so capture evidence right after focusing.
+- **What the numbers cannot see.** The helper does not open, close or detect an on-screen keyboard.
+  A smaller visual viewport height after focusing a field is the evidence that a keyboard took
+  space; an unchanged one proves neither open nor closed. A floating or split keyboard, a picker
+  popover (`select`, date), an autofill bar or a system sheet can cover the page without changing
+  these numbers, so the keyboard-open state also needs a screenshot. Width emulation in a desktop
+  browser shows no keyboard at all.
+- **`activeElement`** follows `document.activeElement` into open shadow roots (`inShadow: true`);
+  `null` when nothing but the body or root is focused. Any element can be focused: a button or
+  link has `editable: false`. `editable: true` means a text input (`text`, `search`, `email`,
+  `url`, `tel`, `password`, `number`), a textarea or contenteditable that is not read-only,
+  disabled or `inputmode="none"`: a keyboard is expected, not shown to be open. A focused
+  `iframe`/`frame` has `crossesFrame: true`, `editable` and `inVisualViewport` `null`; what is
+  focused inside it is not measured. `matches` lists the IDs of checks whose selector matches the
+  focused element. `tag`, `type` and `inputmode` over 64 UTF-8 bytes are `null`. These fields add
+  at most a few kilobytes to the report bound above.

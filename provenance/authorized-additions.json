@@ -72,7 +72,7 @@
     },
     {
       "destination": "skills/design-pass/references/browser-state-evidence.md",
-      "sha256": "235e903189d3116fbcf140d9c8d730d7911941a757e28ae62c54ee945891e6c7",
+      "sha256": "b42675c0906432ac3704755d409894c61e331a170b414a7eeb55363cc1d88e7e",
       "kind": "selective authored adaptation with retained MIT notice"
     },
     {
@@ -152,17 +152,17 @@
     },
     {
       "destination": "skills/ui-measurements/SKILL.md",
-      "sha256": "fb8ed701b8548462217ac573e1ebadb84263aa3c8b605ad6dce26df9602e0f37",
+      "sha256": "a98ea7393e2efebdaae2599e8c70b085068ea06a93ade8a8b4856c8b3110db4a",
       "kind": "Owner-authorized original UI measurement helper and instructions; not upstream content; see PROVENANCE.md"
     },
     {
       "destination": "skills/ui-measurements/references/contract.md",
-      "sha256": "e25d720e634dc40b9a0f8e57cb02e2daae23deaadd4476fb9fc29cad6dfdccd8",
+      "sha256": "bbb50861e87d8300b058aaba7f69450d59974b1992cbf1ee298e7d35089e098e",
       "kind": "Owner-authorized original UI measurement helper and instructions; not upstream content; see PROVENANCE.md"
     },
     {
       "destination": "skills/ui-measurements/scripts/measure-ui.cjs",
-      "sha256": "3fd45ef3022ad059afc6e2419cf9dbcdebd14fe0fae9d502a2f07d4bbc124e54",
+      "sha256": "103f04529004e2d72bdbe8eb618b2a8590c96b1bc927eb1d725bda8a969c5817",
       "kind": "Owner-authorized original UI measurement helper and instructions; not upstream content; see PROVENANCE.md"
     },
     {
@@ -187,7 +187,7 @@
     },
     {
       "destination": "skills/ui-audit/SKILL.md",
-      "sha256": "5eecae87da237f3ab634af181c13b6d7e1e4a6bf6720f504f4879f99fdf395fc",
+      "sha256": "7b0ab7a20f526bcadc5fbe5f1843ff81f905b3b1523984dd49f8bdea7d1bddf6",
       "kind": "Owner-authorized authored first-party skill (ui-audit); read-only UI/UX problem finder with an owner confirmation loop, distinct from upstream MIT adaptation; hands confirmed problems to interface-review and design-pass; see PROVENANCE.md"
     },
     {
@@ -219,10 +219,10 @@
   "adaptations": [
     {
       "destination": "skills/design-pass/SKILL.md",
-      "before_sha256": "bdafc245372c3867b1ca4796806fde09fcc51418fbf89f7e11ad1f38b2142c0c",
+      "before_sha256": "dbe4b47c735dbf5cf4c58dcc441e34600717389fbd694fdc8c4b7ffedc55c50d",
       "append": "\n## Browser evidence refinement\n\nFor permission/session/error recovery states and action-correlated DOM, console or network evidence, use [browser state evidence](references/browser-state-evidence.md). Reuse the existing entity coverage and reviewer route; this adds no tool installation or second checklist.\n",
       "append_sha256": "b1289f6eebe53f41715667250c6e3b0df66566a2a98c3471a40d03e9ae199ce3",
-      "after_sha256": "4abc2f29132fa04588cac6c37630b12c3dde7619ef802bf9aa94f60c43241ae3",
+      "after_sha256": "d16a653225b7ea701be91c15557e851b1b36b18df62fb430d57936312048bd9b",
       "prior_adaptation_hashes": [
         {
           "before_sha256": "b5e8f37db63c882d771558b46d582e99c99b9e833beb1df5363659928bd29adb",
@@ -251,6 +251,10 @@
         {
           "before_sha256": "4847bf83f27f7acb9b9843e6be49777a44b1a9fb5f9bc62be3ea71765d2afb47",
           "after_sha256": "03b4129346ff6de5ceb075d4e89bb76a67bba95b37ba79024fc7d444b147e0f2"
+        },
+        {
+          "before_sha256": "bdafc245372c3867b1ca4796806fde09fcc51418fbf89f7e11ad1f38b2142c0c",
+          "after_sha256": "4abc2f29132fa04588cac6c37630b12c3dde7619ef802bf9aa94f60c43241ae3"
         }
       ]
     },
