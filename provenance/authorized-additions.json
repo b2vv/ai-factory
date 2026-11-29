@@ -189,6 +189,31 @@
       "destination": "skills/ui-audit/SKILL.md",
       "sha256": "5eecae87da237f3ab634af181c13b6d7e1e4a6bf6720f504f4879f99fdf395fc",
       "kind": "Owner-authorized authored first-party skill (ui-audit); read-only UI/UX problem finder with an owner confirmation loop, distinct from upstream MIT adaptation; hands confirmed problems to interface-review and design-pass; see PROVENANCE.md"
+    },
+    {
+      "destination": "ai-factory/adversarial-core.md",
+      "sha256": "1439b1281284a7dad6fab8b32f9d135f564f2b92a65d12a1392448e95583144a",
+      "kind": "Owner-authorized authored cross-skill reference (T38): shared rules of the adversarial review skills with cited published primary sources; first-party, distinct from upstream MIT adaptation; see PROVENANCE.md"
+    },
+    {
+      "destination": "skills/colosseum/SKILL.md",
+      "sha256": "f4fce0aa9c29facd8deab6813be8d08ab598613e3c2e0d5a0d26b2e5a0213397",
+      "kind": "Owner-authorized authored first-party skill (colosseum, T38); user-invoked; one winner among given candidates, bouts judged in both orders; shared rules in ai-factory/adversarial-core.md; see PROVENANCE.md"
+    },
+    {
+      "destination": "skills/debate/SKILL.md",
+      "sha256": "e0da1db6cbba73dadc8b24480223575b274f44facbd5c9c58e092800dcffe116",
+      "kind": "Owner-authorized authored first-party skill (debate, T38); user-invoked; assigned advocates and a finalizer distinct from a judge, with dissent and open points; shared rules in ai-factory/adversarial-core.md; see PROVENANCE.md"
+    },
+    {
+      "destination": "skills/court/SKILL.md",
+      "sha256": "2a8a240d1179ea7a5246c9d996a9f33de9a67c263e561556eed5bfcf35ce5d78",
+      "kind": "Owner-authorized authored first-party skill (court, T38); user-invoked; cited charges, defense per charge, per-charge rulings under law precedence with burden on the prosecution; shared rules in ai-factory/adversarial-core.md; see PROVENANCE.md"
+    },
+    {
+      "destination": "skills/adversarial/SKILL.md",
+      "sha256": "5ab6fd10b285f2d711da11ce462dabdd1de9022aee02099167855698d4ecba84",
+      "kind": "Owner-authorized authored first-party skill (adversarial, T38); user-invoked entry that picks colosseum, debate or court, reads the chosen skill by its real path and chains modes on request; see PROVENANCE.md"
     }
   ],
   "adaptations": [

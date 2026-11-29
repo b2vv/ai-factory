@@ -497,6 +497,20 @@ navigation evidence are `NOT_TESTED`; missing coverage never counts as a pass. T
 description adds a plain-English pointing trigger. Examples now use an unrelated domain
 so the skill carries no test-fixture hints. No new look is added.
 
+Adversarial review skills (T38, 2026-11-29, owner-authorized): `skills/colosseum/SKILL.md`
+(one winner among the candidates given, bouts judged in both orders),
+`skills/debate/SKILL.md` (assigned advocates, a finalizer distinct from a judge, dissent and
+open points), `skills/court/SKILL.md` (cited charges, defense per charge, per-charge rulings
+under a law precedence with the burden on the prosecution) and the entry skill
+`skills/adversarial/SKILL.md` (picks the mode, states the cost, reads the chosen skill by
+its real path, chains modes on request) are authored first-party skills. All four are
+user-invoked (`disable-model-invocation: true`). Their shared rules live in one plain
+reference, `ai-factory/adversarial-core.md`, which cites the published primary sources it
+draws on (arXiv papers and two Anthropic engineering posts) by title and link; no source
+text is copied. `skills/arch/receiving-code-review/SKILL.md` gains a pointer to court for a
+persisting dispute over a finding; no rule is removed. All are registered as authorized
+additions; native discovery and live behavior are NOT_TESTED.
+
 ## Optional runtime dependencies: dashboard and web-to-md (2026-11-21)
 
 The dashboard and web-to-md source is authored for this kit. Their third-party

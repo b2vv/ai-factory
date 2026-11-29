@@ -1199,10 +1199,11 @@
       "source": "~/.agents/skills/arch/receiving-code-review/SKILL.md",
       "destination": "skills/arch/receiving-code-review/SKILL.md",
       "source_sha256": "5eaef373ed020a0cca682329d02a3c8cb4acd59c5f054a112f348652ad99512c",
-      "sha256": "4e40b918b6280e0c157b3a6eb0e969306ea675258ae053a069ae5b79c8d5f3b3",
+      "sha256": "43a3435cd3daefe71e3119631323f5e436e4fe14536ae7f8c3abfdb4c9124740",
       "source_mode": "0o644",
       "transformations": [
-        "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes."
+        "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
+        "Owner-authorized (T38, 2026-11-29, decision 5): a persisting dispute over a review finding is offered to the user-invoked court skill (pointer under \"How to push back\"); no rule removed."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/arch/receiving-code-review/SKILL.md"

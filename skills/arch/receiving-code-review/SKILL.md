@@ -126,6 +126,11 @@ Push back when:
 - Reference working tests/code
 - Involve your human partner if architectural
 
+**If the dispute persists:** when the reviewer holds a finding after your reasoned pushback, settle it in
+[court](../../court/SKILL.md) instead of deciding it yourself: the finding is the charge, your case is the defense, a
+clean-context judge rules. Court is user-invoked: offer it to your human partner, and after a yes read its `SKILL.md`
+from its real path and follow it.
+
 **If you're uncomfortable pushing back out loud:** Name that tension, then tell your partner about the issue you've seen. They'll appreciate your honesty.
 
 ## Acknowledging Correct Feedback

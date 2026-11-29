@@ -342,6 +342,34 @@
       "provenance": "authorized-additions.json"
     },
     {
+      "id": "colosseum",
+      "name": "colosseum",
+      "path": "skills/colosseum/SKILL.md",
+      "status": "INCLUDED",
+      "provenance": "authorized-additions.json"
+    },
+    {
+      "id": "debate",
+      "name": "debate",
+      "path": "skills/debate/SKILL.md",
+      "status": "INCLUDED",
+      "provenance": "authorized-additions.json"
+    },
+    {
+      "id": "court",
+      "name": "court",
+      "path": "skills/court/SKILL.md",
+      "status": "INCLUDED",
+      "provenance": "authorized-additions.json"
+    },
+    {
+      "id": "adversarial",
+      "name": "adversarial",
+      "path": "skills/adversarial/SKILL.md",
+      "status": "INCLUDED",
+      "provenance": "authorized-additions.json"
+    },
+    {
       "id": "synced/snapshot-01/built-in-browser",
       "name": "built-in-browser",
       "path": "skills/synced/snapshot-01/built-in-browser/SKILL.md",

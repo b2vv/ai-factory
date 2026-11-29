@@ -155,7 +155,7 @@
     },
     {
       "path": "PROVENANCE.md",
-      "sha256": "a76220770fb62f231fbe02a2a538ea457c44f76f97f8bedfbf912afb45946e20",
+      "sha256": "7fb7031c84af4da7ad045846aaf4611469a299348253550015183cd4b8eb96fe",
       "component": "core"
     },
     {
@@ -191,6 +191,11 @@
     {
       "path": "adapters/security/review.md",
       "sha256": "ee672961d050af550b5054ea4911fa741a5e27fcca4725b996a86cbb37275461",
+      "component": "core"
+    },
+    {
+      "path": "ai-factory/adversarial-core.md",
+      "sha256": "1439b1281284a7dad6fab8b32f9d135f564f2b92a65d12a1392448e95583144a",
       "component": "core"
     },
     {
@@ -515,7 +520,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "ea980374c56dcbe1448374acc447357b7af1f0c0b4db21a613d91350a9eabc99",
+      "sha256": "24d9f488c89998c53c7689f43f063779bab1d872c7659b4ea38b1ed1af7b74ba",
       "component": "core"
     },
     {
@@ -580,12 +585,12 @@
     },
     {
       "path": "provenance/skill-registry.json",
-      "sha256": "84d71a823b5a0743bdc3d1b8ced8041b7043d49e538283c78e3c00a65783324c",
+      "sha256": "5670135ff8be7870147b363749f60729795727421afe64ccea556ed0bec64bc4",
       "component": "core"
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "590bc78869d7caee138bb20f5185a6d8577d09f1abaaeb8450992a4b3ec19ff8",
+      "sha256": "b0c5f7d218c6f83b974c92c1a1f17d890acbd807e02964c6dff93150913aeca8",
       "component": "core"
     },
     {
@@ -2839,6 +2844,11 @@
       "component": "web-to-md"
     },
     {
+      "path": "skills/adversarial/SKILL.md",
+      "sha256": "5ab6fd10b285f2d711da11ce462dabdd1de9022aee02099167855698d4ecba84",
+      "component": "skills"
+    },
+    {
       "path": "skills/anti-slop-design/SKILL.md",
       "sha256": "09f1c18ce613364c311f7fcb66ca5acae16f283cb46eb4a2c38ac28f1cbe3b55",
       "component": "skills"
@@ -2990,7 +3000,7 @@
     },
     {
       "path": "skills/arch/receiving-code-review/SKILL.md",
-      "sha256": "4e40b918b6280e0c157b3a6eb0e969306ea675258ae053a069ae5b79c8d5f3b3",
+      "sha256": "43a3435cd3daefe71e3119631323f5e436e4fe14536ae7f8c3abfdb4c9124740",
       "component": "skills"
     },
     {
@@ -3014,6 +3024,11 @@
       "component": "skills"
     },
     {
+      "path": "skills/colosseum/SKILL.md",
+      "sha256": "f4fce0aa9c29facd8deab6813be8d08ab598613e3c2e0d5a0d26b2e5a0213397",
+      "component": "skills"
+    },
+    {
       "path": "skills/constraint-driven-development/LICENSE.addyosmani",
       "sha256": "6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
       "component": "skills"
@@ -3034,6 +3049,11 @@
       "component": "skills"
     },
     {
+      "path": "skills/court/SKILL.md",
+      "sha256": "2a8a240d1179ea7a5246c9d996a9f33de9a67c263e561556eed5bfcf35ce5d78",
+      "component": "skills"
+    },
+    {
       "path": "skills/crg/crg-debug-issue/SKILL.md",
       "sha256": "40445b4a37d8b5e495db21ddd0d8aa63ff8eac81f4a40f12266122eacd319ead",
       "component": "skills"
@@ -3051,6 +3071,11 @@
     {
       "path": "skills/crg/crg-review-changes/SKILL.md",
       "sha256": "cd101cd4117f8aacb3e630320270f0f6dcf7e0978b53ad6813b843b9e08b7c2f",
+      "component": "skills"
+    },
+    {
+      "path": "skills/debate/SKILL.md",
+      "sha256": "e0da1db6cbba73dadc8b24480223575b274f44facbd5c9c58e092800dcffe116",
       "component": "skills"
     },
     {
@@ -4384,8 +4409,13 @@
       "component": "core"
     },
     {
+      "path": "tests/collection/test_adversarial_skills.py",
+      "sha256": "22946962796e3a36515d0e4f8c1796fc51668c7e870c78f6786cb6d38707284e",
+      "component": "core"
+    },
+    {
       "path": "tests/collection/test_collection.py",
-      "sha256": "d51b9c7a765b243ab8811aaab6a762e9986ffebd0d362c23d7261532eb043f5f",
+      "sha256": "7904a8c8e39a6b6942511fa91ba4416bd8c49f15496bab612cc64e6b26c3997f",
       "component": "core"
     },
     {
@@ -4405,7 +4435,7 @@
     },
     {
       "path": "tests/collection/test_layout_integrity.py",
-      "sha256": "640a5f1db7aeef63c0f10170ae50dfa8d5a4f075cce658f18f5d79d8038e4e38",
+      "sha256": "630374589326d71b209be280186ea1ad89e6177228018e442b95f20b25ba2caa",
       "component": "core"
     },
     {

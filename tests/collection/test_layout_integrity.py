@@ -20,7 +20,7 @@ class LayoutIntegrityTests(unittest.TestCase):
   additions=json.loads((ROOT/'provenance/authorized-additions.json').read_text())['files']
   expected={row['destination'] for row in sources+additions if row['destination'].endswith('/SKILL.md')}
   self.assertEqual(expected,{str(p.relative_to(ROOT)) for p in skills})
-  for name in ['constraint-driven-development','inspector-review','step-back-review','ui-audit']:
+  for name in ['adversarial','colosseum','constraint-driven-development','court','debate','inspector-review','step-back-review','ui-audit']:
    self.assertTrue((ROOT/'skills'/name/'SKILL.md').is_file())
   self.assertTrue(all(p.is_relative_to(ROOT/'skills') for p in skills))
   registry=json.loads((ROOT/'provenance/skill-registry.json').read_text());ids=[b['id'] for b in registry['skills']];self.assertEqual(len(ids),len(set(ids)))
