@@ -4479,7 +4479,7 @@
       "source": "~/.agents/skills/design-pass/references/viewport-coverage.md",
       "destination": "skills/design-pass/references/viewport-coverage.md",
       "source_sha256": "f11b42f76cbe6b873b681202417c2a0ebbe4d1774e329fd9ffbb9b91fcf64882",
-      "sha256": "500186af6765fea5d2d8f3f61041cd6cfc3168273a596d8ca5a58e9758e0bdb2",
+      "sha256": "7fdc59777bc6dd4ec08a43f55b12f3bbb9ad24bac1ca557fd9806ef639ba3960",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
         "Owner-authorized English section-anchor migration: redundant Cyrillic compatibility anchors removed and actual internal fragments migrated to existing English heading IDs; immutable original identities and prior adaptation history retained. See english-translations.json anchor_migration for exact source-bound mappings and removed historical literal records.",

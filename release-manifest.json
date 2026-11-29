@@ -590,7 +590,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "5ecb44b29aee62bc2dd5351a596fe3bcefa3f152370e5952e30ae5baa94cc3b6",
+      "sha256": "96244e5d49552cd7e9ebc6e052e6919372bc5fc97e5a30aa73fdf79a9fe6b375",
       "component": "core"
     },
     {
@@ -3170,7 +3170,7 @@
     },
     {
       "path": "skills/design-pass/references/viewport-coverage.md",
-      "sha256": "500186af6765fea5d2d8f3f61041cd6cfc3168273a596d8ca5a58e9758e0bdb2",
+      "sha256": "7fdc59777bc6dd4ec08a43f55b12f3bbb9ad24bac1ca557fd9806ef639ba3960",
       "component": "skills"
     },
     {
