@@ -695,7 +695,7 @@
     },
     {
       "path": "runtime/dashboard/docker-local.sh",
-      "sha256": "c266153c3727fb0439e2df7f346829db01047b6aadbc0ed90041661ade8b3456",
+      "sha256": "7d3fe4ed6fa516e8ae2e2a51c64b672646f737aece757fb48fd939a35f6f3012",
       "component": "dashboard"
     },
     {
@@ -715,7 +715,7 @@
     },
     {
       "path": "runtime/dashboard/hardening_test.go",
-      "sha256": "ccf6cdde73c3872c24fbc2e6e3f22a2c74fb67100355e9462932bc5d9650dc94",
+      "sha256": "77af29545d022ce19ca298336d61bd5076d496d4f990bab01eba3a2d2f1c24c2",
       "component": "dashboard"
     },
     {

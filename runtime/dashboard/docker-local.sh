@@ -28,15 +28,19 @@ if [ "$action" = build ]; then
   file "$context/factory-dashboard"
   cp Dockerfile "$context/Dockerfile"
   # Keep the outgoing image as the rollback target: :previous is moved only when the build changes :local.
+  # Hold it by a tag before the build: with the containerd image store an image that loses its last tag
+  # can no longer be tagged by its ID, even while a running container still uses it.
   outgoing="$($dock image inspect "$tag" --format '{{.Id}}' 2>/dev/null || true)"
+  [ -z "$outgoing" ] || $dock tag "$tag" factory-dashboard:outgoing
   $dock buildx build $builder --platform linux/amd64 --load --network none \
     --build-arg DASHBOARD_UID="$(id -u)" --build-arg DASHBOARD_GID="$(id -g)" --tag "$tag" "$context"
   $dock image inspect "$tag" --format '{{.Id}} {{.Os}}/{{.Architecture}}'
   current="$($dock image inspect "$tag" --format '{{.Id}}')"
   if [ -n "$outgoing" ] && [ "$outgoing" != "$current" ]; then
-    $dock tag "$outgoing" factory-dashboard:previous
+    $dock tag factory-dashboard:outgoing factory-dashboard:previous
     printf 'rollback image factory-dashboard:previous = %s\n' "$outgoing"
   fi
+  [ -z "$outgoing" ] || $dock rmi factory-dashboard:outgoing >/dev/null
   exit
 fi
 case "$action" in

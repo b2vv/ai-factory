@@ -180,23 +180,43 @@ func TestDockerLocalBuildKeepsOutgoingImage(t *testing.T) {
 	if err != nil {
 		t.Skip("no sh")
 	}
-	for _, c := range []struct{ name, before, after, want string }{
-		{"changed", "sha256:old", "sha256:new", "tag sha256:old factory-dashboard:previous"},
+	// The fake Docker keeps one file per tag holding an image ID. Like the containerd image store,
+	// an image ID resolves only while some tag still holds it: once a build moves :local away, the
+	// outgoing image can no longer be tagged by its ID, so the launcher must hold it by name first.
+	for _, c := range []struct{ name, before, after, previous string }{
+		{"changed", "sha256:old", "sha256:new", "sha256:old"},
 		{"first build", "", "sha256:new", ""},
-		{"unchanged", "sha256:same", "sha256:same", ""},
+		{"unchanged", "sha256:same", "sha256:same", "sha256:keep"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
-			bin := filepath.Join(dir, "bin")
-			if err := os.Mkdir(bin, 0700); err != nil {
-				t.Fatal(err)
+			bin, tags := filepath.Join(dir, "bin"), filepath.Join(dir, "tags")
+			for _, d := range []string{bin, tags} {
+				if err := os.Mkdir(d, 0700); err != nil {
+					t.Fatal(err)
+				}
 			}
-			calls, state := filepath.Join(dir, "calls"), filepath.Join(dir, "built")
-			docker := "#!/bin/sh\necho \"$*\" >> " + calls + "\n" +
-				"case \"$*\" in\n" +
-				"  *buildx*) touch " + state + " ;;\n" +
-				"  *'image inspect'*) if [ -f " + state + " ]; then id='" + c.after + "'; else id='" + c.before + "'; fi\n" +
-				"    [ -n \"$id\" ] || exit 1; case \"$*\" in *Os*) echo \"$id linux/amd64\";; *) echo \"$id\";; esac ;;\n" +
+			put := func(tag, id string) {
+				if id == "" {
+					return
+				}
+				if err := os.WriteFile(filepath.Join(tags, tag), []byte(id), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			put("local", c.before)
+			if c.name == "unchanged" {
+				put("previous", c.previous)
+			}
+			docker := "#!/bin/sh\nT=" + tags + "\n" +
+				"resolve() { n=${1#factory-dashboard:}; if [ -f \"$T/$n\" ]; then cat \"$T/$n\"; return; fi\n" +
+				"  for f in \"$T\"/*; do [ -f \"$f\" ] && [ \"$(cat \"$f\")\" = \"$1\" ] && { echo \"$1\"; return; }; done; return 1; }\n" +
+				"while [ \"${1#--}\" != \"$1\" ]; do shift 2; done\n" +
+				"case \"$1 $2\" in\n" +
+				"  'buildx build') printf %s '" + c.after + "' > \"$T/local\" ;;\n" +
+				"  'image inspect') id=$(resolve \"$3\") || exit 1; case \"$*\" in *Os*) echo \"$id linux/amd64\";; *) echo \"$id\";; esac ;;\n" +
+				"  tag\\ *) id=$(resolve \"$2\") || { echo 'No such image' >&2; exit 1; }; printf %s \"$id\" > \"$T/${3#factory-dashboard:}\" ;;\n" +
+				"  rmi\\ *) rm -f \"$T/${2#factory-dashboard:}\" ;;\n" +
 				"esac\nexit 0\n"
 			stubs := map[string]string{"docker": docker, "go": "#!/bin/sh\nexit 0\n", "file": "#!/bin/sh\nexit 0\n"}
 			for tool, body := range stubs {
@@ -207,13 +227,15 @@ func TestDockerLocalBuildKeepsOutgoingImage(t *testing.T) {
 			cmd := exec.Command(sh, "docker-local.sh", "build")
 			cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "TMPDIR=" + dir}
 			out, err := cmd.CombinedOutput()
-			got, _ := os.ReadFile(calls)
 			if err != nil {
 				t.Fatalf("build: %v: %s", err, out)
 			}
-			tagged := strings.Contains(string(got), "tag sha256:")
-			if c.want == "" && tagged || c.want != "" && !strings.Contains(string(got), c.want) {
-				t.Fatalf("want %q, docker calls:\n%s", c.want, got)
+			got, _ := os.ReadFile(filepath.Join(tags, "previous"))
+			if string(got) != c.previous {
+				t.Fatalf("previous = %q, want %q; output:\n%s", got, c.previous, out)
+			}
+			if _, err := os.Stat(filepath.Join(tags, "outgoing")); err == nil {
+				t.Fatalf("the temporary outgoing tag was left behind; output:\n%s", out)
 			}
 		})
 	}
