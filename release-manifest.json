@@ -1569,6 +1569,11 @@
       "sha256": "496b3b5908bba03fffaa0eb94a5df1442ff69ba4c016a8d9997ee3aac79c255d"
     },
     {
+      "path": "runtime/storage/internal/api/metadata_outage_test.go",
+      "component": "storage",
+      "sha256": "30c0fe0ad96171e1089b2bd5862865c0b7d47c892417ffecad95aed35728931e"
+    },
+    {
       "path": "runtime/storage/internal/api/observability_test.go",
       "component": "storage",
       "sha256": "2aa24da7b9b12a6307caf7a4156718aa16602ec8e5ebcf60cfc0c2381252d042"
@@ -4861,12 +4866,12 @@
     {
       "path": "work/AGENDA.md",
       "component": "core",
-      "sha256": "1dcb0ae3674e772e0e370e4903bcd3a36d4168a9da458c904775d489ca2c14e7"
+      "sha256": "3d6d2e9630b942367e27c1aa2d2645633895bfe3a5205e7a1700ba4cfa5da86d"
     },
     {
       "path": "work/CTO-RESEARCH.md",
       "component": "core",
-      "sha256": "808ce0011ac152d7386a722f8024e6064c1c6d181f70dc5f4614534e12fb3aa3"
+      "sha256": "09e55cc52acb05b696ce1318841850e7f60ff58e657bb1e555db757d299995c9"
     }
   ],
   "alpha_acceptance": {
