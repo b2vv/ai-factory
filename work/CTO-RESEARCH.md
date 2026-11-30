@@ -1,7 +1,8 @@
 # CTO research — pre-implementation briefing
 
-**Date:** 2026-11-24 · **Base commit:** e7cdc70 · **Local state:** clean apart from an untracked local evidence directory
-(not part of the release). Freshness gate: compare `git log --oneline e7cdc70..HEAD` and `git status --short`.
+**Date:** 2026-11-30 · **Base commit:** f9603cf · **Local state:** clean (gitignored owner workspace only, not part of
+the release). Freshness gate: compare `git log --oneline f9603cf..HEAD` and `git status --short`.
+Rebuilt from e7cdc70 after 21 commits that touched skills, the storage capacity path, the dashboard and the tests.
 
 This file is a cache of primary sources. When it disagrees with a cited source, the source governs; rewrite this file.
 
@@ -10,19 +11,20 @@ This file is a cache of primary sources. When it disagrees with a cited source, 
 AI Factory is a portable toolkit for working with AI coding agents (Claude Code, Codex): skills, a task workflow and
 local helper tools, distributed as a verified release package and installed once per machine as a *managed kit*
 that projects connect to (README.md "How projects connect"). Release 0.9.0, status
-`ALPHA_EXPERIMENTAL_UNTAGGED_CODEX_EVENT_SUBSET`, 16 components, 927 manifest files (release-manifest.json).
+`ALPHA_EXPERIMENTAL_UNTAGGED_CODEX_EVENT_SUBSET`, 16 components, 946 manifest files (release-manifest.json).
 The core workflow needs only Python 3.9+; the conversation archive (Go storage server, MongoDB + PostgreSQL),
 capture hooks, dashboard and native handoff are optional components (README.md "Scope and requirements").
-No live P0: the task queue is empty after the kit-move task (e7cdc70; see section 6).
+No live P0: the task queue is empty after the checkout-test fix (f9603cf; see section 6).
 
 **Architectural fact #1 — the checkout is not what agents run.** Agents and connected projects use the *installed
 kit* at its stable root, never this repository. A source change reaches them only through: commit → `git archive` →
 `tools/export_release.py` → `tools/verify_release.py` → `kit.py update --package P --root K` with the **complete**
 component list (a partial list is a removal) → re-plan NOOP (docs/managed-kit-connections.md; README.md "Update the kit
-once"). Corollary: several test suites treat their own tree as a release package (every file must be listed in the
-manifest, no symlinks), so they fail in a working checkout that holds untracked files or `node_modules` symlinks and
-pass only inside an exported package (tools/kit.py:120-134 `payload`; tests/collection/test_collection.py:7-9).
-Run the full suite inside the exported package.
+once"). Corollary: the installer refuses any tree that is not a clean package (every file listed, no symlinks;
+tools/kit.py:120-134 `payload`). Tests that read the whole tree therefore run on a *package view* of manifest-listed
+files when they run in a checkout: the runner builds one (tools/run_tests.py:80-89) and the in-place whole-package
+tests call `package_root` (tools/package_view.py:41). A raw-checkout export still refuses `runtime/dashboard/node_modules`
+symlinks by design; deliver from `git archive`.
 
 ## 2. Product
 
@@ -32,7 +34,8 @@ Run the full suite inside the exported package.
 | Who uses it | One owner running several projects on one machine through one kit | README.md "Keep several projects on one toolkit" |
 | Delivery | Release package (manifest + checksums) installed by `tools/kit.py install/update/rollback` into a managed root | docs/managed-kit-connections.md; tools/kit.py |
 | Project connection | Managed block in the project's gitignored `AGENTS.local.md` (+ `CLAUDE.local.md` import), one project list in the kit | tools/connect-project.py; tools/projects.py |
-| Skills | 78 SKILL.md files in a grouped tree (plan/deliver/arch/git/crg/ship/utils/pt + top-level) | `find skills -name SKILL.md` |
+| Skills | 82 SKILL.md files in a grouped tree (plan/deliver/arch/git/crg/ship/utils/pt + top-level), including the adversarial review set (adversarial, colosseum, debate, court) and the `ask-factory` router that names every kit skill | `find skills -name SKILL.md`; tests/collection/test_ask_factory_router.py |
+| Project status | Agents publish task status and an open-task queue to a local dashboard; a Stop hook reminds once per new HEAD; an optional share container exposes a login-protected status view through an operator-chosen HTTPS tunnel | rules/agent-entry.md §7; tools/dashboard_reminder.py:2; runtime/dashboard/docker-local.sh:5 |
 | Optional archive | Storage server keeps original records in MongoDB; PostgreSQL is a derived search index; capture and search use separate project-scoped access | README.md "Optional archive"; runtime/storage/TAKEOVER-CONTRACT.md |
 | Platform | POSIX/macOS documented; Windows unsupported | release-manifest.json `platform` |
 
@@ -40,10 +43,10 @@ Run the full suite inside the exported package.
 
 | Area | What lives there | Source |
 |---|---|---|
-| `tools/` | Installer and kit operations: kit.py (install/update/rollback/move dispatch), projects.py (one project list), connect-project/capture/handoff, instruction_update/capture_update (registrations), kit_move.py, export/verify, run_tests.py — ~5.8k lines Python, stdlib only | `wc -l tools/*.py` |
+| `tools/` | Installer and kit operations: kit.py (install/update/rollback/move dispatch), projects.py (one project list), connect-project/capture/handoff, instruction_update/capture_update (registrations), kit_move.py, project_archive/project_dashboard/dashboard_reminder, package_view, export/verify, run_tests.py — ~6.4k lines Python, stdlib only | `wc -l tools/*.py` |
 | `skills/`, `rules/`, `ai-factory/` | Skill bodies, cross-project rules, workflow docs; delivered as kit components, discovered globally through skill symlinks | README.md; tools/connect-skills.sh |
 | `runtime/storage` | Go archive server: wal, ingest, budget ledger, control, archive, search, summary, api … (~20k non-test lines) | `ls runtime/storage/internal` |
-| `runtime/dashboard` | Go server + React UI bundled with esbuild; reads a private feed and a generated projects file | runtime/dashboard/package.json; tools/project_dashboard.py |
+| `runtime/dashboard` | Go server + React UI bundled with esbuild; reads a private feed and a generated projects file; a record older than 48 h or behind HEAD shows as Stale with its last known stages | runtime/dashboard/package.json; feed.go:24, :278; tools/project_dashboard.py |
 | `runtime/web-to-md`, `runtime/session-size*`, `runtime/scanners` | HTML→Markdown helper (Go); native handoff/session-size guard; optional scanners | runtime/README.md |
 
 Seams and what crosses them:
@@ -55,13 +58,15 @@ Seams and what crosses them:
 | kit → project | managed block (kit path, entry rules, routes, work/ layout, dashboard pointer) | tools/connect-project.py `build_block` |
 | registration records | capture/handoff/instruction records bind host files by sha256 and the kit by `kit_identity`; drift blocks | tools/connect-capture.py `current`; tools/instruction_update.py `fingerprint` |
 | agent → storage server | loopback HTTP, per-project grants; capture writes the WAL, the budget ledger reserves before writes | runtime/storage/internal/api/api.go; internal/budget/ledger.go |
+| capture admission → capacity | admission reads a cached capacity measurement refreshed off the request path; a failed or too old measurement still refuses capture (fail-closed) | runtime/storage/internal/budgetenv/environment.go:305-404; api.go:112 |
+| project → archive | joining the archive grants capture consent for both providers (claude-code, codex-hook-v2) | tools/project_archive.py:22, :168 |
 
 ## 4. Infrastructure and delivery
 
 | Question | Answer | Source |
 |---|---|---|
 | CI | None in the repository (no `.github/`); all checks are local | `ls .github` |
-| Test entry | `python3 tools/run_tests.py [--suite all|storage|dashboard|web-to-md]`: Python suites per directory, Go suites, dashboard node tests | tools/run_tests.py:12, :80 |
+| Test entry | `python3 tools/run_tests.py [--suite all|storage|dashboard|web-to-md]`: Python suites per directory on a package view, Go suites, dashboard node tests; `--in-place` runs on the checkout | tools/run_tests.py:12, :80-89 |
 | Release integrity | `tools/verify_collection.py` (provenance/source-map hashes), `tools/verify_release.py` (package), manifest + checksums must match bytes | AGENTS.md; tools/verify_*.py |
 | Storage image | Digest-pinned OCI build (`deploy/oci/build-and-verify.sh`); integration (`deploy/test/run-integration.sh`) and process e2e (`deploy/test/e2e-process.sh`) need Docker | runtime/storage/deploy/oci/Dockerfile:1-12 |
 | Kit live state | `kit.py update` prints a per-project report (OK / NEEDS_REPAIR / PROBLEM) | tools/kit.py `project_report`; tools/projects.py `check_projects` |
@@ -82,11 +87,13 @@ Seams and what crosses them:
 |---|---|---|
 | Storage alpha | Whole-storage independent review BLOCKED; no automatic WAL reclaim | runtime/storage/TAKEOVER-CONTRACT.md:4; release-manifest.json `alpha_acceptance` |
 | Host acceptance | Native discovery/invocation and global activation NOT_TESTED / NOT_RUN | release-manifest.json `host_acceptance`, `independent_review` |
-| Checkout vs package tests | Package-as-tree suites fail in a dirty checkout (untracked files, `runtime/dashboard/node_modules` symlinks); session-size-docker tests fail when TMPDIR is under a symlinked path | section 1; tools/kit.py:126 |
-| Known flaky test | `test_parallel_invocations_do_not_collide` (session-size-docker) fails under full-suite load, passes alone | ⚠️ unverified as a recorded debt item; observed in recent full runs |
+| Checkout vs package tests | Resolved for tests (runner package view 9e82752; in-place whole-package tests f9603cf). A raw-checkout export or verify still refuses node_modules symlinks, by design | section 1; tools/package_view.py:41 |
+| Load-sensitive tests | Under a full run, session-size-docker timing limits fail by small margins (6.2 s vs 6 s) and the capture queue suite once stopped with no summary; each passes alone | task records kept outside the repository (latest full runs, 29–30.11); tests/session-size-docker |
 | Outage recovery scope | Capture recovers after a Mongo outage on the legacy ingest path; the metadata (archive-source-v2) path was not exercised by the e2e | commit 2775134; runtime/storage/internal/ingest/ingest.go |
 | Kit move | `kit.py move` proven on fixtures and in a closed sandbox; never run against a live kit; Codex hook trust and dashboard restarts stay manual | commit e7cdc70; docs/managed-kit-connections.md |
-| Shared settings file | Capture and handoff registrations both record the signature of the same Claude settings file; re-registering one may make the other report drift | ⚠️ unverified (code reading of tools/connect-capture.py `current` and tools/connect-handoff.py `current`) |
+| Capacity under sustained slowness | Admission uses the last good measurement for a bounded time; under sustained measurement timeouts it refuses capture again (conservative, accepted) | runtime/storage/internal/budgetenv/environment.go:305-404 |
+| Untested live behaviour of new skills | The adversarial review skills have never run a live multi-agent session; the new visual-viewport facts have no automated real-browser test (simulator checks only) | skills/colosseum/SKILL.md; skills/ui-measurements/references/contract.md; task records kept outside the repository |
+| Dashboard freshness depends on agents | Publishing is an agent instruction plus a Stop reminder; projects that commit without publishing show Stale cards | rules/agent-entry.md §7; tools/dashboard_reminder.py |
 | Translation provenance | Full source-bound verification of translated skills needs an external, hash-authenticated history baseline; a package hash check alone is not semantic equivalence (`REQUIRED_EXTERNAL_REVIEW` is an enduring requirement) | PROVENANCE.md:104 |
 
-Unverified claims: 3 (labelled ⚠️).
+Unverified claims: 1 (labelled ⚠️).

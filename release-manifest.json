@@ -4861,12 +4861,12 @@
     {
       "path": "work/AGENDA.md",
       "component": "core",
-      "sha256": "19d6c224cb6544c34cf6cc3728c47a9d8d7f514bead2fed39f621f070890d454"
+      "sha256": "1dcb0ae3674e772e0e370e4903bcd3a36d4168a9da458c904775d489ca2c14e7"
     },
     {
       "path": "work/CTO-RESEARCH.md",
       "component": "core",
-      "sha256": "a48c7066f0aa7655a6987dc321625f62131f29c3b65d51e06c777fe83485ab42"
+      "sha256": "808ce0011ac152d7386a722f8024e6064c1c6d181f70dc5f4614534e12fb3aa3"
     }
   ],
   "alpha_acceptance": {
