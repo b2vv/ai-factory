@@ -158,6 +158,10 @@ func TestDockerLocalUsesTheChosenEngine(t *testing.T) {
 	if err != nil || strings.Contains(out, "--context") || !strings.Contains(out, "run --detach") {
 		t.Fatalf("default engine: %v: %s", err, out)
 	}
+	// The share container must come back after a Docker or host restart, like the main service (2026-11-30).
+	if !strings.Contains(out, "--name factory-dashboard-share --restart unless-stopped") {
+		t.Fatalf("share restart policy: %s", out)
+	}
 	out, err = run("DASHBOARD_DOCKER_CONTEXT=partner-engine")
 	if err != nil || strings.Count(out, "--context partner-engine ") < 2 {
 		t.Fatalf("chosen engine: %v: %s", err, out)

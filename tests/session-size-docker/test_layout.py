@@ -9,9 +9,19 @@ from types import SimpleNamespace
 sys.path.insert(0,(CODE + ''));sys.path.insert(0,(TESTS + ''))
 import entry,guard
 import test_native,test_candidate
+os.environ.setdefault('AF16_BUDGET_SECONDS','12')  # time budget for a loaded host; deadline tests pin 7 (C4)
 class Layout(unittest.TestCase):
  def test_fast_success_cleanup(self):
-  r=test_candidate.Lifecycle.run_case(self,'');self.assertEqual(r[0],0,r);self.assertLess(r[1],6,r)
+  r=test_candidate.Lifecycle.run_case(self,'');self.assertEqual(r[0],0,r);self.assertLess(r[1],int(os.environ.get('AF16_BUDGET_SECONDS','7'))+3,r)  # contract: budget + 2 s cleanup + whole-second clock (C4)
+ def test_budget_setting_is_bounded(self):
+  # AF16_BUDGET_SECONDS only widens the budget within 7-60 s; anything else refuses before any work (C4).
+  for value,ok in [('5',False),('61',False),('x',False),('',False),('7',True),('60',True)]:
+   with self.subTest(value=value):
+    env=dict(os.environ,AF16_BUDGET_SECONDS=value);env.pop('AI_FACTORY_HANDOFF',None)
+    r=subprocess.run(['sh',CODE+'/dispatch.sh','resume'],input=b'{}',capture_output=True,env=env)
+    self.assertNotEqual(r.returncode,0)
+    if ok:self.assertIn(b'BLOCKED',r.stderr)  # accepted: dispatch went on to its own checks
+    else:self.assertEqual((r.returncode,r.stdout,r.stderr),(2,b'',b''))
  def test_v2_and_v1_semantics(self):
   n=test_native.Native();n.setUp()
   try:

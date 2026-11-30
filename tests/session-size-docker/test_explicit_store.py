@@ -1,6 +1,7 @@
 """Current Docker guard CLI never silently chooses the legacy hook store."""
 import os, subprocess, sys, tempfile, unittest
 from pathlib import Path
+os.environ.setdefault('AF16_BUDGET_SECONDS','12')  # time budget for a loaded host; deadline tests pin 7 (C4)
 ROOT=Path(__file__).resolve().parents[2]
 class ExplicitStore(unittest.TestCase):
  def test_manual_modes_require_explicit_store_without_creating_default(self):

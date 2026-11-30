@@ -135,7 +135,7 @@
     }
   },
   "independent_review": "AF14/15 and bounded AF16 native pilot ACCEPTED in their exact scopes; stricter packaged Git behavior and final rc3 integration/package review PENDING; global activation NOT_RUN; storage alpha review BLOCKED, not GREEN; owner explicitly accepted limited alpha publication; S1 local extractive source: scoped Spec/Standards ACCEPT with local integration and finite mutation evidence; live calibration PARTIAL, external CI/rollout NOT_TESTED; whole-storage remains BLOCKED.; S1 activation follow-up: independently accepted bounded metadata catch-up and versioned first-enable policy preservation; layered local regression/compatibility and finite affected proof; production operations tracked separately.",
-  "host_acceptance": "NOT_TESTED; no global/project activation",
+  "host_acceptance": "PARTIAL on one owner host (2026-11-30): kit skills linked for global discovery; fresh Claude Code sessions loaded a model-invocable kit skill through the Skill tool and ran a user-invoked kit skill by slash command; Codex native skill invocation and a clean-machine host NOT_TESTED",
   "provenance_file": "provenance/source-map.json",
   "files": [
     {
@@ -391,7 +391,7 @@
     {
       "path": "docs/session-size-docker.md",
       "component": "core",
-      "sha256": "7956ebac5f2c9e90b4ab9eda6c3be8bff4c0d7c8b963e30d0ee30f6441b0da57"
+      "sha256": "df6c43abc9210fd77868630b9adc1a27a68fe0d0487c5342156c4b6b99efc276"
     },
     {
       "path": "docs/session-size.md",
@@ -420,7 +420,7 @@
     },
     {
       "path": "evals/skill-routing/README.md",
-      "sha256": "60fe8cf62cdf5b22eaf65d3ec7cd311a12efd101529072889b699526244ab1be",
+      "sha256": "e23b2d43d7e4a478d6bd76ad3891aa658d559ef7f615e14c3ca492ed489bb39e",
       "component": "core"
     },
     {
@@ -430,7 +430,7 @@
     },
     {
       "path": "evals/skill-routing/results/2026-11-23.json",
-      "sha256": "6f1f5be648f1e2fd3a7af06dfcee80e7f18ca9e9b7c44135c5af158a774a0345",
+      "sha256": "c10d3cfab8e6150ceb818ec996b28404067133b960086e5f186343c3fc9414cc",
       "component": "core"
     },
     {
@@ -680,7 +680,7 @@
     },
     {
       "path": "runtime/dashboard/README.md",
-      "sha256": "48bd49d8c94ab239dd011c60ff48b9cac5f9a39eae6fd240f4d6c2fdc605c428",
+      "sha256": "c595a19839c4c9dd28f4ee358143316fb76bc13e541c5caef786de2cc1e8c6eb",
       "component": "dashboard"
     },
     {
@@ -695,7 +695,7 @@
     },
     {
       "path": "runtime/dashboard/docker-local.sh",
-      "sha256": "21045ab4454399c4322aa50984dc0c4f4c9bb685643f6fb6691c8b61006b94f5",
+      "sha256": "08b0ac7a6d0427bde7dff9899cfb138955069e308d4409370803ed93d5dc9944",
       "component": "dashboard"
     },
     {
@@ -715,7 +715,7 @@
     },
     {
       "path": "runtime/dashboard/hardening_test.go",
-      "sha256": "16af8b1dfa67eb3260aa6514021bfa83dfec019727f099e38bb399634c06e4c4",
+      "sha256": "e6545633f8eacaacae25f62496dd07669482487839987dcaf73551336df6ecfb",
       "component": "dashboard"
     },
     {
@@ -795,7 +795,7 @@
     },
     {
       "path": "runtime/dashboard/ui/app.jsx",
-      "sha256": "014c55792659a9e9f06d11f215b3ef547e170f71cc75555c744bb0cacc91c6ee",
+      "sha256": "76d0c8877e8316dd4a8d1a570f95c1d94844d13c54bf9e40e45648d9a83b383c",
       "component": "dashboard"
     },
     {
@@ -835,7 +835,7 @@
     },
     {
       "path": "runtime/dashboard/ui/style.css",
-      "sha256": "0f27140e5a8b5e8304a5aece7fb89d5f5ccfec271a35c0ba738eeb284d59617d",
+      "sha256": "98fc0847a19acc3fc56101039503d762c24d8600abc6cdc132fc6db07554f7a4",
       "component": "dashboard"
     },
     {
@@ -946,7 +946,7 @@
     {
       "path": "runtime/session-size-docker/dispatch.sh",
       "component": "session-guard-docker",
-      "sha256": "32397182a1690977559332ae1fb001ce98c842fec7130ccf629e246b33fd2de8"
+      "sha256": "8e3fc1d89683b1d86b5b82391552e9e7009556b041cb7830dbb69f576f9970dd"
     },
     {
       "path": "runtime/session-size-docker/entry.py",
@@ -976,7 +976,7 @@
     {
       "path": "runtime/session-size-docker/native.sh",
       "component": "session-guard-docker",
-      "sha256": "e5ecece80064e38b73ff8a4141935c1f19051087a61963db2a90db9a030efc95"
+      "sha256": "bf2af70e66ed62a490ccc777150d7fa3ff53fc777a925ebbb57c55cd22f8efc6"
     },
     {
       "path": "runtime/session-size-docker/preflight.sh",
@@ -991,7 +991,7 @@
     {
       "path": "runtime/session-size-docker/session-key.sh",
       "component": "session-guard-docker",
-      "sha256": "7f28528cbb9c2b989028677e8f301a693ac2289e3070391f8642a8641ef2b8d7"
+      "sha256": "4c22faf7720ce3db56219b032110cb49088ece6aef06f7c8ad6ec185d1a31091"
     },
     {
       "path": "runtime/session-size-docker/validate.py",
@@ -4675,78 +4675,78 @@
     },
     {
       "path": "tests/session-size-docker/test_af_wrapper.py",
-      "sha256": "85f3a389f9c50a1941c3692936b70048e448a32057d5fa8bc745afaed413c38d",
+      "sha256": "c2ba9de3c4ba0ba3d7ceddaffb0f3fb27878f8d0c5c9a4a207406683fbd01b62",
       "component": "core"
     },
     {
       "path": "tests/session-size-docker/test_candidate.py",
       "component": "core",
-      "sha256": "7b30f90a8f48abbd28a3db2319e1b12e66ebabea73fc686ec964b6d210e80ffc"
+      "sha256": "d704c028d72ae262f555ba17135a9ea2847674c692445fdd576f0aa413ef2da9"
     },
     {
       "path": "tests/session-size-docker/test_continuation_flow.py",
       "component": "session-guard-docker",
-      "sha256": "90e043f4241e67fdd9812d72b24e306e35687945816a1a7a5e4680c146a87611"
+      "sha256": "fbb6d682370953c0ca802f0aeb0df3ec247782ca06294050d0b02262656605dc"
     },
     {
       "path": "tests/session-size-docker/test_enrolled.py",
       "component": "core",
-      "sha256": "323f0f41b6bc1ddb76e40328cad54fe116f2dd8448c334ed738adc547957ce25"
+      "sha256": "0c302c287dc421dedf00c7a77d43387e4f585b8dbd50b265ac95c3bfeca82f25"
     },
     {
       "path": "tests/session-size-docker/test_explicit_store.py",
       "component": "session-guard-docker",
-      "sha256": "d9784a867cda248a8b5be9643a5f9acef3c3dcc7fc812609c3cec1d6fc1b142f"
+      "sha256": "ad60a79f37151a51266d8b631c029e28afaed771066060379f8fe47b10c8578d"
     },
     {
       "path": "tests/session-size-docker/test_git_scope.py",
       "component": "core",
-      "sha256": "ad7fd62e8bb59ef917c1f82c43bfd6cb88417001815922b99a94147ef56a008a"
+      "sha256": "852c737ff66fe79f94ef786f299a8b954bf2d40383f8e15cf018829d4869c4fc"
     },
     {
       "path": "tests/session-size-docker/test_guidance.py",
       "component": "core",
-      "sha256": "1862b767a16df08fbfbc8b3719c562637afd806a1610baa496dda992d5cad68a"
+      "sha256": "2acb13f6c572a2db46dd60b1d9df70cfdc8d89f0241c58bd8215883aaf121663"
     },
     {
       "path": "tests/session-size-docker/test_identity.py",
       "component": "core",
-      "sha256": "c9b2a48b9caed1f1848b1fc3e2dea0204947825a11e0989844dd00f960817165"
+      "sha256": "02c8b6f8e1b15b9498ebfb9cab053eb88119adaca38ebd73cc5d2bb1711b8eca"
     },
     {
       "path": "tests/session-size-docker/test_layout.py",
       "component": "core",
-      "sha256": "f09f0a10dde5c25ae499fbe33996e1b53f75cf997a0106165d52c37481064f61"
+      "sha256": "c20e412bcc213c636f586c40c19d3769965834ee17fcf368c9e94ff115ec9737"
     },
     {
       "path": "tests/session-size-docker/test_lifecycle_state.py",
       "component": "core",
-      "sha256": "bebdc4790bd6865b7b4c8189964ba800fa75d375059b0e8e2740408d03592185"
+      "sha256": "e6c546666770f6e90b82368c356c11df242b56c510c01a8ead0cf82fba67971c"
     },
     {
       "path": "tests/session-size-docker/test_manual_route.py",
       "component": "session-guard-docker",
-      "sha256": "a1eec3264edeb633730a966a01aab84eaac8697db625787416052067ae53fdc9"
+      "sha256": "3e49bf4face40eb549924d8a5be22d428eb125dac47cf74bda26ca61604d0990"
     },
     {
       "path": "tests/session-size-docker/test_native.py",
       "component": "core",
-      "sha256": "f0e5660d37564a9aa5244794248bc8f60d39369ef726aafe18086d5cf1a34a73"
+      "sha256": "b214152cad74b8e6b888e1228f64951f543c94e2948749b30de2f33b1cd0b84f"
     },
     {
       "path": "tests/session-size-docker/test_outcome_uncertain.py",
       "component": "session-guard-docker",
-      "sha256": "e9e8d5b7026f83638c83aedab25ffaa1f7487d8808f910ddb91a816cdb643ae8"
+      "sha256": "e6829a661debfc71b1606462764c42c87c05188eb7cf13a000667de5595a7576"
     },
     {
       "path": "tests/session-size-docker/test_resolve.py",
-      "sha256": "33cb844bc841dbf16939218e6b1083ffd0122af478489d4bb79c37389d601466",
+      "sha256": "a964ee03507056b404e0d1488bcfa95d9af19725417ff541d5284b81e00c7dd1",
       "component": "core"
     },
     {
       "path": "tests/session-size-docker/test_store_contract.py",
       "component": "session-guard-docker",
-      "sha256": "26572676ec1312255262e3f92c64f53de746b00f5d6468e867cc75748e25af30"
+      "sha256": "5810effb0ed30c887abcd75bdcfee528b5aa66f866b99f83edbb25f16c225ffa"
     },
     {
       "path": "tests/session-size/test_native.py",
@@ -4766,7 +4766,7 @@
     {
       "path": "tests/ui-measurements/test_browser.py",
       "component": "core",
-      "sha256": "f450c7b5f2925be4ee36bf530a926d087a2e07a0c03566be409ac5c3ba1ad560"
+      "sha256": "e4dda7d9ce3068fba80a522b08816ca4741dbf31240a071d38f2369d36649937"
     },
     {
       "path": "tests/ui-measurements/test_contract_reasons.py",
@@ -4866,12 +4866,12 @@
     {
       "path": "work/AGENDA.md",
       "component": "core",
-      "sha256": "3d6d2e9630b942367e27c1aa2d2645633895bfe3a5205e7a1700ba4cfa5da86d"
+      "sha256": "b04a3baa71e1f302688cc3917efe303832f7b9a5f20b0dba4da1662c5f552552"
     },
     {
       "path": "work/CTO-RESEARCH.md",
       "component": "core",
-      "sha256": "09e55cc52acb05b696ce1318841850e7f60ff58e657bb1e555db757d299995c9"
+      "sha256": "5c1333f78fcb6dfe5a81f2c5a3f35a74e4584ad66a14a89d4ca7c50a74756c8e"
     }
   ],
   "alpha_acceptance": {

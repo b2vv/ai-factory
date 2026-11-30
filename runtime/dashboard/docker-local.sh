@@ -97,7 +97,7 @@ if [ "$action" = share ]; then
   fi
   # $inputs is a fixed, space-separated argument list without user values;
 # $dock and $builder hold only validated names.
-  set -- "$@" --name factory-dashboard-share --no-healthcheck \
+  set -- "$@" --name factory-dashboard-share --restart unless-stopped --no-healthcheck \
     --publish 127.0.0.1:8734:8734 "$image" -container -port 8734 $inputs \
     -share-host "$DASHBOARD_SHARE_HOST" -share-domain "$DASHBOARD_SHARE_DOMAIN"
   if [ "$share_auth" = on ]; then

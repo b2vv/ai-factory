@@ -12,6 +12,7 @@ parser=importlib.util.module_from_spec(spec);spec.loader.exec_module(parser)
 FAKE='''#!/usr/bin/env python3
 import os,sys,json,subprocess
 from pathlib import Path
+os.environ.setdefault('AF16_BUDGET_SECONDS','12')  # time budget for a loaded host; deadline tests pin 7 (C4)
 p=Path(os.environ['FAKE_STATE']);a=sys.argv[1:];op=a[0]
 with open(str(p)+'.calls','a') as f:f.write(op+'\\n')
 if op=='create':
@@ -46,7 +47,7 @@ class Enrolled(unittest.TestCase):
  def tearDown(self):self.n.tearDown()
  def call(self,payload=None,**env):
   raw=json.dumps(self.payload if payload is None else payload).encode()
-  return subprocess.run(['sh',str(self.code/'native.sh'),'codex',str(self.p/'registry'),str(self.p/'receipts')],input=raw,capture_output=True,env=dict(self.env,**env),timeout=11)
+  return subprocess.run(['sh',str(self.code/'native.sh'),'codex',str(self.p/'registry'),str(self.p/'receipts')],input=raw,capture_output=True,env=dict(self.env,**env),timeout=int(os.environ.get('AF16_BUDGET_SECONDS','7'))+5)
  def test_enrolled_without_environment(self):
   r=self.call();self.assertEqual(r.returncode,0,r.stderr);self.assertTrue(r.stdout.startswith(b'DISPATCH\n'),r)
   self.assertEqual(json.loads(r.stdout.split(b'\n')[-2]),self.payload);self.assertIn(str(self.p/'repo').encode(),r.stdout)

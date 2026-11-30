@@ -6,7 +6,10 @@ case "$host" in claude|codex) ;;*) exit 2;;esac
 case $0 in /*) code=${0%/*};;*) code=$PWD/${0%/*};;esac
 start=${AF16_EVENT_STARTED-}
 case "$start" in ''|*[!0-9]*) exit 2;;esac
-deadline=$((start+7));cleanup_end=$((start+9))
+# AF16_BUDGET_SECONDS (7-60, default 7) widens the time budget for slow hosts and tests; the cleanup
+# reserve stays 2 s after the deadline.
+budget=${AF16_BUDGET_SECONDS-7};case "$budget" in ''|*[!0-9]*) exit 2;;esac;[ "${#budget}" -le 2 ] && [ "$budget" -ge 7 ] && [ "$budget" -le 60 ] || exit 2
+deadline=$((start+budget));cleanup_end=$((deadline+2))
 identity_dir=$(mktemp -d "$work/identity.XXXXXXXX") || exit 2
 suffix=${identity_dir##*.};rmdir "$identity_dir"
 name=ai-factory-$host-parser-$suffix;created=0;active=;timer=;command_limit=

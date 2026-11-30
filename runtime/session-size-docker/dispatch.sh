@@ -4,7 +4,10 @@ set -eu
 now=$(date +%s);start=${AF16_EVENT_STARTED-$now}
 case "$start" in ''|*[!0-9]*) exit 2;;esac
 [ "${#start}" -le 10 ] && [ "$start" -le "$now" ] || exit 2
-deadline=$((start+7));cleanup_end=$((start+9))
+# AF16_BUDGET_SECONDS (7-60, default 7) widens the time budget for slow hosts and tests; the cleanup
+# reserve stays 2 s after the deadline.
+budget=${AF16_BUDGET_SECONDS-7};case "$budget" in ''|*[!0-9]*) exit 2;;esac;[ "${#budget}" -le 2 ] && [ "$budget" -ge 7 ] && [ "$budget" -le 60 ] || exit 2
+deadline=$((start+budget));cleanup_end=$((deadline+2))
 mode=${1-};[ "$#" -gt 0 ] && shift
 pointer=${AI_FACTORY_HANDOFF-}
 if [ "$mode" = optional ]; then

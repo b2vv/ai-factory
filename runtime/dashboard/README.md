@@ -83,6 +83,9 @@ revisions, evidence sources, or the full dashboard assets. The normal Dashboard
 remains on port 8732 without a login. **Never point a share tunnel at port 8732.**
 Use any HTTPS tunnel or share service you trust (for example Kiri Share,
 Cloudflare Tunnel or ngrok); set its hostname and domain in `share.env`.
+The share container uses restart policy `unless-stopped`, so it returns after a Docker or host restart;
+stop it (`docker stop factory-dashboard-share`) to end sharing. A tunnel that issues a new random hostname
+after a restart needs the `*` form of the share host below.
 
 The share listener is closed by default. With `DASHBOARD_SHARE_AUTH=off`
 (or omitted), all requests on it return 403, including requests that carry

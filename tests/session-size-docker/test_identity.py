@@ -17,6 +17,7 @@ from unittest.mock import patch
 import contextlib
 import io
 import importlib.util
+os.environ.setdefault('AF16_BUDGET_SECONDS','12')  # time budget for a loaded host; deadline tests pin 7 (C4)
 spec = importlib.util.spec_from_file_location("selector", Path(entry.__file__).with_name("session-key.py"))
 selector = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(selector)

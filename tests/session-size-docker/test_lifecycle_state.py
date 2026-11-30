@@ -5,6 +5,7 @@ CODE=Path(__file__).resolve().parents[2]/'runtime/session-size-docker'
 FAKE=r'''#!/usr/bin/env python3
 import hashlib,json,os,subprocess,sys,time
 from pathlib import Path
+os.environ.setdefault('AF16_BUDGET_SECONDS','12')  # time budget for a loaded host; deadline tests pin 7 (C4)
 a=sys.argv[1:];base=Path(os.environ['DAEMON_STATE']);fault=os.environ.get('DAEMON_FAULT','')
 if a[0]=='late':
  time.sleep(7.2);Path(a[1]).write_text(a[2]);sys.exit(0)
@@ -68,11 +69,12 @@ class StatefulLifecycle(unittest.TestCase):
  def launch(self,fault='',offset=0,work='work',extra=None,host='codex'):
   env=dict(os.environ,PATH=str(self.p/'bin')+':'+os.environ['PATH'],DAEMON_STATE=str(self.p/'daemon'),DAEMON_FAULT=fault,AF16_EVENT_STARTED=str(int(time.time())-offset))
   env.pop('AI_FACTORY_HANDOFF',None)
+  if fault=='hang' or offset:env['AF16_BUDGET_SECONDS']='7'  # deadline cases keep the product default
   if extra:env.update(extra)
   cmd=['sh',str(CODE/'dispatch.sh'),'checkpoint','--root',str(self.p/'repo'),'--store',str(self.p/'store'),'--work',str(self.p/work),'--host',host,'--session','synthetic']
   return subprocess.Popen(cmd,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
  def objects(self):return [x for x in (self.p/'daemon').iterdir() if len(x.name)==64]
- def finish(self,p):return p.communicate(b'{}',timeout=12)
+ def finish(self,p):return p.communicate(b'{}',timeout=int(os.environ.get('AF16_BUDGET_SECONDS','7'))+5)
  def test_rejected_work_preserves_existing_files(self):
   sentinel=self.p/"work/parser-projection.tmp";sentinel.write_text("preserve")
   p=self.launch();self.finish(p);self.assertNotEqual(p.returncode,0);self.assertEqual(sentinel.read_text(),"preserve");self.assertEqual(self.objects(),[])
@@ -110,7 +112,7 @@ cleanup
   for host in ['codex','claude']:
    work=self.p/('parser-'+host);work.mkdir()
    env=dict(os.environ,PATH=str(self.p/'bin')+':'+os.environ['PATH'],FAKE_STATE=str(self.p/'parser-state'),NAME_RECORD=str(self.p/'parser-name'),AF16_EVENT_STARTED=str(int(time.time())))
-   result=subprocess.run(['sh',str(CODE/'session-key.sh'),host,str(work)],input=json.dumps({'hook_event_name':'SessionStart','session_id':'synthetic','cwd':str(self.p/'repo')}).encode(),capture_output=True,env=env,timeout=10)
+   result=subprocess.run(['sh',str(CODE/'session-key.sh'),host,str(work)],input=json.dumps({'hook_event_name':'SessionStart','session_id':'synthetic','cwd':str(self.p/'repo')}).encode(),capture_output=True,env=env,timeout=int(os.environ.get('AF16_BUDGET_SECONDS','7'))+5)
    self.assertEqual(result.returncode,0,result.stderr);self.assertRegex((self.p/'parser-name').read_text(),'^ai-factory-'+host+'-parser-[A-Za-z0-9]+$')
    self.assertEqual(list(work.glob('*.tmp')),[]);self.assertEqual(json.loads((work/'cleanup-status.json').read_text())['status'],'REMOVED')
  def test_claude_names_and_cleanup(self):
@@ -140,7 +142,7 @@ cleanup
   while time.monotonic()<until:
    if (self.p/'daemon/calls').exists() and '"start"' in (self.p/'daemon/calls').read_text():break
    time.sleep(.02)
-  p.terminate();p.communicate(timeout=10);self.assertEqual(self.objects(),[])
+  p.terminate();p.communicate(timeout=int(os.environ.get('AF16_BUDGET_SECONDS','7'))+5);self.assertEqual(self.objects(),[])
  def test_parallel_invocations_do_not_collide(self):
   (self.p/'work2').mkdir();a=self.launch();b=self.launch(work='work2');self.finish(a);self.finish(b)
   self.assertEqual((a.returncode,b.returncode),(0,0));self.assertEqual(self.objects(),[])

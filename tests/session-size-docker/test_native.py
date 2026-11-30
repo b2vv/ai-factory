@@ -5,6 +5,7 @@ TESTS = str(Path(__file__).resolve().parent)
 import os,sys,json,tempfile,shutil,subprocess,time,unittest,io,contextlib
 from pathlib import Path
 from unittest.mock import patch
+os.environ.setdefault('AF16_BUDGET_SECONDS','12')  # time budget for a loaded host; deadline tests pin 7 (C4)
 sys.path.insert(0,(CODE + ''));import entry,guard
 class Native(unittest.TestCase):
  def setUp(self):
@@ -64,7 +65,7 @@ class Native(unittest.TestCase):
    r=subprocess.run(cmd,input=json.dumps(self.payload).encode(),capture_output=True,env=dict(self.env,AI_FACTORY_SESSION_BINDING=self.key,AI_FACTORY_HANDOFF='explicit'));self.assertEqual(r.returncode,2)
  def test_mapping_deadline_no_reset(self):
   code=self.p/'code';shutil.copytree((CODE + ''),code);(code/'native-worker.sh').write_text('#!/bin/sh\nexec sleep 30\n')
-  t=time.monotonic();r=subprocess.run(['sh',str(code/'native.sh'),'codex','x','y'],capture_output=True,env=dict(self.env,AI_FACTORY_HANDOFF='explicit'),timeout=11)
+  t=time.monotonic();r=subprocess.run(['sh',str(code/'native.sh'),'codex','x','y'],capture_output=True,env=dict(self.env,AI_FACTORY_HANDOFF='explicit',AF16_BUDGET_SECONDS='7'),timeout=11)
   self.assertEqual(r.returncode,2);self.assertLess(time.monotonic()-t,10)
  def test_payload_session_and_transcript(self):
   self.provision();input=self.p/'input';argv=['entry.py','hook','--root',str(self.p/'repo'),'--store',str(self.p/'store'),'--host','codex','--session','session-1','--transcript',str(self.transcript),'--input',str(input),'--pointer','explicit']

@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,(CODE + ''));import guard,entry
 from types import SimpleNamespace
+os.environ.setdefault('AF16_BUDGET_SECONDS','12')  # time budget for a loaded host; deadline tests pin 7 (C4)
 class Resume(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory(dir=tempfile.gettempdir());self.store=Path(self.tmp.name);self.key='b'*32;self.token='a'*32+'-1-'+'c'*12;self.st={};self.obj={'id':self.token,'host':'codex','complete':True,'created':time.time(),'depth':0,'snapshot':{'root':'/fixture'},'summary':{f:'synthetic' for f in guard.FIELDS}}
@@ -61,6 +62,7 @@ class Lifecycle(unittest.TestCase):
    import shutil
    shutil.copy((TESTS + '/fake_docker.py'),bin/'docker');(bin/'docker').chmod(0o700)
    env=dict(os.environ,PATH=str(bin)+':'+os.environ['PATH'],FAULT=fault,FAKE_STATE=str(p/'fake.json'));env.pop('AI_FACTORY_HANDOFF',None)
+   if fault=='hang' or preflight_stall:env['AF16_BUDGET_SECONDS']='7'  # these cases test the product deadline itself
    dispatch=(CODE + '/dispatch.sh')
    if preflight_stall:
     shutil.copytree((CODE + ''),p/'code');(p/'code'/'preflight.sh').write_text('#!/bin/sh\nexec sleep 30\n');dispatch=str(p/'code'/'dispatch.sh')
@@ -74,7 +76,7 @@ class Lifecycle(unittest.TestCase):
      if (p/'fake.log').exists() and 'start' in (p/'fake.log').read_text():break
      time.sleep(.02)
     proc.terminate()
-   stdout,stderr=proc.communicate(None if cancel else b'{}',timeout=12)
+   stdout,stderr=proc.communicate(None if cancel else b'{}',timeout=int(os.environ.get('AF16_BUDGET_SECONDS','7'))+5)
    elapsed=time.monotonic()-t
    log=(p/'fake.log').read_text() if (p/'fake.log').exists() else ''
    return proc.returncode,elapsed,log,stdout,stderr

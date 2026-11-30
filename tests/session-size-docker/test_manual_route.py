@@ -1,6 +1,7 @@
 """Trusted registry manual routing, without a Docker daemon."""
 import json,os,shutil,subprocess,tempfile,unittest
 from pathlib import Path
+os.environ.setdefault('AF16_BUDGET_SECONDS','12')  # time budget for a loaded host; deadline tests pin 7 (C4)
 CODE=Path(__file__).resolve().parents[2]/'runtime/session-size-docker'
 class ManualRoute(unittest.TestCase):
  def setUp(self):

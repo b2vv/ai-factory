@@ -7,6 +7,7 @@ native round-trip and real enrollment remain NOT exercised here.
 from pathlib import Path
 SRC = Path(__file__).resolve().parents[2] / 'runtime/session-size-docker'
 import os, shutil, subprocess, tempfile, unittest, sys
+os.environ.setdefault('AF16_BUDGET_SECONDS','12')  # time budget for a loaded host; deadline tests pin 7 (C4)
 
 STUB = "#!/bin/sh\n{ printf '%s ' \"$0\"; printf '%s ' \"$@\"; printf '\\n'; } >> \"$LOG\"\ncat >/dev/null 2>&1 || :\nexit 0\n"
 

@@ -35,7 +35,9 @@ Do not globally replace legacy monitoring with this profile for unbound sessions
 Containers use non-root caller UID/GID, network-none, read-only rootfs, cap-drop ALL,
 no-new-privileges, 2 CPU/2 GiB/no extra swap/128 PIDs, bounded tmpfs and exact mounts.
 A native event shares 7 seconds work/9 seconds total including cleanup; host hook
-timeout is 10 seconds. Docker must be available and cached exact images must exist.
+timeout is 10 seconds. `AF16_BUDGET_SECONDS` (7-60, default 7) widens the work budget
+for tests and manual runs on a slow host, keeping the 2-second cleanup reserve; a hook registration must not
+set it, because the host would stop the hook at 10 seconds first. Docker must be available and cached exact images must exist.
 Command output and metadata receipts remain private. Resource/daemon failures are
 not converted to successful monitoring.
 

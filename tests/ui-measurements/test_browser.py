@@ -26,6 +26,36 @@ class BrowserMeasurements(unittest.TestCase):
    if artifact:
     out=Path(artifact);self.assertTrue(out.is_absolute() and out.is_dir());(out/(self.id().split('.')[-1]+'-'+str(width)+'.json')).write_text(json.dumps({'helper_sha256':hashlib.sha256(script.encode()).hexdigest(),'browser':'configured Chrome headless, synthetic child frame','result':result},indent=2)+'\n')
    return result
+ def observe_top(self,checks,body,extra=''):
+  """Run the helper in the top frame of a real browser (the child-frame harness above reports no visual box)."""
+  config={'context':{'revision':'synthetic-r1','state':'ready','fixture':'layout-v1','evidence':'fixture:rendered','route':'','settled':True},'checks':checks}
+  with tempfile.TemporaryDirectory() as tmp:
+   p=Path(tmp).resolve();script=HELPER.read_text()
+   driver="""window.onload=async()=>{await document.fonts.ready;const config=JSON.parse(CONFIG);config.context.route=location.pathname;const measure=Function(SOURCE+';return measureUI;')();EXTRA;const out=document.getElementById('result');try{out.textContent=JSON.stringify({report:measure(config),scrollY:scrollY,innerHeight:innerHeight});}catch(e){out.textContent=JSON.stringify({error:e.message});}};""".replace('CONFIG',json.dumps(json.dumps(config))).replace('SOURCE',json.dumps(script)).replace('EXTRA',extra)
+   f=p/'fixture.html';f.write_text('<!doctype html><meta charset=utf-8><style>body{margin:0}</style><pre id="result" style="position:absolute;left:-9999px"></pre>'+body+'<script>'+driver.replace('</script',r'<\/script')+'</script>')
+   r=subprocess.run([self.chrome,'--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--user-data-dir='+str(p/'profile'),'--virtual-time-budget=2000','--window-size=390,844','--dump-dom',f.as_uri()],capture_output=True,text=True,timeout=25)
+   self.assertEqual(r.returncode,0,r.stderr[-1000:]);match=re.search(r'<pre id="result"[^>]*>(.*?)</pre>',r.stdout,re.S);self.assertIsNotNone(match,r.stdout[-1000:]);result=json.loads(html.unescape(match[1]))
+   self.assertNotIn('error',result);return result
+ def test_visual_viewport_and_focus_facts_in_a_real_browser(self):
+  # C4/C13: the visual-viewport box, per-element inside/outside and the focused element come from a real
+  # browser, not only from node fakes. No keyboard exists here, so this proves the facts, not a keyboard-open state.
+  body='<div style="height:3000px;position:relative"><input id="field" style="position:absolute;top:400px;left:10px;width:200px;height:30px;font-size:16px"><button id="act" style="position:absolute;top:2500px;left:10px;width:200px;height:40px">Send</button></div>'
+  checks=[{'id':n,'kind':'style','selector':'#'+n,'properties':['font-size']} for n in ['field','act']]
+  r=self.observe_top(checks,body,extra="scrollTo(0,300);document.getElementById('field').focus({preventScroll:true})")
+  report=r['report'];vis=report['actual']['viewport']['visual']
+  self.assertEqual(report['actual']['frame'],'top');self.assertIsNotNone(vis,report['actual']['viewport'])
+  self.assertEqual(vis['scale'],1);self.assertTrue(vis['offsetAgrees'],vis)
+  self.assertEqual((vis['box']['top'],vis['box']['left']),(0,0));self.assertEqual(vis['box']['bottom'],vis['height'])
+  self.assertEqual(r['scrollY'],300)
+  self.assertEqual([c['elements'][0]['inVisualViewport'] for c in report['checks']],['inside','outside'])
+  active=report['actual']['activeElement']
+  self.assertEqual((active['tag'],active['editable'],active['inVisualViewport'],active['matches']),('input',True,'inside',['field']))
+  self.assertEqual(active['rect']['y'],100)
+  self.assertNotIn('"PASS"',json.dumps(report))
+  r=self.observe_top(checks,body,extra="scrollTo(0,2200)");report=r['report']
+  self.assertEqual(report['actual']['viewport']['visual']['pageTop'],2200)
+  self.assertEqual([c['elements'][0]['inVisualViewport'] for c in report['checks']],['outside','inside'])
+  self.assertIsNone(report['actual']['activeElement'])
  def test_clip_is_a_defect_but_fitting_label_and_local_scroll_are_valid(self):
   checks=[{'id':'clip','kind':'fit','selector':'#clip'},{'id':'fit','kind':'fit','selector':'#fit'},{'id':'scroll','kind':'fit','selector':'#scroll','scrollX':{'reason':'table requires columns','evidence':'fixture:table-contract'}}]
   result=self.observe(checks);self.assertEqual([x['status'] for x in result['checks']],['FAIL','PASS','PASS']);self.assertEqual(result['actual']['viewport']['width'],390);self.assertEqual(result['actual']['frame'],'child')

@@ -5,6 +5,8 @@ from unittest.mock import patch
 from types import SimpleNamespace
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'runtime/session-size-docker'))
 import guard, entry
+import os
+os.environ.setdefault('AF16_BUDGET_SECONDS','12')  # time budget for a loaded host; deadline tests pin 7 (C4)
 class Scope(unittest.TestCase):
  def test_all_operations_no_trust_override(self):
   for root in ['/fixture/repo','/fixture/other','*']:

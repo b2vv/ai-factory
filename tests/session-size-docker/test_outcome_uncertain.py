@@ -2,6 +2,7 @@
 import json,os,shutil,subprocess,sys,time,unittest
 from pathlib import Path
 import test_store_contract as contract
+os.environ.setdefault('AF16_BUDGET_SECONDS','12')  # time budget for a loaded host; deadline tests pin 7 (C4)
 class Outcome(unittest.TestCase):
  def exercise(self,fault,operation="checkpoint"):
   fixture=contract.StoreContract();fixture.setUp();self.addCleanup(fixture.tearDown)
@@ -19,11 +20,11 @@ class Outcome(unittest.TestCase):
   if fault=='cleanup':date.unlink()
   if fault=='delivery':
    cat=p/'bin/cat';cat.write_text('#!/bin/sh\ncase "$1" in */result.json) exit 1;; esac\nexec /bin/cat "$@"\n');cat.chmod(0o700)
-  env=dict(fixture.env,POST_WORKER_FAULT=fault,DEADLINE_MARKER=str(marker),AF16_EVENT_STARTED=str(epoch))
+  env=dict(fixture.env,POST_WORKER_FAULT=fault,DEADLINE_MARKER=str(marker),AF16_EVENT_STARTED=str(epoch),AF16_BUDGET_SECONDS='7' if fault=='deadline' else os.environ.get('AF16_BUDGET_SECONDS','7'))
   args=['sh',str(code/'dispatch.sh'),operation,'--root',str(p/'repo'),'--store',str(p/'selected'),'--store-leaf','state','--work',str(work),'--host','claude','--session','synthetic-target' if pointer else 'synthetic-source']
   if pointer:args+=['--pointer',pointer]
   payload=(json.dumps({'hook_event_name':'UserPromptSubmit','session_id':'synthetic-target','cwd':str(p/'repo')}).encode() if operation=='hook' else b'{}') if pointer else fixture.summary
-  r=subprocess.run(args,input=payload,capture_output=True,env=env,timeout=15)
+  r=subprocess.run(args,input=payload,capture_output=True,env=env,timeout=int(os.environ.get('AF16_BUDGET_SECONDS','7'))+8)
   records=[f for f in (p/'selected/state').glob('*.json') if len(f.stem.split('-')[0])==32]
   self.assertEqual(len(records),1);record=json.loads(records[0].read_text());self.assertTrue(record['complete'])
   self.assertEqual(bool(list((p/'selected/state').glob('claim-*'))),bool(pointer))

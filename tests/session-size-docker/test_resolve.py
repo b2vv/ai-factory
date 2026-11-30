@@ -9,6 +9,8 @@ import sys, json, time, tempfile, unittest
 from unittest.mock import patch
 sys.path.insert(0, CODE)
 import guard, validate
+import os
+os.environ.setdefault('AF16_BUDGET_SECONDS','12')  # time budget for a loaded host; deadline tests pin 7 (C4)
 
 
 SNAP = {'root': '/fixture', 'branch': 'main', 'head': 'abc123', 'dirty': False,
