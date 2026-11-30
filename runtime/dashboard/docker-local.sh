@@ -27,9 +27,16 @@ if [ "$action" = build ]; then
   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOPROXY=off go build -trimpath -o "$context/factory-dashboard" .
   file "$context/factory-dashboard"
   cp Dockerfile "$context/Dockerfile"
+  # Keep the outgoing image as the rollback target: :previous is moved only when the build changes :local.
+  outgoing="$($dock image inspect "$tag" --format '{{.Id}}' 2>/dev/null || true)"
   $dock buildx build $builder --platform linux/amd64 --load --network none \
     --build-arg DASHBOARD_UID="$(id -u)" --build-arg DASHBOARD_GID="$(id -g)" --tag "$tag" "$context"
   $dock image inspect "$tag" --format '{{.Id}} {{.Os}}/{{.Architecture}}'
+  current="$($dock image inspect "$tag" --format '{{.Id}}')"
+  if [ -n "$outgoing" ] && [ "$outgoing" != "$current" ]; then
+    $dock tag "$outgoing" factory-dashboard:previous
+    printf 'rollback image factory-dashboard:previous = %s\n' "$outgoing"
+  fi
   exit
 fi
 case "$action" in

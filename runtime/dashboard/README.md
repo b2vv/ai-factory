@@ -54,7 +54,10 @@ after building the browser bundle. The launcher uses the current Docker
 context and buildx builder; set `DASHBOARD_DOCKER_CONTEXT` and
 `DASHBOARD_BUILDER` to choose others (plain names only). The image runs
 as a non-root user; the launcher passes your user and group IDs as the
-`DASHBOARD_UID`/`DASHBOARD_GID` build arguments (default 65532). The launcher
+`DASHBOARD_UID`/`DASHBOARD_GID` build arguments (default 65532). When a build
+changes `factory-dashboard:local`, the launcher keeps the outgoing image as
+`factory-dashboard:previous`; to roll back, remove the container and start it again
+with `run` or `share` and that image's ID. Stopped copies are not kept. The launcher
 requires `DASHBOARD_PROJECTS` and `DASHBOARD_FEED` (absolute host paths
 without commas, quotes or newlines); the feed stays outside the checkout. It
 validates the projects config with the dashboard itself, mounts the config

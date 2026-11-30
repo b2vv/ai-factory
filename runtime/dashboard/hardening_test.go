@@ -173,3 +173,48 @@ func TestDockerLocalUsesTheChosenEngine(t *testing.T) {
 		}
 	}
 }
+
+// build keeps the outgoing image as factory-dashboard:previous, only when the new build changes :local (agenda C16).
+func TestDockerLocalBuildKeepsOutgoingImage(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh")
+	}
+	for _, c := range []struct{ name, before, after, want string }{
+		{"changed", "sha256:old", "sha256:new", "tag sha256:old factory-dashboard:previous"},
+		{"first build", "", "sha256:new", ""},
+		{"unchanged", "sha256:same", "sha256:same", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			bin := filepath.Join(dir, "bin")
+			if err := os.Mkdir(bin, 0700); err != nil {
+				t.Fatal(err)
+			}
+			calls, state := filepath.Join(dir, "calls"), filepath.Join(dir, "built")
+			docker := "#!/bin/sh\necho \"$*\" >> " + calls + "\n" +
+				"case \"$*\" in\n" +
+				"  *buildx*) touch " + state + " ;;\n" +
+				"  *'image inspect'*) if [ -f " + state + " ]; then id='" + c.after + "'; else id='" + c.before + "'; fi\n" +
+				"    [ -n \"$id\" ] || exit 1; case \"$*\" in *Os*) echo \"$id linux/amd64\";; *) echo \"$id\";; esac ;;\n" +
+				"esac\nexit 0\n"
+			stubs := map[string]string{"docker": docker, "go": "#!/bin/sh\nexit 0\n", "file": "#!/bin/sh\nexit 0\n"}
+			for tool, body := range stubs {
+				if err := os.WriteFile(filepath.Join(bin, tool), []byte(body), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := exec.Command(sh, "docker-local.sh", "build")
+			cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "TMPDIR=" + dir}
+			out, err := cmd.CombinedOutput()
+			got, _ := os.ReadFile(calls)
+			if err != nil {
+				t.Fatalf("build: %v: %s", err, out)
+			}
+			tagged := strings.Contains(string(got), "tag sha256:")
+			if c.want == "" && tagged || c.want != "" && !strings.Contains(string(got), c.want) {
+				t.Fatalf("want %q, docker calls:\n%s", c.want, got)
+			}
+		})
+	}
+}
