@@ -24,13 +24,14 @@ Candidates without a source: 0. Candidates in two sources are counted once (firs
 | C2 | Host acceptance | release-manifest.json `host_acceptance` | an honest claim about global skills | done 2026-11-30: PARTIAL recorded (Claude Code fresh sessions: Skill-tool load and slash-command run); Codex and a clean machine remain NOT_TESTED |
 | C4 | Load-sensitive session-size-docker tests | briefing §6 "Load-sensitive tests" | a clean full-suite signal | done 2026-11-30 (owner: "Збільшуй таймінги"): runtime scripts accept AF16_BUDGET_SECONDS (7-60, default 7); the suite runs with 12 s (test timeouts follow the budget) and pins 7 s only in the deadline tests; the success bound follows the budget (budget + 3 s). Loaded runs: one with 11.9 s success led to that bound; one fully green. The capture queue silent stop did not reproduce (6 of 6 runs under load) |
 | C5 | Metadata (archive-source-v2) capture path after a backend outage | briefing §6 "Outage recovery scope"; a closed task record (T29, "Not covered") | confidence that capture recovers on the path in use | checked 2026-11-30: recovers without a restart (source outage on the next capture; sampler outage after one background drain cycle, 2-30 s); regression test added |
-| C7 | Old-version compatibility never exercised (old server / old operator) | runtime/storage/internal/control/archive_old_server_test.go:22; summary_consent_test.go:230; summary_projection_cancel_test.go:172 | safe storage upgrades with mixed versions | cheap to run if the old binaries are built; medium setup |
 | C8 | Skill-routing review-diff case | evals/skill-routing/README.md:3 | a clean routing result | done 2026-11-30: 3 of 3 PASS with an 8-turn cap (results/2026-11-30.json) |
 | C12 | Adversarial review skills in their own format | a closed task record (T38) | trust in their cost line and verdict format | done 2026-11-30: colosseum on C16, 3 champions x 2 rounds, 6 Codex bouts in both orders, all held; 12 of 12 agents returned |
 | C13 | No automated real-browser test of the visual-viewport and focused-element facts | a closed task record (T41 review note 1) | regression safety of the keyboard-open check | done 2026-11-30: real-browser test of the visual box, inside/outside on scroll and the focused element (no keyboard in headless) |
 | C14 | Dashboard stage names and grid summary | ops note, dashboard stages audit items 5 and 6 | a readable overview | done in code 2026-11-30 (D4 (a)): Push/Update translated; each grid card shows six stage pills by state; containers not rebuilt |
 | C15 | Agents publish status: on 2026-11-30, 5 of 7 cards are current (1 of 7 on 26.11); two are Stale because their projects committed after the last publish. Small-work records (rule §6) in other projects not checked | dashboard /api/status 2026-11-30; ops note "Do agents publish?" (27.11) | a trustworthy dashboard across projects | answered 2026-11-30: task records were updated on 2026-11-30 in all six other projects (coarse: files touched, not a per-task audit) |
 | C16 | Dashboard rollback and availability | ops note (dashboard share, 26.11) | fewer manual steps, no stale copies | decided 2026-11-30 by colosseum: remove the stopped rollback containers, roll back from tagged images via the launcher, tag the outgoing image before build; two instances + balancer lost (new component, README forbids a proxy); containers removed 2026-11-30 |
+
+Filtered out (owner decisions): C7 old-version storage compatibility → not needed (owner 2026-12-01: "сумісність зі старими версіями storage --- не треба").
 
 Filtered out (done since the last agenda): first live archive install for a new project → done 26.11 (ops note,
 project connect); Codex hook trust → global hooks trusted 27.11, Codex queues deliver in every project; C3 → 9e82752 + f9603cf (T39); C6 → 116c34a; archive capacity outage →
@@ -41,7 +42,7 @@ fdac482 (T37, queues drained 30.11); Codex capture consent at archive join → 9
 
 | Question | Options and cost | Recommendation |
 |---|---|---|
-| D1. Invest in taking storage out of alpha (C1)? | (a) start reclaim + acceptance now: large, data-path risk; (b) keep alpha, default off, revisit when archive volume grows | (b): nothing waits on it and it is the most expensive to undo |
+| D1. Invest in taking storage out of alpha (C1)? | (a) start reclaim + acceptance now: large, data-path risk; (b) keep alpha, default off, revisit when archive volume grows | decided 2026-12-01: (a) (owner: "виводити storage з alpha") |
 | D4. Dashboard overview (C14)? | (a) translate Push/Update and show a one-line stage summary on each grid card; (b) translate only; (c) leave as is | (a): both are small UI changes, and the stale-card audit showed the grid is where the owner looks first |
 | D5. Remove the stopped rollback containers (C16)? | (a) remove now; (b) keep until the next dashboard image change, then remove the older pair | (b): they cost only disk, and they are the only fast rollback |
 
