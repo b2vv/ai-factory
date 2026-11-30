@@ -1,8 +1,10 @@
 import json,tempfile,unittest
 from pathlib import Path
 import kit,verify_collection
+from package_view import package_root
 
-ROOT=Path(__file__).resolve().parents[2]
+# In a checkout, read a package view: local residue (dashboard node_modules symlinks) is not package content (T39).
+ROOT=package_root(Path(__file__).resolve().parents[2])
 class FullCollectionTests(unittest.TestCase):
     def test_inventory_and_checksums(self):
         self.assertEqual([],verify_collection.verify(ROOT)['issues'])

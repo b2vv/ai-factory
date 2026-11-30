@@ -212,7 +212,11 @@ class KitTests(unittest.TestCase):
         self.apply();self.assertFalse((self.root/'.git').exists())
 
     def test_actual_release_install_repeat_rollback(self):
-        release=Path(__file__).resolve().parents[2]
+        # In a checkout, install from a package view: local residue such as dashboard node_modules symlinks is
+        # not package content (T39). The installer still refuses symlinks in a real package.
+        view=importlib.util.spec_from_file_location('package_view',Path(__file__).resolve().parents[2]/'tools/package_view.py')
+        package_view=importlib.util.module_from_spec(view);view.loader.exec_module(package_view)
+        release=package_view.package_root(Path(__file__).resolve().parents[2])
         components=['planning','review','session-guard','graphify']
         p=k.plan(release,self.root,components)
         a=k.apply(release,self.root,components,p['plan_id'])

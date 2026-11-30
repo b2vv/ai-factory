@@ -35,6 +35,22 @@ def package_view(tree, dest):
     return dest
 
 
+_views = {}
+
+
+def package_root(tree):
+    """The tree a whole-package test should read: tree itself when it is already a package, otherwise (a Git
+    checkout) one package view per process, so local residue such as dashboard node_modules symlinks is not read as
+    package content (T39). The installer's own refusal of symlinks in a package is unchanged."""
+    tree = Path(tree).resolve()
+    if not (tree / '.git').exists(): return tree
+    if tree not in _views:
+        holder = tempfile.TemporaryDirectory(prefix='ai-factory-package-view-')
+        # Resolved: macOS temp dirs sit under the /var -> /private/var symlink, which path guards refuse.
+        _views[tree] = (holder, package_view(tree, Path(holder.name).resolve()))
+    return _views[tree][1]
+
+
 def export_check(tree):
     """Run the exporter's own tree check on the tracked files, using their working-tree bytes (stricter than the
     committed bytes `git archive` would hand over: an uncommitted edit without a manifest update is refused too).
