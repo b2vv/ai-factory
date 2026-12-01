@@ -1431,7 +1431,7 @@
     {
       "path": "runtime/storage/deploy/test/e2e-process.sh",
       "component": "storage",
-      "sha256": "d1165797ac47dcb45c738e81683fb3e093f3694c72f812c2899d9d50a3eec426"
+      "sha256": "e75eda5a0fe6b3bab824fad3433aa0a7f366791ef39914278ed989dffb2c58a2"
     },
     {
       "path": "runtime/storage/deploy/test/run-integration.sh",

@@ -207,7 +207,16 @@ echo "$(health)" | grep -q '"mongo_up":false' || { echo "!! mongo_up did not fli
 # fail-closed; the receipts in the response say which one happened.
 code=$(curljson -X POST "${H[@]}" -d "${CAP//m1/m2}" http://127.0.0.1:${PORT}/v1/capture)
 echo "   capture while Mongo down -> HTTP ${code}: $(cat "${WORK}/resp.json")"
-[[ "$code" == 503 ]] || { echo "!! expected a fail-closed 503 while Mongo down"; exit 1; }
+# T43: budget accounting is the file ledger, so with a fresh cache acceptance can also finish without
+# Mongo. The server then answers 200 with the receipt, committed 0 and a drain_error; the capture
+# bridge treats a drain_error as an incomplete acknowledgement and retries (a journal-proven
+# duplicate). Anything else while Mongo is down is a failure.
+if [[ "$code" == 200 ]]; then
+  python3 -c "import json,sys;r=json.load(open('${WORK}/resp.json'));sys.exit(0 if r.get('accepted')==1 and r.get('committed')==0 and r.get('drain_error') else 1)" \
+    || { echo "!! a 200 while Mongo down must report accepted 1, committed 0 and a drain_error"; exit 1; }
+elif [[ "$code" != 503 ]]; then
+  echo "!! expected a fail-closed 503 or an uncommitted 200 while Mongo down"; exit 1
+fi
 M2_ACCEPTED=$(python3 -c "import json;print(1 if any('m2' in r for r in json.load(open('${WORK}/resp.json')).get('receipts') or []) else 0)")
 echo "   m2 durably accepted during the outage: ${M2_ACCEPTED}"
 
