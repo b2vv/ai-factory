@@ -293,7 +293,14 @@ func (s *Server) handleIngestReceipt(w http.ResponseWriter, r *http.Request) {
 	var observedSource *archive.Record
 	if err == nil && st.State == "archive_committed" {
 		source, found, e := s.ing.ArchivedRecord(receipt, project)
-		if e != nil {
+		if e != nil && st.FromJournal {
+			// T43: the archive is down and the state came from the durable receipt journal. Report
+			// it with the index unknown instead of failing; the serve gate still applies below.
+			if gate, ok := s.ing.JournalRecord(receipt, project); ok {
+				observedSource = &gate
+			}
+			st.IndexState = "unavailable"
+		} else if e != nil {
 			err = e
 		} else if found {
 			observedSource = &source
@@ -967,6 +974,12 @@ func (s *Server) handlePurgeProject(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			out, cerr = s.ing.CompactWithUsage(func(rec archive.Record) bool { return rec.Project != body.Project }, usage)
+		}
+		if cerr == nil {
+			// T43: the receipt journal holds the purged project's reclaimed identities; drop them too.
+			if perr := s.ing.PruneJournal(body.Project); perr != nil {
+				cerr = perr
+			}
 		}
 		if cerr != nil {
 			// Archive copy already removed but the WAL half failed: report PARTIAL, never success.

@@ -62,6 +62,7 @@ type Ingestor struct {
 	pendingArchive      map[string]int64
 	pendingArchiveBytes int64
 	hasReclaimed        bool
+	journal             *receiptJournal // T43: identities and states of reclaimed records
 	reclaimScan         *wal.Scanner
 	reclaimAfter        uint64
 	// acctInvalid is set when the physical WAL size could not be re-measured after a durable
@@ -162,24 +163,36 @@ func openIngestor(dir string, acct *config.Accountant, store archive.Store, exis
 		w.Close()
 		return nil, e
 	}
+	if i.journal, err = openReceiptJournal(dir, i.hasReclaimed); err != nil {
+		w.Close()
+		return nil, err
+	}
 	// Seed the authoritative in-memory WAL-byte counter from the actual journal size so the
 	// physical cap is enforced exactly and survives restart.
 	wb, err := w.Bytes()
 	if err != nil {
 		w.Close()
+		i.journal.close()
 		return nil, err
 	}
 	i.walBytes = wb
 	// Seed the canonical-identity conflict index from the journal (reconciles legacy keys).
 	if err := i.rebuildIdentIndex(); err != nil {
 		w.Close()
+		i.journal.close()
 		return nil, err
 	}
 	return i, nil
 }
 
-// Close releases the WAL files.
-func (i *Ingestor) Close() error { return i.w.Close() }
+// Close releases the WAL and receipt journal files.
+func (i *Ingestor) Close() error {
+	err := i.w.Close()
+	if jerr := i.journal.close(); err == nil {
+		err = jerr
+	}
+	return err
+}
 
 // AcceptedBytes returns the monotonic running total of durable WAL bytes this ingestor has
 // accepted (never decreasing). A caller snapshots it BEFORE measuring usage; the growth since
@@ -250,7 +263,22 @@ func (i *Ingestor) Accept(key string, r archive.Record, usage config.Usage) (wal
 	// not absence: fail closed before accepting a potentially conflicting replay.
 	if i.hasReclaimed {
 		if stored, found, e := i.store.Lookup(r); e != nil {
-			return wal.Receipt{}, e
+			// T43: the archive is unreachable. The receipt journal holds every identity a reclaim
+			// dropped; it answers when it covers every reclaim, else fail closed as before.
+			je, known := i.journal.get(ident)
+			if known {
+				sum, jerr := journalSum(je)
+				if jerr != nil {
+					return wal.Receipt{}, jerr
+				}
+				if sum != ph {
+					return wal.Receipt{}, wal.ErrKeyConflict
+				}
+				return wal.Receipt{Key: key, Duplicate: true}, nil
+			}
+			if !i.journal.complete() {
+				return wal.Receipt{}, e
+			}
 		} else if found {
 			if stored != r {
 				return wal.Receipt{}, wal.ErrKeyConflict
@@ -788,6 +816,9 @@ type RecordState struct {
 	State          string `json:"state"`
 	Seq            uint64 `json:"seq"`
 	Blocked        bool   `json:"blocked"`
+	// FromJournal is set when the state came from the receipt journal because the archive was
+	// unreachable (T43); the caller cannot fetch the archived record in that case.
+	FromJournal bool `json:"-"`
 }
 
 func (i *Ingestor) RecordState(key, project string) (RecordState, error) {
@@ -842,6 +873,15 @@ func (i *Ingestor) RecordState(key, project string) (RecordState, error) {
 		}
 		_, found, e := i.store.Lookup(identity)
 		if e != nil {
+			// T43: with the archive unreachable, a reclaimed receipt resolves from the journal; a
+			// receipt absent from a journal that covers every reclaim was never reclaimed.
+			if je, known := i.journal.get(archive.IdentityKey(identity)); known {
+				st.State, st.Seq, st.FromJournal = je.State, je.Seq, true
+				return st, nil
+			}
+			if i.journal.complete() {
+				return st, nil
+			}
 			return RecordState{}, e
 		}
 		if found {

@@ -1436,7 +1436,7 @@
     {
       "path": "runtime/storage/internal/api/api.go",
       "component": "storage",
-      "sha256": "9b51e20152f39c815df0f25718035329b11f65dc012ceb2d4291c5b014d4d428"
+      "sha256": "16c53106d39a10e0fbefbafb73cbf7afd142bf09ce64163e9c51b2be63e3715b"
     },
     {
       "path": "runtime/storage/internal/api/api_test.go",
@@ -1597,6 +1597,11 @@
       "path": "runtime/storage/internal/api/query_pagination_test.go",
       "component": "storage",
       "sha256": "9c2570ed1badd60626737d9cac1c96426b3f1aa7dbc28ddd9b0dbe729b033ed8"
+    },
+    {
+      "path": "runtime/storage/internal/api/receipt_journal_test.go",
+      "component": "storage",
+      "sha256": "5e065619deda1036c06eec120de130029217d4096028d348d717a4c484b27847"
     },
     {
       "path": "runtime/storage/internal/api/recent.go",
@@ -2296,7 +2301,7 @@
     {
       "path": "runtime/storage/internal/ingest/ingest.go",
       "component": "storage",
-      "sha256": "35b2ff90f2314d19871b10341942b6820731f925254c98b8ec71811bb7ced4c6"
+      "sha256": "5a4ab126d191828a089df0eb9d1cb7d8acc6e6eb0343305f19e4fd694e76b40a"
     },
     {
       "path": "runtime/storage/internal/ingest/ingest_integration_test.go",
@@ -2307,6 +2312,16 @@
       "path": "runtime/storage/internal/ingest/ingest_test.go",
       "component": "storage",
       "sha256": "cbda257076fa9063cacad266c7f91bafcf16901ae1a953b5b42806c12646e001"
+    },
+    {
+      "path": "runtime/storage/internal/ingest/receipt_journal.go",
+      "component": "storage",
+      "sha256": "6eecbd0117dbd42d51ff9f0f63d4e42bf9a1e7d7dc6d6a6426dff3a1fad1a9b8"
+    },
+    {
+      "path": "runtime/storage/internal/ingest/receipt_journal_test.go",
+      "component": "storage",
+      "sha256": "e1699bc11235a10ecf58917c72fb66ae5f5a0a8f895222a5292a729b04c25aa7"
     },
     {
       "path": "runtime/storage/internal/ingest/receipt_source.go",
@@ -2321,7 +2336,7 @@
     {
       "path": "runtime/storage/internal/ingest/reclaim.go",
       "component": "storage",
-      "sha256": "743df9847bc8a7b4feda44987d00587a0b888c7088e83d00562ecc9ad7f2cc9d"
+      "sha256": "55cc8d26301658523f69cb6e15a20a30818f9ccc342bff78a153d3cb185e76ae"
     },
     {
       "path": "runtime/storage/internal/ingest/reclaim_budget_test.go",
@@ -2336,7 +2351,7 @@
     {
       "path": "runtime/storage/internal/ingest/reclaim_test.go",
       "component": "storage",
-      "sha256": "219bb007698de1f10ecb49375750a555a351a8f377ec0059f7002f4a262f1652"
+      "sha256": "a300ffdc19f58a1bd21f94c84a6f4afad1630bb2e61c7e8666835c623cd4b5b7"
     },
     {
       "path": "runtime/storage/internal/ingest/redaction_test.go",

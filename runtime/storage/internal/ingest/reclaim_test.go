@@ -58,10 +58,14 @@ func TestReclaimPreservesReceiptsQuarantineAndReplay(t *testing.T) {
 	if _, e = i.Accept(ka, a, u); !errors.Is(e, wal.ErrKeyConflict) {
 		t.Fatal("lost conflict", e)
 	}
+	// T43: the receipt journal covers every reclaim since it was created, so during an archive outage
+	// a never-reclaimed identity is accepted (alpha failed closed here). The case where an alpha
+	// reclaim ran before the journal existed still fails closed:
+	// TestReceiptJournalAfterLegacyReclaimStillFailsClosed.
 	s.SetAvailable(false)
 	a.MessageID = "new"
-	if _, e = i.Accept(archive.IdentityKey(a), a, u); e == nil {
-		t.Fatal("reclaimed dedup guessed archive absence")
+	if _, e = i.Accept(archive.IdentityKey(a), a, u); e != nil {
+		t.Fatal("a never-reclaimed identity must be accepted from a complete journal", e)
 	}
 }
 func TestReclaimMarkerFailurePreservesFrames(t *testing.T) {

@@ -78,6 +78,7 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 		i.reclaimScan = nil
 	}
 	drop := map[string]archive.Record{}
+	dropMeta := map[string]journalEntry{}
 	deadline := time.Now().Add(2 * time.Second)
 	for _, rc := range recs {
 		if time.Now().After(deadline) {
@@ -122,6 +123,10 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 				}
 			}
 			drop[archive.IdentityKey(r)] = r
+			sum, _ := recordSHA256(r)
+			dropMeta[archive.IdentityKey(r)] = journalEntry{Kind: "reclaimed", Project: r.Project, Provider: r.Provider,
+				SourceInstance: r.SourceInstance, SessionID: r.SessionID, MessageID: r.MessageID, ConsentEpoch: r.ConsentEpoch,
+				State: "archive_committed", Seq: rc.Seq, Bytes: wal.RecordCost(rc.Key, rc.Payload), PayloadSHA256: sum}
 		}
 	}
 	if done {
@@ -202,6 +207,25 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 			return CompactOutcome{}, e
 		}
 		i.hasReclaimed = true
+	}
+	// T43: journal every identity this pass drops (every pass, not only the first) and make it
+	// durable BEFORE compaction removes its WAL evidence, so receipts and dedup survive an
+	// archive outage. A retried pass rewrites the same entries; the latest per identity wins.
+	entries := make([]journalEntry, 0, len(dropMeta))
+	for _, rc := range all {
+		var r archive.Record
+		if decodeWALRecord(rc, &r) != nil {
+			continue
+		}
+		k := archive.IdentityKey(r)
+		if e, ok := dropMeta[k]; ok && drop[k] == r {
+			entries = append(entries, e)
+			delete(dropMeta, k)
+		}
+	}
+	if e = i.journal.append(entries); e != nil {
+		i.mu.Unlock()
+		return CompactOutcome{}, e
 	}
 	// Keep the reservation fence through the transition: a concurrent Accept
 	// cannot consume the reserved staging bytes between preflight and the flip.
