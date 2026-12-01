@@ -160,7 +160,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "489f48ae3e0149e1099448aaa3a066783e2967a7441acfc6c2a4fb236d5dead1",
+      "sha256": "88fe7afecdcffee000691813c5228eb68feb1bb7e4bc7935e7fbcae24e1b222e",
       "component": "core"
     },
     {
@@ -1016,7 +1016,7 @@
     {
       "path": "runtime/storage/TAKEOVER-CONTRACT.md",
       "component": "storage",
-      "sha256": "a5ff24ffdcea5e2cdee4d4c722feb2bf2d0f10735f5be7f1feef4c0ffc792a73"
+      "sha256": "033382fd1f2fecaca6c48bf42f69c2c60aa3bcb46e21ea3890cbbd00bf8f1e18"
     },
     {
       "path": "runtime/storage/THIRD-PARTY/THIRD-PARTY-NOTICES.md",
@@ -4529,6 +4529,11 @@
       "sha256": "11a645f9decc243a29839f6af6d22f616ea26d08a478d338fbf47c120f9f9919"
     },
     {
+      "path": "tests/collection/test_storage_acceptance.py",
+      "component": "core",
+      "sha256": "5c838ecba8eac76287bb41c413caf072679691c996e5893dcbeefc48e06906d0"
+    },
+    {
       "path": "tests/connect-capture/test_connect_capture.py",
       "component": "core",
       "sha256": "b0b1894f6e6548a679d4fb591b4843921a4883fd99aa0e03ca9e5a51677c0c84"
@@ -4929,12 +4934,28 @@
       "sha256": "5c1333f78fcb6dfe5a81f2c5a3f35a74e4584ad66a14a89d4ca7c50a74756c8e"
     }
   ],
-  "alpha_acceptance": {
-    "owner_exception": "Explicit owner authorization on 2026-10-31 for main publication and alpha tag with disclosed limitations",
-    "full_acceptance": "NOT_GREEN",
-    "automatic_reclaim": "NOT_IMPLEMENTED_BLOCKED",
-    "backups": "EXCLUDED_DESTRUCTIVE_DEPENDENT_CLI_DISABLED",
+  "storage_acceptance": {
+    "maturity": "BETA_PENDING_INDEPENDENT_REVIEW",
     "activation": "DEFAULT_OFF",
-    "patch": "Documented Codex event subset and synthetic real-DB decision-search/reopen proof; automatic recording OFF, real conversation input/runtime pending."
+    "independent_review": "PENDING",
+    "automatic_reclaim": "IMPLEMENTED_WORKER_THRESHOLD_WITH_RECEIPT_JOURNAL",
+    "backups": "ENABLED_OFFLINE_OPERATORS",
+    "shared_accounting": "SHARED_DURABLE_LEDGER_SERVER_AND_OFFLINE_HELPERS",
+    "known_limits": [
+      "Synthetic and isolated-database tests only; no live-host, power-loss or replica-set evidence",
+      "Receipts reclaimed by an alpha reclaim before the receipt journal existed keep the archive-only fallback",
+      "Receipt journal is append-only, charged to the budget and pruned only on project purge",
+      "Logical-v1 live cap is not a MongoDB/PostgreSQL allocated-page quota",
+      "No old-version compatibility; upgrades are coordinated cold upgrades",
+      "Live upgrade rehearsal with a coordinated recovery set not performed"
+    ],
+    "retired_alpha_acceptance": {
+      "owner_exception": "Explicit owner authorization on 2026-10-31 for main publication and alpha tag with disclosed limitations",
+      "full_acceptance": "NOT_GREEN",
+      "automatic_reclaim": "NOT_IMPLEMENTED_BLOCKED",
+      "backups": "EXCLUDED_DESTRUCTIVE_DEPENDENT_CLI_DISABLED",
+      "activation": "DEFAULT_OFF",
+      "patch": "Documented Codex event subset and synthetic real-DB decision-search/reopen proof; automatic recording OFF, real conversation input/runtime pending."
+    }
   }
 }

@@ -1,9 +1,10 @@
-# Storage alpha contract and evidence limits
+# Storage beta contract and evidence limits
 
-This is an owner-authorized experimental/default-off alpha, not full acceptance.
-Independent storage review remains BLOCKED. Automatic DrainOnce reclaim is absent;
-full WAL intake fails closed. Backups and backup-dependent destructive operator
-activation are deferred. Publication does not activate real capture or databases.
+This is an owner-authorized default-off beta (owner decision 2026-12-01, task T43), not full
+acceptance. The beta label stands only once the independent storage review is recorded; until
+then the release metadata reads BETA_PENDING_INDEPENDENT_REVIEW. The background worker reclaims
+the WAL automatically, backed by a durable receipt journal; backups and backup-dependent operator
+modes are enabled explicit offline commands. Publication does not activate real capture or databases.
 
 ## Archive query and receipts
 
@@ -113,18 +114,22 @@ Immutable backup bytes are not erased by deleting a live project.
 
 ## Reclamation and remaining gates
 
-The explicit Reclaim primitive preserves pending/quarantined/opaque legacy
-records and checks canonical records against archive payloads before compaction.
-It is not connected to the worker or an automatic threshold. Automatic wiring
-was rejected by approval review pending the receipt/metrics contract and has not
-been retried. The proposed contract uses archive-backed canonical receipts after
-reclamation; archive downtime then makes those lookups unavailable, and WAL
-counters describe retained records rather than lifetime traffic. Legacy aliases
-continue occupying WAL space. Approval and acceptance evidence for this operational
-tradeoff remain unresolved. No routine fixed-cap self-recovery is claimed.
+The Reclaim primitive preserves pending/quarantined/opaque legacy records and policy-withheld
+records, and checks canonical records against archive payloads before compaction. Since T43 the
+background worker runs it after each successful drain (`Server.ReclaimOnce`) once the WAL
+directory holds `reclaim_at_fraction` of the WAL cap (default 0.5; 0 turns automatic reclaim
+off), under the same mutation lock and authority fence as the drain, with a fresh capacity
+measurement. Before compaction removes a record's WAL frames, its identity, provider, consent
+epoch, state, sequence, WAL cost and record hash (never message text) are appended and fsynced to
+a receipt journal beside the WAL directory. When the archive is unreachable, receipts and dedup
+resolve from that journal (the receipt endpoint answers with `index_state: "unavailable"` and
+still applies the serve gate); with the archive up the archive stays authoritative. A torn final
+journal frame is truncated on open; any other damage refuses open. Project purge prunes the
+journal. Receipts reclaimed by an alpha reclaim before the journal existed keep the archive-only
+fallback. Progress and health report a lifetime counter (journal plus live WAL) that reclaim
+does not reset. Legacy opaque aliases continue occupying WAL space.
 
-Other open gates include complete live-data reservation accounting, automatic
-WAL reclamation prerequisites. Total control-lineage loss is a documented fail-closed
+Total control-lineage loss is a documented fail-closed
 boundary, not an established extra mandatory recovery case. Scheduled invocation of the explicit backup expiry command is not activated. B5 implementation/testing
 was approved for isolated synthetic databases. `cmd/migration-operator` supports
 the reviewed workflow and derived-index migrations: it requires a verified current
@@ -234,14 +239,15 @@ They do not explicitly require recovering after every copy of the control lineag
 lost. Restore with retained current registry remains supported; absent current authority
 refuses. An external freshness witness would be additional scope, not a new requirement.
 
-Explicit reclaim selection uses bounded 128-record / 16-MiB reads of the existing WAL
-format. Appends preserve scanning of the captured prefix; generation replacement,
+Reclaim selection uses bounded 128-record / 16-MiB reads of the existing WAL format per pass
+and accumulates the selection across passes, so a WAL near its cap can shrink in one flip. Appends preserve scanning of the captured prefix; generation replacement,
 shrinkage or same-size mutation restarts selection. Before any maintenance marker/checkpoint or
 staging write, the old generation, staged generation and transition metadata must fit
 the configured WAL cap. Insufficient room refuses without eviction or cap increases.
 The final generation validation/install/reopen still performs linear work bounded by
 the configured input byte cap; it is not an incremental flip or a wall-clock latency
-promise. Automatic DrainOnce reclaim wiring remains OFF pending normal reevaluation.
+promise. Admission keeps 1/32 of the WAL cap (256 B to 4 KiB) free so a WAL full of
+committed records still fits its compaction sentinel and metadata.
 
 Maintenance also accepts an explicit peak ceiling derived from current measured
 live/free budgets, and preserves policy-withheld records even if an older archive
@@ -249,11 +255,11 @@ copy exists. Admission arithmetic refuses negative usage and overflow. These do
 not complete overall D4: archive duplication/index expansion and control growth
 still need one coherent reservation model. Current DB-size measurements and encoded
 write estimates are different quantities; they must not be presented as an exact
-shared cap. A prepared automatic DrainOnce patch was rejected again before execution
-pending fresh explicit owner approval; it has not been applied or rerouted.
+shared cap. Automatic reclaim was approved by the owner on 2026-12-01 together with the
+receipt journal and lifetime counter (T43).
 
 
-## Shared-budget corrections (not full D4 acceptance)
+## Shared-budget reservations
 
 The ingestor now reserves the WAL record plus the BSON archive document and declared
 Mongo index-key representations. Accepted but unprojected archive liabilities are
@@ -266,18 +272,14 @@ incorrectly charging the same pending liability twice.
 The factory composition uses SetSharedUsageMeter for control and data admission.
 Control persistence reserves its WAL mutation and metadata staging bytes before
 writing. Refusal returns not_accepted and blocks serving authority, including after
-an in-memory revocation, rather than acknowledging an unpersisted mutation. The
-standalone control helper currently checks local default limits only; that is not a
-complete external-store shared budget. SetUsageMeter remains a capture-only test
+an in-memory revocation, rather than acknowledging an unpersisted mutation. A control
+state opened without the shared ledger checks local default limits only. SetUsageMeter remains a capture-only test
 injection point and does not replace production SetSharedUsageMeter wiring.
 
-These are minimum known representation reservations, not a new definition of the
-accepted live-data metric and not a proof of Mongo/PG physical allocation bounds.
-Complete admission for offline document/index, restore and workflow-cutover writes,
-backend-specific metadata/staging growth, and consistent configured accounting across
-standalone helpers remain unfinished. D4 and overall acceptance remain open.
+These are minimum known representation reservations under the logical-v1 metric, not a
+proof of Mongo/PG physical allocation bounds.
 
-## Whole-writer budget inventory and pending metric decision
+## Whole-writer budget inventory and the metric decision
 
 Restore v1/v2 now preflight the entire permitted archive/workflow transfer through
 ReserveExternalBytes before either destination is touched. Cutover reserves import
@@ -287,24 +289,25 @@ Workflow CAS includes project/primary-key representations and uses the live-only
 admission dimension. Explicit ReclaimWithUsage retains pending archive liability
 under the ingest lock when computing the maintenance peak. DrainOnce is unchanged.
 
-Known serialized minima and pre-write denial are not the complete durable budget
-ledger. External reservations survive ambiguous failures in the current process,
-but are not a persisted cross-process accounting inventory. Offline helpers still
-use default local accounting, not the server's complete backend/configured usage.
-Backend startup schema/index creation, PG full-text/index representation, watermark
-staging and all active external generated-file inventory need one consistent metric.
+Reservations persist in one durable ledger (`budget.bin` in the state directory) under the
+exclusive control-state fence. The server and the offline helpers (workflow, document,
+identity, archive migration and, since T43, backup restore) attach that same ledger and
+measure the same backends, so a reservation left unfinished by any writer (a crash or an
+unverifiable outcome) blocks every other writer until it is reconciled; liability is never
+refunded on an unknown outcome. Backend startup schema/index creation, PG full-text/index
+representation and watermark staging are known minima, not exact encodings.
 
-Owner decision pending: (A) a versioned logical live-byte inventory of every managed
+Metric decision (owner, see the next section): (A) a versioned logical live-byte inventory of every managed
 row/index entry, control/dedup record, generated metadata and staging copy, with WAL
 and DB duplicates counted separately, or (B) the current backend allocated-size
 measurements as the hard admission metric. A permits exact encoding-based reservation
 and must explicitly exclude database allocator slack/journals from that logical cap;
 physical free headroom remains measured separately. B requires a demonstrated backend
-allocation reservation mechanism; serialized estimates do not establish it. Neither
-choice is silently adopted. The accepted documents name components and numeric limits
+allocation reservation mechanism; serialized estimates do not establish it. The owner
+chose (A) as logical-v1. The accepted documents name components and numeric limits
 but do not resolve these units. No system quota requirement is inferred.
 
-## Owner scope update: logical-v1 budget and deferred backups
+## Owner scope updates: logical-v1 budget, backups and automatic reclaim
 
 The live cap uses versioned logical representations of managed data, declared
 index entries, control/dedup metadata and temporary generations. Physical free
@@ -312,15 +315,17 @@ headroom is checked separately. This is not a MongoDB/PostgreSQL allocated-page
 quota. Durable accounting must cover server and offline writers under the same
 exclusive control-state ownership fence; unknown outcomes retain liability.
 
-Backup/restore delivery is deferred by the owner's 2026-10-31 scope decision.
-Existing implementation and evidence are retained, but backup-operator and the
-backup-dependent destructive migration-operator entry points refuse activation.
+Backup/restore delivery was deferred by the owner's 2026-10-31 scope decision and enabled by
+the owner on 2026-12-01 (T43): backup-operator and the migration-operator workflow rollback
+run as explicit offline commands under their existing preconditions, and require an existing
+state directory. Their executable round trips pass against isolated synthetic databases.
 No total-disk/state-loss recovery guarantee is made. Ordinary process restart,
 WAL durability, authorization, revocation and deletion barriers remain required.
 
-Automatic DrainOnce reclaim wiring remains unapplied after a renewed approval
-review rejection. Explicit synthetic maintenance tests do not establish automatic
-reclamation acceptance. The separate independent security review remains blocked.
+Automatic reclaim was enabled by the owner on 2026-12-01 (T43) after the receipt journal and
+lifetime counter answered the two earlier rejection reasons. Synthetic tests (including a
+worker run under sustained capture in a Linux container) do not establish live-host
+behaviour. The independent storage review is pending (T43, S7).
 
 ## Authoritative record retrieval
 
@@ -398,7 +403,7 @@ upgrades derived schema explicitly, rebuilds the checkpoint and marks readiness
 only after required proofs. Repeating it resumes safely; an ambiguous failure
 requires inspecting current state before further action. Search-required config
 cannot complete with PG disabled. Source-only readiness is allowed only when no
-index is required. Legacy backup-dependent destructive modes remain disabled.
+index is required. Backup-dependent destructive modes are separate explicit commands (enabled 2026-12-01).
 
 A live upgrade additionally requires an independently checked complete recovery
 set and isolated restore/rehearsal using exact images. The existing logical backup
