@@ -70,10 +70,17 @@ func phaseKey(kind mutationKind, op *ArchiveOperation) string {
 	return fmt.Sprintf("archive-v2:%s:%d:%s:%s", budgetHash([]byte(op.Identity.Project)), op.Metadata.Ordinal, op.Metadata.Generation, kind)
 }
 func (t *ArchiveTransaction) Reserve(r archive.Record, sourceTime *time.Time, legacy bool) (archive.Envelope, error) {
-	return t.reserve(r, sourceTime, legacy, "")
+	return t.reserve(r, sourceTime, legacy, "", nil)
 }
 
-func (t *ArchiveTransaction) reserve(r archive.Record, sourceTime *time.Time, legacy bool, derivedKind string) (archive.Envelope, error) {
+// ReserveChecked is Reserve with a check of the exact envelope it is about to reserve. check runs
+// before budget admission and before any reservation is persisted; its error refuses the record
+// with nothing written (T43 S7 round 7, finding 1).
+func (t *ArchiveTransaction) ReserveChecked(r archive.Record, sourceTime *time.Time, legacy bool, check func(archive.Envelope) error) (archive.Envelope, error) {
+	return t.reserve(r, sourceTime, legacy, "", check)
+}
+
+func (t *ArchiveTransaction) reserve(r archive.Record, sourceTime *time.Time, legacy bool, derivedKind string, check func(archive.Envelope) error) (archive.Envelope, error) {
 	if err := t.ready(); err != nil {
 		return archive.Envelope{}, err
 	}
@@ -115,6 +122,11 @@ func (t *ArchiveTransaction) reserve(r archive.Record, sourceTime *time.Time, le
 	e, err = archive.DecodeEnvelope(2, raw)
 	if err != nil {
 		return archive.Envelope{}, err
+	}
+	if check != nil {
+		if err = check(e); err != nil {
+			return archive.Envelope{}, err
+		}
 	}
 	op := &ArchiveOperation{Identity: archive.Record{Project: r.Project, SourceInstance: r.SourceInstance, SessionID: r.SessionID, MessageID: r.MessageID}, RecordHash: archiveRecordHash(r), Metadata: e.Metadata, EnvelopeHash: budgetHash(raw)}
 	if derivedKind != "" {

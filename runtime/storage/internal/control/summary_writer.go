@@ -51,5 +51,5 @@ func (t *ArchiveTransaction) ReserveSummary(r archive.Record, epoch int64) (arch
 	if _, e := hex.DecodeString(key); e != nil {
 		return archive.Envelope{}, errSummaryConsent
 	}
-	return t.reserve(r, nil, false, archive.DerivedSessionExtract)
+	return t.reserve(r, nil, false, archive.DerivedSessionExtract, nil)
 }

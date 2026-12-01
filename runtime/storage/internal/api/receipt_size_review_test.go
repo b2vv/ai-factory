@@ -1,7 +1,10 @@
 package api_test
 
 import (
+	"bytes"
 	"net/http"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -65,4 +68,44 @@ func TestCaptureRefusesRecordThatNeverFitsTheWAL(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Round 7: at the exact size boundary of the metadata path, the largest record that fits is captured
+// and the next byte is refused with 413 having written nothing: no source reservation, ledger file
+// byte for byte unchanged. Each probe uses a fresh server so the boundary is the empty-WAL one.
+func TestMetadataSizeBoundaryWritesNothingOnRefusal(t *testing.T) {
+	probe := func(n int) int {
+		ts, _, ing, ctl := reclaimServer(t, archive.NewMemStore(), 64<<10, 0.5)
+		root := t.TempDir()
+		metadataProjectAt(t, ctl, ing, root)
+		before, err := os.ReadFile(filepath.Join(root, "budget.bin"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		code, b := do(t, http.MethodPost, ts.URL+"/v1/capture", opHdr(), captureBody("m", strings.Repeat("x", n)))
+		if code == 413 {
+			if op, _, err := pendingOperation(t, ctl); err != nil || op != nil {
+				t.Fatal("refusal left a source reservation", op, err)
+			}
+			if after, _ := os.ReadFile(filepath.Join(root, "budget.bin")); !bytes.Equal(before, after) {
+				t.Fatal("refusal wrote the shared ledger")
+			}
+		} else if code != 200 {
+			t.Fatal("unexpected", n, code, b)
+		}
+		return code
+	}
+	lo, hi := 20000, 40000 // lo fits, hi does not
+	if probe(lo) != 200 || probe(hi) != 413 {
+		t.Fatal("fixture: boundary not bracketed")
+	}
+	for hi-lo > 1 {
+		mid := (lo + hi) / 2
+		if probe(mid) == 200 {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	t.Logf("largest text that fits: %d bytes", lo)
 }

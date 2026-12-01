@@ -11,7 +11,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"time"
 )
 
 var ErrMetadataTransaction = errors.New("ingest: v2 source requires control-owned metadata transaction")
@@ -239,18 +238,16 @@ func (i *Ingestor) KnownAcceptedIdentity(r archive.Record) bool {
 	return known
 }
 
-// EnvelopeNeverFits reports whether a metadata record could not be admitted even into an empty WAL.
-// It sizes the smallest envelope the record can get (the given generation, ordinal 1, a capture time
-// without fractional seconds), so it never refuses a record that would fit: whatever it refuses, the
-// real envelope cannot fit either. Metadata capture checks it before it persists any reservation
-// (T43 S7 rounds 5-6); a real envelope that is still too large is refused by AcceptEnvelope.
-func (i *Ingestor) EnvelopeNeverFits(r archive.Record, eventTime *time.Time, generation string) bool {
-	captured := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
-	e := archive.Envelope{Version: 2, Record: r, Metadata: archive.Metadata{
-		Generation: generation, Ordinal: 1, CapturedAt: &captured, SourceEventTime: eventTime}}
+// CheckEnvelopeFits refuses an exact envelope that could not be admitted even into an empty WAL.
+// Metadata capture runs it inside the control reservation, before any reservation is persisted
+// (T43 S7 rounds 5-7); AcceptEnvelope applies the same rule to what it is given.
+func (i *Ingestor) CheckEnvelopeFits(e archive.Envelope) error {
 	raw, err := archive.EncodeEnvelope(e)
 	if err != nil {
-		return false // invalid input is refused by the normal path
+		return err
 	}
-	return neverFits(wal.RecordCost(archive.IdentityKey(r), raw), i.acct.WALMaintenanceLimit())
+	if neverFits(wal.RecordCost(archive.IdentityKey(e.Record), raw), i.acct.WALMaintenanceLimit()) {
+		return ErrRecordTooLarge
+	}
+	return nil
 }

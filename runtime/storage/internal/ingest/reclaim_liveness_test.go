@@ -3,7 +3,6 @@ package ingest
 import (
 	"aifactory.local/storage/internal/archive"
 	"aifactory.local/storage/internal/config"
-	"aifactory.local/storage/internal/wal"
 	"fmt"
 	"strings"
 	"testing"
@@ -163,33 +162,5 @@ func TestRetainedRecordDoesNotPinFullWAL(t *testing.T) {
 	r := archive.Record{Project: "p", SessionID: "s", MessageID: "after"}
 	if _, e = i.Accept(archive.IdentityKey(r), r, u); e != nil {
 		t.Fatal("capture after reclaim", e)
-	}
-}
-
-// T43 S7 round 6, finding 1: the metadata size precheck never refuses a record whose real envelope
-// fits, and whatever it refuses really cannot fit.
-func TestEnvelopeNeverFitsIsALowerBound(t *testing.T) {
-	cfg := config.Default()
-	cfg.WALBytes = 64 << 10
-	i, e := Open(t.TempDir(), config.NewAccountant(cfg), archive.NewMemStore())
-	if e != nil {
-		t.Fatal(e)
-	}
-	defer i.Close()
-	gen := strings.Repeat("g", 64)
-	captured := time.Date(2026, 12, 1, 10, 11, 12, 123456789, time.UTC)
-	realCost := func(r archive.Record) int64 {
-		raw, err := archive.EncodeEnvelope(archive.Envelope{Version: 2, Record: r, Metadata: archive.Metadata{Generation: gen, Ordinal: 1, CapturedAt: &captured}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return wal.RecordCost(archive.IdentityKey(r), raw)
-	}
-	for n := 30000; n < 33000; n += 7 {
-		r := archive.Record{Project: "p", SessionID: "s", MessageID: "m", ConsentEpoch: 1, Text: strings.Repeat("x", n)}
-		fits := !neverFits(realCost(r), cfg.WALBytes)
-		if i.EnvelopeNeverFits(r, nil, gen) && fits {
-			t.Fatalf("text %d: refused although the real envelope fits", n)
-		}
 	}
 }

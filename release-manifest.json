@@ -1016,7 +1016,7 @@
     {
       "path": "runtime/storage/TAKEOVER-CONTRACT.md",
       "component": "storage",
-      "sha256": "1eaffac728cb936d14fd1359121d5e92b096e6cc6507478897ffab472e54dc5e"
+      "sha256": "be6eeab221dba3a5a4d1b6583df210bcf159ceb38b3d7e2970338daf8cf1bde8"
     },
     {
       "path": "runtime/storage/THIRD-PARTY/THIRD-PARTY-NOTICES.md",
@@ -1581,7 +1581,7 @@
     {
       "path": "runtime/storage/internal/api/metadata_capture.go",
       "component": "storage",
-      "sha256": "b075071bbe38cf215790a02da7ec06a3817450e9f3e8e8432c562961671f541b"
+      "sha256": "52be50d5f59d47a5734a6d25b07ccd3c40804eecd56e8342e3bce01922d20793"
     },
     {
       "path": "runtime/storage/internal/api/metadata_capture_test.go",
@@ -1601,7 +1601,7 @@
     {
       "path": "runtime/storage/internal/api/metadata_reclaim_review_test.go",
       "component": "storage",
-      "sha256": "85ceabdb67bc4e5bcded27a6752b71af6603ee2d46097749c5b4f6412a120200"
+      "sha256": "dcd1ca6c3fdcdf403b6992d3aba8789b9b49710af46611f7f64db6e3300302d4"
     },
     {
       "path": "runtime/storage/internal/api/observability_test.go",
@@ -1641,7 +1641,7 @@
     {
       "path": "runtime/storage/internal/api/receipt_size_review_test.go",
       "component": "storage",
-      "sha256": "e1280998600dd5c9e6bb7686083424c1c5cc135a8abc83ed594687cf50ab2f53"
+      "sha256": "3bac345331396136b3bccbdfd729b931a5f102ae02589a287a4e94de9f1aa972"
     },
     {
       "path": "runtime/storage/internal/api/recent.go",
@@ -2151,7 +2151,7 @@
     {
       "path": "runtime/storage/internal/control/archive_transaction.go",
       "component": "storage",
-      "sha256": "04c5e65fe913fc56aab1cf40769515415682c0bfe7a01513df4bfbf337d93c8a"
+      "sha256": "9983f10e3ea58de8f9b6e0acbe4e2346c53836ba9e9e7fdf522b669f309b659b"
     },
     {
       "path": "runtime/storage/internal/control/archive_transaction_test.go",
@@ -2256,7 +2256,7 @@
     {
       "path": "runtime/storage/internal/control/summary_writer.go",
       "component": "storage",
-      "sha256": "b741548eb84f54597ffa3d18175d30558387f775eff2738a6117b4265628d92c"
+      "sha256": "039d4ee8bacacc556abdc71946ecfee34f845847fc667bcb8977b448293c059f"
     },
     {
       "path": "runtime/storage/internal/control/workflow.go",
@@ -2346,7 +2346,7 @@
     {
       "path": "runtime/storage/internal/ingest/envelope.go",
       "component": "storage",
-      "sha256": "0e5bc3344f816bcc7f39c397d6df61fcb258a1e0a59a947f36880d1cd4715ff4"
+      "sha256": "5722ee044309a421fe055c0e4d9f9e7c3680b69cc2957092c04662b643dabd06"
     },
     {
       "path": "runtime/storage/internal/ingest/envelope_accounting_test.go",
@@ -2416,7 +2416,7 @@
     {
       "path": "runtime/storage/internal/ingest/reclaim_liveness_test.go",
       "component": "storage",
-      "sha256": "9866d721ec5a18fd45bce97891fc437d399062b8cbe1788476176e45017b81d3"
+      "sha256": "0fc28f4191e0744bcb583f1f3f3b164e3065385b77ea6f4288b1c613dcf8b201"
     },
     {
       "path": "runtime/storage/internal/ingest/reclaim_prerequisite_test.go",

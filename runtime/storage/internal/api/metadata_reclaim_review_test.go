@@ -18,11 +18,16 @@ import (
 // metadataProject switches project p to metadata capture with a shared ledger on both sides.
 func metadataProject(t *testing.T, ctl *control.Durable, ing *ingest.Ingestor) *budget.Ledger {
 	t.Helper()
+	return metadataProjectAt(t, ctl, ing, t.TempDir())
+}
+
+// metadataProjectAt is metadataProject with the shared ledger at root/budget.bin.
+func metadataProjectAt(t *testing.T, ctl *control.Durable, ing *ingest.Ingestor, root string) *budget.Ledger {
+	t.Helper()
 	op := registry.Principal{Kind: registry.Operator}
 	if err := ctl.BeginArchiveMigration(op, "p", "g"); err != nil {
 		t.Fatal(err)
 	}
-	root := t.TempDir()
 	l, err := budget.Initialize(filepath.Join(root, "budget.bin"), budget.Policy{LiveCap: 1 << 30}, func() (budget.Sample, error) { return budget.LocalSample(root, 1<<30) })
 	if err != nil {
 		t.Fatal(err)

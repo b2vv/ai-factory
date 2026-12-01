@@ -98,12 +98,9 @@ func (s *Server) captureMetadata(w http.ResponseWriter, request *http.Request, t
 			receipts = append(receipts, key)
 			continue
 		}
-		// A record that can never fit the WAL is refused before any reservation is persisted
-		// (T43 S7 round 5, finding 2).
-		if s.ing.EnvelopeNeverFits(r, eventTime, state.Generation) {
-			return fail(ingest.ErrRecordTooLarge)
-		}
-		e, err := tx.Reserve(r, eventTime, false)
+		// A record whose exact envelope can never fit the WAL is refused before any reservation is
+		// persisted (T43 S7 rounds 5-7).
+		e, err := tx.ReserveChecked(r, eventTime, false, s.ing.CheckEnvelopeFits)
 		if err != nil {
 			return fail(err)
 		}
