@@ -224,3 +224,5 @@ func TestReceiptJournalPruneProject(t *testing.T) {
 		t.Fatal("other project's receipt", st, e)
 	}
 }
+
+func removeJournal(walDir string) error { return os.Remove(journalPathFor(walDir)) }

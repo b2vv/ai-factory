@@ -36,6 +36,10 @@ type Ingestion struct {
 	Blocked        bool   `json:"blocked"`
 	BlockedRegions int    `json:"blocked_regions"`
 	WALBytes       int64  `json:"wal_bytes"`
+	// Lifetime traffic, unchanged by WAL reclaim (T43). LifetimeBytes is -1 while BLOCKED.
+	LifetimeRecords int64  `json:"lifetime_records"`
+	LifetimeBytes   int64  `json:"lifetime_bytes"`
+	LifetimeFrom    string `json:"lifetime_from"`
 }
 
 // Build derives the health report. mongoUp/pgUp are false in this slice (no real

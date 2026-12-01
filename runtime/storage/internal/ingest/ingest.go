@@ -755,6 +755,13 @@ type Progress struct {
 	Blocked        bool   // recovery BLOCKED (ambiguous/damaged tail preserved, not discarded)
 	BlockedRegions int    // count of preserved ambiguous/damaged regions (gaps)
 	WALBytes       int64  // current physical journal size
+	// Lifetime traffic (T43): records and WAL bytes ever accepted, = the receipt journal's reclaimed
+	// entries + live WAL records not already in the journal. It survives reclaim and restart.
+	// LifetimeFrom is "wal_start", or "journal_start" when an alpha reclaim ran before the journal
+	// existed. LifetimeBytes is -1 while the WAL is BLOCKED (payload sizes are not read then).
+	LifetimeRecords int64
+	LifetimeBytes   int64
+	LifetimeFrom    string
 }
 
 // Progress computes the F5 health view. It reads the recovery plan directly (so a BLOCKED
@@ -785,6 +792,35 @@ func (i *Ingestor) Progress() (Progress, error) {
 		p.WALBytes = b
 	} else {
 		return Progress{}, fmt.Errorf("ingest: physical WAL measurement unavailable: %w", be)
+	}
+	p.LifetimeFrom = "wal_start"
+	if !i.journal.complete() {
+		p.LifetimeFrom = "journal_start"
+	}
+	for _, e := range i.journal.entries {
+		p.LifetimeRecords++
+		p.LifetimeBytes += e.Bytes
+	}
+	if p.Blocked {
+		for _, d := range rep.Replay {
+			if _, reclaimed := i.journal.get(d.Key); !reclaimed {
+				p.LifetimeRecords++
+			}
+		}
+		p.LifetimeBytes = -1
+		return p, nil
+	}
+	live, _, err := wal.Accepted(i.dir)
+	if err != nil {
+		return Progress{}, err
+	}
+	for _, rc := range live {
+		// A record both journalled and still in the WAL (crash between the journal append and the
+		// compaction) is counted once, in the journal part.
+		if _, reclaimed := i.journal.get(rc.Key); !reclaimed {
+			p.LifetimeRecords++
+			p.LifetimeBytes += wal.RecordCost(rc.Key, rc.Payload)
+		}
 	}
 	return p, nil
 }

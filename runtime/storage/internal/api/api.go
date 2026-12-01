@@ -249,6 +249,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 				Accepted: p.Accepted, Processed: p.Processed, Depth: p.Depth,
 				HighestSeq: p.HighestSeq, CommittedSeq: p.CommittedSeq, LagSeq: p.LagSeq,
 				Blocked: p.Blocked, BlockedRegions: p.BlockedRegions, WALBytes: p.WALBytes,
+				LifetimeRecords: p.LifetimeRecords, LifetimeBytes: p.LifetimeBytes, LifetimeFrom: p.LifetimeFrom,
 			}
 		}
 	}

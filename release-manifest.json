@@ -1436,7 +1436,7 @@
     {
       "path": "runtime/storage/internal/api/api.go",
       "component": "storage",
-      "sha256": "16c53106d39a10e0fbefbafb73cbf7afd142bf09ce64163e9c51b2be63e3715b"
+      "sha256": "5ff5d6cc8d161c438018060be0172f190e826d8a5dd95c3c720959000d6d9c72"
     },
     {
       "path": "runtime/storage/internal/api/api_test.go",
@@ -2236,7 +2236,7 @@
     {
       "path": "runtime/storage/internal/health/report.go",
       "component": "storage",
-      "sha256": "144cd334fa43df8620dfc1c91fd8e120896e432add1cf23d0b4bc092412ee51e"
+      "sha256": "407209af215d7179f6d7b96f307c56d6a5d52018e542be62b5b962693396818f"
     },
     {
       "path": "runtime/storage/internal/ingest/budget.go",
@@ -2301,7 +2301,7 @@
     {
       "path": "runtime/storage/internal/ingest/ingest.go",
       "component": "storage",
-      "sha256": "5a4ab126d191828a089df0eb9d1cb7d8acc6e6eb0343305f19e4fd694e76b40a"
+      "sha256": "97204e8b0d3a362c01eddfc0a0ad92b9480fe3e3df92af6e22bda7e634be68b1"
     },
     {
       "path": "runtime/storage/internal/ingest/ingest_integration_test.go",
@@ -2314,6 +2314,11 @@
       "sha256": "cbda257076fa9063cacad266c7f91bafcf16901ae1a953b5b42806c12646e001"
     },
     {
+      "path": "runtime/storage/internal/ingest/lifetime_test.go",
+      "component": "storage",
+      "sha256": "0c04b4d285301ec44a42abff400d8217fb5be7cdb6dc62cbb5f9c5e75a2c5902"
+    },
+    {
       "path": "runtime/storage/internal/ingest/receipt_journal.go",
       "component": "storage",
       "sha256": "6eecbd0117dbd42d51ff9f0f63d4e42bf9a1e7d7dc6d6a6426dff3a1fad1a9b8"
@@ -2321,7 +2326,7 @@
     {
       "path": "runtime/storage/internal/ingest/receipt_journal_test.go",
       "component": "storage",
-      "sha256": "e1699bc11235a10ecf58917c72fb66ae5f5a0a8f895222a5292a729b04c25aa7"
+      "sha256": "4b07925060cf93cc18357fe976e21efdb0780030077bd1e38052d1e3ed62f630"
     },
     {
       "path": "runtime/storage/internal/ingest/receipt_source.go",
