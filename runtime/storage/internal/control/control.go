@@ -54,6 +54,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"aifactory.local/storage/internal/registry"
 	"aifactory.local/storage/internal/retention"
@@ -172,6 +173,20 @@ type Durable struct {
 	appendable         bool
 	blocked            bool
 	blockReason        string
+	// captureClock stamps the capture time of a metadata reservation; nil uses wall UTC. A test
+	// fixes it to compute exact envelope sizes (T43 S7 round 8). Set before concurrent use.
+	captureClock func() time.Time
+}
+
+// SetCaptureClock fixes the capture-time source of metadata reservations. Tests only; nil restores
+// wall UTC. It is not exposed through HTTP or runtime configuration.
+func (d *Durable) SetCaptureClock(f func() time.Time) { d.captureClock = f }
+
+func (d *Durable) captureNow() time.Time {
+	if d.captureClock != nil {
+		return d.captureClock().UTC()
+	}
+	return time.Now().UTC()
 }
 
 // opened is the shared result of acquiring exclusive ownership of stateDir, opening the

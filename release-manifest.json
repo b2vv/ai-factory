@@ -85,7 +85,7 @@
       "dependencies": [
         "core"
       ],
-      "activation": "Default-off beta pending its independent review: explicit optional component only; no DB/capture/hook/project activation. Automatic WAL reclaim with a durable receipt journal; backup, restore and the backup-dependent workflow rollback are deferred to a separate task and refuse every run. See runtime/storage/TAKEOVER-CONTRACT.md and storage_acceptance."
+      "activation": "Default-off beta, independent review recorded: explicit optional component only; no DB/capture/hook/project activation. Automatic WAL reclaim with a durable receipt journal; backup, restore and the backup-dependent workflow rollback are deferred to a separate task and refuse every run. See runtime/storage/TAKEOVER-CONTRACT.md and storage_acceptance."
     },
     "capture-bridge": {
       "required": false,
@@ -134,7 +134,7 @@
       "activation": "Manual build and local launch only; no hooks, feed, services or product configuration are installed or enabled."
     }
   },
-  "independent_review": "AF14/15 and bounded AF16 native pilot ACCEPTED in their exact scopes; stricter packaged Git behavior and final rc3 integration/package review PENDING; global activation NOT_RUN; storage alpha review BLOCKED, not GREEN; owner explicitly accepted limited alpha publication; S1 local extractive source: scoped Spec/Standards ACCEPT with local integration and finite mutation evidence; live calibration PARTIAL, external CI/rollout NOT_TESTED; whole-storage remains BLOCKED.; S1 activation follow-up: independently accepted bounded metadata catch-up and versioned first-enable policy preservation; layered local regression/compatibility and finite affected proof; production operations tracked separately.",
+  "independent_review": "AF14/15 and bounded AF16 native pilot ACCEPTED in their exact scopes; stricter packaged Git behavior and final rc3 integration/package review PENDING; global activation NOT_RUN; storage alpha review BLOCKED, not GREEN; owner explicitly accepted limited alpha publication; S1 local extractive source: scoped Spec/Standards ACCEPT with local integration and finite mutation evidence; live calibration PARTIAL, external CI/rollout NOT_TESTED; whole-storage remains BLOCKED.; S1 activation follow-up: independently accepted bounded metadata catch-up and versioned first-enable policy preservation; layered local regression/compatibility and finite affected proof; production operations tracked separately.; storage beta (T43): independent Codex review recorded over eight rounds, final verdict FIT with no blocking findings",
   "host_acceptance": "PARTIAL on one owner host (2026-11-30): kit skills linked for global discovery; fresh Claude Code sessions loaded a model-invocable kit skill through the Skill tool and ran a user-invoked kit skill by slash command; Codex native skill invocation and a clean-machine host NOT_TESTED",
   "provenance_file": "provenance/source-map.json",
   "files": [
@@ -160,7 +160,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "88fe7afecdcffee000691813c5228eb68feb1bb7e4bc7935e7fbcae24e1b222e",
+      "sha256": "518003840786f797b9f8391c37d4dbfee478c18386ac4d059c689e8ed478c8c5",
       "component": "core"
     },
     {
@@ -1016,7 +1016,7 @@
     {
       "path": "runtime/storage/TAKEOVER-CONTRACT.md",
       "component": "storage",
-      "sha256": "be6eeab221dba3a5a4d1b6583df210bcf159ceb38b3d7e2970338daf8cf1bde8"
+      "sha256": "f3b13ab49a3fdbd38bc091c9e15006131a9ddf21dec0bcf69200a4fa1c6cb69c"
     },
     {
       "path": "runtime/storage/THIRD-PARTY/THIRD-PARTY-NOTICES.md",
@@ -1476,7 +1476,7 @@
     {
       "path": "runtime/storage/internal/api/auto_reclaim_test.go",
       "component": "storage",
-      "sha256": "f63803c76aa69c67894acfc462a69da3df3112314df9cc14064329a03423ed02"
+      "sha256": "303de05e4df6927cdf702081b4485514ae9d32e79050291b98e00afec88fce1f"
     },
     {
       "path": "runtime/storage/internal/api/bounded_window_test.go",
@@ -1641,7 +1641,7 @@
     {
       "path": "runtime/storage/internal/api/receipt_size_review_test.go",
       "component": "storage",
-      "sha256": "3bac345331396136b3bccbdfd729b931a5f102ae02589a287a4e94de9f1aa972"
+      "sha256": "968d3b866e359e4bbc316c23281f191591c6dc243a7dff7e1b3fa00301f9cb19"
     },
     {
       "path": "runtime/storage/internal/api/recent.go",
@@ -2151,7 +2151,7 @@
     {
       "path": "runtime/storage/internal/control/archive_transaction.go",
       "component": "storage",
-      "sha256": "9983f10e3ea58de8f9b6e0acbe4e2346c53836ba9e9e7fdf522b669f309b659b"
+      "sha256": "85e4557d21f11dfb52d1ab1c2e542475c1efcef281eeee09361e3cb805d72900"
     },
     {
       "path": "runtime/storage/internal/control/archive_transaction_test.go",
@@ -2166,7 +2166,7 @@
     {
       "path": "runtime/storage/internal/control/control.go",
       "component": "storage",
-      "sha256": "8b4d420f1487286761a4a3efd0e8432879fe151917a2e930722cfc9ec223ed9e"
+      "sha256": "72a8d977997c75e29e5f8f2e5618e946a0338bad403fc4c391ccc62e6d383198"
     },
     {
       "path": "runtime/storage/internal/control/control_test.go",
@@ -4566,7 +4566,7 @@
     {
       "path": "tests/collection/test_storage_acceptance.py",
       "component": "core",
-      "sha256": "f1f728b106825efe237e7f872846f0626bb9e46cca18d2f8d99dff2790c2af24"
+      "sha256": "1323178a9274105d09ab0c8cf11084ab65c7435bb16bea81f690db09643ddd5d"
     },
     {
       "path": "tests/connect-capture/test_connect_capture.py",
@@ -4970,9 +4970,9 @@
     }
   ],
   "storage_acceptance": {
-    "maturity": "BETA_PENDING_INDEPENDENT_REVIEW",
+    "maturity": "BETA",
     "activation": "DEFAULT_OFF",
-    "independent_review": "PENDING",
+    "independent_review": "RECORDED_CODEX_EIGHT_ROUNDS_FINAL_FIT_NO_BLOCKING",
     "automatic_reclaim": "IMPLEMENTED_WORKER_THRESHOLD_WITH_RECEIPT_JOURNAL",
     "backups": "DEFERRED_TO_SEPARATE_TASK_T44",
     "shared_accounting": "SHARED_DURABLE_LEDGER_SERVER_AND_OFFLINE_HELPERS",

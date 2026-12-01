@@ -111,7 +111,7 @@ func (t *ArchiveTransaction) reserve(r archive.Record, sourceTime *time.Time, le
 	}
 	m := archive.Metadata{Generation: state.Generation, Ordinal: state.NextOrdinal, Legacy: legacy, SourceEventTime: sourceTime, DerivedKind: derivedKind}
 	if !legacy {
-		now := time.Now().UTC()
+		now := t.d.captureNow()
 		m.CapturedAt = &now
 	}
 	e := archive.Envelope{Version: 2, Record: r, Metadata: m}

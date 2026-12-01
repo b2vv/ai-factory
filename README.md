@@ -131,8 +131,8 @@ See [runtime helpers](runtime/README.md) for exact entry points and limits.
 
 ## Scope and requirements
 
-Factory is experimental. The optional storage archive is a default-off beta, pending its
-independent review, with known limits (synthetic-database evidence only, no live upgrade
+Factory is experimental. The optional storage archive is a default-off beta, with its
+independent review recorded and known limits (synthetic-database evidence only, no live upgrade
 rehearsal); see its [contract](runtime/storage/TAKEOVER-CONTRACT.md). Tests and reviews of a particular
 feature do not certify every component or every consumer project.
 

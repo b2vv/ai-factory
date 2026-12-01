@@ -18,7 +18,12 @@ import (
 // reclaimServer is captureServer with a small WAL cap and the automatic reclaim threshold set.
 func reclaimServer(t *testing.T, store archive.Store, walBytes int64, fraction float64) (*httptest.Server, *api.Server, *ingest.Ingestor, *control.Durable) {
 	t.Helper()
-	d := t.TempDir()
+	return reclaimServerIn(t, t.TempDir(), store, walBytes, fraction)
+}
+
+// reclaimServerIn is reclaimServer with a known state root; the control state is in d/ctl.
+func reclaimServerIn(t *testing.T, d string, store archive.Store, walBytes int64, fraction float64) (*httptest.Server, *api.Server, *ingest.Ingestor, *control.Durable) {
+	t.Helper()
 	ictl, err := control.Initialize(filepath.Join(d, "ctl"))
 	if err != nil {
 		t.Fatal(err)

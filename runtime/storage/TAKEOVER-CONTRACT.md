@@ -1,8 +1,8 @@
 # Storage beta contract and evidence limits
 
 This is an owner-authorized default-off beta (owner decision 2026-12-01, task T43), not full
-acceptance. The beta label stands only once the independent storage review is recorded; until
-then the release metadata reads BETA_PENDING_INDEPENDENT_REVIEW. The background worker reclaims
+acceptance. The beta label stands on the recorded independent storage review: eight Codex rounds, the
+last with verdict FIT and no blocking findings (2026-12-01). The background worker reclaims
 the WAL automatically, backed by a durable receipt journal. Backups, restore and the
 backup-dependent workflow rollback are not part of this beta: they are deferred to a separate task
 (T44) and their operators refuse every run (exit 2). Publication does not activate real capture or

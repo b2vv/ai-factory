@@ -20,11 +20,11 @@ class StorageAcceptance(unittest.TestCase):
 
     def test_block_is_beta_and_default_off(self):
         b = self.block()
-        # The beta label is published only after the independent review (S7); until then it is pending.
-        self.assertIn(b['maturity'], ('BETA_PENDING_INDEPENDENT_REVIEW', 'BETA'))
+        # The beta label stands on the recorded independent review (S7, final round FIT).
+        self.assertEqual(b['maturity'], 'BETA')
         self.assertEqual(b['activation'], 'DEFAULT_OFF')
-        if b['maturity'] == 'BETA':
-            self.assertNotIn(b['independent_review'], ('PENDING', 'BLOCKED', 'INCOMPLETE'))
+        self.assertTrue(b['independent_review'].startswith('RECORDED_'))
+        self.assertIn('FIT', b['independent_review'])
 
     def test_resolved_items_are_not_blocked(self):
         b = self.block()
