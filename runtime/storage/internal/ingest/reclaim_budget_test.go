@@ -74,9 +74,17 @@ func TestReclaimScanMakesProgressBeyondQuarantineWindow(t *testing.T) {
 	if _, e = i.Accept(archive.IdentityKey(r), r, config.Usage{FreeBytes: 1 << 40}); e != nil {
 		t.Fatal(e)
 	}
-	second, e := i.Reclaim()
-	if e != nil || second.Dropped != 1 {
-		t.Fatal(second, e)
+	// T43: passes read smaller batches now; the scan must still reach the record within bounded passes.
+	dropped := 0
+	for pass := 0; pass < 10 && dropped == 0; pass++ {
+		next, e := i.Reclaim()
+		if e != nil {
+			t.Fatal(next, e)
+		}
+		dropped += next.Dropped
+	}
+	if dropped != 1 {
+		t.Fatal("scan did not progress beyond the quarantine window", dropped)
 	}
 	if n, e := i.AcceptedCount(); e != nil || n != 140 {
 		t.Fatal("quarantine was lost", n, e)

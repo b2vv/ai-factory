@@ -4,6 +4,7 @@ package maintenance
 
 import (
 	"aifactory.local/storage/internal/backup"
+	"aifactory.local/storage/internal/budget"
 	"aifactory.local/storage/internal/control"
 	"aifactory.local/storage/internal/registry"
 	"aifactory.local/storage/internal/search"
@@ -34,6 +35,12 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 	if e != nil {
 		return e
 	}
+	encoded, e := json.Marshal(snap)
+	if e != nil {
+		return e
+	}
+	snapshotSum := sha256.Sum256(encoded)
+	snapshotID := hex.EncodeToString(snapshotSum[:])
 	saved := map[string]backup.Project{}
 	receipts := map[string]control.WorkflowReceipt{}
 	for _, item := range snap.Projects {
@@ -53,7 +60,7 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 				return fmt.Errorf("maintenance: PG-owned project requires completed cutover before rollback")
 			}
 		}
-		return p.RollbackInitialWithIndex(ctx, func(rows map[string][]workflow.Task) error {
+		if e := p.RollbackInitialWithIndex(ctx, func(rows map[string][]workflow.Task) error {
 			// Every saved project must match current authority, not stale backup epochs.
 			for id, item := range saved {
 				owner, epoch, ok := reg.WorkflowAuthority(id)
@@ -99,7 +106,9 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 					return fmt.Errorf("maintenance: affected rows absent from backup")
 				}
 			}
-			return nil
+			// T43 S7: verified; hold an identified ledger intent across the destructive schema
+			// change, so an ambiguous commit stays visible to every other writer until reconciled.
+			return d.ReserveIdentifiedExternal(budget.Evidence{Kind: "rollback", KeyHash: snapshotID}, 0)
 		}, func(records []workflow.DerivedIndexRecord, docs []workflow.DerivedDocumentRecord) error {
 			for _, r := range records {
 				if _, ok := saved[r.Project]; !ok {
@@ -126,7 +135,11 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 				}
 			}
 			return nil
-		})
+		}); e != nil {
+			return e // an ambiguous commit keeps the rollback intent (fail closed)
+		}
+		// The down migration committed: release the intent (Finish re-measures the inventory).
+		return d.FinishExternal()
 	})
 }
 func Revision(raw []byte) string { h := sha256.Sum256(raw); return hex.EncodeToString(h[:]) }

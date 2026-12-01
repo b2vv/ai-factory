@@ -5,6 +5,7 @@ import (
 	"aifactory.local/storage/internal/config"
 	"fmt"
 	"testing"
+	"time"
 )
 
 // T43 S5 finding: a WAL filled to the cap with committed records must stay reclaimable. Before the fix a
@@ -68,5 +69,53 @@ func TestWALCapForMatchesHeadroom(t *testing.T) {
 		if c := walCapFor(usable); c-reclaimHeadroom(c) != usable {
 			t.Fatal(usable, c)
 		}
+	}
+}
+
+// slowStore answers lookups slowly, like a loaded MongoDB.
+type slowStore struct {
+	*archive.MemStore
+	delay time.Duration
+}
+
+func (s slowStore) Lookup(r archive.Record) (archive.Record, bool, error) {
+	time.Sleep(s.delay)
+	return s.MemStore.Lookup(r)
+}
+
+// T43 S7 finding 6: with slow archive lookups a full WAL must still be reclaimed completely; a pass
+// may not skip records it scanned but had no time to verify.
+func TestFullWALIsReclaimableWithSlowArchive(t *testing.T) {
+	cfg := config.Default()
+	cfg.WALBytes = 48 << 10
+	mem := archive.NewMemStore()
+	i, e := Open(t.TempDir(), config.NewAccountant(cfg), slowStore{mem, 0})
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer i.Close()
+	u := config.Usage{FreeBytes: 1 << 40}
+	accepted := 0
+	for n := 0; ; n++ {
+		r := archive.Record{Project: "p", SessionID: "s", MessageID: fmt.Sprint(n), Text: "synthetic sustained capture text"}
+		if _, e := i.Accept(archive.IdentityKey(r), r, u); e != nil {
+			break
+		}
+		accepted++
+	}
+	if _, e = i.Drain(); e != nil {
+		t.Fatal(e)
+	}
+	i.store = slowStore{mem, 40 * time.Millisecond}
+	dropped := 0
+	for pass := 0; pass < 40 && dropped == 0; pass++ {
+		out, e := i.ReclaimWithUsage(nil, u)
+		if e != nil {
+			t.Fatalf("pass %d: %v", pass, e)
+		}
+		dropped += out.Dropped
+	}
+	if dropped != accepted {
+		t.Fatalf("reclaimed %d of %d committed records with a slow archive", dropped, accepted)
 	}
 }

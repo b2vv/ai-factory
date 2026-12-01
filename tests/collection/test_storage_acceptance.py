@@ -34,6 +34,13 @@ class StorageAcceptance(unittest.TestCase):
                 self.assertNotIn(word, value, key)
         self.assertTrue(b['known_limits'], 'remaining limits are disclosed')
 
+    def test_component_entry_agrees_with_the_block(self):
+        manifest = json.loads((ROOT / 'release-manifest.json').read_text())
+        activation = manifest['components']['storage']['activation']
+        self.assertIn('Default-off beta', activation)
+        for stale in ('alpha', 'NOT_IMPLEMENTED', 'BLOCKED', 'excluded'):
+            self.assertNotIn(stale, activation)
+
     def test_alpha_provenance_is_preserved(self):
         retired = self.block()['retired_alpha_acceptance']
         for key, value in RETIRED.items():
@@ -46,7 +53,8 @@ class StorageAcceptance(unittest.TestCase):
         for stale in ('Automatic DrainOnce reclaim is absent', 'Automatic DrainOnce reclaim wiring remains OFF',
                       'It is not connected to the worker or an automatic threshold', 'refuse activation',
                       'Offline helpers still use default local accounting', 'Legacy backup-dependent destructive modes remain disabled',
-                      'D4 and overall acceptance remain open'):
+                      'D4 and overall acceptance remain open', 'that accounting issue remains open',
+                      'not complete overall D4'):
             self.assertNotIn(stale, flat)
 
 

@@ -6,6 +6,7 @@ import (
 	"aifactory.local/storage/internal/archive"
 	"aifactory.local/storage/internal/authz"
 	"aifactory.local/storage/internal/backup"
+	"aifactory.local/storage/internal/config"
 	"aifactory.local/storage/internal/control"
 	"aifactory.local/storage/internal/documents"
 	"aifactory.local/storage/internal/registry"
@@ -69,7 +70,9 @@ func TestB5ExecutableRefusesUnsafeThenVerifiedRoundTrip(t *testing.T) {
 	defer func() { pg.Close() }()
 	dir := t.TempDir()
 	state := filepath.Join(dir, "control")
-	d, e := control.Initialize(state)
+	cfg := config.Default()
+	cfg.FreeHeadroom = 0
+	d, e := control.InitializeBudgeted(state, cfg) // T43 S7: the rollback charges the shared ledger
 	if e != nil {
 		t.Fatal(e)
 	}

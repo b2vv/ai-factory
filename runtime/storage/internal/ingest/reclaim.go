@@ -70,7 +70,10 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 		// near its cap can still shrink in one flip instead of staging almost every record.
 		i.reclaimDrop, i.reclaimMeta = map[string]archive.Record{}, map[string]journalEntry{}
 	}
-	recs, done, err := i.reclaimScan.Next(128, 16<<20)
+	// T43: a small batch, every record of which is verified before the next pass: the scanner has
+	// already moved past the batch, so a record left unverified here would be skipped until the
+	// next full scan (a stall with a slow archive near the cap).
+	recs, done, err := i.reclaimScan.Next(32, 16<<20)
 	if err != nil {
 		i.reclaimScan = nil
 		i.mu.Unlock()
@@ -83,11 +86,7 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 		i.reclaimScan = nil
 	}
 	drop, dropMeta := i.reclaimDrop, i.reclaimMeta
-	deadline := time.Now().Add(2 * time.Second)
 	for _, rc := range recs {
-		if time.Now().After(deadline) {
-			break
-		}
 		if rc.Seq <= i.reclaimAfter {
 			continue
 		}
@@ -128,9 +127,13 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 			}
 			drop[archive.IdentityKey(r)] = r
 			sum, _ := recordSHA256(r)
-			dropMeta[archive.IdentityKey(r)] = journalEntry{Kind: "reclaimed", Project: r.Project, Provider: r.Provider,
+			entry := journalEntry{Kind: "reclaimed", Project: r.Project, Provider: r.Provider,
 				SourceInstance: r.SourceInstance, SessionID: r.SessionID, MessageID: r.MessageID, ConsentEpoch: r.ConsentEpoch,
 				State: "archive_committed", Seq: rc.Seq, Bytes: wal.RecordCost(rc.Key, rc.Payload), PayloadSHA256: sum}
+			if env, e := archive.DecodeEnvelope(rc.Version, rc.Payload); e == nil && env.Metadata.SourceEventTime != nil {
+				entry.SourceEventTime = env.Metadata.SourceEventTime.UTC().Format(time.RFC3339Nano)
+			}
+			dropMeta[archive.IdentityKey(r)] = entry
 		}
 	}
 	if done {
@@ -182,11 +185,39 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 		}
 		return CompactOutcome{}, e
 	}
-	if e = i.reserveMaintenance(all, keepRaw, plan.PeakBytes-plan.InputBytes); e != nil {
+	// T43: the journal entries this pass drops, in WAL order. Their bytes (and the journal's creation
+	// and commit file) are part of the same budget reservation as the WAL staging, made before any write.
+	// The selection maps persist across passes, so they are read here, never consumed: a pass that
+	// fails after this point must still journal every selected identity on its retry.
+	entries := make([]journalEntry, 0, len(dropMeta))
+	seen := map[string]bool{}
+	for _, rc := range all {
+		var r archive.Record
+		if decodeWALRecord(rc, &r) != nil {
+			continue
+		}
+		k := archive.IdentityKey(r)
+		if en, ok := dropMeta[k]; ok && drop[k] == r && !seen[k] {
+			entries = append(entries, en)
+			seen[k] = true
+		}
+	}
+	journalGrowth, e := i.journal.appendGrowth(entries)
+	if e != nil {
+		i.mu.Unlock()
+		return CompactOutcome{}, e
+	}
+	if e = i.reserveMaintenance(all, keepRaw, plan.PeakBytes-plan.InputBytes+journalGrowth); e != nil {
 		i.mu.Unlock()
 		return CompactOutcome{}, e
 	}
 	i.reclaimScan = nil
+	// The journal exists (and is committed) before the reclaimed marker, so a reader never sees a
+	// reclaim without the journal that covers it.
+	if e = i.journal.create(); e != nil {
+		i.mu.Unlock()
+		return CompactOutcome{}, e
+	}
 	i.reclaimDrop, i.reclaimMeta = nil, nil
 	// Persist the need for archive dedup BEFORE dropping any WAL evidence. An
 	// interrupted marker write causes Open to refuse, never silently forget dedup.
@@ -226,21 +257,9 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 		}
 		i.hasReclaimed = true
 	}
-	// T43: journal every identity this pass drops (every pass, not only the first) and make it
-	// durable BEFORE compaction removes its WAL evidence, so receipts and dedup survive an
-	// archive outage. A retried pass rewrites the same entries; the latest per identity wins.
-	entries := make([]journalEntry, 0, len(dropMeta))
-	for _, rc := range all {
-		var r archive.Record
-		if decodeWALRecord(rc, &r) != nil {
-			continue
-		}
-		k := archive.IdentityKey(r)
-		if e, ok := dropMeta[k]; ok && drop[k] == r {
-			entries = append(entries, e)
-			delete(dropMeta, k)
-		}
-	}
+	// T43: journal every identity this pass drops (every pass, not only the first) and commit it
+	// BEFORE compaction removes its WAL evidence, so receipts and dedup survive an archive outage.
+	// A retried pass rewrites the same entries; the latest per identity wins.
 	if e = i.journal.append(entries); e != nil {
 		i.mu.Unlock()
 		return CompactOutcome{}, e
@@ -248,12 +267,24 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 	// Keep the reservation fence through the transition: a concurrent Accept
 	// cannot consume the reserved staging bytes between preflight and the flip.
 	defer i.mu.Unlock()
-	return i.compactLocked(func(r archive.Record) bool { stored, ok := drop[archive.IdentityKey(r)]; return !ok || stored != r })
+	out, e := i.compactLocked(func(r archive.Record) bool { stored, ok := drop[archive.IdentityKey(r)]; return !ok || stored != r })
+	if e == nil && out.Dropped > 0 {
+		i.walFull = false
+	}
+	return out, e
 }
 
 // reclaimHeadroom is WAL space admission keeps free (T43): a WAL filled with committed records must
 // still fit its compaction sentinel, checkpoint scratch and metadata files under the cap, or reclaim
 // could never shrink it again. 1/32 of the cap, at least 256 bytes, at most 4 KiB.
+// AdmissibleWALBytes is the WAL size admission can reach under walCap: the cap minus the reclaim
+// headroom. Automatic reclaim thresholds are fractions of it, so 1.0 is reachable.
+func AdmissibleWALBytes(walCap int64) int64 { return walCap - reclaimHeadroom(walCap) }
+
+// WALFull reports whether admission refused a record for lack of WAL space since the last reclaim
+// that freed space. The automatic reclaim treats it as reaching any threshold.
+func (i *Ingestor) WALFull() bool { i.mu.Lock(); defer i.mu.Unlock(); return i.walFull }
+
 func reclaimHeadroom(walCap int64) int64 {
 	h := walCap / 32
 	if h < 256 {

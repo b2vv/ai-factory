@@ -104,7 +104,12 @@ or unavailable current control lineage requires operator recovery, not a fallbac
 to backup authority. Snapshots older than 30 days are rejected.
 
 Restore is not a cross-database atomic transaction. An error reports partial
-counts; the destination must stay offline until reconciled. This implementation
+counts; the destination must stay offline until reconciled. The operator validates the whole
+snapshot before opening any adapter that may create indexes or apply migrations, and reserves the
+restore under a "restore" ledger intent named by the snapshot digest. While that intent is pending
+the server refuses to start; only a rerun of the same snapshot into emptied targets resumes and
+finishes it. The workflow rollback holds a "rollback" intent from verification until its schema
+change commits. This implementation
 provides an explicit expiry command that verifies every named backup before deleting
 only snapshots older than 30 days. Unknown files remain counted against the budget;
 corrupt or future-dated snapshots refuse the entire expiry pass. There is no installed
@@ -128,6 +133,18 @@ journal frame is truncated on open; any other damage refuses open. Project purge
 journal. Receipts reclaimed by an alpha reclaim before the journal existed keep the archive-only
 fallback. Progress and health report a lifetime counter (journal plus live WAL) that reclaim
 does not reset. Legacy opaque aliases continue occupying WAL space.
+
+The journal is committed through a separate commit file (length and SHA-256 of the committed
+prefix), replaced after each append and before compaction. Open refuses any damage inside the
+committed prefix and discards bytes past it, which nothing relies on. It is created by the first
+reclaim and its growth is part of that reclaim's ledger reservation. A project purge first moves the
+project's reclaimed entries and its WAL traffic into erased totals (the lifetime counter never
+decreases), then compacts the WAL. A backup restore marks the state as having archive-only writes;
+after that a journal miss is not proof of absence and unknown identities fail closed during an
+outage. With no current capacity measurement, capture still answers replays proven to be
+duplicates or conflicts (WAL, archive or journal) and refuses every new record. Reclaim verifies
+every record of a 32-record batch before the next pass, and runs whenever admission refused a
+record for a full WAL, whatever the threshold.
 
 Total control-lineage loss is a documented fail-closed
 boundary, not an established extra mandatory recovery case. Scheduled invocation of the explicit backup expiry command is not activated. B5 implementation/testing
@@ -230,8 +247,8 @@ replaced with a new one while claiming prior tombstone continuity.
 D4 specifies a live-data cap including DB/index/control/dedup metadata and admission
 before reservations exceed limits. It does not explicitly define allocated DB pages,
 DB journals, filesystem quotas or an aggregate block-allocation metric. Encoded payload
-reservations alone do not cover every named component; that accounting issue remains
-open. A system quota is an optional stronger enforcement mechanism, not an inferred
+reservations alone do not cover every named component; the owner resolved the metric as
+logical-v1 (see "Owner scope updates" below), counted in one shared durable ledger. A system quota is an optional stronger enforcement mechanism, not an inferred
 mandatory architectural requirement. No system quota changes are implemented.
 
 P7/P13 require current epochs/barriers during restore and authority recovery evidence.
@@ -251,9 +268,9 @@ committed records still fits its compaction sentinel and metadata.
 
 Maintenance also accepts an explicit peak ceiling derived from current measured
 live/free budgets, and preserves policy-withheld records even if an older archive
-copy exists. Admission arithmetic refuses negative usage and overflow. These do
-not complete overall D4: archive duplication/index expansion and control growth
-still need one coherent reservation model. Current DB-size measurements and encoded
+copy exists. Admission arithmetic refuses negative usage and overflow. Archive
+duplication/index expansion and control growth are reserved as logical-v1 minima in the
+shared ledger (see "Whole-writer budget inventory"). Current DB-size measurements and encoded
 write estimates are different quantities; they must not be presented as an exact
 shared cap. Automatic reclaim was approved by the owner on 2026-12-01 together with the
 receipt journal and lifetime counter (T43).

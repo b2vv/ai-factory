@@ -100,3 +100,50 @@ func (d *Durable) ReserveIdentifiedExternal(evidence budget.Evidence, cost int64
 	d.reserved.Add(cost)
 	return nil
 }
+
+// SetRestoreSnapshot names the snapshot a restore is about to write (its digest). ReserveRestoreBytes
+// records it in the restore intent (T43).
+func (d *Durable) SetRestoreSnapshot(digest string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.restoreSnapshot = digest
+}
+
+// ReserveRestoreBytes is ReserveExternalBytes for a backup restore. With the shared ledger attached the
+// intent has kind "restore" and names the snapshot, so a restore that fails part-way stays visible:
+// the server refuses to start while it is pending, and only a rerun of the same snapshot (into an
+// emptied target) resumes it. Called under WithStableAuthority before the first destination write.
+func (d *Durable) ReserveRestoreBytes(cost int64) error {
+	if d.budget == nil {
+		return d.ReserveExternalBytes(cost)
+	}
+	if cost < 0 {
+		return fmt.Errorf("%w: negative external plan", ErrCapacity)
+	}
+	key := d.restoreSnapshot
+	if key == "" {
+		k, e := newKey()
+		if e != nil {
+			return e
+		}
+		key = budgetHash([]byte(k))
+	}
+	evidence := budget.Evidence{Kind: "restore", KeyHash: key}
+	if p := d.budget.Snapshot().Pending; len(p) > 0 {
+		if e := d.budget.Resume(evidence); e != nil {
+			return fmt.Errorf("%w: %v", ErrCapacity, e)
+		}
+		d.externalActive = true
+		return nil
+	}
+	if e := d.admitGrowth(cost, 0); e != nil {
+		return fmt.Errorf("%w: %v", ErrCapacity, e)
+	}
+	if e := d.budget.Reserve(evidence, cost); e != nil {
+		return fmt.Errorf("%w: %v", ErrCapacity, e)
+	}
+	d.externalActive = true
+	d.externalReserved.Add(cost)
+	d.reserved.Add(cost)
+	return nil
+}

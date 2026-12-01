@@ -3,6 +3,9 @@ package main
 
 import (
 	"aifactory.local/storage/internal/backup"
+	"aifactory.local/storage/internal/budget"
+	"aifactory.local/storage/internal/budgetenv"
+	"aifactory.local/storage/internal/config"
 	"aifactory.local/storage/internal/control"
 	"aifactory.local/storage/internal/maintenance"
 	"aifactory.local/storage/internal/registry"
@@ -78,6 +81,22 @@ func run(args []string, out io.Writer) error {
 	f.Close()
 	if e != nil {
 		return e
+	}
+	// T43 S7: the rollback charges the shared durable ledger like every offline writer. Any
+	// unfinished reservation blocks it until reconciled; its own intent is held from after the
+	// verification until the schema change is committed and read back.
+	cfg := config.Default()
+	cfg.PostgresEnabled, cfg.PostgresDSN = true, strings.TrimSpace(string(raw))
+	env, e := budgetenv.OpenOffline(*state, &cfg)
+	if e != nil {
+		return fmt.Errorf("shared budget ledger unavailable: %w", e)
+	}
+	defer env.Close()
+	if e = d.AttachBudget(env.DetachLedger()); e != nil {
+		return e
+	}
+	if len(d.Budget().Snapshot().Pending) > 0 {
+		return fmt.Errorf("rollback refused: %w", budget.ErrBlocked)
 	}
 	f, e = privateFile(*sourcePath, 1<<20)
 	if e != nil {

@@ -277,7 +277,8 @@ func TestBackupOperatorExecutable(t *testing.T) {
 		}
 	}
 	out, e := exec.Command(binary, partialArgs...).CombinedOutput()
-	if e == nil || !strings.Contains(string(out), "incomplete_keep_offline") {
+	// T43 S7: the whole snapshot is validated before any adapter that could change either database.
+	if e == nil || !strings.Contains(string(out), "refused_invalid_snapshot") || !strings.Contains(string(out), "before any database change") {
 		t.Fatalf("partial backup restore: %v %s", e, out)
 	}
 	if _, found, e := mongo.Lookup(r); e != nil || found {

@@ -23,6 +23,7 @@ import (
 
 	"aifactory.local/storage/internal/api"
 	"aifactory.local/storage/internal/archive"
+	"aifactory.local/storage/internal/budget"
 	"aifactory.local/storage/internal/budgetenv"
 	"aifactory.local/storage/internal/config"
 	"aifactory.local/storage/internal/control"
@@ -163,6 +164,9 @@ func run() error {
 			return err
 		}
 		defer budgetEnv.Close()
+		if err = refuseIncompleteRestore(budgetEnv.Ledger); err != nil {
+			return err
+		}
 		if err = ctl.AttachBudget(budgetEnv.DetachLedger()); err != nil {
 			return err
 		}
@@ -550,4 +554,16 @@ func startSessionExtractWorker(parent context.Context, srv *api.Server, poll tim
 	done := make(chan struct{})
 	go func() { defer close(done); sessionExtractWorker(ctx, srv, poll) }()
 	return func() { cancel(); <-done }
+}
+
+// refuseIncompleteRestore keeps the server from serving a target that a backup restore left
+// part-written (T43): the restore's ledger intent stays pending until a rerun of the same snapshot
+// into an emptied target finishes it.
+func refuseIncompleteRestore(l *budget.Ledger) error {
+	for _, p := range l.Snapshot().Pending {
+		if p.Evidence.Kind == "restore" {
+			return errors.New("a backup restore is incomplete: keep the target offline, empty the restored projects in both databases and rerun the same restore before starting the server")
+		}
+	}
+	return nil
 }

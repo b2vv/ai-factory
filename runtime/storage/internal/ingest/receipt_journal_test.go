@@ -119,7 +119,7 @@ func TestReceiptJournalAfterLegacyReclaimStillFailsClosed(t *testing.T) {
 	acceptDrainReclaim(t, i, u, r)
 	i.Close()
 	// An alpha reclaim left the marker but no journal: those receipts keep the archive fallback.
-	if e = os.Remove(journalPathFor(d)); e != nil {
+	if e = removeJournal(d); e != nil {
 		t.Fatal(e)
 	}
 	if i, e = Open(d, cfg, s); e != nil {
@@ -227,7 +227,14 @@ func TestReceiptJournalPruneProject(t *testing.T) {
 	}
 }
 
-func removeJournal(walDir string) error { return os.Remove(journalPathFor(walDir)) }
+// removeJournal simulates a state from before the journal existed (an alpha reclaim): no journal and
+// no commit file.
+func removeJournal(walDir string) error {
+	if err := os.Remove(journalPathFor(walDir)); err != nil {
+		return err
+	}
+	return os.Remove(commitPathFor(walDir))
+}
 
 // T43 S4 (owner answer C): the receipt journal sits inside the storage state root, so the shared
 // ledger's local inventory charges it.

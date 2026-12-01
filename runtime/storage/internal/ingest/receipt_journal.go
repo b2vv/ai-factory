@@ -7,66 +7,112 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"hash"
 	"os"
 	"path/filepath"
+	"sort"
+	"time"
 
 	"aifactory.local/storage/internal/archive"
+	"aifactory.local/storage/internal/budget"
+	"aifactory.local/storage/internal/wal"
 )
 
 // The receipt journal (T43) keeps the identity and lifecycle state of every record a reclaim drops
-// from the WAL: identity tuple, provider, consent epoch, state, WAL seq, WAL cost and the SHA-256 of
-// the record JSON. It never holds message text or payload bytes. Receipts and dedup consult it only
-// when the archive lookup fails, so an archive outage no longer blocks them after a reclaim.
+// from the WAL: identity tuple, provider, consent epoch, source event time, state, WAL seq, WAL cost and
+// the SHA-256 of the record JSON. It never holds message text or payload bytes. Receipts and dedup
+// consult it only when the archive lookup fails, so an archive outage does not block them after a
+// reclaim.
 //
-// Layout: the magic, then frames of [4-byte big-endian length][JSON body][SHA-256 over magic,
-// length and body]. The first frame is the header and names the coverage: "complete" when the
-// journal existed before any reclaim, "after_legacy_reclaim" when an earlier (alpha) reclaim dropped
-// records it never saw; those keep the alpha archive-only fallback.
+// Layout: the magic, then frames of [4-byte big-endian length][JSON body][SHA-256 over magic, length
+// and body]. The first frame is the header with the coverage: "complete" when the journal existed
+// before any reclaim, "after_legacy_reclaim" when an earlier (alpha) reclaim dropped records it never
+// saw. A "totals" frame carries traffic of erased (purged) projects so the lifetime counter never
+// decreases.
 //
-// Appends are written then fsynced before the WAL evidence they replace is dropped. A torn final
-// frame (crash during an append) is truncated on open; any other damage refuses open (fail closed).
-// Pruning rewrites the file through tmp, fsync, rename and a directory fsync.
+// Commit boundary: a separate commit file holds the length and SHA-256 of the committed prefix. A
+// reclaim appends and fsyncs its entries, then replaces the commit file, and only then compacts the
+// WAL. On open, the committed prefix must match its hash exactly and parse cleanly, or open refuses;
+// bytes past it were never relied on (their WAL frames still exist) and are discarded. Pruning
+// writes the new journal and a pending "next" commit first, then renames both; open completes or
+// discards an interrupted prune by matching the journal against both commits.
+//
+// The journal is created lazily by the first reclaim, inside that reclaim's budget reservation.
 
 // The journal lives NEXT TO the WAL directory, not inside it: the WAL maintenance cap measures every
 // file in the WAL directory (wal.ManagedBytes), and an append-only journal there would eventually
 // block reclaim itself. Beside the WAL it is still charged to the storage budget (owner answer C).
 func journalPathFor(walDir string) string { return filepath.Clean(walDir) + ".receipts" }
+func commitPathFor(walDir string) string  { return journalPathFor(walDir) + ".commit" }
+
+// archiveOnlyPathFor marks that some archive writes bypassed the intake (backup restore). After
+// it, a journal miss no longer proves archive absence.
+func archiveOnlyPathFor(walDir string) string { return filepath.Clean(walDir) + ".archive-only" }
 
 const (
 	journalMaxFrame    = 1 << 20
 	coverageComplete   = "complete"
 	coverageAfterAlpha = "after_legacy_reclaim"
+	// journalCommitBytes bounds one commit file (and its temporary copy) for reservations.
+	journalCommitBytes = 512
 )
 
-var journalMagic = []byte("AIFRJ1\n")
+var journalMagic = []byte("AIFRJ2\n")
 
 type journalEntry struct {
-	Kind           string `json:"kind"`
-	Coverage       string `json:"coverage,omitempty"`
-	Project        string `json:"project,omitempty"`
-	Provider       string `json:"provider,omitempty"`
-	SourceInstance string `json:"source_instance,omitempty"`
-	SessionID      string `json:"session_id,omitempty"`
-	MessageID      string `json:"message_id,omitempty"`
-	ConsentEpoch   int64  `json:"consent_epoch,omitempty"`
-	State          string `json:"state,omitempty"`
-	Seq            uint64 `json:"seq,omitempty"`
-	Bytes          int64  `json:"bytes,omitempty"`
-	PayloadSHA256  string `json:"payload_sha256,omitempty"`
+	Kind            string   `json:"kind"`
+	Coverage        string   `json:"coverage,omitempty"`
+	Project         string   `json:"project,omitempty"`
+	Provider        string   `json:"provider,omitempty"`
+	SourceInstance  string   `json:"source_instance,omitempty"`
+	SessionID       string   `json:"session_id,omitempty"`
+	MessageID       string   `json:"message_id,omitempty"`
+	ConsentEpoch    int64    `json:"consent_epoch,omitempty"`
+	SourceEventTime string   `json:"source_event_time,omitempty"`
+	State           string   `json:"state,omitempty"`
+	Seq             uint64   `json:"seq,omitempty"`
+	Bytes           int64    `json:"bytes,omitempty"`
+	PayloadSHA256   string   `json:"payload_sha256,omitempty"`
+	ErasedRecords   int64    `json:"erased_records,omitempty"`
+	ErasedBytes     int64    `json:"erased_bytes,omitempty"`
+	Pending         []string `json:"pending,omitempty"`
 }
 
 func (e journalEntry) identity() archive.Record {
 	return archive.Record{Project: e.Project, Provider: e.Provider, SourceInstance: e.SourceInstance, SessionID: e.SessionID, MessageID: e.MessageID, ConsentEpoch: e.ConsentEpoch}
 }
 
+// eventTime is the source event time the journal recorded, if any.
+func (e journalEntry) eventTime() (*time.Time, error) {
+	if e.SourceEventTime == "" {
+		return nil, nil
+	}
+	t, err := time.Parse(time.RFC3339Nano, e.SourceEventTime)
+	if err != nil {
+		return nil, errJournal("bad source event time")
+	}
+	return &t, nil
+}
+
+type journalCommit struct {
+	Length int64  `json:"length"`
+	SHA256 string `json:"sha256"`
+}
+
 type receiptJournal struct {
-	path     string
-	dir      string
-	coverage string
-	entries  map[string]journalEntry
-	order    []string
-	f        *os.File
-	broken   error
+	path, commitPath, dir string
+	exists                bool
+	coverage              string
+	archiveOnly           bool
+	entries               map[string]journalEntry
+	order                 []string
+	erasedRecords         int64
+	erasedBytes           int64
+	pending               map[string]bool
+	f                     *os.File
+	h                     hash.Hash // running SHA-256 of the committed file
+	size                  int64
+	broken                error
 }
 
 func errJournal(format string, a ...any) error {
@@ -78,104 +124,173 @@ func journalFrame(e journalEntry) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(body) > journalMaxFrame {
+		return nil, errJournal("frame too large")
+	}
 	var n [4]byte
 	binary.BigEndian.PutUint32(n[:], uint32(len(body)))
 	h := sha256.New()
 	h.Write(journalMagic)
 	h.Write(n[:])
 	h.Write(body)
-	out := append(append(n[:], body...), h.Sum(nil)...)
-	return out, nil
+	return append(append(n[:], body...), h.Sum(nil)...), nil
 }
 
-// openReceiptJournal opens or creates the journal in dir. hasReclaimed tells a new journal whether
-// an earlier reclaim already dropped records it cannot know.
-func openReceiptJournal(dir string, hasReclaimed bool) (*receiptJournal, error) {
-	path := journalPathFor(dir)
-	j := &receiptJournal{path: path, dir: filepath.Dir(path), entries: map[string]journalEntry{}}
-	raw, err := os.ReadFile(j.path)
+func readCommit(path string) (*journalCommit, error) {
+	raw, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
-		coverage := coverageComplete
-		if hasReclaimed {
-			coverage = coverageAfterAlpha
-		}
-		header, e := journalFrame(journalEntry{Kind: "header", Coverage: coverage})
-		if e != nil {
-			return nil, e
-		}
-		if e = j.replace(append(append([]byte{}, journalMagic...), header...)); e != nil {
-			return nil, e
-		}
-		j.coverage = coverage
-	} else if err != nil {
-		return nil, err
-	} else {
-		good, e := j.load(raw)
-		if e != nil {
-			return nil, e
-		}
-		if good < len(raw) {
-			if e = truncateSync(j.path, int64(good)); e != nil {
-				return nil, e
-			}
-		}
+		return nil, nil
 	}
-	f, err := os.OpenFile(j.path, os.O_WRONLY|os.O_APPEND, 0600)
 	if err != nil {
 		return nil, err
 	}
-	j.f = f
+	var c journalCommit
+	if err = json.Unmarshal(raw, &c); err != nil || c.Length < int64(len(journalMagic)) || len(c.SHA256) != 64 {
+		return nil, errJournal("unreadable commit file %s", filepath.Base(path))
+	}
+	return &c, nil
+}
+
+func matches(raw []byte, c *journalCommit) bool {
+	if c == nil || c.Length > int64(len(raw)) {
+		return false
+	}
+	sum := sha256.Sum256(raw[:c.Length])
+	return hex.EncodeToString(sum[:]) == c.SHA256
+}
+
+// openReceiptJournal opens the journal beside walDir. hasReclaimed tells a journal that does not
+// exist yet whether an earlier reclaim already dropped records it cannot know.
+func openReceiptJournal(walDir string, hasReclaimed bool) (*receiptJournal, error) {
+	j := &receiptJournal{path: journalPathFor(walDir), commitPath: commitPathFor(walDir), entries: map[string]journalEntry{}, pending: map[string]bool{}}
+	j.dir = filepath.Dir(j.path)
+	if _, err := os.Stat(archiveOnlyPathFor(walDir)); err == nil {
+		j.archiveOnly = true
+	} else if !os.IsNotExist(err) {
+		return nil, err
+	}
+	j.coverage = coverageComplete
+	if hasReclaimed {
+		j.coverage = coverageAfterAlpha
+	}
+	commit, err := readCommit(j.commitPath)
+	if err != nil {
+		return nil, err
+	}
+	next, err := readCommit(j.commitPath + ".next")
+	if err != nil {
+		return nil, err
+	}
+	raw, err := os.ReadFile(j.path)
+	if os.IsNotExist(err) {
+		if commit != nil {
+			return nil, errJournal("journal missing but its commit file exists")
+		}
+		return j, nil // created by the first reclaim
+	}
+	if err != nil {
+		return nil, err
+	}
+	chosen := commit
+	switch {
+	case matches(raw, next):
+		// A prune renamed the new journal but not its commit: finish it.
+		if err = os.Rename(j.commitPath+".next", j.commitPath); err != nil {
+			return nil, err
+		}
+		if err = syncDir(j.dir); err != nil {
+			return nil, err
+		}
+		chosen = next
+	case matches(raw, commit):
+		if next != nil {
+			if err = os.Remove(j.commitPath + ".next"); err != nil {
+				return nil, err
+			}
+		}
+	case commit == nil && next == nil:
+		if hasReclaimed {
+			return nil, errJournal("commit file missing after a reclaim")
+		}
+		// Never committed, so nothing relies on it: discard and recreate on the next reclaim.
+		if err = os.Remove(j.path); err != nil {
+			return nil, err
+		}
+		return j, syncDir(j.dir)
+	default:
+		return nil, errJournal("committed prefix damaged or truncated")
+	}
+	if err = j.load(raw[:chosen.Length]); err != nil {
+		return nil, err
+	}
+	if chosen.Length < int64(len(raw)) {
+		if err = truncateSync(j.path, chosen.Length); err != nil {
+			return nil, err
+		}
+	}
+	if err = j.openAppend(raw[:chosen.Length]); err != nil {
+		return nil, err
+	}
 	return j, nil
 }
 
-// load replays raw and returns the length of its intact prefix.
-func (j *receiptJournal) load(raw []byte) (int, error) {
-	if !bytes.HasPrefix(raw, journalMagic) {
-		return 0, errJournal("bad magic")
+func (j *receiptJournal) openAppend(content []byte) error {
+	f, err := os.OpenFile(j.path, os.O_WRONLY|os.O_APPEND, 0600)
+	if err != nil {
+		return err
 	}
-	off := len(journalMagic)
-	first := true
+	j.f, j.exists, j.size = f, true, int64(len(content))
+	j.h = sha256.New()
+	j.h.Write(content)
+	return nil
+}
+
+// load parses a committed prefix strictly: every frame complete and intact, ending exactly at its end.
+func (j *receiptJournal) load(raw []byte) error {
+	if !bytes.HasPrefix(raw, journalMagic) {
+		return errJournal("bad magic")
+	}
+	off, first := len(journalMagic), true
 	for off < len(raw) {
-		rest := len(raw) - off
-		if rest < 4 {
-			break // torn length prefix at the tail
+		if len(raw)-off < 4 {
+			return errJournal("truncated frame at %d", off)
 		}
 		n := int(binary.BigEndian.Uint32(raw[off : off+4]))
 		end := off + 4 + n + sha256.Size
-		if n > journalMaxFrame {
-			return 0, errJournal("frame at %d too large", off)
-		}
-		if end > len(raw) {
-			break // torn final frame
+		if n > journalMaxFrame || end > len(raw) {
+			return errJournal("bad frame length at %d", off)
 		}
 		h := sha256.New()
 		h.Write(journalMagic)
 		h.Write(raw[off : off+4+n])
 		if !bytes.Equal(h.Sum(nil), raw[off+4+n:end]) {
-			if end == len(raw) {
-				break // the last frame was cut mid-write
-			}
-			return 0, errJournal("checksum mismatch at %d", off)
+			return errJournal("checksum mismatch at %d", off)
 		}
 		var e journalEntry
 		if err := json.Unmarshal(raw[off+4:off+4+n], &e); err != nil {
-			return 0, errJournal("undecodable frame at %d", off)
+			return errJournal("undecodable frame at %d", off)
 		}
 		switch {
 		case first && e.Kind == "header" && (e.Coverage == coverageComplete || e.Coverage == coverageAfterAlpha):
 			j.coverage = e.Coverage
 		case !first && e.Kind == "reclaimed":
 			j.put(e)
+		case !first && e.Kind == "totals":
+			j.erasedRecords, j.erasedBytes = e.ErasedRecords, e.ErasedBytes
+			j.pending = map[string]bool{}
+			for _, p := range e.Pending {
+				j.pending[p] = true
+			}
 		default:
-			return 0, errJournal("unexpected frame %q at %d", e.Kind, off)
+			return errJournal("unexpected frame %q at %d", e.Kind, off)
 		}
 		first = false
 		off = end
 	}
 	if first {
-		return 0, errJournal("missing header")
+		return errJournal("missing header")
 	}
-	return off, nil
+	return nil
 }
 
 func (j *receiptJournal) put(e journalEntry) {
@@ -191,12 +306,75 @@ func (j *receiptJournal) get(key string) (journalEntry, bool) {
 	return e, ok
 }
 
-func (j *receiptJournal) complete() bool { return j.coverage == coverageComplete }
+// complete reports whether a journal miss proves that the archive cannot hold the identity: every
+// reclaim since the journal began is recorded and no archive write bypassed the intake.
+func (j *receiptJournal) complete() bool { return j.coverage == coverageComplete && !j.archiveOnly }
 
-// append makes every entry durable before it returns. After a failed write the journal refuses
-// further appends, so a partial frame can only ever be the torn tail that open truncates.
+func framesBytes(entries []journalEntry) (int64, error) {
+	var n int64
+	for _, e := range entries {
+		fr, err := journalFrame(e)
+		if err != nil {
+			return 0, err
+		}
+		n += int64(len(fr))
+	}
+	return n, nil
+}
+
+// appendGrowth is the most a reclaim append of entries can add (journal creation included).
+func (j *receiptJournal) appendGrowth(entries []journalEntry) (int64, error) {
+	n, err := framesBytes(entries)
+	if err != nil {
+		return 0, err
+	}
+	if !j.exists {
+		header, err := journalFrame(journalEntry{Kind: "header", Coverage: j.coverage})
+		if err != nil {
+			return 0, err
+		}
+		// The new journal plus its temporary copy during creation.
+		n += 2 * int64(len(journalMagic)+len(header))
+	}
+	return n + 2*journalCommitBytes, nil
+}
+
+// create writes an empty journal (header only) and commits it.
+func (j *receiptJournal) create() error {
+	if j.exists {
+		return nil
+	}
+	header, err := journalFrame(journalEntry{Kind: "header", Coverage: j.coverage})
+	if err != nil {
+		return err
+	}
+	content := append(append([]byte{}, journalMagic...), header...)
+	if err = replaceFile(j.path, j.dir, content); err != nil {
+		return err
+	}
+	if err = j.writeCommit(j.commitPath, content); err != nil {
+		return err
+	}
+	return j.openAppend(content)
+}
+
+func (j *receiptJournal) writeCommit(path string, content []byte) error {
+	sum := sha256.Sum256(content)
+	raw, _ := json.Marshal(journalCommit{Length: int64(len(content)), SHA256: hex.EncodeToString(sum[:])})
+	return replaceFile(path, j.dir, raw)
+}
+
+// append makes the entries durable and committed before it returns. After a failed write the journal
+// refuses further appends; the uncommitted bytes are discarded on the next open.
 func (j *receiptJournal) append(entries []journalEntry) error {
 	if j.broken != nil {
+		return j.broken
+	}
+	if len(entries) == 0 {
+		return nil
+	}
+	if err := j.create(); err != nil {
+		j.broken = errJournal("create failed: %v", err)
 		return j.broken
 	}
 	var buf []byte
@@ -215,59 +393,116 @@ func (j *receiptJournal) append(entries []journalEntry) error {
 		j.broken = errJournal("sync failed: %v", err)
 		return j.broken
 	}
+	j.h.Write(buf)
+	j.size += int64(len(buf))
+	sum := j.h.Sum(nil)
+	raw, _ := json.Marshal(journalCommit{Length: j.size, SHA256: hex.EncodeToString(sum)})
+	if err := replaceFile(j.commitPath, j.dir, raw); err != nil {
+		j.broken = errJournal("commit failed: %v", err)
+		return j.broken
+	}
 	for _, e := range entries {
 		j.put(e)
 	}
 	return nil
 }
 
-// prune removes every entry of project by rewriting the journal atomically.
-func (j *receiptJournal) prune(project string) error {
+// erase removes project's entries and moves their traffic, plus liveRecords/liveBytes still in the
+// WAL for that project, into the erased totals; the project is marked pending so its remaining WAL
+// frames are not counted twice before the WAL compaction removes them. A repeated erase of a pending
+// project adds no WAL traffic again. reserve is called with the bytes the rewrite needs before any
+// write. Nothing is written when nothing changes.
+func (j *receiptJournal) erase(project string, liveRecords, liveBytes int64, reserve func(int64) error) error {
 	if j.broken != nil {
 		return j.broken
 	}
-	header, err := journalFrame(journalEntry{Kind: "header", Coverage: j.coverage})
-	if err != nil {
-		return err
-	}
-	buf := append(append([]byte{}, journalMagic...), header...)
-	keep := map[string]journalEntry{}
-	var order []string
+	records, bytesTotal := j.erasedRecords, j.erasedBytes
+	var keep []journalEntry
+	removed := false
 	for _, k := range j.order {
 		e := j.entries[k]
 		if e.Project == project {
+			records++
+			bytesTotal += e.Bytes
+			removed = true
 			continue
 		}
+		keep = append(keep, e)
+	}
+	wasPending := j.pending[project]
+	if !wasPending {
+		records += liveRecords
+		bytesTotal += liveBytes
+	}
+	if !removed && (wasPending || liveRecords == 0) {
+		return nil
+	}
+	pending := []string{}
+	for p := range j.pending {
+		pending = append(pending, p)
+	}
+	if !wasPending {
+		pending = append(pending, project)
+	}
+	sort.Strings(pending)
+	frames := []journalEntry{{Kind: "header", Coverage: j.coverage}, {Kind: "totals", ErasedRecords: records, ErasedBytes: bytesTotal, Pending: pending}}
+	content := append([]byte{}, journalMagic...)
+	for _, e := range append(frames, keep...) {
 		fr, err := journalFrame(e)
 		if err != nil {
 			return err
 		}
-		buf = append(buf, fr...)
-		keep[k] = e
-		order = append(order, k)
+		content = append(content, fr...)
 	}
-	if len(order) == len(j.order) {
-		return nil
+	if err := reserve(int64(len(content)) + 2*journalCommitBytes); err != nil {
+		return err
 	}
-	j.f.Close()
-	if err := j.replace(buf); err != nil {
-		j.broken = errJournal("prune failed: %v", err)
+	if j.f != nil {
+		j.f.Close()
+	}
+	// New journal and its pending commit are durable before either replaces the current pair.
+	if err := writeSynced(j.path+".tmp", content); err != nil {
+		j.broken = errJournal("erase failed: %v", err)
 		return j.broken
 	}
-	f, err := os.OpenFile(j.path, os.O_WRONLY|os.O_APPEND, 0600)
-	if err != nil {
+	if err := j.writeCommit(j.commitPath+".next", content); err != nil {
+		j.broken = errJournal("erase failed: %v", err)
+		return j.broken
+	}
+	if err := os.Rename(j.path+".tmp", j.path); err != nil {
+		j.broken = errJournal("erase failed: %v", err)
+		return j.broken
+	}
+	if err := syncDir(j.dir); err != nil {
+		j.broken = errJournal("erase failed: %v", err)
+		return j.broken
+	}
+	if err := os.Rename(j.commitPath+".next", j.commitPath); err != nil {
+		j.broken = errJournal("erase failed: %v", err)
+		return j.broken
+	}
+	if err := syncDir(j.dir); err != nil {
+		j.broken = errJournal("erase failed: %v", err)
+		return j.broken
+	}
+	j.entries, j.order = map[string]journalEntry{}, nil
+	for _, e := range keep {
+		j.put(e)
+	}
+	j.erasedRecords, j.erasedBytes = records, bytesTotal
+	j.pending = map[string]bool{}
+	for _, p := range pending {
+		j.pending[p] = true
+	}
+	if err := j.openAppend(content); err != nil {
 		j.broken = errJournal("reopen failed: %v", err)
 		return j.broken
 	}
-	j.f, j.entries, j.order = f, keep, order
 	return nil
 }
 
-// replace writes content to a temporary file, fsyncs it, renames it over the journal and fsyncs
-// the directory.
-func (j *receiptJournal) replace(content []byte) error {
-	tmp := j.path + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
+func writeSynced(path string, content []byte) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
 	}
@@ -278,14 +513,23 @@ func (j *receiptJournal) replace(content []byte) error {
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
-	if err == nil {
-		err = os.Rename(tmp, j.path)
-	}
 	if err != nil {
+		os.Remove(path)
+	}
+	return err
+}
+
+// replaceFile writes content to a temporary file, fsyncs it, renames it over path and fsyncs dir.
+func replaceFile(path, dir string, content []byte) error {
+	tmp := path + ".tmp"
+	if err := writeSynced(tmp, content); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
 		os.Remove(tmp)
 		return err
 	}
-	return syncDir(j.dir)
+	return syncDir(dir)
 }
 
 func (j *receiptJournal) close() error {
@@ -332,6 +576,21 @@ func journalSum(e journalEntry) ([32]byte, error) {
 	return out, nil
 }
 
+// MarkArchiveOnlyWrites records, durably and before the first write, that a writer outside the
+// intake (backup restore) is about to put records into the archive. From then on a receipt-journal
+// miss is not proof of archive absence, so outage dedup and receipts fail closed for unknown
+// identities instead of guessing. walDir is the intake WAL directory of the state being restored.
+func MarkArchiveOnlyWrites(walDir string) error {
+	path := archiveOnlyPathFor(walDir)
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return replaceFile(path, filepath.Dir(path), []byte("v1\n"))
+}
+
 // JournalRecord returns the gate fields (identity, provider, consent epoch) the journal holds for a
 // reclaimed receipt of project, so a caller can apply the serve gate while the archive is down.
 // It never returns message text.
@@ -349,9 +608,89 @@ func (i *Ingestor) JournalRecord(key, project string) (archive.Record, bool) {
 	return e.identity(), true
 }
 
-// PruneJournal removes a purged project's receipts from the journal.
+// JournalDuplicate answers, from the receipt journal alone, whether r replays a reclaimed record:
+// known=false when the journal has no entry for its identity; otherwise duplicate=true for the same
+// record (and the same source event time when one is given) and false for a conflicting one.
+func (i *Ingestor) JournalDuplicate(r archive.Record, eventTime *time.Time) (known, duplicate bool, err error) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return i.journalDuplicateLocked(r, eventTime)
+}
+
+func (i *Ingestor) journalDuplicateLocked(r archive.Record, eventTime *time.Time) (bool, bool, error) {
+	e, found := i.journal.get(archive.IdentityKey(r))
+	if !found {
+		return false, false, nil
+	}
+	sum, err := journalSum(e)
+	if err != nil {
+		return true, false, err
+	}
+	_, want := recordSHA256(r)
+	if sum != want {
+		return true, false, nil
+	}
+	stored, err := e.eventTime()
+	if err != nil {
+		return true, false, err
+	}
+	if eventTime != nil && stored != nil && !eventTime.Equal(*stored) {
+		return true, false, nil
+	}
+	return true, true, nil
+}
+
+// PruneJournal prepares a project purge: it moves the project's reclaimed entries and its traffic
+// still in the WAL into the erased totals (so the lifetime counter does not decrease) and removes the
+// project's identities from the journal. Call it before the WAL compaction that erases the
+// project's frames; a retry after a failed compaction adds nothing twice.
 func (i *Ingestor) PruneJournal(project string) error {
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	return i.journal.prune(project)
+	recs, rep, err := wal.AcceptedWithin(i.dir, i.acct.WALMaintenanceLimit())
+	if err != nil {
+		return err
+	}
+	if rep.IsBlocked() {
+		return fmt.Errorf("ingest: journal prune refused on BLOCKED WAL")
+	}
+	var records, bytesTotal int64
+	for _, rc := range recs {
+		var r archive.Record
+		if decodeWALRecord(rc, &r) != nil || r.Project != project {
+			continue
+		}
+		if _, reclaimed := i.journal.get(rc.Key); reclaimed {
+			continue
+		}
+		records++
+		bytesTotal += wal.RecordCost(rc.Key, rc.Payload)
+	}
+	err = i.journal.erase(project, records, bytesTotal, func(growth int64) error {
+		if i.budget == nil {
+			return nil
+		}
+		sum := sha256.Sum256([]byte(project))
+		if err := i.budget.Reserve(budget.Evidence{Kind: "journal", KeyHash: hex.EncodeToString(sum[:])}, growth); err != nil {
+			return err
+		}
+		i.journalReserved = true
+		return nil
+	})
+	if err != nil {
+		return err // a reservation stays held until reconciled (fail closed)
+	}
+	return i.finishJournalReservation()
+}
+
+// finishJournalReservation releases a prune's reservation after its rewrite is durable.
+func (i *Ingestor) finishJournalReservation() error {
+	if !i.journalReserved || i.budget == nil {
+		return nil
+	}
+	if err := i.budget.Finish(); err != nil {
+		return err
+	}
+	i.journalReserved = false
+	return nil
 }

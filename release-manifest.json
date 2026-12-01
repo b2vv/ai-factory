@@ -85,7 +85,7 @@
       "dependencies": [
         "core"
       ],
-      "activation": "Experimental/default-off alpha: explicit optional component only; no DB/capture/hook/project activation. Automatic reclaim NOT_IMPLEMENTED/BLOCKED; independent storage review BLOCKED; backups excluded. See docs/release-0.8.0-alpha.1.md."
+      "activation": "Default-off beta pending its independent review: explicit optional component only; no DB/capture/hook/project activation. Automatic WAL reclaim with a durable receipt journal; backups and backup-dependent migrations are explicit offline commands. See runtime/storage/TAKEOVER-CONTRACT.md and storage_acceptance."
     },
     "capture-bridge": {
       "required": false,
@@ -1016,7 +1016,7 @@
     {
       "path": "runtime/storage/TAKEOVER-CONTRACT.md",
       "component": "storage",
-      "sha256": "033382fd1f2fecaca6c48bf42f69c2c60aa3bcb46e21ea3890cbbd00bf8f1e18"
+      "sha256": "88de6b49c959f551abbc2a8275c2e6153e28ca33bf47e4725738918926d33a78"
     },
     {
       "path": "runtime/storage/THIRD-PARTY/THIRD-PARTY-NOTICES.md",
@@ -1136,7 +1136,7 @@
     {
       "path": "runtime/storage/cmd/backup-operator/main.go",
       "component": "storage",
-      "sha256": "dae7084df63807ac7cb47e27293fe00c6debfc3d775f77c168889b0c15beecd2"
+      "sha256": "c3a4786fa9f657ad976f98aeccb8f417a72b68c264530ed90a565dcebd87f494"
     },
     {
       "path": "runtime/storage/cmd/backup-operator/main_test.go",
@@ -1171,7 +1171,7 @@
     {
       "path": "runtime/storage/cmd/factory/main.go",
       "component": "storage",
-      "sha256": "cbbc4a99083ea34ea09830ac53db96076a1ee6baf2db0a1caebb52b571712ba7"
+      "sha256": "17f7ac3f3ad97a17e4292a635cc386fcc97b02b9186de85c31dd298333dbdb10"
     },
     {
       "path": "runtime/storage/cmd/factory/metadata_startup_process_test.go",
@@ -1182,6 +1182,11 @@
       "path": "runtime/storage/cmd/factory/metadata_worker_process_test.go",
       "component": "storage",
       "sha256": "1fbf5d96a439062d4aba59f449606d0c9a605a00833b2b872e27482e275b8b13"
+    },
+    {
+      "path": "runtime/storage/cmd/factory/restore_guard_test.go",
+      "component": "storage",
+      "sha256": "f206fe1aed67942876d7374762c05f7ca81d9f65fee2e4a5fb3108cdb911c378"
     },
     {
       "path": "runtime/storage/cmd/factory/smoke_test.go",
@@ -1234,9 +1239,14 @@
       "sha256": "4b282ead9873a004c82e72705b871585d1f4c9bf6f1a53abae904d6fa5efb111"
     },
     {
+      "path": "runtime/storage/cmd/migration-operator/ledger_test.go",
+      "component": "storage",
+      "sha256": "1ddea79fd31cbc21d0cd974d44532d6e6354cf14de4871459425aa57f616dd54"
+    },
+    {
       "path": "runtime/storage/cmd/migration-operator/main.go",
       "component": "storage",
-      "sha256": "92c07f95827102b833cf06fd94a9106b39b4fa316d63a5f15373813693859d7a"
+      "sha256": "6967ef8c7b9d7964c54df7d2a0ddcb46624dadb9eb04b60fc614e5c9409f9cd3"
     },
     {
       "path": "runtime/storage/cmd/workflow-operator/main.go",
@@ -1446,7 +1456,7 @@
     {
       "path": "runtime/storage/internal/api/api.go",
       "component": "storage",
-      "sha256": "95b89367cf8e3b38373de068eb649af34778d180df728cd5102fffd351254385"
+      "sha256": "d691bb6d9b36a2b764ac6399bde06f883751ea8381f542533315b597a0168412"
     },
     {
       "path": "runtime/storage/internal/api/api_test.go",
@@ -1466,7 +1476,7 @@
     {
       "path": "runtime/storage/internal/api/auto_reclaim_test.go",
       "component": "storage",
-      "sha256": "64d6b9fca31c4bcd41dd19302cbae9ee4315df60e22ccfd29c32187ff50c1b78"
+      "sha256": "638d7983211a2f4b673f371aa6863ebb0b6e1ae1b611bbab07d6dc4ec6c5e9df"
     },
     {
       "path": "runtime/storage/internal/api/bounded_window_test.go",
@@ -1571,7 +1581,7 @@
     {
       "path": "runtime/storage/internal/api/metadata_capture.go",
       "component": "storage",
-      "sha256": "922ba9a879c26b318aa9f6772f172df7538e3531cd50f51cbc6626fe5fc2d272"
+      "sha256": "0819503f00602256791e2b02d42fb42500b7810fcd6ce3f0cef18a5cc834c59a"
     },
     {
       "path": "runtime/storage/internal/api/metadata_capture_test.go",
@@ -1617,6 +1627,11 @@
       "path": "runtime/storage/internal/api/receipt_journal_test.go",
       "component": "storage",
       "sha256": "5e065619deda1036c06eec120de130029217d4096028d348d717a4c484b27847"
+    },
+    {
+      "path": "runtime/storage/internal/api/receipt_outage_review_test.go",
+      "component": "storage",
+      "sha256": "d06b9ce030f33900b0f52ec38bbc56d0419773baddbda6f44c605c0b36d9b4bb"
     },
     {
       "path": "runtime/storage/internal/api/recent.go",
@@ -1921,12 +1936,12 @@
     {
       "path": "runtime/storage/internal/backup/backup.go",
       "component": "storage",
-      "sha256": "635251710dc409ee8e201f1d6de40c5f59421343dcfe6bd8730e9ffa15158779"
+      "sha256": "b18fe154407ca0aed91d47f0a145e20d5e540eed74392cfed620a279e5a15b17"
     },
     {
       "path": "runtime/storage/internal/backup/backup_integration_test.go",
       "component": "storage",
-      "sha256": "05c0e31cd67e278b8efe73b3e570af40c0a48d14854caafde78a52809c0435a3"
+      "sha256": "96e1b45aa6af194fffebc74be206f788c6176d2c70d0705cacf4068f3b7ad09f"
     },
     {
       "path": "runtime/storage/internal/backup/expiry.go",
@@ -1954,6 +1969,11 @@
       "sha256": "faa7fdccfe7e46d3f0f722aaef790f91c225785ccb98f5cdbfcb8348da743879"
     },
     {
+      "path": "runtime/storage/internal/backup/restore_review_test.go",
+      "component": "storage",
+      "sha256": "5d9e404dd915eea89c83aa412dbb42a9ccce5bfb764688043b4071117502a9ae"
+    },
+    {
       "path": "runtime/storage/internal/backup/rollback_sources.go",
       "component": "storage",
       "sha256": "2622d07862491407a2dea2165090c161485e583710ce1fdf76f3a3788d3e5f41"
@@ -1961,7 +1981,7 @@
     {
       "path": "runtime/storage/internal/backup/stream.go",
       "component": "storage",
-      "sha256": "1459e9fec08408da3567229b589f153005316d50f113e3a9368ccde49c2b43c2"
+      "sha256": "f3d78ad15923c22d8a6f0eb5d1b5671e12ee1a5d5ec0233416edc1190c21ff40"
     },
     {
       "path": "runtime/storage/internal/backup/stream_test.go",
@@ -2071,7 +2091,7 @@
     {
       "path": "runtime/storage/internal/config/config.go",
       "component": "storage",
-      "sha256": "92705160bd559328546c7b367dc768ca655dada2137ade493bf0095d9e7d17af"
+      "sha256": "0257e04dd39c178b782028d0d214bbe734d39aa5302f5bc64c419f8af4c4a4ab"
     },
     {
       "path": "runtime/storage/internal/config/config_test.go",
@@ -2131,12 +2151,12 @@
     {
       "path": "runtime/storage/internal/control/budget.go",
       "component": "storage",
-      "sha256": "a24c4c8f8031f8870993bc6c7f4bb093516b9141e66c69840fb7c0b89ec72e97"
+      "sha256": "483515716c1dea09d97e071439b7f99469e4ea922812f8f1a2aee52144c3d1bc"
     },
     {
       "path": "runtime/storage/internal/control/control.go",
       "component": "storage",
-      "sha256": "3a2a8758ae203274756e7e3c352062ee67e04d8e64309b4bccf5503fa18640bf"
+      "sha256": "8b4d420f1487286761a4a3efd0e8432879fe151917a2e930722cfc9ec223ed9e"
     },
     {
       "path": "runtime/storage/internal/control/control_test.go",
@@ -2331,7 +2351,7 @@
     {
       "path": "runtime/storage/internal/ingest/ingest.go",
       "component": "storage",
-      "sha256": "d2ca7ae13398ea02e59fdcdf640eede67696b291250e4e75734d42edef6024cb"
+      "sha256": "523d72a726e0621e222f300742bb91aa65013736d542919b121ba2159417e4e5"
     },
     {
       "path": "runtime/storage/internal/ingest/ingest_integration_test.go",
@@ -2351,12 +2371,17 @@
     {
       "path": "runtime/storage/internal/ingest/receipt_journal.go",
       "component": "storage",
-      "sha256": "6eecbd0117dbd42d51ff9f0f63d4e42bf9a1e7d7dc6d6a6426dff3a1fad1a9b8"
+      "sha256": "82266e83b8c3fd1c035d5bd38028879343311536e884a55de16064edb61acfc2"
+    },
+    {
+      "path": "runtime/storage/internal/ingest/receipt_journal_review_test.go",
+      "component": "storage",
+      "sha256": "6d93e838f6ac5e9f77510e127cc488a59b1e2e17cb6e4233eeb92f689bf8626e"
     },
     {
       "path": "runtime/storage/internal/ingest/receipt_journal_test.go",
       "component": "storage",
-      "sha256": "875b04326161dcc05a9d916d9af5d275cbb507ba78fc5b9050e706d04dcc7430"
+      "sha256": "c49fd78d424148fc7daffd81972410c2b571b3889dab8811fc4c65c985742924"
     },
     {
       "path": "runtime/storage/internal/ingest/receipt_source.go",
@@ -2371,17 +2396,17 @@
     {
       "path": "runtime/storage/internal/ingest/reclaim.go",
       "component": "storage",
-      "sha256": "5986a5f82afbf20bf6201f905288930e836b9fe542d8c2c80f748a3d320acac5"
+      "sha256": "27bfd96c183e3729ed3f2597156a4c9ee6ff6c6e17c3b414a2dbe7538f421975"
     },
     {
       "path": "runtime/storage/internal/ingest/reclaim_budget_test.go",
       "component": "storage",
-      "sha256": "c0cb391cdf51adc5557373e9167f330179db36fe0ab6639ee7434eb7c5bffdb9"
+      "sha256": "6a05a44be65b769b51cefbad4a2cf523b98877f9bb7b634a554b3cb3089b0ab4"
     },
     {
       "path": "runtime/storage/internal/ingest/reclaim_liveness_test.go",
       "component": "storage",
-      "sha256": "2762249865a9da3b60120bfd3d1fce534e5b513b5dbb1b983020a69caafbe0ca"
+      "sha256": "76d350d7a6a4ea7ed8edfd9f1441d5d253db1e58f3ddb486756e8464aaaad958"
     },
     {
       "path": "runtime/storage/internal/ingest/reclaim_prerequisite_test.go",
@@ -2466,12 +2491,12 @@
     {
       "path": "runtime/storage/internal/maintenance/rollback.go",
       "component": "storage",
-      "sha256": "0371b20cda3c2d26059bdb5e1f63222c5c4ed971b189af0957c0a37fff1a7b22"
+      "sha256": "891d6b720b5e378aa493f64299b1884c6d6b894a1fd38c82b931a65edf95c76f"
     },
     {
       "path": "runtime/storage/internal/maintenance/rollback_integration_test.go",
       "component": "storage",
-      "sha256": "ba26ddf2803de5ed3a4b47851c45bb915ad4636356b7905193324bc8b2bdcdf7"
+      "sha256": "4dc5616518cba69d023c7fcac93f871b3de827a07a85b6e014804fa0aa6b633a"
     },
     {
       "path": "runtime/storage/internal/meter/meter.go",
@@ -4531,7 +4556,7 @@
     {
       "path": "tests/collection/test_storage_acceptance.py",
       "component": "core",
-      "sha256": "5c838ecba8eac76287bb41c413caf072679691c996e5893dcbeefc48e06906d0"
+      "sha256": "aa617842dbb799206ddfffc34c43aa2f950b3ab9db9603cb393ea8123ab35a71"
     },
     {
       "path": "tests/connect-capture/test_connect_capture.py",

@@ -211,6 +211,32 @@ func isStream(reader *bufio.Reader) bool {
 // control fence. DB errors/conflicting archive identities still yield an explicit
 // partial offline result, not cross-database atomic success. Operator must freeze
 // external writers, including modifications to the input file, for both passes.
+// VerifyFile checks a whole snapshot (v1 or streaming v2: framing, hashes, age) without touching
+// any database, and leaves input at its start. The operator calls it before opening adapters that
+// may create indexes or apply migrations (T43).
+func VerifyFile(input io.ReadSeeker, now time.Time) error {
+	if _, e := input.Seek(0, io.SeekStart); e != nil {
+		return e
+	}
+	if isStream(bufio.NewReader(input)) {
+		if _, e := input.Seek(0, io.SeekStart); e != nil {
+			return e
+		}
+		if _, e := walkStream(input, now, false, func(streamFrame) error { return nil }); e != nil {
+			return e
+		}
+	} else {
+		if _, e := input.Seek(0, io.SeekStart); e != nil {
+			return e
+		}
+		if _, e := readSnapshot(input, now, false); e != nil {
+			return e
+		}
+	}
+	_, e := input.Seek(0, io.SeekStart)
+	return e
+}
+
 func RestoreFile(d *control.Durable, actor registry.Principal, a archive.Store, p workflow.SnapshotStore, input io.ReadSeeker, now time.Time) (Result, error) {
 	var result Result
 	if _, e := input.Seek(0, io.SeekStart); e != nil {
@@ -268,7 +294,7 @@ func RestoreFile(d *control.Durable, actor registry.Principal, a archive.Store, 
 		if _, e = input.Seek(0, io.SeekStart); e != nil {
 			return e
 		}
-		if e := d.ReserveExternalBytes(planned); e != nil {
+		if e := d.ReserveRestoreBytes(planned); e != nil {
 			return e
 		}
 		activeProject := false

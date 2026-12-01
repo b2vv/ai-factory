@@ -107,7 +107,9 @@ func (s *Server) DrainOnce() (int, error) {
 }
 
 // ReclaimOnce is one automatic reclaim pass (T43), the background counterpart of explicit reclaim.
-// It runs only when the WAL directory holds at least ReclaimAtFraction of the WAL cap (0 = off),
+// It runs only when the WAL directory holds at least ReclaimAtFraction of the admissible WAL size
+// (the cap minus the reclaim headroom; 0 = off), or once admission refused a record because the
+// WAL was full,
 // under the same mutation lock and authority fence as DrainOnce, with a fresh capacity measurement.
 // Like explicit reclaim it drops only checkpoint-covered records verified in the archive, and it
 // keeps records the serve gate currently withholds. The receipt journal records each dropped
@@ -125,7 +127,7 @@ func (s *Server) ReclaimOnce() (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if float64(used) < s.cfg.ReclaimAtFraction*float64(s.cfg.WALBytes) {
+	if float64(used) < s.cfg.ReclaimAtFraction*float64(ingest.AdmissibleWALBytes(s.cfg.WALBytes)) && !s.ing.WALFull() {
 		return 0, nil
 	}
 	if s.measure == nil {
@@ -333,10 +335,15 @@ func (s *Server) handleIngestReceipt(w http.ResponseWriter, r *http.Request) {
 	var observedSource *archive.Record
 	if err == nil && st.State == "archive_committed" {
 		source, found, e := s.ing.ArchivedRecord(receipt, project)
-		if e != nil && st.FromJournal {
-			// T43: the archive is down and the state came from the durable receipt journal. Report
-			// it with the index unknown instead of failing; the serve gate still applies below.
-			if gate, ok := s.ing.JournalRecord(receipt, project); ok {
+		gate, journalled := archive.Record{}, false
+		if e != nil {
+			gate, journalled = s.ing.JournalRecord(receipt, project)
+		}
+		if e != nil && (st.FromJournal || journalled) {
+			// T43: the archive is down (possibly only since the state read) and the receipt journal
+			// holds this reclaimed receipt. Report it with the index unknown instead of failing; the
+			// serve gate still applies below.
+			if journalled {
 				observedSource = &gate
 			}
 			st.IndexState = "unavailable"
@@ -695,8 +702,10 @@ func (s *Server) ingestRecordsWithTimes(w http.ResponseWriter, request *http.Req
 	base := s.reservationTotal()
 	u, merr := s.measure()
 	if merr != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"accepted": 0, "attempt_receipts": attemptReceipts, "error": "capacity measurement failed; capture refused (fail-closed): " + s.captureDiagnostic(request, merr)})
-		return
+		// T43: without a measurement no record may grow storage, but a replay the intake proves to
+		// be a duplicate (WAL, archive or receipt journal) writes nothing and still succeeds, and a
+		// proven conflict is still reported. New records fail closed below.
+		u = config.Usage{Unmeasured: true}
 	}
 
 	s.withArchiveWriter(w, project, func(w http.ResponseWriter, tx *control.ArchiveTransaction) {
@@ -762,6 +771,9 @@ func (s *Server) ingestRecordsWithTimes(w http.ResponseWriter, request *http.Req
 				if errors.Is(err, wal.ErrKeyConflict) {
 					writeJSON(w, http.StatusConflict, map[string]any{"accepted": accepted, "receipts": receipts, "outcome": "inspect_receipts", "attempt_receipts": attemptReceipts, "error": s.captureDiagnostic(request, err)})
 					return
+				}
+				if merr != nil {
+					err = fmt.Errorf("capacity measurement failed; capture refused (fail-closed): %w", merr)
 				}
 				writeJSON(w, http.StatusServiceUnavailable, map[string]any{"accepted": accepted, "receipts": receipts, "outcome": "inspect_receipts", "attempt_receipts": attemptReceipts, "error": s.captureDiagnostic(request, err)})
 				return
@@ -1002,7 +1014,13 @@ func (s *Server) handlePurgeProject(w http.ResponseWriter, r *http.Request) {
 		// An empty validated journal has no erasure write or staging liability.
 		// This also avoids coupling a no-op purge to an in-flight capture meter.
 		out := ingest.CompactOutcome{}
-		count, cerr := s.ing.AcceptedCount()
+		// T43: before the WAL frames go, move the project's traffic into the journal's erased totals
+		// (the lifetime counter never decreases) and drop its reclaimed identities from the journal.
+		cerr := s.ing.PruneJournal(body.Project)
+		count := 0
+		if cerr == nil {
+			count, cerr = s.ing.AcceptedCount()
+		}
 		if cerr == nil && count > 0 {
 			if s.measure == nil {
 				writeJSON(w, 503, map[string]any{"project": body.Project, "archive_purged": n, "complete": false, "error": "WAL staging capacity meter unavailable"})
@@ -1014,12 +1032,6 @@ func (s *Server) handlePurgeProject(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			out, cerr = s.ing.CompactWithUsage(func(rec archive.Record) bool { return rec.Project != body.Project }, usage)
-		}
-		if cerr == nil {
-			// T43: the receipt journal holds the purged project's reclaimed identities; drop them too.
-			if perr := s.ing.PruneJournal(body.Project); perr != nil {
-				cerr = perr
-			}
 		}
 		if cerr != nil {
 			// Archive copy already removed but the WAL half failed: report PARTIAL, never success.

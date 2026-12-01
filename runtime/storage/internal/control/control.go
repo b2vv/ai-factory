@@ -153,6 +153,7 @@ type Durable struct {
 	summaryActivations map[summaryScope]SummaryActivation
 	archiveStates      map[string]ArchiveState
 	externalActive     bool
+	restoreSnapshot    string // digest of the snapshot a restore writes (T43)
 	budget             *budget.Ledger
 	mu                 sync.Mutex
 	capacityCheck      func(int64) error

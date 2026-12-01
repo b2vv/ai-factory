@@ -107,3 +107,32 @@ func TestReclaimOnceThresholdAndPreservation(t *testing.T) {
 		t.Fatal("reclaim ran while off", n)
 	}
 }
+
+// T43 S7 finding 6: threshold 1.0 is reachable. Admission keeps a reclaim headroom, so a full WAL never
+// reaches the raw cap; the threshold is measured against the admissible ceiling instead.
+func TestReclaimOnceFullThresholdIsReachable(t *testing.T) {
+	ts, srv, ing, _ := reclaimServer(t, archive.NewMemStore(), 32<<10, 1)
+	for k := 0; ; k++ {
+		body := map[string]any{"project": "p", "provider": "synthetic", "source_instance": "i", "messages": []map[string]any{{"session_id": "s", "message_id": fmt.Sprint(k), "seq": k, "kind": "message", "role": "user", "text": "synthetic text"}}}
+		if code, _ := do(t, http.MethodPost, ts.URL+"/v1/capture", opHdr(), body); code != 200 {
+			break
+		}
+		if k > 10000 {
+			t.Fatal("WAL never filled")
+		}
+	}
+	n := 0
+	for pass := 0; pass < 40 && n == 0; pass++ { // a pass may only extend the selection
+		dropped, err := srv.ReclaimOnce()
+		if err != nil {
+			t.Fatal(err)
+		}
+		n += dropped
+	}
+	if n == 0 {
+		t.Fatal("a full WAL must trigger reclaim at threshold 1")
+	}
+	if c, _ := ing.AcceptedCount(); c != 0 {
+		t.Fatal("records left", c)
+	}
+}

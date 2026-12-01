@@ -162,7 +162,7 @@ func Restore(d *control.Durable, actor registry.Principal, a archive.Store, p wo
 				planned += archive.ReservationBytes(rec)
 			}
 		}
-		if e := d.ReserveExternalBytes(planned); e != nil {
+		if e := d.ReserveRestoreBytes(planned); e != nil {
 			return e
 		}
 		for _, item := range snap.Projects {

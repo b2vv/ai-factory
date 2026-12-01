@@ -119,6 +119,9 @@ type Usage struct {
 	LiveBytes int64 // current live data bytes (archive + index + control + dedup metadata)
 	WALBytes  int64 // current bytes held in the WAL
 	FreeBytes int64 // current free filesystem bytes on the state volume
+	// Unmeasured: no current measurement exists (T43). Admission refuses any growth, so only a
+	// replay proven to be a duplicate (which writes nothing) can still succeed.
+	Unmeasured bool
 }
 
 // Accountant enforces D4 bounds. It NEVER evicts; it only admits or rejects.
@@ -174,6 +177,9 @@ func (a *Accountant) AdmitGrowth(u Usage, walGrowth, liveGrowth int64) Admission
 		return Admission{Reason: "NOT_ACCEPTED_INVALID: invalid growth plan"}
 	}
 	admission := Admission{}
+	if u.Unmeasured && (walGrowth > 0 || liveGrowth > 0) {
+		return Admission{Reason: "NOT_ACCEPTED_BACKPRESSURE: capacity not measured"}
+	}
 	if u.WALBytes < 0 || u.LiveBytes < 0 || u.FreeBytes < 0 {
 		return Admission{Reason: "NOT_ACCEPTED_INVALID: negative usage"}
 	}

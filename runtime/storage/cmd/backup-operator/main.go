@@ -2,12 +2,17 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"path/filepath"
+
 	"aifactory.local/storage/internal/archive"
 	"aifactory.local/storage/internal/backup"
 	ledger "aifactory.local/storage/internal/budget"
 	"aifactory.local/storage/internal/budgetenv"
 	"aifactory.local/storage/internal/config"
 	"aifactory.local/storage/internal/control"
+	"aifactory.local/storage/internal/ingest"
 	"aifactory.local/storage/internal/registry"
 	"aifactory.local/storage/internal/workflow"
 	"context"
@@ -97,10 +102,11 @@ func run(args []string, out io.Writer) error {
 	if e != nil {
 		return e
 	}
+	var input *os.File
 	if *mode == "restore" {
 		// T43 S4: restore charges the shared durable ledger in the state directory (the same one
-		// the server and the other offline helpers use), measured over the same backends. An
-		// unfinished reservation left by any writer blocks the restore until it is reconciled.
+		// the server and the other offline helpers use), measured over the same backends through
+		// inspection-only adapters.
 		cfg := config.Default()
 		cfg.MongoEnabled, cfg.MongoURI, cfg.MongoDB, cfg.MongoCollection = true, uri, *db, *collection
 		cfg.PostgresEnabled, cfg.PostgresDSN = true, dsn
@@ -112,8 +118,30 @@ func run(args []string, out io.Writer) error {
 		if e = d.AttachBudget(env.DetachLedger()); e != nil {
 			return e
 		}
-		if len(d.Budget().Snapshot().Pending) > 0 {
+		// T43 S7: validate the whole snapshot before any adapter that may create indexes or apply
+		// migrations is opened, so a bad snapshot changes nothing in either database.
+		input, e = repo.Open(*name)
+		if e != nil {
+			return e
+		}
+		defer input.Close()
+		if e = backup.VerifyFile(input, time.Now()); e != nil {
+			json.NewEncoder(out).Encode(map[string]any{"status": "refused_invalid_snapshot"})
+			return fmt.Errorf("snapshot refused before any database change: %w", e)
+		}
+		digest, e := fileDigest(input)
+		if e != nil {
+			return e
+		}
+		// Only an unfinished restore of this same snapshot may be resumed; any other pending
+		// reservation blocks the restore until it is reconciled.
+		if p := d.Budget().Snapshot().Pending; len(p) > 0 && (len(p) != 1 || p[0].Evidence != (ledger.Evidence{Kind: "restore", KeyHash: digest})) {
 			return fmt.Errorf("restore refused: %w", ledger.ErrBlocked)
+		}
+		d.SetRestoreSnapshot(digest)
+		// T43 S7: archive writes outside the intake end receipt-journal absence inference.
+		if e = ingest.MarkArchiveOnlyWrites(filepath.Join(*state, "ingest", "wal")); e != nil {
+			return e
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -138,11 +166,6 @@ func run(args []string, out io.Writer) error {
 		}
 		return json.NewEncoder(out).Encode(map[string]string{"status": "published", "name": *name})
 	}
-	input, e := repo.Open(*name)
-	if e != nil {
-		return e
-	}
-	defer input.Close()
 	result, e := backup.RestoreFile(d, op, a, p, input, time.Now())
 	if e != nil {
 		json.NewEncoder(out).Encode(map[string]any{"status": "incomplete_keep_offline", "result": result})
@@ -155,4 +178,20 @@ func main() {
 		fmt.Fprintln(os.Stderr, e)
 		os.Exit(1)
 	}
+}
+
+// fileDigest is the SHA-256 of the whole snapshot; it names the restore intent. input is left at
+// its start.
+func fileDigest(input *os.File) (string, error) {
+	if _, e := input.Seek(0, io.SeekStart); e != nil {
+		return "", e
+	}
+	h := sha256.New()
+	if _, e := io.Copy(h, input); e != nil {
+		return "", e
+	}
+	if _, e := input.Seek(0, io.SeekStart); e != nil {
+		return "", e
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }

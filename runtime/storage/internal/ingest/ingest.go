@@ -63,6 +63,8 @@ type Ingestor struct {
 	pendingArchiveBytes int64
 	hasReclaimed        bool
 	journal             *receiptJournal // T43: identities and states of reclaimed records
+	journalReserved     bool            // a journal prune holds a budget reservation
+	walFull             bool            // admission refused a record because the WAL was full
 	reclaimScan         *wal.Scanner
 	reclaimAfter        uint64
 	reclaimDrop         map[string]archive.Record // selection kept across reclaim passes (T43)
@@ -267,13 +269,12 @@ func (i *Ingestor) Accept(key string, r archive.Record, usage config.Usage) (wal
 		if stored, found, e := i.store.Lookup(r); e != nil {
 			// T43: the archive is unreachable. The receipt journal holds every identity a reclaim
 			// dropped; it answers when it covers every reclaim, else fail closed as before.
-			je, known := i.journal.get(ident)
+			known, duplicate, jerr := i.journalDuplicateLocked(r, nil)
+			if jerr != nil {
+				return wal.Receipt{}, jerr
+			}
 			if known {
-				sum, jerr := journalSum(je)
-				if jerr != nil {
-					return wal.Receipt{}, jerr
-				}
-				if sum != ph {
+				if !duplicate {
 					return wal.Receipt{}, wal.ErrKeyConflict
 				}
 				return wal.Receipt{Key: key, Duplicate: true}, nil
@@ -319,6 +320,9 @@ func (i *Ingestor) Accept(key string, r archive.Record, usage config.Usage) (wal
 		liveCost += archiveCost
 	}
 	if adm := i.acct.AdmitGrowth(eff, cost, liveCost); !adm.Allowed {
+		if eff.WALBytes+cost > i.acct.WALMaintenanceLimit() {
+			i.walFull = true // automatic reclaim runs on the next worker cycle whatever its threshold
+		}
 		return wal.Receipt{}, fmt.Errorf("ingest: %s", adm.Reason)
 	}
 	// Charge every admitted write attempt, including partial-error paths, to
@@ -803,6 +807,9 @@ func (i *Ingestor) Progress() (Progress, error) {
 		p.LifetimeRecords++
 		p.LifetimeBytes += e.Bytes
 	}
+	// Traffic of purged projects stays counted; their WAL frames awaiting erasure are not counted twice.
+	p.LifetimeRecords += i.journal.erasedRecords
+	p.LifetimeBytes += i.journal.erasedBytes
 	if p.Blocked {
 		for _, d := range rep.Replay {
 			if _, reclaimed := i.journal.get(d.Key); !reclaimed {
@@ -818,7 +825,13 @@ func (i *Ingestor) Progress() (Progress, error) {
 	}
 	for _, rc := range live {
 		// A record both journalled and still in the WAL (crash between the journal append and the
-		// compaction) is counted once, in the journal part.
+		// compaction) is counted once, in the journal part; so is a purged project's frame.
+		if len(i.journal.pending) > 0 {
+			var r archive.Record
+			if decodeWALRecord(rc, &r) == nil && i.journal.pending[r.Project] {
+				continue
+			}
+		}
 		if _, reclaimed := i.journal.get(rc.Key); !reclaimed {
 			p.LifetimeRecords++
 			p.LifetimeBytes += wal.RecordCost(rc.Key, rc.Payload)

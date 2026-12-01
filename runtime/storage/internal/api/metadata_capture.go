@@ -59,10 +59,21 @@ func (s *Server) captureMetadata(w http.ResponseWriter, request *http.Request, t
 			return fail(err)
 		}
 		prior, found, err := source.LookupEnvelope(r)
-		if err != nil {
-			return fail(err)
-		}
 		key := archive.IdentityKey(r)
+		if err != nil {
+			// T43: the source is unreachable. A replay of a reclaimed record resolves from the
+			// receipt journal (record and source event time); anything else needs the source.
+			known, duplicate, jerr := s.ing.JournalDuplicate(r, eventTime)
+			if jerr != nil || !known {
+				return fail(err)
+			}
+			if !duplicate {
+				return fail(archive.ErrIDConflict)
+			}
+			accepted++
+			receipts = append(receipts, key)
+			continue
+		}
 		if found && state.Pending == nil {
 			if eventTime != nil && prior.Metadata.SourceEventTime != nil && !eventTime.Equal(*prior.Metadata.SourceEventTime) {
 				return fail(archive.ErrIDConflict)
