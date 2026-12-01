@@ -327,6 +327,10 @@ func RestoreFile(d *control.Durable, actor registry.Principal, a archive.Store, 
 		if e == nil && activeProject {
 			result.Projects++
 		}
+		if e == nil {
+			// T43: verified; release the shared-ledger reservation inside the authority callback.
+			e = d.FinishExternal()
+		}
 		return e
 	})
 	return result, e

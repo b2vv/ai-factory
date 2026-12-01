@@ -9,7 +9,6 @@ import (
 	"aifactory.local/storage/internal/workflow"
 	"context"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -18,10 +17,6 @@ import (
 	"syscall"
 	"time"
 )
-
-const backupDependentMigrationsEnabled = false
-
-var errBackupDeferred = errors.New("migration-operator: deferred by release scope; backup-dependent operations are disabled")
 
 func privateFile(path string, max int64) (*os.File, error) {
 	fd, e := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW, 0)
@@ -59,11 +54,13 @@ func run(args []string, out io.Writer) error {
 		}
 		return runArchiveMigration(*state, *project, *configPath, out)
 	}
-	if !backupDependentMigrationsEnabled {
-		return errBackupDeferred
-	}
 	if fs.NArg() != 0 || *to != 0 || !*ack || !*exclusive || *state == "" {
 		return fmt.Errorf("explicit schema 0, removal acknowledgement and exclusive window required")
+	}
+	// T43 S5: control.Open creates a missing directory (and then reports it BLOCKED). Refuse a
+	// mistyped path before that, so an enabled operator never leaves an empty state behind.
+	if st, statErr := os.Stat(*state); statErr != nil || !st.IsDir() {
+		return fmt.Errorf("existing control state directory required")
 	}
 	d, e := control.Open(*state)
 	if e != nil {
@@ -114,9 +111,6 @@ func run(args []string, out io.Writer) error {
 func main() {
 	if e := run(os.Args[1:], os.Stdout); e != nil {
 		fmt.Fprintln(os.Stderr, e)
-		if errors.Is(e, errBackupDeferred) {
-			os.Exit(2)
-		}
 		os.Exit(1)
 	}
 }

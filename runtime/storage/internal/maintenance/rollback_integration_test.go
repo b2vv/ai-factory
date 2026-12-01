@@ -57,8 +57,9 @@ func isolatedDSN(t *testing.T) string {
 	u.RawQuery = q.Encode()
 	return u.String()
 }
+
+// T43 S5: backup-dependent migrations are enabled; this executable round trip runs (was skipped).
 func TestB5ExecutableRefusesUnsafeThenVerifiedRoundTrip(t *testing.T) {
-	t.Skip("DEFERRED: owner excluded backups; backup-dependent operator activation is disabled")
 	dsn := isolatedDSN(t)
 	ctx := context.Background()
 	pg, e := workflow.OpenPostgres(ctx, dsn)

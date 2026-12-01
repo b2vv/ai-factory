@@ -59,6 +59,11 @@ func run(args []string, out io.Writer) error {
 	if fs.NArg() != 0 || !*exclusive || *state == "" || (*mode != "expire" && (*db == "" || *collection == "")) || (*mode != "create" && *mode != "restore" && *mode != "expire") {
 		return fmt.Errorf("explicit mode, state, database, collection and exclusive window required")
 	}
+	// T43 S5: control.Open creates a missing directory (and then reports it BLOCKED). Refuse a
+	// mistyped path before that, so an enabled operator never leaves an empty state behind.
+	if st, statErr := os.Stat(*state); statErr != nil || !st.IsDir() {
+		return fmt.Errorf("existing control state directory required")
+	}
 	d, e := control.Open(*state)
 	if e != nil {
 		return e
@@ -143,18 +148,9 @@ func run(args []string, out io.Writer) error {
 		json.NewEncoder(out).Encode(map[string]any{"status": "incomplete_keep_offline", "result": result})
 		return fmt.Errorf("restore incomplete; keep target offline: %w", e)
 	}
-	// The restore is verified; release its reservation. A failed release keeps the liability
-	// (fail closed) and is reported instead of success.
-	if e = d.FinishExternal(); e != nil {
-		json.NewEncoder(out).Encode(map[string]any{"status": "restored_accounting_unresolved", "result": result})
-		return fmt.Errorf("restore verified but its budget reservation could not be released: %w", e)
-	}
 	return json.NewEncoder(out).Encode(map[string]any{"status": "restored", "result": result})
 }
 func main() {
-	fmt.Fprintln(os.Stderr, "backup-operator: deferred by release scope; backup-dependent operations are disabled")
-	os.Exit(2)
-
 	if e := run(os.Args[1:], os.Stdout); e != nil {
 		fmt.Fprintln(os.Stderr, e)
 		os.Exit(1)

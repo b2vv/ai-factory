@@ -70,7 +70,7 @@ func TestReviewPhysicalWALCapExactFitThenReject(t *testing.T) {
 	b1, _ := json.Marshal(r1)
 	cost := wal.RecordCost("k1", b1)
 	c := config.Default()
-	c.WALBytes = cost
+	c.WALBytes = walCapFor(cost) // plus the reclaim headroom (T43)
 	i, e := Open(d, config.NewAccountant(c), archive.NewMemStore())
 	if e != nil {
 		t.Fatal(e)
@@ -102,7 +102,7 @@ func TestReviewConcurrentAdmissionAtCapBoundary(t *testing.T) {
 	perRecord := wal.RecordCost("kAa", pb)
 	const K = 5
 	c := config.Default()
-	c.WALBytes = perRecord * K
+	c.WALBytes = walCapFor(perRecord * K) // plus the reclaim headroom (T43)
 	i, e := Open(d, config.NewAccountant(c), archive.NewMemStore())
 	if e != nil {
 		t.Fatal(e)

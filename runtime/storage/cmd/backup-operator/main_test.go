@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -36,5 +38,22 @@ func TestRestoreRefusesWithoutSharedLedger(t *testing.T) {
 	err = run(args, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "budget") {
 		t.Fatal("restore must require the shared ledger", err)
+	}
+}
+
+// T43 S5: backups are enabled. main runs the operator (invalid arguments exit 1) instead of refusing
+// every invocation with exit 2.
+func TestMainRunsTheOperator(t *testing.T) {
+	if os.Getenv("FACTORY_SYNTHETIC_BACKUP_MAIN") == "1" {
+		os.Args = []string{"backup-operator", "-mode", "create"}
+		main()
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestMainRunsTheOperator$")
+	cmd.Env = append(os.Environ(), "FACTORY_SYNTHETIC_BACKUP_MAIN=1")
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 || strings.Contains(string(out), "deferred") {
+		t.Fatalf("exit %v: %s", err, out)
 	}
 }

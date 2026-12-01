@@ -1136,12 +1136,12 @@
     {
       "path": "runtime/storage/cmd/backup-operator/main.go",
       "component": "storage",
-      "sha256": "7892aa2a1291d76cea0b61c982a7adb8aa5753a58aedbc43b82980c4044e0ef3"
+      "sha256": "dae7084df63807ac7cb47e27293fe00c6debfc3d775f77c168889b0c15beecd2"
     },
     {
       "path": "runtime/storage/cmd/backup-operator/main_test.go",
       "component": "storage",
-      "sha256": "ca49eba614cca38f91611ba17ed84cc8cd386bb8407d7c79bb1b6d3a7ffc7b48"
+      "sha256": "85929f8fe6c52c22e25e4d49455add2490fd68a5a0e3b3bae29723fd383bb8e2"
     },
     {
       "path": "runtime/storage/cmd/document-operator/main.go",
@@ -1156,7 +1156,7 @@
     {
       "path": "runtime/storage/cmd/factory/auto_reclaim_test.go",
       "component": "storage",
-      "sha256": "2d80a31363b1cb59fd3befb2577ecf739c8e1a262be835bb6b3bd29bfd4a346d"
+      "sha256": "24035c100e88adbb4f2cd6df8ac04eb13b53c783259cfd565473167cad44fcd8"
     },
     {
       "path": "runtime/storage/cmd/factory/codex_v2_regression_test.go",
@@ -1226,17 +1226,17 @@
     {
       "path": "runtime/storage/cmd/migration-operator/archive_test.go",
       "component": "storage",
-      "sha256": "26fa0f5e63cfd66c8bc48a1ee627799cec317d168c494d49241fb2d46fba97ef"
+      "sha256": "783a61d554eaee211cac86598d6fc733c1c4990fa9a8ba3ef748548599e61249"
     },
     {
       "path": "runtime/storage/cmd/migration-operator/exit_test.go",
       "component": "storage",
-      "sha256": "15deda345575e50887ca11c3f10a01d4eb9615726e71e67c8870611938cfa349"
+      "sha256": "4b282ead9873a004c82e72705b871585d1f4c9bf6f1a53abae904d6fa5efb111"
     },
     {
       "path": "runtime/storage/cmd/migration-operator/main.go",
       "component": "storage",
-      "sha256": "a7125406a0cca0eb344ab6c0a613eb3913ce7a7eabb88d53099582be52287032"
+      "sha256": "92c07f95827102b833cf06fd94a9106b39b4fa316d63a5f15373813693859d7a"
     },
     {
       "path": "runtime/storage/cmd/workflow-operator/main.go",
@@ -1921,12 +1921,12 @@
     {
       "path": "runtime/storage/internal/backup/backup.go",
       "component": "storage",
-      "sha256": "3ae7397976389a5325f4a094176de4164be7161381cbc74d32947b98ae5b21e8"
+      "sha256": "635251710dc409ee8e201f1d6de40c5f59421343dcfe6bd8730e9ffa15158779"
     },
     {
       "path": "runtime/storage/internal/backup/backup_integration_test.go",
       "component": "storage",
-      "sha256": "830e4be0831995466cc14181904356e223c0743def8f9642b1f7dd351149ede0"
+      "sha256": "05c0e31cd67e278b8efe73b3e570af40c0a48d14854caafde78a52809c0435a3"
     },
     {
       "path": "runtime/storage/internal/backup/expiry.go",
@@ -1937,6 +1937,11 @@
       "path": "runtime/storage/internal/backup/expiry_test.go",
       "component": "storage",
       "sha256": "bce885f56bb7747d82bc36c154d2047a57efed8d61f82e2f9d587c47300a26c3"
+    },
+    {
+      "path": "runtime/storage/internal/backup/ledger_release_test.go",
+      "component": "storage",
+      "sha256": "7bb61b78194e34241d1f42c3ab4c040c4f46fcb2f13dc4ff71274c1309924183"
     },
     {
       "path": "runtime/storage/internal/backup/repository.go",
@@ -1956,7 +1961,7 @@
     {
       "path": "runtime/storage/internal/backup/stream.go",
       "component": "storage",
-      "sha256": "5691414752dd7beeb30d63cc1affa9995dea08d1e01e08108a139e753f5d1a2a"
+      "sha256": "1459e9fec08408da3567229b589f153005316d50f113e3a9368ccde49c2b43c2"
     },
     {
       "path": "runtime/storage/internal/backup/stream_test.go",
@@ -2276,12 +2281,12 @@
     {
       "path": "runtime/storage/internal/ingest/codex_v2_regression_test.go",
       "component": "storage",
-      "sha256": "7ddf3b0a257cfebb1e2912f0510922da2d2ce2849d06a29cbc8097e1bfec9fe9"
+      "sha256": "55ef40470ee56e3d282b01a8b306f1d9a9afa910e6d0af49d8fd83a4daaac03a"
     },
     {
       "path": "runtime/storage/internal/ingest/codex_v3_regression_test.go",
       "component": "storage",
-      "sha256": "972cc92a3667310c81e46e388e19dae69347faa098896fb1825b1c94797e8353"
+      "sha256": "eced7aa0384fe53f70f2d86fa77cc3bdc9ffcf23ba082b9a59f4835c54a04dfb"
     },
     {
       "path": "runtime/storage/internal/ingest/codex_v4_regression_test.go",
@@ -2301,7 +2306,7 @@
     {
       "path": "runtime/storage/internal/ingest/combo_regression_test.go",
       "component": "storage",
-      "sha256": "1cb1c3c796f9e3a4fb7c90e694a1b72eb6176f808d79826a7ec611dacc98c70d"
+      "sha256": "82a58e3d51e14c2b7cc73c7243c69ff8a7cdce4f47e3ddb15a11e84955910c25"
     },
     {
       "path": "runtime/storage/internal/ingest/compact_scenario_test.go",
@@ -2311,7 +2316,7 @@
     {
       "path": "runtime/storage/internal/ingest/envelope.go",
       "component": "storage",
-      "sha256": "3c4ece3a11132759ca84ee0f237be2e4da49e3957bf22a7dff8ccd07338cbe71"
+      "sha256": "df049ac043e108d5f8cb4c6b3144ca00a1ae198fa986d953d36970cac4c996fa"
     },
     {
       "path": "runtime/storage/internal/ingest/envelope_accounting_test.go",
@@ -2326,7 +2331,7 @@
     {
       "path": "runtime/storage/internal/ingest/ingest.go",
       "component": "storage",
-      "sha256": "97204e8b0d3a362c01eddfc0a0ad92b9480fe3e3df92af6e22bda7e634be68b1"
+      "sha256": "d2ca7ae13398ea02e59fdcdf640eede67696b291250e4e75734d42edef6024cb"
     },
     {
       "path": "runtime/storage/internal/ingest/ingest_integration_test.go",
@@ -2366,12 +2371,17 @@
     {
       "path": "runtime/storage/internal/ingest/reclaim.go",
       "component": "storage",
-      "sha256": "fca918ddb47b53c0087877976191d4d81f6157ee4e77bcbe1b9fd9d7b513e93d"
+      "sha256": "5986a5f82afbf20bf6201f905288930e836b9fe542d8c2c80f748a3d320acac5"
     },
     {
       "path": "runtime/storage/internal/ingest/reclaim_budget_test.go",
       "component": "storage",
       "sha256": "c0cb391cdf51adc5557373e9167f330179db36fe0ab6639ee7434eb7c5bffdb9"
+    },
+    {
+      "path": "runtime/storage/internal/ingest/reclaim_liveness_test.go",
+      "component": "storage",
+      "sha256": "2762249865a9da3b60120bfd3d1fce534e5b513b5dbb1b983020a69caafbe0ca"
     },
     {
       "path": "runtime/storage/internal/ingest/reclaim_prerequisite_test.go",
@@ -2391,7 +2401,7 @@
     {
       "path": "runtime/storage/internal/ingest/review_regression_test.go",
       "component": "storage",
-      "sha256": "dc23d66656789fd9101c5461ad1090a218ada181d8e0f09b3241ee91def5b7e0"
+      "sha256": "0eda47b28a615758aecfd959555e98e35d92db39599a43dfc36f8ec75b573e89"
     },
     {
       "path": "runtime/storage/internal/ingest/revocation_scenario_test.go",
@@ -2461,7 +2471,7 @@
     {
       "path": "runtime/storage/internal/maintenance/rollback_integration_test.go",
       "component": "storage",
-      "sha256": "916f169ecda0258a2cacf08a25819053c91de9f97eef5f40c9f692c3d90d85cb"
+      "sha256": "ba26ddf2803de5ed3a4b47851c45bb915ad4636356b7905193324bc8b2bdcdf7"
     },
     {
       "path": "runtime/storage/internal/meter/meter.go",

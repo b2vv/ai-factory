@@ -65,6 +65,8 @@ type Ingestor struct {
 	journal             *receiptJournal // T43: identities and states of reclaimed records
 	reclaimScan         *wal.Scanner
 	reclaimAfter        uint64
+	reclaimDrop         map[string]archive.Record // selection kept across reclaim passes (T43)
+	reclaimMeta         map[string]journalEntry
 	// acctInvalid is set when the physical WAL size could not be re-measured after a durable
 	// change error; while true, admission fails closed until a reseed succeeds (V3-2).
 	acctInvalid bool
@@ -304,7 +306,7 @@ func (i *Ingestor) Accept(key string, r archive.Record, usage config.Usage) (wal
 		cost = wal.RecordCost(key, payload)
 	}
 	eff := usage
-	eff.WALBytes = i.walBytes
+	eff.WALBytes = i.walBytes + reclaimHeadroom(i.acct.WALMaintenanceLimit())
 	eff.LiveBytes += i.pendingArchiveBytes
 	eff.FreeBytes -= i.pendingArchiveBytes
 	if eff.FreeBytes < 0 {

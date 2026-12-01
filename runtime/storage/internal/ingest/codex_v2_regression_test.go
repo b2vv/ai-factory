@@ -16,7 +16,7 @@ func TestCodexV2AcceptedErrorStillCharged(t *testing.T) {
 	r := archive.Record{Project: "p", MessageID: "m", Text: "x"}
 	b, _ := json.Marshal(r)
 	c := config.Default()
-	c.WALBytes = wal.RecordCost("a", b)
+	c.WALBytes = walCapFor(wal.RecordCost("a", b)) // plus the reclaim headroom (T43)
 	i, e := Open(d, config.NewAccountant(c), archive.NewMemStore())
 	if e != nil {
 		t.Fatal(e)

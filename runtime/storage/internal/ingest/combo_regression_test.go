@@ -29,7 +29,7 @@ func TestV3ComboConcurrentMixedOutcomes(t *testing.T) {
 	per := wal.RecordCost(archive.IdentityKey(shape), sb)
 	const K = 6
 	cfg := config.Default()
-	cfg.WALBytes = per * (K + 1) // seed + K new
+	cfg.WALBytes = walCapFor(per * (K + 1)) // seed + K new, plus the reclaim headroom (T43)
 	store := archive.NewMemStore()
 	i, err := Open(d, config.NewAccountant(cfg), store)
 	if err != nil {

@@ -79,7 +79,10 @@ func TestWorkerReclaimsUnderSustainedCapture(t *testing.T) {
 			}
 			refused++
 			if time.Now().After(deadline) {
-				t.Fatalf("record %d still refused (status %d) after %d refusals: the WAL is not being reclaimed", k, resp.StatusCode, refused)
+				used, usedErr := ing.MaintenanceBytes()
+				n, reclaimErr := srv.ReclaimOnce()
+				t.Fatalf("record %d still refused (status %d) after %d refusals: the WAL is not being reclaimed (WAL %d bytes %v; a direct pass dropped %d, error %v)",
+					k, resp.StatusCode, refused, used, usedErr, n, reclaimErr)
 			}
 			time.Sleep(50 * time.Millisecond)
 		}

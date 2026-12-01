@@ -33,12 +33,19 @@ func TestArchiveMigrationModeRequiresPrivateConfig(t *testing.T) {
 	}
 }
 
-func TestArchiveModeDoesNotEnableDeferredRollback(t *testing.T) {
-	if err := run([]string{"-to", "0", "-ack-derived-data-removal", "-exclusive-window", "-state", "unused"}, &bytes.Buffer{}); err != errBackupDeferred {
-		t.Fatal(err)
-	}
-	if err := run([]string{"-archive-metadata-v2=false", "-to", "0", "-ack-derived-data-removal", "-exclusive-window", "-state", "unused"}, &bytes.Buffer{}); err != errBackupDeferred {
-		t.Fatal("false flag enabled rollback", err)
+// T43 S5: without -archive-metadata-v2 (or with it false) the arguments select the workflow rollback,
+// which now runs its own checks: a missing state is refused and not created.
+func TestRollbackModeRunsItsOwnChecks(t *testing.T) {
+	for _, flagArgs := range [][]string{nil, {"-archive-metadata-v2=false"}} {
+		state := filepath.Join(t.TempDir(), "absent")
+		args := append(append([]string{}, flagArgs...), "-to", "0", "-ack-derived-data-removal", "-exclusive-window", "-state", state)
+		err := run(args, &bytes.Buffer{})
+		if err == nil || strings.Contains(err.Error(), "deferred by release scope") {
+			t.Fatal(flagArgs, err)
+		}
+		if _, statErr := os.Stat(state); !os.IsNotExist(statErr) {
+			t.Fatal("refusal created state", statErr)
+		}
 	}
 }
 

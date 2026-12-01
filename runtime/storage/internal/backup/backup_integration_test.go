@@ -5,6 +5,7 @@ package backup
 import (
 	"aifactory.local/storage/internal/archive"
 	"aifactory.local/storage/internal/authz"
+	"aifactory.local/storage/internal/config"
 	"aifactory.local/storage/internal/control"
 	"aifactory.local/storage/internal/registry"
 	"aifactory.local/storage/internal/search"
@@ -155,8 +156,9 @@ func TestRealDatabasesRestoreLatestAuthorityAndIntegrity(t *testing.T) {
 	}
 }
 
+// T43 S5: backups are enabled; the executable round trip runs (was skipped as DEFERRED). Restore
+// charges the shared durable ledger (S4), so the state is initialized with one.
 func TestBackupOperatorExecutable(t *testing.T) {
-	t.Skip("DEFERRED: owner excluded backups; backup-dependent operator activation is disabled")
 	dsn, uri := os.Getenv("PG_DSN"), os.Getenv("MONGO_URI")
 	if dsn == "" || uri == "" {
 		t.Skip("BLOCKED: real PG and Mongo required")
@@ -175,7 +177,9 @@ func TestBackupOperatorExecutable(t *testing.T) {
 	defer mongo.Close()
 	dir := t.TempDir()
 	state := filepath.Join(dir, "control")
-	d, e := control.Initialize(state)
+	cfg := config.Default()
+	cfg.FreeHeadroom = 0
+	d, e := control.InitializeBudgeted(state, cfg)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -250,6 +254,43 @@ func TestBackupOperatorExecutable(t *testing.T) {
 	}
 	if e = exec.Command(binary, append(args, "-mode", "create")...).Run(); e == nil {
 		t.Fatal("backup overwritten")
+	}
+	// GAP C (acceptance row 12b): a partial backup is refused, the target stays empty (keep offline),
+	// and the refusal leaves no budget liability behind: the complete backup still restores after it.
+	full, e := os.ReadFile(filepath.Join(backups, "test.backup"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = os.WriteFile(filepath.Join(backups, "partial.backup"), full[:len(full)/2], 0600); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = mongo.Purge(project, ""); e != nil {
+		t.Fatal(e)
+	}
+	if e = pg.Replace(project, nil); e != nil {
+		t.Fatal(e)
+	}
+	partialArgs := append(append([]string{}, args...), "-mode", "restore")
+	for k := range partialArgs {
+		if partialArgs[k] == "test.backup" {
+			partialArgs[k] = "partial.backup"
+		}
+	}
+	out, e := exec.Command(binary, partialArgs...).CombinedOutput()
+	if e == nil || !strings.Contains(string(out), "incomplete_keep_offline") {
+		t.Fatalf("partial backup restore: %v %s", e, out)
+	}
+	if _, found, e := mongo.Lookup(r); e != nil || found {
+		t.Fatal("partial backup wrote the target", found, e)
+	}
+	if e = os.Remove(filepath.Join(backups, "partial.backup")); e != nil {
+		t.Fatal(e)
+	}
+	if out, e := exec.Command(binary, append(args, "-mode", "restore")...).CombinedOutput(); e != nil {
+		t.Fatalf("restore after a refused partial backup: %v %s", e, out)
+	}
+	if got, found, e := mongo.Lookup(r); e != nil || !found || got != r {
+		t.Fatal("restore after refusal", found, e)
 	}
 	writeExpiryFixture(t, backups, "expired.backup", time.Now().Add(-31*24*time.Hour))
 	expiryArgs := []string{"-mode", "expire", "-state", state, "-directory", backups, "-exclusive-window", "-free-headroom", "0"}

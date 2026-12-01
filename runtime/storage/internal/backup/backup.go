@@ -206,7 +206,9 @@ func Restore(d *control.Durable, actor registry.Principal, a archive.Store, p wo
 			}
 			result.Projects++
 		}
-		return nil
+		// T43: the restore is verified; release its shared-ledger reservation inside the
+		// authority callback (WithStableAuthority clears the active reservation on return).
+		return d.FinishExternal()
 	})
 	return result, e
 }

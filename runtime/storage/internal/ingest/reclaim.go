@@ -65,6 +65,10 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 			i.mu.Unlock()
 			return CompactOutcome{}, err
 		}
+		// A new scan starts a new selection. The selection grows across passes (T43): one pass
+		// reads a bounded batch, but the compaction runs on everything selected so far, so a WAL
+		// near its cap can still shrink in one flip instead of staging almost every record.
+		i.reclaimDrop, i.reclaimMeta = map[string]archive.Record{}, map[string]journalEntry{}
 	}
 	recs, done, err := i.reclaimScan.Next(128, 16<<20)
 	if err != nil {
@@ -78,8 +82,7 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 	if done {
 		i.reclaimScan = nil
 	}
-	drop := map[string]archive.Record{}
-	dropMeta := map[string]journalEntry{}
+	drop, dropMeta := i.reclaimDrop, i.reclaimMeta
 	deadline := time.Now().Add(2 * time.Second)
 	for _, rc := range recs {
 		if time.Now().After(deadline) {
@@ -133,12 +136,21 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 	if done {
 		i.reclaimAfter = 0
 	}
+	// Records selected in earlier passes are rechecked against the current policy.
+	if eligible != nil {
+		for k, r := range drop {
+			if !eligible(r) {
+				delete(drop, k)
+				delete(dropMeta, k)
+			}
+		}
+	}
 	if len(drop) == 0 {
 		i.mu.Unlock()
 		return CompactOutcome{}, nil
 	}
-	// The complete-generation transition remains bounded by the configured
-	// input cap; selection above is incremental and never materializes all payloads.
+	// The complete-generation transition remains bounded by the configured input cap; selection
+	// above is incremental and holds at most the selected records, themselves bounded by that cap.
 	all, rep, e := wal.AcceptedWithin(i.dir, i.acct.WALMaintenanceLimit())
 	if e != nil || rep.IsBlocked() {
 		i.mu.Unlock()
@@ -164,6 +176,10 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 	plan, e := wal.PlanCompaction(i.dir, all, keepRaw, budget, 67)
 	if e != nil {
 		i.mu.Unlock()
+		if errors.Is(e, wal.ErrMaintenanceBudget) && !done {
+			// Not enough selected yet for the new generation to fit: keep selecting.
+			return CompactOutcome{}, nil
+		}
 		return CompactOutcome{}, e
 	}
 	if e = i.reserveMaintenance(all, keepRaw, plan.PeakBytes-plan.InputBytes); e != nil {
@@ -171,6 +187,7 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 		return CompactOutcome{}, e
 	}
 	i.reclaimScan = nil
+	i.reclaimDrop, i.reclaimMeta = nil, nil
 	// Persist the need for archive dedup BEFORE dropping any WAL evidence. An
 	// interrupted marker write causes Open to refuse, never silently forget dedup.
 	if !i.hasReclaimed {
@@ -232,6 +249,20 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 	// cannot consume the reserved staging bytes between preflight and the flip.
 	defer i.mu.Unlock()
 	return i.compactLocked(func(r archive.Record) bool { stored, ok := drop[archive.IdentityKey(r)]; return !ok || stored != r })
+}
+
+// reclaimHeadroom is WAL space admission keeps free (T43): a WAL filled with committed records must
+// still fit its compaction sentinel, checkpoint scratch and metadata files under the cap, or reclaim
+// could never shrink it again. 1/32 of the cap, at least 256 bytes, at most 4 KiB.
+func reclaimHeadroom(walCap int64) int64 {
+	h := walCap / 32
+	if h < 256 {
+		h = 256
+	}
+	if h > 4096 {
+		h = 4096
+	}
+	return h
 }
 
 func (i *Ingestor) WALBytes() int64 { i.mu.Lock(); defer i.mu.Unlock(); return i.walBytes }

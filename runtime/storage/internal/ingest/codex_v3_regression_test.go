@@ -16,7 +16,7 @@ func TestCodexV3ReseedFailureBlocksNextAccept(t *testing.T) {
 	r := archive.Record{Project: "p", MessageID: "a", Text: "x"}
 	b, _ := json.Marshal(r)
 	cfg := config.Default()
-	cfg.WALBytes = wal.RecordCost("a", b)
+	cfg.WALBytes = walCapFor(wal.RecordCost("a", b)) // plus the reclaim headroom (T43)
 	i, e := Open(d, config.NewAccountant(cfg), archive.NewMemStore())
 	if e != nil {
 		t.Fatal(e)
@@ -47,7 +47,7 @@ func TestCodexV3LegacySamePayloadReplay(t *testing.T) {
 			b, _ := json.Marshal(r)
 			cfg := config.Default()
 			if full {
-				cfg.WALBytes = wal.RecordCost("p|i|s|m", b)
+				cfg.WALBytes = walCapFor(wal.RecordCost("p|i|s|m", b)) // plus the reclaim headroom (T43)
 			}
 			i, e := Open(d, config.NewAccountant(cfg), archive.NewMemStore())
 			if e != nil {
