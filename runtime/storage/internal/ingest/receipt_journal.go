@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hash"
 	"os"
@@ -136,6 +137,35 @@ func journalFrame(e journalEntry) ([]byte, error) {
 	return append(append(n[:], body...), h.Sum(nil)...), nil
 }
 
+// reclaimedEntry is the receipt a reclaim journals for r.
+func reclaimedEntry(r archive.Record, seq uint64, cost int64, eventTime *time.Time) journalEntry {
+	sum, _ := recordSHA256(r)
+	e := journalEntry{Kind: "reclaimed", Project: r.Project, Provider: r.Provider,
+		SourceInstance: r.SourceInstance, SessionID: r.SessionID, MessageID: r.MessageID, ConsentEpoch: r.ConsentEpoch,
+		State: "archive_committed", Seq: seq, Bytes: cost, PayloadSHA256: sum}
+	if eventTime != nil {
+		e.SourceEventTime = eventTime.UTC().Format(time.RFC3339Nano)
+	}
+	return e
+}
+
+// ErrReceiptTooLarge refuses a record whose identity is too large for a receipt-journal frame: once
+// accepted, reclaim could never journal it and every pass that selected it would fail.
+var ErrReceiptTooLarge = errors.New("ingest: record identity too large for a receipt")
+
+// ReceiptFits reports whether r's receipt, with the largest sequence, cost and event time it can
+// get, fits one journal frame (T43 S7 round 3, finding 7). It is checked before durable acceptance.
+func ReceiptFits(r archive.Record, eventTime *time.Time) error {
+	worst := time.Date(9999, 12, 31, 23, 59, 59, 999999999, time.UTC)
+	if eventTime == nil {
+		eventTime = &worst
+	}
+	if _, err := journalFrame(reclaimedEntry(r, ^uint64(0), 1<<62, eventTime)); err != nil {
+		return ErrReceiptTooLarge
+	}
+	return nil
+}
+
 func readCommit(path string) (*journalCommit, error) {
 	raw, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
@@ -167,6 +197,12 @@ func openReceiptJournal(walDir string, hasReclaimed bool) (*receiptJournal, erro
 	if _, err := os.Stat(archiveOnlyPathFor(walDir)); err == nil {
 		j.archiveOnly = true
 	} else if !os.IsNotExist(err) {
+		return nil, err
+	}
+	// T43 S7 round 3, finding 2: staging copies are never needed after a restart (an interrupted
+	// rewrite resolves to the committed journal below) but they are charged to the budget, so an
+	// abandoned one would make a retried prune ask for room it cannot get. Discard them durably.
+	if err := discardStaging(j.dir, j.path+".tmp", j.commitPath+".tmp", j.commitPath+".next.tmp", reclaimedMarkerStaging(walDir)); err != nil {
 		return nil, err
 	}
 	j.coverage = coverageComplete
@@ -522,6 +558,21 @@ func (j *receiptJournal) erase(project string, liveRecords, liveBytes int64, res
 	return nil
 }
 
+func discardStaging(dir string, paths ...string) error {
+	removed := false
+	for _, p := range paths {
+		if err := os.Remove(p); err == nil {
+			removed = true
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+	}
+	if removed {
+		return syncDir(dir)
+	}
+	return nil
+}
+
 func writeSynced(path string, content []byte) error {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
 	if err != nil {
@@ -723,4 +774,44 @@ func (i *Ingestor) PruneJournal(project string) error {
 func journalPruneEvidence(project string) budget.Evidence {
 	sum := sha256.Sum256([]byte("journal-prune:" + project))
 	return budget.Evidence{Kind: "journal", KeyHash: hex.EncodeToString(sum[:])}
+}
+
+// repairWatermarkLocked restores the drain watermark over frames that the receipt journal proves
+// reclaimed (T43 S7 round 3, finding 1). Reclaim clamps the watermark down to the highest retained
+// frame before the WAL flip; if the flip does not happen (a crash or a failed compaction), the old
+// generation's frames above the clamp are exactly the ones this pass journalled. Each frame is
+// accepted as committed only when the journal holds its identity with the same sequence and payload
+// hash in state archive_committed; the first frame without that proof stops the repair.
+func (i *Ingestor) repairWatermarkLocked() error {
+	if !i.hasReclaimed || len(i.journal.entries) == 0 {
+		return nil
+	}
+	recs, rep, err := wal.Accepted(i.dir)
+	if err != nil || rep.IsBlocked() {
+		return err // a BLOCKED WAL is reported by the drain itself
+	}
+	to := i.committed
+	for _, rc := range recs {
+		if rc.Seq <= to {
+			continue
+		}
+		var r archive.Record
+		if decodeWALRecord(rc, &r) != nil {
+			break
+		}
+		e, ok := i.journal.get(archive.IdentityKey(r))
+		sum, _ := recordSHA256(r)
+		if !ok || e.State != "archive_committed" || e.Seq != rc.Seq || e.PayloadSHA256 != sum {
+			break
+		}
+		to = rc.Seq
+	}
+	if to == i.committed {
+		return nil
+	}
+	if err := writeWatermark(i.wmPath, to); err != nil {
+		return err
+	}
+	i.committed = to
+	return nil
 }

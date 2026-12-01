@@ -58,6 +58,12 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 	if peakLimit > i.acct.WALMaintenanceLimit() {
 		peakLimit = i.acct.WALMaintenanceLimit()
 	}
+	// A pass that would find nothing to select must still release an intent stranded by an earlier
+	// pass whose Finish failed after the flip (round 3, finding 3).
+	if err := i.reconcileOwnIntentLocked(); err != nil {
+		i.mu.Unlock()
+		return CompactOutcome{}, err
+	}
 	var err error
 	if i.reclaimScan == nil {
 		i.reclaimScan, err = wal.NewScanner(i.dir, i.acct.WALMaintenanceLimit())
@@ -126,14 +132,11 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 				}
 			}
 			drop[archive.IdentityKey(r)] = r
-			sum, _ := recordSHA256(r)
-			entry := journalEntry{Kind: "reclaimed", Project: r.Project, Provider: r.Provider,
-				SourceInstance: r.SourceInstance, SessionID: r.SessionID, MessageID: r.MessageID, ConsentEpoch: r.ConsentEpoch,
-				State: "archive_committed", Seq: rc.Seq, Bytes: wal.RecordCost(rc.Key, rc.Payload), PayloadSHA256: sum}
-			if env, e := archive.DecodeEnvelope(rc.Version, rc.Payload); e == nil && env.Metadata.SourceEventTime != nil {
-				entry.SourceEventTime = env.Metadata.SourceEventTime.UTC().Format(time.RFC3339Nano)
+			var eventTime *time.Time
+			if env, e := archive.DecodeEnvelope(rc.Version, rc.Payload); e == nil {
+				eventTime = env.Metadata.SourceEventTime
 			}
-			dropMeta[archive.IdentityKey(r)] = entry
+			dropMeta[archive.IdentityKey(r)] = reclaimedEntry(r, rc.Seq, wal.RecordCost(rc.Key, rc.Payload), eventTime)
 		}
 	}
 	if done {
@@ -220,39 +223,11 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 		return CompactOutcome{}, e
 	}
 	i.reclaimDrop, i.reclaimMeta = nil, nil
-	// Persist the need for archive dedup BEFORE dropping any WAL evidence. An
-	// interrupted marker write causes Open to refuse, never silently forget dedup.
+	// Persist the need for archive dedup BEFORE dropping any WAL evidence. The marker is published
+	// by atomic rename (T43 S7 round 3, finding 1): a crash leaves it absent (nothing dropped yet)
+	// or complete, never empty, which Open would refuse.
 	if !i.hasReclaimed {
-		f, e := os.OpenFile(filepath.Join(i.dir, "reclaimed"), os.O_CREATE|os.O_RDWR, 0600)
-		if e != nil {
-			i.mu.Unlock()
-			return CompactOutcome{}, e
-		}
-		old, readErr := os.ReadFile(filepath.Join(i.dir, "reclaimed"))
-		if readErr != nil {
-			f.Close()
-			i.mu.Unlock()
-			return CompactOutcome{}, readErr
-		}
-		if len(old) > 0 && string(old) != "v1\n" {
-			f.Close()
-			i.mu.Unlock()
-			return CompactOutcome{}, fmt.Errorf("invalid reclamation marker")
-		}
-		_, e = f.WriteAt([]byte("v1\n"), 0)
-		if e == nil {
-			e = f.Sync()
-		}
-		f.Close()
-		if e == nil {
-			var d *os.File
-			d, e = os.Open(i.dir)
-			if e == nil {
-				e = d.Sync()
-				d.Close()
-			}
-		}
-		if e != nil {
+		if e = publishReclaimedMarker(i.dir); e != nil {
 			i.mu.Unlock()
 			return CompactOutcome{}, e
 		}
@@ -278,9 +253,21 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 // reclaimHeadroom is WAL space admission keeps free (T43): a WAL filled with committed records must
 // still fit its compaction sentinel, checkpoint scratch and metadata files under the cap, or reclaim
 // could never shrink it again. 1/32 of the cap, at least 256 bytes, at most 4 KiB.
-// AdmissibleWALBytes is the WAL size admission can reach under walCap: the cap minus the reclaim
-// headroom. Automatic reclaim thresholds are fractions of it, so 1.0 is reachable.
-func AdmissibleWALBytes(walCap int64) int64 { return walCap - reclaimHeadroom(walCap) }
+// AdmissibleWALBytes is the WAL size admission can reach under walCap. Compaction stages the records
+// it keeps beside the old generation, and nothing bounds how many are kept (records withheld by
+// policy or not yet committed), so the WAL is filled only to half of the cap minus the headroom: a
+// full rewrite of everything it holds then still fits (T43 S7 round 3, finding 4). Automatic
+// reclaim thresholds are fractions of it, so 1.0 is reachable.
+func AdmissibleWALBytes(walCap int64) int64 { return (walCap - reclaimHeadroom(walCap)) / 2 }
+
+// admissionWALBytes is the WAL figure admission compares, with the record's cost added on top,
+// against the cap: growth is admitted only while 2*(wal+cost)+headroom <= cap.
+func admissionWALBytes(walBytes, cost, walCap int64) int64 {
+	if cost == 0 {
+		return walBytes + reclaimHeadroom(walCap) // no growth (a duplicate)
+	}
+	return 2*walBytes + cost + reclaimHeadroom(walCap)
+}
 
 // WALFull reports whether admission refused a record for lack of WAL space since the last reclaim
 // that freed space. The automatic reclaim treats it as reaching any threshold.
@@ -311,4 +298,22 @@ func (i *Ingestor) MaintenanceBytes() (int64, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	return wal.ManagedBytes(i.dir)
+}
+
+func reclaimedMarkerStaging(walDir string) string { return filepath.Clean(walDir) + ".reclaimed.tmp" }
+
+// publishReclaimedMarker writes the marker beside the WAL directory, then renames it in.
+func publishReclaimedMarker(walDir string) error {
+	tmp := reclaimedMarkerStaging(walDir)
+	if err := writeSynced(tmp, []byte("v1\n")); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, filepath.Join(walDir, "reclaimed")); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if err := syncDir(walDir); err != nil {
+		return err
+	}
+	return syncDir(filepath.Dir(filepath.Clean(walDir)))
 }

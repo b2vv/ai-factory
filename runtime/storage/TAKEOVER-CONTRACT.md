@@ -270,8 +270,21 @@ staging write, the old generation, staged generation and transition metadata mus
 the configured WAL cap. Insufficient room refuses without eviction or cap increases.
 The final generation validation/install/reopen still performs linear work bounded by
 the configured input byte cap; it is not an incremental flip or a wall-clock latency
-promise. Admission keeps 1/32 of the WAL cap (256 B to 4 KiB) free so a WAL full of
-committed records still fits its compaction sentinel and metadata.
+promise. Admission fills the WAL only to half of the cap minus a headroom of 1/32 of the cap
+(256 B to 4 KiB): compaction stages every retained record (policy-withheld or not yet
+committed) beside the old generation, so a full rewrite of whatever the WAL holds, plus its
+sentinel and metadata, always fits the cap (T43 review round 3). Automatic reclaim thresholds
+are fractions of that admissible size. Reclaim also publishes its marker by atomic rename,
+refuses identities whose receipt would not fit one journal frame before acceptance, discards
+abandoned staging copies on open, restores the drain watermark over frames the receipt journal
+proves reclaimed after an interrupted flip, and reconciles its own stranded ledger intents
+before the next pass or capture.
+
+Known limit (owner-approved exception, 2026-12-01, task T45): "every writer charges the shared
+ledger before it mutates" is partly met. A legacy drain "archive" intent that survives a
+successful publication has no recovery path, and Factory start-up, the archive metadata
+migration and the document-index helper can create indexes or apply migrations before ledger
+admission.
 
 Maintenance also accepts an explicit peak ceiling derived from current measured
 live/free budgets, and preserves policy-withheld records even if an older archive

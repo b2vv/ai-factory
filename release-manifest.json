@@ -1016,7 +1016,7 @@
     {
       "path": "runtime/storage/TAKEOVER-CONTRACT.md",
       "component": "storage",
-      "sha256": "2c452c8fec118e6d7ba3e3e23d538f5eac3cded827aebcfbdfff044b43aa1e11"
+      "sha256": "f49e21a5af2dabf8e6388d512a2d3cd8ebb42391dcfdb3cb55816d52eecdadd6"
     },
     {
       "path": "runtime/storage/THIRD-PARTY/THIRD-PARTY-NOTICES.md",
@@ -1456,7 +1456,7 @@
     {
       "path": "runtime/storage/internal/api/api.go",
       "component": "storage",
-      "sha256": "d691bb6d9b36a2b764ac6399bde06f883751ea8381f542533315b597a0168412"
+      "sha256": "4f47e67f999e2c4123e480f55a50c8c306a5b3fbc2321159acc27f55e6f62bf0"
     },
     {
       "path": "runtime/storage/internal/api/api_test.go",
@@ -1476,7 +1476,7 @@
     {
       "path": "runtime/storage/internal/api/auto_reclaim_test.go",
       "component": "storage",
-      "sha256": "638d7983211a2f4b673f371aa6863ebb0b6e1ae1b611bbab07d6dc4ec6c5e9df"
+      "sha256": "f63803c76aa69c67894acfc462a69da3df3112314df9cc14064329a03423ed02"
     },
     {
       "path": "runtime/storage/internal/api/bounded_window_test.go",
@@ -1637,6 +1637,11 @@
       "path": "runtime/storage/internal/api/receipt_outage_review_test.go",
       "component": "storage",
       "sha256": "d06b9ce030f33900b0f52ec38bbc56d0419773baddbda6f44c605c0b36d9b4bb"
+    },
+    {
+      "path": "runtime/storage/internal/api/receipt_size_review_test.go",
+      "component": "storage",
+      "sha256": "0fbf45b34d8b7919a38a35bf0f892423eb41ce87fb2693a0df63b943548f7fb6"
     },
     {
       "path": "runtime/storage/internal/api/recent.go",
@@ -2296,7 +2301,7 @@
     {
       "path": "runtime/storage/internal/ingest/budget.go",
       "component": "storage",
-      "sha256": "28d6114a20669782a5a72523f310f52f02cfed5b228b2b64875f2e571297a59c"
+      "sha256": "c673026cf642116fcc89dda792992c855e724bd30cda6e0245d18439d8beea95"
     },
     {
       "path": "runtime/storage/internal/ingest/budget_test.go",
@@ -2341,7 +2346,7 @@
     {
       "path": "runtime/storage/internal/ingest/envelope.go",
       "component": "storage",
-      "sha256": "d544ab6ce38d76dfdafb7a0c18aa9a64d206de61d051a392a89874e8cbe0266f"
+      "sha256": "d2b4b00c9a044a683fad2045a935cfbb91ff1c63b8a51fe17994c9dc4fb1ea16"
     },
     {
       "path": "runtime/storage/internal/ingest/envelope_accounting_test.go",
@@ -2356,7 +2361,7 @@
     {
       "path": "runtime/storage/internal/ingest/ingest.go",
       "component": "storage",
-      "sha256": "42c3528ab6a9b7b882c16f18d915ce32954301f0ffbd52a29880a1b4d7cd225b"
+      "sha256": "9e43ac40a96fcbc0c72256ade8bd4a411700682456917bf30fd850135c0aa2dd"
     },
     {
       "path": "runtime/storage/internal/ingest/ingest_integration_test.go",
@@ -2376,12 +2381,12 @@
     {
       "path": "runtime/storage/internal/ingest/receipt_journal.go",
       "component": "storage",
-      "sha256": "0ee17fda76f2e279cad428d0264213a00bb3a195f9888b3c74166d61edad1543"
+      "sha256": "45b6c6070adb73c6ac4ad579f5596fbcd928418ba306a919b7cfdecb6e441a6a"
     },
     {
       "path": "runtime/storage/internal/ingest/receipt_journal_review_test.go",
       "component": "storage",
-      "sha256": "86c801d50649e33c3970b4353bcf6df817fa9747580ceb1ea083231d22df89b6"
+      "sha256": "05f53c8cfbdbaef4a7f1dece303837f82b93aa3a159f87e962ae689cc9851072"
     },
     {
       "path": "runtime/storage/internal/ingest/receipt_journal_test.go",
@@ -2401,7 +2406,7 @@
     {
       "path": "runtime/storage/internal/ingest/reclaim.go",
       "component": "storage",
-      "sha256": "332406b4e625b8e73149ef3eec59b60d08276165d9baef3eee4cbb82941eebec"
+      "sha256": "7d923849187e30188179703e39be0ee8373c75f8bca837c84bb78212824b80f3"
     },
     {
       "path": "runtime/storage/internal/ingest/reclaim_budget_test.go",
@@ -2411,7 +2416,7 @@
     {
       "path": "runtime/storage/internal/ingest/reclaim_liveness_test.go",
       "component": "storage",
-      "sha256": "76d350d7a6a4ea7ed8edfd9f1441d5d253db1e58f3ddb486756e8464aaaad958"
+      "sha256": "0fc28f4191e0744bcb583f1f3f3b164e3065385b77ea6f4288b1c613dcf8b201"
     },
     {
       "path": "runtime/storage/internal/ingest/reclaim_prerequisite_test.go",
@@ -4978,7 +4983,9 @@
       "Logical-v1 live cap is not a MongoDB/PostgreSQL allocated-page quota",
       "No old-version compatibility; upgrades are coordinated cold upgrades",
       "Live upgrade rehearsal with a coordinated recovery set not performed",
-      "Backup, restore and the workflow rollback are deferred to T44; their operators refuse every run"
+      "Backup, restore and the workflow rollback are deferred to T44; their operators refuse every run",
+      "Every-writer ledger admission is partly met (owner-approved exception, T45): the drain archive intent has no recovery and schema writers apply indexes or migrations before admission",
+      "Admission fills the WAL to half of its cap so a full compaction rewrite always fits"
     ],
     "retired_alpha_acceptance": {
       "owner_exception": "Explicit owner authorization on 2026-10-31 for main publication and alpha tag with disclosed limitations",

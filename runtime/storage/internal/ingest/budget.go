@@ -63,6 +63,28 @@ func (i *Ingestor) recoverPending(l *budget.Ledger) error {
 	})
 }
 
+// reconcileOwnIntentLocked resolves a pending maintenance or journal intent of this intake from durable
+// evidence (T43 S7 round 3, finding 3): a Finish that failed after the WAL flip or the journal
+// rewrite otherwise leaves the intent pending in the running process, and every later reservation,
+// reclaim's included, is refused. Unproven intents stay held. Callers hold i.mu.
+func (i *Ingestor) reconcileOwnIntentLocked() error {
+	if i.budget == nil {
+		return nil
+	}
+	p := i.budget.Snapshot().Pending
+	if len(p) != 1 || (p[0].Evidence.Kind != "maintenance" && p[0].Evidence.Kind != "journal") {
+		return nil
+	}
+	return i.recoverPending(i.budget)
+}
+
+// ReconcileMaintenance is reconcileOwnIntentLocked for the worker, run before its reclaim checks.
+func (i *Ingestor) ReconcileMaintenance() error {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return i.reconcileOwnIntentLocked()
+}
+
 // PendingLogicalBytes is a read-only, size-bounded inventory independent of an
 // Ingestor mutex. Callers already hold the global writer fence. Archive copies
 // verified identical discharge projection debt even before checkpoint repair.

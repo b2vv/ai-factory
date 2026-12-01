@@ -27,6 +27,9 @@ func decodeWALRecord(rc wal.Record, r *archive.Record) error {
 // AcceptEnvelope consumes an existing, exact control-owned reservation. It never
 // creates or finishes a budget intent. The caller holds the control transaction.
 func (i *Ingestor) AcceptEnvelope(e archive.Envelope) (wal.Receipt, error) {
+	if err := ReceiptFits(e.Record, e.Metadata.SourceEventTime); err != nil {
+		return wal.Receipt{}, err
+	}
 	raw, err := archive.EncodeEnvelope(e)
 	if err != nil {
 		return wal.Receipt{}, err
@@ -67,7 +70,7 @@ func (i *Ingestor) AcceptEnvelope(e archive.Envelope) (wal.Receipt, error) {
 		return wal.Receipt{}, err
 	}
 	cost := wal.RecordCost(key, raw)
-	wb += reclaimHeadroom(i.acct.WALMaintenanceLimit())
+	wb = admissionWALBytes(wb, cost, i.acct.WALMaintenanceLimit())
 	if wb > i.acct.WALMaintenanceLimit() || cost > i.acct.WALMaintenanceLimit()-wb {
 		i.walFull = true // T43 S7 round 2, finding 6: as on the legacy path, reclaim on the next cycle
 		return wal.Receipt{}, budget.ErrCapacity

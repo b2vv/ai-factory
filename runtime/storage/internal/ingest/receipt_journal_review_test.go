@@ -110,16 +110,25 @@ func TestJournalInterruptedEraseRecovers(t *testing.T) {
 		return !ok
 	}
 	for name, c := range map[string]struct {
-		journal, commit, next []byte
-		pruned                bool
+		journal, commit, next, staged []byte
+		pruned                        bool
 	}{
-		"crash before the journal rename": {oldJournal, oldCommit, newCommit, false},
-		"crash before the commit rename":  {newJournal, oldCommit, newCommit, true},
+		// Round 3, finding 2: the staged rewrite is left beside the old journal and must be discarded.
+		"crash before the journal rename": {oldJournal, oldCommit, newCommit, newJournal, false},
+		"crash before the commit rename":  {newJournal, oldCommit, newCommit, nil, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			os.WriteFile(journalPathFor(d), c.journal, 0600)
 			os.WriteFile(commitPathFor(d), c.commit, 0600)
 			os.WriteFile(commitPathFor(d)+".next", c.next, 0600)
+			if c.staged != nil {
+				os.WriteFile(journalPathFor(d)+".tmp", c.staged, 0600)
+			}
+			defer func() {
+				if _, e := os.Stat(journalPathFor(d) + ".tmp"); !os.IsNotExist(e) {
+					t.Fatal("abandoned staging copy left behind", e)
+				}
+			}()
 			i, e := Open(d, cfg, s)
 			if e != nil {
 				t.Fatal(e)
@@ -354,9 +363,17 @@ func TestInterruptedPruneReleasesItsLedgerIntent(t *testing.T) {
 					t.Fatal("retry", e)
 				}
 			} else {
+				// A real restart: both the intake and the ledger are closed and reopened from disk.
 				i.Close()
+				l.Close()
+				if l, e = budget.Open(filepath.Join(root, "budget.bin"), sample); e != nil {
+					t.Fatal(e)
+				}
 				if i, e = Open(d, config.NewAccountant(cfg), s); e != nil {
 					t.Fatal(e)
+				}
+				if p := l.Snapshot().Pending; len(p) != 1 || p[0].Evidence.Kind != "journal" {
+					t.Fatal("intent not durable across the restart", p)
 				}
 				if e = i.SetBudget(l); e != nil {
 					t.Fatal("restart", e)
@@ -368,5 +385,187 @@ func TestInterruptedPruneReleasesItsLedgerIntent(t *testing.T) {
 				t.Fatal("journal intent stranded", p)
 			}
 		})
+	}
+}
+
+// Round 3, finding 2: a staging copy left by a journal creation that never committed (no journal yet)
+// is discarded on open as well.
+func TestJournalStagingDiscardedWithoutJournal(t *testing.T) {
+	d, s, cfg, _ := journalFixture(t)
+	if err := os.MkdirAll(filepath.Dir(journalPathFor(d)), 0700); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(journalPathFor(d)+".tmp", []byte("staged"), 0600)
+	os.WriteFile(commitPathFor(d)+".tmp", []byte("staged"), 0600)
+	i, e := Open(d, cfg, s)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer i.Close()
+	for _, p := range []string{journalPathFor(d) + ".tmp", commitPathFor(d) + ".tmp"} {
+		if _, e := os.Stat(p); !os.IsNotExist(e) {
+			t.Fatal("staging left", p, e)
+		}
+	}
+}
+
+// Round 3, finding 3: a measurement failure at Finish after a successful WAL flip leaves the
+// maintenance intent pending. The running intake reconciles it on the next reclaim pass (which has
+// nothing left to select) or the next capture, instead of refusing every later reservation.
+func TestMaintenanceIntentAfterFlipIsReconciled(t *testing.T) {
+	for _, next := range []string{"reclaim", "capture"} {
+		t.Run(next, func(t *testing.T) {
+			root := t.TempDir()
+			d := filepath.Join(root, "wal")
+			cfg := config.Default()
+			cfg.FreeHeadroom = 0
+			s := archive.NewMemStore()
+			i, e := Open(d, config.NewAccountant(cfg), s)
+			if e != nil {
+				t.Fatal(e)
+			}
+			defer i.Close()
+			sample := func() (budget.Sample, error) { return budget.LocalSample(root, cfg.LiveCapBytes) }
+			l, e := budget.Initialize(filepath.Join(root, "budget.bin"), budget.Policy{LiveCap: cfg.LiveCapBytes}, sample)
+			if e != nil {
+				t.Fatal(e)
+			}
+			defer l.Close()
+			if e = i.SetBudget(l); e != nil {
+				t.Fatal(e)
+			}
+			u := config.Usage{FreeBytes: 1 << 40}
+			for _, id := range []string{"a", "b"} {
+				r := archive.Record{Project: "p", SessionID: "s", MessageID: id}
+				if _, e = i.Accept(archive.IdentityKey(r), r, u); e != nil {
+					t.Fatal(e)
+				}
+			}
+			if _, e = i.Drain(); e != nil {
+				t.Fatal(e)
+			}
+			// After the pass has journalled its receipts the compaction resumes the intent (one
+			// measurement); the next one, the Finish after the flip, fails.
+			after := 0
+			l.SetSampler(func() (budget.Sample, error) {
+				if st, err := os.Stat(journalPathFor(d)); err == nil && st.Size() > 200 {
+					if after++; after > 1 {
+						return budget.Sample{}, errors.New("synthetic measurement failure")
+					}
+				}
+				return sample()
+			})
+			if _, e = i.Reclaim(); e == nil {
+				t.Fatal("expected the synthetic Finish failure")
+			}
+			if n, _ := i.AcceptedCount(); n != 0 {
+				t.Fatal("fixture: the flip did not happen", n, e)
+			}
+			if p := l.Snapshot().Pending; len(p) != 1 || p[0].Evidence.Kind != "maintenance" {
+				t.Fatal("fixture: pending", p)
+			}
+			l.SetSampler(sample)
+			if next == "reclaim" {
+				if _, e = i.Reclaim(); e != nil {
+					t.Fatal(e)
+				}
+			} else {
+				r := archive.Record{Project: "p", SessionID: "s", MessageID: "c"}
+				if _, e = i.Accept(archive.IdentityKey(r), r, u); e != nil {
+					t.Fatal("capture refused behind the stranded intent", e)
+				}
+			}
+			if p := l.Snapshot().Pending; len(p) != 0 && !(next == "capture" && p[0].Evidence.Kind == "ingest") {
+				t.Fatal("maintenance intent stranded", p)
+			}
+		})
+	}
+}
+
+// Round 3, finding 1: reclaim clamps the watermark down before the WAL flip. A crash in between leaves
+// the old WAL whose frames above the clamped watermark were all reclaimed, so they are in the receipt
+// journal with their sequence and payload hash. Open restores the watermark over them, so the drain
+// (and metadata intake) is not held behind records that are already committed.
+func TestWatermarkRepairedAfterCrashBeforeFlip(t *testing.T) {
+	d, s, cfg, u := journalFixture(t)
+	i, e := Open(d, cfg, s)
+	if e != nil {
+		t.Fatal(e)
+	}
+	recs := []archive.Record{{Project: "p", SessionID: "s", MessageID: "a"}, {Project: "p", SessionID: "s", MessageID: "b"}}
+	for _, r := range recs {
+		if _, e = i.Accept(archive.IdentityKey(r), r, u); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if _, e = i.Drain(); e != nil {
+		t.Fatal(e)
+	}
+	committed := i.committed
+	i.Close()
+	before := copyDir(t, d)
+	if i, e = Open(d, cfg, s); e != nil {
+		t.Fatal(e)
+	}
+	if res, e := i.Reclaim(); e != nil || res.Dropped != 2 {
+		t.Fatal(res, e)
+	}
+	i.Close()
+	// The crash state: the old WAL generation, the clamped watermark, the committed journal and marker.
+	restoreDir(t, d, before)
+	if e = writeWatermark(filepath.Join(d, "committed.seq"), 0); e != nil {
+		t.Fatal(e)
+	}
+	if e = publishReclaimedMarker(d); e != nil {
+		t.Fatal(e)
+	}
+	if i, e = Open(d, cfg, s); e != nil {
+		t.Fatal(e)
+	}
+	defer i.Close()
+	if i.committed != committed {
+		t.Fatal("watermark not restored from the journal", i.committed, committed)
+	}
+	// Not proven by the journal: a frame above the watermark that was never reclaimed stays undrained.
+	r := archive.Record{Project: "p", SessionID: "s", MessageID: "c"}
+	if _, e = i.Accept(archive.IdentityKey(r), r, u); e != nil {
+		t.Fatal(e)
+	}
+	if n, e := i.Drain(); e != nil || n != 1 {
+		t.Fatal("drain after repair", n, e)
+	}
+}
+
+func copyDir(t *testing.T, dir string) map[string][]byte {
+	t.Helper()
+	out := map[string][]byte{}
+	filepath.WalkDir(dir, func(p string, de os.DirEntry, err error) error {
+		if err != nil {
+			t.Fatal(err)
+		}
+		if de.Type().IsRegular() {
+			b, err := os.ReadFile(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out[p] = b
+		}
+		return nil
+	})
+	return out
+}
+
+func restoreDir(t *testing.T, dir string, files map[string][]byte) {
+	t.Helper()
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	for p, b := range files {
+		if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, b, 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

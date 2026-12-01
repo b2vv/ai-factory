@@ -111,7 +111,7 @@ func TestReclaimOnceThresholdAndPreservation(t *testing.T) {
 // T43 S7 finding 6: threshold 1.0 is reachable. Admission keeps a reclaim headroom, so a full WAL never
 // reaches the raw cap; the threshold is measured against the admissible ceiling instead.
 func TestReclaimOnceFullThresholdIsReachable(t *testing.T) {
-	ts, srv, ing, _ := reclaimServer(t, archive.NewMemStore(), 32<<10, 1)
+	ts, srv, _, _ := reclaimServer(t, archive.NewMemStore(), 32<<10, 1)
 	for k := 0; ; k++ {
 		body := map[string]any{"project": "p", "provider": "synthetic", "source_instance": "i", "messages": []map[string]any{{"session_id": "s", "message_id": fmt.Sprint(k), "seq": k, "kind": "message", "role": "user", "text": "synthetic text"}}}
 		if code, _ := do(t, http.MethodPost, ts.URL+"/v1/capture", opHdr(), body); code != 200 {
@@ -132,7 +132,9 @@ func TestReclaimOnceFullThresholdIsReachable(t *testing.T) {
 	if n == 0 {
 		t.Fatal("a full WAL must trigger reclaim at threshold 1")
 	}
-	if c, _ := ing.AcceptedCount(); c != 0 {
-		t.Fatal("records left", c)
+	// Round 3: a pass compacts what it has selected once the rewrite fits, so the WAL may shrink in
+	// several steps; after the first one capture must be admitted again.
+	if code, b := do(t, http.MethodPost, ts.URL+"/v1/capture", opHdr(), map[string]any{"project": "p", "provider": "synthetic", "source_instance": "i", "messages": []map[string]any{{"session_id": "s", "message_id": "after", "seq": 1, "kind": "message", "role": "user", "text": "synthetic text"}}}); code != 200 {
+		t.Fatal("capture after reclaim", code, b)
 	}
 }

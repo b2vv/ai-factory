@@ -170,6 +170,11 @@ func openIngestor(dir string, acct *config.Accountant, store archive.Store, exis
 		w.Close()
 		return nil, err
 	}
+	if err := i.repairWatermarkLocked(); err != nil {
+		w.Close()
+		i.journal.close()
+		return nil, err
+	}
 	// Seed the authoritative in-memory WAL-byte counter from the actual journal size so the
 	// physical cap is enforced exactly and survives restart.
 	wb, err := w.Bytes()
@@ -228,6 +233,9 @@ func RecordCost(r archive.Record) int64 {
 func (i *Ingestor) Accept(key string, r archive.Record, usage config.Usage) (wal.Receipt, error) {
 	if key == "" {
 		return wal.Receipt{}, errors.New("ingest: empty idempotency key")
+	}
+	if err := ReceiptFits(r, nil); err != nil {
+		return wal.Receipt{}, err
 	}
 	payload, err := json.Marshal(r)
 	if err != nil {
@@ -306,7 +314,7 @@ func (i *Ingestor) Accept(key string, r archive.Record, usage config.Usage) (wal
 		cost = wal.RecordCost(key, payload)
 	}
 	eff := usage
-	eff.WALBytes = i.walBytes + reclaimHeadroom(i.acct.WALMaintenanceLimit())
+	eff.WALBytes = admissionWALBytes(i.walBytes, cost, i.acct.WALMaintenanceLimit())
 	eff.LiveBytes += i.pendingArchiveBytes
 	eff.FreeBytes -= i.pendingArchiveBytes
 	if eff.FreeBytes < 0 {
@@ -327,7 +335,7 @@ func (i *Ingestor) Accept(key string, r archive.Record, usage config.Usage) (wal
 	// Charge every admitted write attempt, including partial-error paths, to
 	// stale concurrent measurements. Pending archive debt exists only after acceptance.
 	if i.budget != nil && keyIsNew {
-		if p := i.budget.Snapshot().Pending; len(p) == 1 && p[0].Evidence.Kind == "ingest" {
+		if p := i.budget.Snapshot().Pending; len(p) == 1 && (p[0].Evidence.Kind == "ingest" || p[0].Evidence.Kind == "maintenance" || p[0].Evidence.Kind == "journal") {
 			if e := i.recoverPending(i.budget); e != nil {
 				return wal.Receipt{}, e
 			}
@@ -710,6 +718,10 @@ func (i *Ingestor) compactPeakLocked(keep func(archive.Record) bool, peak int64)
 		return CompactOutcome{}, rerr
 	}
 	if cerr != nil {
+		// The old generation stays: undo the clamp over the frames this pass journalled.
+		if rerr := i.repairWatermarkLocked(); rerr != nil {
+			return CompactOutcome{}, fmt.Errorf("%w (watermark repair: %v)", cerr, rerr)
+		}
 		return CompactOutcome{}, cerr
 	}
 	// The watermark was already clamped (above) before the flip, so after a successful reopen it

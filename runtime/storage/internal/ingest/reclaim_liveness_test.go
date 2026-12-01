@@ -4,6 +4,7 @@ import (
 	"aifactory.local/storage/internal/archive"
 	"aifactory.local/storage/internal/config"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -31,14 +32,14 @@ func TestFullWALOfCommittedRecordsIsReclaimable(t *testing.T) {
 		}
 		accepted++
 	}
-	if accepted < 200 {
+	if accepted < 100 { // round 3: admission fills half the cap
 		t.Fatal("fixture did not fill the WAL", accepted)
 	}
 	if _, e = i.Drain(); e != nil {
 		t.Fatal(e)
 	}
 	dropped := 0
-	for pass := 0; pass < 20 && dropped == 0; pass++ {
+	for pass := 0; pass < 40 && dropped < accepted; pass++ { // round 3: a pass may compact what it has selected
 		out, e := i.ReclaimWithUsage(nil, u)
 		if e != nil {
 			t.Fatalf("pass %d: %v", pass, e)
@@ -58,7 +59,7 @@ func TestFullWALOfCommittedRecordsIsReclaimable(t *testing.T) {
 // usable, so the exact-fit admission tests keep pinning byte-exact accounting (T43).
 func walCapFor(usable int64) int64 {
 	for c := usable; ; c++ {
-		if c-reclaimHeadroom(c) == usable {
+		if AdmissibleWALBytes(c) == usable && (c-reclaimHeadroom(c))%2 == 0 {
 			return c
 		}
 	}
@@ -66,7 +67,7 @@ func walCapFor(usable int64) int64 {
 
 func TestWALCapForMatchesHeadroom(t *testing.T) {
 	for _, usable := range []int64{100, 5000, 1 << 20} {
-		if c := walCapFor(usable); c-reclaimHeadroom(c) != usable {
+		if c := walCapFor(usable); AdmissibleWALBytes(c) != usable {
 			t.Fatal(usable, c)
 		}
 	}
@@ -108,7 +109,7 @@ func TestFullWALIsReclaimableWithSlowArchive(t *testing.T) {
 	}
 	i.store = slowStore{mem, 40 * time.Millisecond}
 	dropped := 0
-	for pass := 0; pass < 40 && dropped == 0; pass++ {
+	for pass := 0; pass < 40 && dropped < accepted; pass++ {
 		out, e := i.ReclaimWithUsage(nil, u)
 		if e != nil {
 			t.Fatalf("pass %d: %v", pass, e)
@@ -117,5 +118,49 @@ func TestFullWALIsReclaimableWithSlowArchive(t *testing.T) {
 	}
 	if dropped != accepted {
 		t.Fatalf("reclaimed %d of %d committed records with a slow archive", dropped, accepted)
+	}
+}
+
+// T43 S7 round 3, finding 4: records reclaim must keep (here one large record withheld by policy) are
+// staged beside the old generation. However large the retained set, a full WAL must still compact:
+// the WAL is never filled past the point where a full rewrite of what it holds fits the cap.
+func TestRetainedRecordDoesNotPinFullWAL(t *testing.T) {
+	cfg := config.Default()
+	cfg.WALBytes = 96 << 10
+	acct := config.NewAccountant(cfg)
+	i, e := Open(t.TempDir(), acct, archive.NewMemStore())
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer i.Close()
+	u := config.Usage{FreeBytes: 1 << 40}
+	big := archive.Record{Project: "withheld", SessionID: "s", MessageID: "big", Text: strings.Repeat("w", 8<<10)}
+	if _, e = i.Accept(archive.IdentityKey(big), big, u); e != nil {
+		t.Fatal(e)
+	}
+	for n := 0; ; n++ {
+		r := archive.Record{Project: "p", SessionID: "s", MessageID: fmt.Sprint(n), Text: "synthetic sustained capture text"}
+		if _, e := i.Accept(archive.IdentityKey(r), r, u); e != nil {
+			break // the WAL is full
+		}
+	}
+	keep := func(r archive.Record) bool { return r.Project != "withheld" }
+	if _, e = i.DrainGated(keep); e != nil {
+		t.Fatal(e)
+	}
+	dropped := 0
+	for pass := 0; pass < 40 && dropped == 0; pass++ {
+		out, e := i.ReclaimWithUsage(keep, u)
+		if e != nil {
+			t.Fatalf("pass %d: %v", pass, e)
+		}
+		dropped += out.Dropped
+	}
+	if dropped == 0 {
+		t.Fatal("a retained record pinned the full WAL")
+	}
+	r := archive.Record{Project: "p", SessionID: "s", MessageID: "after"}
+	if _, e = i.Accept(archive.IdentityKey(r), r, u); e != nil {
+		t.Fatal("capture after reclaim", e)
 	}
 }

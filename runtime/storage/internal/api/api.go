@@ -123,6 +123,11 @@ func (s *Server) ReclaimOnce() (int, error) {
 	if err := s.recoverArchiveLocked(); err != nil {
 		return 0, err
 	}
+	// Before the threshold exit: an intent stranded by an earlier pass is released even when the WAL
+	// is now below the threshold (T43 S7 round 3, finding 3).
+	if err := s.ing.ReconcileMaintenance(); err != nil {
+		return 0, err
+	}
 	used, err := s.ing.MaintenanceBytes()
 	if err != nil {
 		return 0, err
@@ -666,6 +671,18 @@ func (s *Server) ingestRecordsWithTimes(w http.ResponseWriter, request *http.Req
 	for _, value := range sourceTimes {
 		if value != nil && value.IsZero() {
 			writeErr(w, 400, "source event time must be known or omitted")
+			return
+		}
+	}
+	// T43 S7 round 3, finding 7: an identity whose receipt cannot be journalled would block reclaim
+	// once accepted; refuse it before any durable step (both capture paths pass here).
+	for n, record := range recs {
+		var at *time.Time
+		if len(sourceTimes) > 0 {
+			at = sourceTimes[n]
+		}
+		if ingest.ReceiptFits(record, at) != nil {
+			writeErr(w, 400, "message identity too large")
 			return
 		}
 	}
