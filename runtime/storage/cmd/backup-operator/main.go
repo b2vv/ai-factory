@@ -4,6 +4,8 @@ package main
 import (
 	"aifactory.local/storage/internal/archive"
 	"aifactory.local/storage/internal/backup"
+	ledger "aifactory.local/storage/internal/budget"
+	"aifactory.local/storage/internal/budgetenv"
 	"aifactory.local/storage/internal/config"
 	"aifactory.local/storage/internal/control"
 	"aifactory.local/storage/internal/registry"
@@ -90,6 +92,25 @@ func run(args []string, out io.Writer) error {
 	if e != nil {
 		return e
 	}
+	if *mode == "restore" {
+		// T43 S4: restore charges the shared durable ledger in the state directory (the same one
+		// the server and the other offline helpers use), measured over the same backends. An
+		// unfinished reservation left by any writer blocks the restore until it is reconciled.
+		cfg := config.Default()
+		cfg.MongoEnabled, cfg.MongoURI, cfg.MongoDB, cfg.MongoCollection = true, uri, *db, *collection
+		cfg.PostgresEnabled, cfg.PostgresDSN = true, dsn
+		env, e := budgetenv.OpenOffline(*state, &cfg)
+		if e != nil {
+			return fmt.Errorf("shared budget ledger unavailable: %w", e)
+		}
+		defer env.Close()
+		if e = d.AttachBudget(env.DetachLedger()); e != nil {
+			return e
+		}
+		if len(d.Budget().Snapshot().Pending) > 0 {
+			return fmt.Errorf("restore refused: %w", ledger.ErrBlocked)
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	a, e := archive.OpenMongo(ctx, uri, *db, *collection)
@@ -121,6 +142,12 @@ func run(args []string, out io.Writer) error {
 	if e != nil {
 		json.NewEncoder(out).Encode(map[string]any{"status": "incomplete_keep_offline", "result": result})
 		return fmt.Errorf("restore incomplete; keep target offline: %w", e)
+	}
+	// The restore is verified; release its reservation. A failed release keeps the liability
+	// (fail closed) and is reported instead of success.
+	if e = d.FinishExternal(); e != nil {
+		json.NewEncoder(out).Encode(map[string]any{"status": "restored_accounting_unresolved", "result": result})
+		return fmt.Errorf("restore verified but its budget reservation could not be released: %w", e)
 	}
 	return json.NewEncoder(out).Encode(map[string]any{"status": "restored", "result": result})
 }

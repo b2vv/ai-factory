@@ -2,11 +2,13 @@ package ingest
 
 import (
 	"aifactory.local/storage/internal/archive"
+	"aifactory.local/storage/internal/budget"
 	"aifactory.local/storage/internal/config"
 	"aifactory.local/storage/internal/wal"
 	"bytes"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -226,3 +228,39 @@ func TestReceiptJournalPruneProject(t *testing.T) {
 }
 
 func removeJournal(walDir string) error { return os.Remove(journalPathFor(walDir)) }
+
+// T43 S4 (owner answer C): the receipt journal sits inside the storage state root, so the shared
+// ledger's local inventory charges it.
+func TestReceiptJournalIsChargedToTheBudget(t *testing.T) {
+	root := t.TempDir()
+	d := filepath.Join(root, "ingest", "wal")
+	_, s, cfg, u := journalFixture(t)
+	i, e := Open(d, cfg, s)
+	if e != nil {
+		t.Fatal(e)
+	}
+	acceptDrainReclaim(t, i, u, archive.Record{Project: "p", SessionID: "s", MessageID: "m"})
+	i.Close()
+	st, e := os.Stat(journalPathFor(d))
+	if e != nil {
+		t.Fatal(e)
+	}
+	total := func() int64 {
+		smp, e := budget.LocalSample(root, 1<<40)
+		if e != nil {
+			t.Fatal(e)
+		}
+		var n int64
+		for _, v := range smp.Components {
+			n += v
+		}
+		return n
+	}
+	with := total()
+	if e = os.Remove(journalPathFor(d)); e != nil {
+		t.Fatal(e)
+	}
+	if got := with - total(); got != st.Size() {
+		t.Fatalf("journal charged %d bytes, file is %d", got, st.Size())
+	}
+}

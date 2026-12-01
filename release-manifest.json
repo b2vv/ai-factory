@@ -1136,7 +1136,12 @@
     {
       "path": "runtime/storage/cmd/backup-operator/main.go",
       "component": "storage",
-      "sha256": "c4e335953937ab5e693270a0c7681fc52bc668068f0e23c18d8e48018af25f49"
+      "sha256": "7892aa2a1291d76cea0b61c982a7adb8aa5753a58aedbc43b82980c4044e0ef3"
+    },
+    {
+      "path": "runtime/storage/cmd/backup-operator/main_test.go",
+      "component": "storage",
+      "sha256": "ca49eba614cca38f91611ba17ed84cc8cd386bb8407d7c79bb1b6d3a7ffc7b48"
     },
     {
       "path": "runtime/storage/cmd/document-operator/main.go",
@@ -2009,6 +2014,11 @@
       "sha256": "a979b270a22f8e842a4c1268ba32b1ddb1293049319ae6de7b30b5ba80188681"
     },
     {
+      "path": "runtime/storage/internal/budgetenv/shared_inventory_test.go",
+      "component": "storage",
+      "sha256": "7860e12309a780b32b47f32ccfeda0f73d58cc1dafa37f69421ce8368253be7d"
+    },
+    {
       "path": "runtime/storage/internal/capture/CODEX-EVENTS.md",
       "component": "storage",
       "sha256": "593db183b2a9aa89f5f235dec34eedc6730aecabe52eb2d425f66b4e1966dfe5"
@@ -2341,7 +2351,7 @@
     {
       "path": "runtime/storage/internal/ingest/receipt_journal_test.go",
       "component": "storage",
-      "sha256": "4b07925060cf93cc18357fe976e21efdb0780030077bd1e38052d1e3ed62f630"
+      "sha256": "875b04326161dcc05a9d916d9af5d275cbb507ba78fc5b9050e706d04dcc7430"
     },
     {
       "path": "runtime/storage/internal/ingest/receipt_source.go",
