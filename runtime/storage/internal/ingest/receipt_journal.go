@@ -233,6 +233,11 @@ func openReceiptJournal(walDir string, hasReclaimed bool) (*receiptJournal, erro
 				return nil, err
 			}
 		}
+		// An earlier open may have removed staging here without a durable directory sync; sync before
+		// a reservation that depends on that removal is released (T43 S7 round 6, finding 2).
+		if err = syncDir(j.dir); err != nil {
+			return nil, err
+		}
 		return j, nil // created by the first reclaim
 	}
 	if err != nil {

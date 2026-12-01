@@ -2,10 +2,12 @@ package api_test
 
 import (
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
 	"aifactory.local/storage/internal/archive"
+	"aifactory.local/storage/internal/budget"
 )
 
 // T43 S7 round 3, finding 7: a record whose identity is too large for a receipt-journal frame is
@@ -37,8 +39,13 @@ func TestCaptureRefusesRecordThatNeverFitsTheWAL(t *testing.T) {
 	for _, path := range []string{"legacy", "metadata"} {
 		t.Run(path, func(t *testing.T) {
 			ts, _, ing, ctl := reclaimServer(t, archive.NewMemStore(), 64<<10, 0.5)
+			var ledger *budget.Ledger
 			if path == "metadata" {
-				metadataProject(t, ctl, ing)
+				ledger = metadataProject(t, ctl, ing)
+			}
+			var before budget.State
+			if ledger != nil {
+				before = ledger.Snapshot()
 			}
 			if code, b := do(t, http.MethodPost, ts.URL+"/v1/capture", opHdr(), captureBody("big", strings.Repeat("x", 40<<10))); code != 413 {
 				t.Fatal("never-fitting record not refused as too large", code, b)
@@ -50,6 +57,10 @@ func TestCaptureRefusesRecordThatNeverFitsTheWAL(t *testing.T) {
 			if path == "metadata" {
 				if op, _, err := pendingOperation(t, ctl); err != nil || op != nil {
 					t.Fatal("a never-fitting record left a source reservation", op, err)
+				}
+				// Round 6, finding 3: the shared ledger is untouched (no reserve-then-cancel).
+				if after := ledger.Snapshot(); !reflect.DeepEqual(before, after) {
+					t.Fatal("the refusal changed the shared ledger", before, after)
 				}
 			}
 		})

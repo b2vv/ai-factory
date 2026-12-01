@@ -1581,7 +1581,7 @@
     {
       "path": "runtime/storage/internal/api/metadata_capture.go",
       "component": "storage",
-      "sha256": "2fcf323bc73dfc82b60cfcfb647ade346e38ea4ddb9fd50236351423e1e16f54"
+      "sha256": "b075071bbe38cf215790a02da7ec06a3817450e9f3e8e8432c562961671f541b"
     },
     {
       "path": "runtime/storage/internal/api/metadata_capture_test.go",
@@ -1601,7 +1601,7 @@
     {
       "path": "runtime/storage/internal/api/metadata_reclaim_review_test.go",
       "component": "storage",
-      "sha256": "0e5e4a2ac318abe54c521c13f5fb47f6205fee3677395e30a06906ed84e52f45"
+      "sha256": "85ceabdb67bc4e5bcded27a6752b71af6603ee2d46097749c5b4f6412a120200"
     },
     {
       "path": "runtime/storage/internal/api/observability_test.go",
@@ -1641,7 +1641,7 @@
     {
       "path": "runtime/storage/internal/api/receipt_size_review_test.go",
       "component": "storage",
-      "sha256": "637f4ff36b1a058d4e543feabc7d6114314fd1c2d680af8d2124a5a7861270c2"
+      "sha256": "e1280998600dd5c9e6bb7686083424c1c5cc135a8abc83ed594687cf50ab2f53"
     },
     {
       "path": "runtime/storage/internal/api/recent.go",
@@ -2346,7 +2346,7 @@
     {
       "path": "runtime/storage/internal/ingest/envelope.go",
       "component": "storage",
-      "sha256": "52ea5b9256ebb011e0156dce826e9e323d0a73889910cf705c343b8ad841114d"
+      "sha256": "0e5bc3344f816bcc7f39c397d6df61fcb258a1e0a59a947f36880d1cd4715ff4"
     },
     {
       "path": "runtime/storage/internal/ingest/envelope_accounting_test.go",
@@ -2381,7 +2381,7 @@
     {
       "path": "runtime/storage/internal/ingest/receipt_journal.go",
       "component": "storage",
-      "sha256": "d2f5977bb163c5987c26d905f953acb333f2275213234d86184b2a66899f9f34"
+      "sha256": "5fe65e7ac5975335aefdf2a9177a42acc805272856d182b1bda87253378faf4d"
     },
     {
       "path": "runtime/storage/internal/ingest/receipt_journal_review_test.go",
@@ -2416,7 +2416,7 @@
     {
       "path": "runtime/storage/internal/ingest/reclaim_liveness_test.go",
       "component": "storage",
-      "sha256": "0fc28f4191e0744bcb583f1f3f3b164e3065385b77ea6f4288b1c613dcf8b201"
+      "sha256": "9866d721ec5a18fd45bce97891fc437d399062b8cbe1788476176e45017b81d3"
     },
     {
       "path": "runtime/storage/internal/ingest/reclaim_prerequisite_test.go",

@@ -9,10 +9,8 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"math"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 )
 
@@ -241,17 +239,15 @@ func (i *Ingestor) KnownAcceptedIdentity(r archive.Record) bool {
 	return known
 }
 
-// EnvelopeNeverFits reports whether a metadata record could not be admitted even into an empty WAL,
-// using the largest metadata the record can be stamped with. Metadata capture checks it before it
-// persists any reservation (T43 S7 round 5, finding 2).
-func (i *Ingestor) EnvelopeNeverFits(r archive.Record, eventTime *time.Time) bool {
-	worst := time.Date(9999, 12, 31, 23, 59, 59, 999999999, time.UTC)
-	r.ConsentEpoch = math.MaxInt64
+// EnvelopeNeverFits reports whether a metadata record could not be admitted even into an empty WAL.
+// It sizes the smallest envelope the record can get (the given generation, ordinal 1, a capture time
+// without fractional seconds), so it never refuses a record that would fit: whatever it refuses, the
+// real envelope cannot fit either. Metadata capture checks it before it persists any reservation
+// (T43 S7 rounds 5-6); a real envelope that is still too large is refused by AcceptEnvelope.
+func (i *Ingestor) EnvelopeNeverFits(r archive.Record, eventTime *time.Time, generation string) bool {
+	captured := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 	e := archive.Envelope{Version: 2, Record: r, Metadata: archive.Metadata{
-		Generation: strings.Repeat("g", 128), Ordinal: math.MaxInt64, CapturedAt: &worst, SourceEventTime: eventTime}}
-	if e.Metadata.SourceEventTime == nil {
-		e.Metadata.SourceEventTime = &worst
-	}
+		Generation: generation, Ordinal: 1, CapturedAt: &captured, SourceEventTime: eventTime}}
 	raw, err := archive.EncodeEnvelope(e)
 	if err != nil {
 		return false // invalid input is refused by the normal path

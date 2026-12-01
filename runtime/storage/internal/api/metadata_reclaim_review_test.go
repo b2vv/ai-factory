@@ -16,7 +16,7 @@ import (
 // Tests for T43 S7 review round 2, findings 5 and 6: the metadata (v2 envelope) capture path.
 
 // metadataProject switches project p to metadata capture with a shared ledger on both sides.
-func metadataProject(t *testing.T, ctl *control.Durable, ing *ingest.Ingestor) {
+func metadataProject(t *testing.T, ctl *control.Durable, ing *ingest.Ingestor) *budget.Ledger {
 	t.Helper()
 	op := registry.Principal{Kind: registry.Operator}
 	if err := ctl.BeginArchiveMigration(op, "p", "g"); err != nil {
@@ -39,6 +39,7 @@ func metadataProject(t *testing.T, ctl *control.Durable, ing *ingest.Ingestor) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	return l
 }
 
 // Finding 6: a metadata capture refused because the WAL is full sets the full flag, so the worker
