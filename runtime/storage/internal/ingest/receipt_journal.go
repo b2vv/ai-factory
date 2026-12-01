@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"hash"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -160,6 +161,9 @@ func ReceiptFits(r archive.Record, eventTime *time.Time) error {
 	if eventTime == nil {
 		eventTime = &worst
 	}
+	// Capture stamps the consent epoch after this check (T43 S7 round 4, finding 5): assume the
+	// largest one, so a record that passes here still fits once stamped.
+	r.ConsentEpoch = math.MaxInt64
 	if _, err := journalFrame(reclaimedEntry(r, ^uint64(0), 1<<62, eventTime)); err != nil {
 		return ErrReceiptTooLarge
 	}
@@ -221,6 +225,13 @@ func openReceiptJournal(walDir string, hasReclaimed bool) (*receiptJournal, erro
 	if os.IsNotExist(err) {
 		if commit != nil {
 			return nil, errJournal("journal missing but its commit file exists")
+		}
+		// A first prune stopped before its journal rename: its pending commit names a journal that
+		// never appeared, so it is abandoned staging too (T43 S7 round 4, finding 2).
+		if next != nil {
+			if err = discardStaging(j.dir, j.commitPath+".next"); err != nil {
+				return nil, err
+			}
 		}
 		return j, nil // created by the first reclaim
 	}

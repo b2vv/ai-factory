@@ -4,6 +4,7 @@ import (
 	"aifactory.local/storage/internal/archive"
 	"aifactory.local/storage/internal/capture"
 	"aifactory.local/storage/internal/control"
+	"aifactory.local/storage/internal/ingest"
 	"aifactory.local/storage/internal/wal"
 	"context"
 	"errors"
@@ -26,6 +27,9 @@ func (s *Server) captureMetadata(w http.ResponseWriter, request *http.Request, t
 	receipts := []string{}
 	fail := func(err error) bool {
 		code := 503
+		if errors.Is(err, ingest.ErrRecordTooLarge) {
+			code = http.StatusRequestEntityTooLarge
+		}
 		if errors.Is(err, archive.ErrIDConflict) || errors.Is(err, wal.ErrKeyConflict) || errors.Is(err, errMetadataPolicy) {
 			code = 409
 		}

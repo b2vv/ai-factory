@@ -125,7 +125,9 @@ func (s *Server) ReclaimOnce() (int, error) {
 	}
 	// Before the threshold exit: an intent stranded by an earlier pass is released even when the WAL
 	// is now below the threshold (T43 S7 round 3, finding 3).
-	if err := s.ing.ReconcileMaintenance(); err != nil {
+	if err := s.ctl.WithStableAuthority(s.operatorPrincipal(), func(_ *registry.Registry) error {
+		return s.ing.ReconcileMaintenance()
+	}); err != nil {
 		return 0, err
 	}
 	used, err := s.ing.MaintenanceBytes()
@@ -785,6 +787,10 @@ func (s *Server) ingestRecordsWithTimes(w http.ResponseWriter, request *http.Req
 				}
 				// A same-identity replay with a DIFFERENT payload is a conflict (409), not a
 				// silently-dropped duplicate; capacity/other errors stay 503.
+				if errors.Is(err, ingest.ErrRecordTooLarge) {
+					writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"accepted": accepted, "receipts": receipts, "outcome": "inspect_receipts", "attempt_receipts": attemptReceipts, "error": s.captureDiagnostic(request, err)})
+					return
+				}
 				if errors.Is(err, wal.ErrKeyConflict) {
 					writeJSON(w, http.StatusConflict, map[string]any{"accepted": accepted, "receipts": receipts, "outcome": "inspect_receipts", "attempt_receipts": attemptReceipts, "error": s.captureDiagnostic(request, err)})
 					return

@@ -30,3 +30,22 @@ func TestCaptureRefusesIdentityTooLargeForReceipt(t *testing.T) {
 		})
 	}
 }
+
+// Round 4, finding 6: a record that could not fit even an empty WAL under the half-cap rule is refused
+// with 413 on both paths and does not set the reclaim trigger (reclaim cannot help it).
+func TestCaptureRefusesRecordThatNeverFitsTheWAL(t *testing.T) {
+	for _, path := range []string{"legacy", "metadata"} {
+		t.Run(path, func(t *testing.T) {
+			ts, _, ing, ctl := reclaimServer(t, archive.NewMemStore(), 64<<10, 0.5)
+			if path == "metadata" {
+				metadataProject(t, ctl, ing)
+			}
+			if code, b := do(t, http.MethodPost, ts.URL+"/v1/capture", opHdr(), captureBody("big", strings.Repeat("x", 40<<10))); code != 413 {
+				t.Fatal("never-fitting record not refused as too large", code, b)
+			}
+			if ing.WALFull() {
+				t.Fatal("a never-fitting record set the reclaim trigger")
+			}
+		})
+	}
+}

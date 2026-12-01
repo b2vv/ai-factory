@@ -56,7 +56,7 @@ func TestWorkerReclaimsUnderSustainedCapture(t *testing.T) {
 	srv.SetUsageMeter(func() (config.Usage, error) { return config.Usage{FreeBytes: 1 << 40}, nil })
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
-	root := t.TempDir()
+	root := d // round 4, finding 7: the ledger measures the same state root as the WAL and the receipt journal
 	ledger, err := budget.Initialize(filepath.Join(root, "budget.bin"), budget.Policy{LiveCap: 1 << 30}, func() (budget.Sample, error) { return budget.LocalSample(root, 1<<30) })
 	if err != nil {
 		t.Fatal(err)

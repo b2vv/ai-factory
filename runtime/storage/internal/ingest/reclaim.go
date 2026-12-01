@@ -260,6 +260,12 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 // reclaim thresholds are fractions of it, so 1.0 is reachable.
 func AdmissibleWALBytes(walCap int64) int64 { return (walCap - reclaimHeadroom(walCap)) / 2 }
 
+// ErrRecordTooLarge refuses a record that could not be admitted even into an empty WAL under the
+// half-cap rule: reclaim cannot make room for it, so it is not WAL backpressure (round 4, finding 6).
+var ErrRecordTooLarge = errors.New("ingest: record too large for the WAL cap")
+
+func neverFits(cost, walCap int64) bool { return cost > 0 && 2*cost+reclaimHeadroom(walCap) > walCap }
+
 // admissionWALBytes is the WAL figure admission compares, with the record's cost added on top,
 // against the cap: growth is admitted only while 2*(wal+cost)+headroom <= cap.
 func admissionWALBytes(walBytes, cost, walCap int64) int64 {

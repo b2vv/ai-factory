@@ -274,11 +274,13 @@ promise. Admission fills the WAL only to half of the cap minus a headroom of 1/3
 (256 B to 4 KiB): compaction stages every retained record (policy-withheld or not yet
 committed) beside the old generation, so a full rewrite of whatever the WAL holds, plus its
 sentinel and metadata, always fits the cap (T43 review round 3). Automatic reclaim thresholds
-are fractions of that admissible size. Reclaim also publishes its marker by atomic rename,
+are fractions of that admissible size. A record that could not fit even an empty WAL under that
+rule is refused as too large (HTTP 413) and does not trigger reclaim. Reclaim also publishes its marker by atomic rename,
 refuses identities whose receipt would not fit one journal frame before acceptance, discards
 abandoned staging copies on open, restores the drain watermark over frames the receipt journal
-proves reclaimed after an interrupted flip, and reconciles its own stranded ledger intents
-before the next pass or capture.
+proves reclaimed after an interrupted or failed flip (before pending projection debt is
+rebuilt), and reconciles its own stranded ledger intents before the next drain, pass or capture;
+an intent whose receipt append is unresolved (broken journal) stays held until a reopen.
 
 Known limit (owner-approved exception, 2026-12-01, task T45): "every writer charges the shared
 ledger before it mutates" is partly met. A legacy drain "archive" intent that survives a

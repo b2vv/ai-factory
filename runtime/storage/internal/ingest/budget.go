@@ -51,6 +51,11 @@ func (i *Ingestor) recoverPending(l *budget.Ledger) error {
 			return i.journal != nil && i.journal.broken == nil, nil
 		}
 		if p.Evidence.Kind == "maintenance" {
+			// A reclaim's journal append that failed (broken journal) is unresolved until the
+			// journal is reopened: hold the intent (T43 S7 round 4, finding 4).
+			if i.journal != nil && i.journal.broken != nil {
+				return false, nil
+			}
 			hash := recordsHash(recs, nil)
 			return hash == p.Evidence.KeyHash || hash == p.Evidence.PayloadHash, nil
 		}

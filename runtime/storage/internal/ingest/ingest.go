@@ -313,6 +313,9 @@ func (i *Ingestor) Accept(key string, r archive.Record, usage config.Usage) (wal
 	if keyIsNew {
 		cost = wal.RecordCost(key, payload)
 	}
+	if neverFits(cost, i.acct.WALMaintenanceLimit()) {
+		return wal.Receipt{}, ErrRecordTooLarge
+	}
 	eff := usage
 	eff.WALBytes = admissionWALBytes(i.walBytes, cost, i.acct.WALMaintenanceLimit())
 	eff.LiveBytes += i.pendingArchiveBytes
@@ -448,6 +451,11 @@ func (i *Ingestor) DrainGated(gate func(archive.Record) bool) (int, error) {
 	if i.committed > wal.MaxSeq(recs) {
 		return 0, fmt.Errorf("ingest: committed watermark %d exceeds max durable WAL seq %d (corrupt checkpoint); fail-closed", i.committed, wal.MaxSeq(recs))
 	}
+	// A maintenance or journal intent left by a failed Finish would make every drain reservation
+	// below fail, and the worker reclaims only after a successful drain (T43 S7 round 4, finding 3).
+	if err := i.reconcileOwnIntentLocked(); err != nil {
+		return 0, err
+	}
 	n := 0
 	for _, rec := range recs {
 		if rec.Seq <= i.committed {
@@ -544,6 +552,9 @@ func readWatermark(path string) (uint64, error) {
 // writeWatermark persists the committed high-water atomically (temp + fsync + rename + dir
 // fsync), mirroring the control registry's durable-marker discipline. It is a package var so
 // a test can inject a write/crash fault between an archive commit and the checkpoint.
+// compactWAL is wal.CompactWithin; tests replace it to fail a compaction with the old generation intact.
+var compactWAL = wal.CompactWithin
+
 var writeWatermark = func(path string, seq uint64) error {
 	b, _ := json.Marshal(watermarkFile{Committed: seq, CRC: watermarkCRC(seq)})
 	tmp := path + ".tmp"
@@ -699,7 +710,7 @@ func (i *Ingestor) compactPeakLocked(keep func(archive.Record) bool, peak int64)
 	if err := i.w.Close(); err != nil {
 		return CompactOutcome{}, err
 	}
-	res, cerr := wal.CompactWithin(i.dir, keepRaw, budget)
+	res, cerr := compactWAL(i.dir, keepRaw, budget)
 	w, oerr := wal.OpenExisting(i.dir)
 	if oerr != nil {
 		return CompactOutcome{}, fmt.Errorf("ingest: reopen after compaction failed: %w", oerr)
@@ -713,15 +724,19 @@ func (i *Ingestor) compactPeakLocked(keep func(archive.Record) bool, peak int64)
 		i.acctInvalid = true
 		return CompactOutcome{}, fmt.Errorf("ingest: physical accounting after compaction unavailable: %w", berr)
 	}
+	if cerr != nil {
+		// The old generation stays: undo the clamp over the frames this pass journalled. This runs
+		// BEFORE the index rebuild, which derives pending projection debt from the watermark
+		// (T43 S7 round 4, finding 1).
+		if rerr := i.repairWatermarkLocked(); rerr != nil {
+			return CompactOutcome{}, fmt.Errorf("%w (watermark repair: %v)", cerr, rerr)
+		}
+	}
 	// Reseed the canonical-identity index so dropped identities are no longer tracked.
 	if rerr := i.rebuildIdentIndex(); rerr != nil {
 		return CompactOutcome{}, rerr
 	}
 	if cerr != nil {
-		// The old generation stays: undo the clamp over the frames this pass journalled.
-		if rerr := i.repairWatermarkLocked(); rerr != nil {
-			return CompactOutcome{}, fmt.Errorf("%w (watermark repair: %v)", cerr, rerr)
-		}
 		return CompactOutcome{}, cerr
 	}
 	// The watermark was already clamped (above) before the flip, so after a successful reopen it

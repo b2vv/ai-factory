@@ -4,12 +4,14 @@ import (
 	"aifactory.local/storage/internal/archive"
 	"aifactory.local/storage/internal/budget"
 	"aifactory.local/storage/internal/config"
+	"aifactory.local/storage/internal/wal"
 	"encoding/binary"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Tests for the T43 S7 review round 1 findings on the receipt journal.
@@ -397,12 +399,14 @@ func TestJournalStagingDiscardedWithoutJournal(t *testing.T) {
 	}
 	os.WriteFile(journalPathFor(d)+".tmp", []byte("staged"), 0600)
 	os.WriteFile(commitPathFor(d)+".tmp", []byte("staged"), 0600)
+	// Round 4, finding 2: a first prune's pending commit for a journal that never appeared.
+	os.WriteFile(commitPathFor(d)+".next", []byte(`{"length":7,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"}`), 0600)
 	i, e := Open(d, cfg, s)
 	if e != nil {
 		t.Fatal(e)
 	}
 	defer i.Close()
-	for _, p := range []string{journalPathFor(d) + ".tmp", commitPathFor(d) + ".tmp"} {
+	for _, p := range []string{journalPathFor(d) + ".tmp", commitPathFor(d) + ".tmp", commitPathFor(d) + ".next"} {
 		if _, e := os.Stat(p); !os.IsNotExist(e) {
 			t.Fatal("staging left", p, e)
 		}
@@ -413,7 +417,7 @@ func TestJournalStagingDiscardedWithoutJournal(t *testing.T) {
 // maintenance intent pending. The running intake reconciles it on the next reclaim pass (which has
 // nothing left to select) or the next capture, instead of refusing every later reservation.
 func TestMaintenanceIntentAfterFlipIsReconciled(t *testing.T) {
-	for _, next := range []string{"reclaim", "capture"} {
+	for _, next := range []string{"reclaim", "capture", "drain", "broken-journal"} {
 		t.Run(next, func(t *testing.T) {
 			root := t.TempDir()
 			d := filepath.Join(root, "wal")
@@ -444,6 +448,14 @@ func TestMaintenanceIntentAfterFlipIsReconciled(t *testing.T) {
 			if _, e = i.Drain(); e != nil {
 				t.Fatal(e)
 			}
+			// Round 4, finding 3: a record accepted but not drained before the reclaim stays in the WAL;
+			// the next drain must not be blocked by the stranded intent.
+			late := archive.Record{Project: "p", SessionID: "s", MessageID: "late"}
+			if next == "drain" {
+				if _, e = i.Accept(archive.IdentityKey(late), late, u); e != nil {
+					t.Fatal(e)
+				}
+			}
 			// After the pass has journalled its receipts the compaction resumes the intent (one
 			// measurement); the next one, the Finish after the flip, fails.
 			after := 0
@@ -458,14 +470,30 @@ func TestMaintenanceIntentAfterFlipIsReconciled(t *testing.T) {
 			if _, e = i.Reclaim(); e == nil {
 				t.Fatal("expected the synthetic Finish failure")
 			}
-			if n, _ := i.AcceptedCount(); n != 0 {
+			if n, _ := i.AcceptedCount(); (next == "drain") != (n == 1) || n > 1 {
 				t.Fatal("fixture: the flip did not happen", n, e)
 			}
 			if p := l.Snapshot().Pending; len(p) != 1 || p[0].Evidence.Kind != "maintenance" {
 				t.Fatal("fixture: pending", p)
 			}
 			l.SetSampler(sample)
-			if next == "reclaim" {
+			if next == "broken-journal" {
+				// Round 4, finding 4: while the journal is broken (an append whose outcome is
+				// unresolved) the intent is held until a reopen settles the journal.
+				i.journal.broken = errJournal("synthetic unresolved append")
+				if e = i.ReconcileMaintenance(); e == nil {
+					t.Fatal("intent released while the journal is broken")
+				}
+				if p := l.Snapshot().Pending; len(p) != 1 {
+					t.Fatal("intent released while the journal is broken", p)
+				}
+				return
+			}
+			if next == "drain" {
+				if n, e := i.Drain(); e != nil || n != 1 {
+					t.Fatal("drain blocked behind the stranded intent", n, e)
+				}
+			} else if next == "reclaim" {
 				if _, e = i.Reclaim(); e != nil {
 					t.Fatal(e)
 				}
@@ -567,5 +595,62 @@ func restoreDir(t *testing.T, dir string, files map[string][]byte) {
 		if err := os.WriteFile(p, b, 0600); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// Round 4, finding 1: a compaction that fails with the old generation intact repairs the watermark
+// before the identity index is rebuilt, so already archived records are not charged again as pending
+// projection debt.
+func TestFailedFlipLeavesNoFalseProjectionDebt(t *testing.T) {
+	d, s, cfg, u := journalFixture(t)
+	i, e := Open(d, cfg, s)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer i.Close()
+	r := archive.Record{Project: "p", SessionID: "s", MessageID: "big", Text: strings.Repeat("x", 4<<10)}
+	if _, e = i.Accept(archive.IdentityKey(r), r, u); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = i.Drain(); e != nil {
+		t.Fatal(e)
+	}
+	committed := i.committed
+	orig := compactWAL
+	compactWAL = func(dir string, keep func(string, []byte) bool, b wal.MaintenanceBudget) (wal.CompactResult, error) {
+		return wal.CompactResult{}, errors.New("synthetic compaction failure")
+	}
+	defer func() { compactWAL = orig }()
+	if _, e = i.Reclaim(); e == nil {
+		t.Fatal("expected the synthetic compaction failure")
+	}
+	if i.committed != committed {
+		t.Fatal("watermark not repaired", i.committed, committed)
+	}
+	if i.pendingArchiveBytes != 0 || len(i.pendingArchive) != 0 {
+		t.Fatal("false projection debt after the failed flip", i.pendingArchiveBytes, len(i.pendingArchive))
+	}
+}
+
+// Round 4, finding 5: the size check runs before capture stamps the consent epoch, so it must already
+// count the largest epoch. At the boundary where the unstamped receipt fits exactly, the record is
+// refused up front instead of failing after a durable reservation.
+func TestReceiptFitsCountsTheStampedConsentEpoch(t *testing.T) {
+	fits := func(id string, epoch int64) bool {
+		r := reclaimedEntry(archive.Record{Project: "p", SessionID: "s", MessageID: id, ConsentEpoch: epoch}, ^uint64(0), 1<<62,
+			func() *time.Time { w := time.Date(9999, 12, 31, 23, 59, 59, 999999999, time.UTC); return &w }())
+		_, err := journalFrame(r)
+		return err == nil
+	}
+	n := journalMaxFrame - 400
+	for fits(strings.Repeat("m", n+1), 0) {
+		n++
+	}
+	id := strings.Repeat("m", n) // the largest id whose unstamped receipt fits
+	if fits(id, 1<<40) {
+		t.Skip("fixture: stamping does not grow the frame at this boundary")
+	}
+	if err := ReceiptFits(archive.Record{Project: "p", SessionID: "s", MessageID: id}, nil); err == nil {
+		t.Fatal("an unstamped record passed whose stamped receipt does not fit")
 	}
 }
