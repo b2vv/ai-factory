@@ -156,9 +156,10 @@ func TestRealDatabasesRestoreLatestAuthorityAndIntegrity(t *testing.T) {
 	}
 }
 
-// T43 S5: backups are enabled; the executable round trip runs (was skipped as DEFERRED). Restore
+// T43 S5 enabled this executable round trip; the T43 split defers it again with the operator. Restore
 // charges the shared durable ledger (S4), so the state is initialized with one.
 func TestBackupOperatorExecutable(t *testing.T) {
+	t.Skip("DEFERRED: backups, restore and the workflow rollback moved to a separate task (T43 split, owner 2026-12-01); the operator refuses every run")
 	dsn, uri := os.Getenv("PG_DSN"), os.Getenv("MONGO_URI")
 	if dsn == "" || uri == "" {
 		t.Skip("BLOCKED: real PG and Mongo required")

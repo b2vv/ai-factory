@@ -32,9 +32,9 @@ func (s *Server) captureMetadata(w http.ResponseWriter, request *http.Request, t
 		writeJSON(w, code, map[string]any{"accepted": accepted, "receipts": receipts, "attempt_receipts": attempts, "outcome": "inspect_receipts", "error": s.captureDiagnostic(request, err)})
 		return false
 	}
-	if err := s.ing.RecoverEnvelopeWithGate(tx, s.publishEnvelopeGate(tx)); err != nil {
-		return fail(err)
-	}
+	// T43 S7 round 2, finding 5: an unsettled transaction (typically the source is down) blocks every
+	// record that needs the source, but not a replay the receipt journal already proves.
+	recoverErr := s.ing.RecoverEnvelopeWithGate(tx, s.publishEnvelopeGate(tx))
 	state, err := tx.State()
 	if err != nil {
 		return fail(err)
@@ -58,11 +58,17 @@ func (s *Server) captureMetadata(w http.ResponseWriter, request *http.Request, t
 		if err != nil {
 			return fail(err)
 		}
-		prior, found, err := source.LookupEnvelope(r)
 		key := archive.IdentityKey(r)
+		var prior archive.Envelope
+		found := false
+		err = recoverErr
+		if err == nil {
+			prior, found, err = source.LookupEnvelope(r)
+		}
 		if err != nil {
-			// T43: the source is unreachable. A replay of a reclaimed record resolves from the
-			// receipt journal (record and source event time); anything else needs the source.
+			// T43: the source is unreachable or a transaction is unsettled. A replay of a
+			// reclaimed record resolves from the receipt journal (record and source event time);
+			// anything else needs the source.
 			known, duplicate, jerr := s.ing.JournalDuplicate(r, eventTime)
 			if jerr != nil || !known {
 				return fail(err)

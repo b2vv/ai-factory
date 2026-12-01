@@ -28,11 +28,19 @@ class StorageAcceptance(unittest.TestCase):
 
     def test_resolved_items_are_not_blocked(self):
         b = self.block()
-        for key in ('automatic_reclaim', 'backups', 'shared_accounting'):
+        for key in ('automatic_reclaim', 'shared_accounting'):
             value = b[key]
             for word in ('BLOCKED', 'EXCLUDED', 'DISABLED', 'NOT_IMPLEMENTED', 'OPEN'):
                 self.assertNotIn(word, value, key)
         self.assertTrue(b['known_limits'], 'remaining limits are disclosed')
+
+    def test_backups_are_deferred_not_claimed(self):
+        # T43 split (owner 2026-12-01): backups, restore and the workflow rollback moved to T44.
+        b = self.block()
+        self.assertTrue(b['backups'].startswith('DEFERRED_TO_SEPARATE_TASK'), b['backups'])
+        self.assertTrue(any('deferred' in limit for limit in b['known_limits']))
+        manifest = json.loads((ROOT / 'release-manifest.json').read_text())
+        self.assertIn('deferred to a separate task', manifest['components']['storage']['activation'])
 
     def test_component_entry_agrees_with_the_block(self):
         manifest = json.loads((ROOT / 'release-manifest.json').read_text())

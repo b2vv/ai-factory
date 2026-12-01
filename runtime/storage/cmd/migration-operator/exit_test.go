@@ -9,9 +9,9 @@ import (
 	"testing"
 )
 
-// T43 S5: the workflow rollback mode is enabled. Invoked on a missing state it runs its own checks and
-// exits 1 without creating the state; it no longer exits 2 with a release-scope refusal.
-func TestOperatorRollbackAndInvalidExitCodes(t *testing.T) {
+// T43 split (owner 2026-12-01): the workflow rollback is deferred to a separate task again. It exits 2
+// with the deferral and does not create the state; invalid options exit 1.
+func TestOperatorDeferredAndInvalidExitCodes(t *testing.T) {
 	if mode := os.Getenv("FACTORY_SYNTHETIC_OPERATOR_EXIT_CASE"); mode != "" {
 		os.Args = []string{"migration-operator"}
 		if mode == "rollback" {
@@ -25,18 +25,18 @@ func TestOperatorRollbackAndInvalidExitCodes(t *testing.T) {
 	for _, tc := range []struct {
 		mode string
 		code int
-	}{{"rollback", 1}, {"invalid", 1}} {
+	}{{"rollback", 2}, {"invalid", 1}} {
 		t.Run(tc.mode, func(t *testing.T) {
 			state := filepath.Join(t.TempDir(), "must-remain-absent")
-			cmd := exec.Command(os.Args[0], "-test.run=^TestOperatorRollbackAndInvalidExitCodes$")
+			cmd := exec.Command(os.Args[0], "-test.run=^TestOperatorDeferredAndInvalidExitCodes$")
 			cmd.Env = append(os.Environ(), "FACTORY_SYNTHETIC_OPERATOR_EXIT_CASE="+tc.mode, "FACTORY_SYNTHETIC_STATE="+state)
 			out, err := cmd.CombinedOutput()
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) || exit.ExitCode() != tc.code {
 				t.Fatalf("exit contract: %v %s", err, out)
 			}
-			if strings.Contains(string(out), "deferred by release scope") {
-				t.Fatal("rollback still refused by release scope", string(out))
+			if tc.mode == "rollback" && !strings.Contains(string(out), errBackupDeferred.Error()) {
+				t.Fatal("unrelated refusal", string(out))
 			}
 			if _, err := os.Stat(state); !os.IsNotExist(err) {
 				t.Fatal("refusal touched state", err)

@@ -63,7 +63,6 @@ type Ingestor struct {
 	pendingArchiveBytes int64
 	hasReclaimed        bool
 	journal             *receiptJournal // T43: identities and states of reclaimed records
-	journalReserved     bool            // a journal prune holds a budget reservation
 	walFull             bool            // admission refused a record because the WAL was full
 	reclaimScan         *wal.Scanner
 	reclaimAfter        uint64

@@ -15,6 +15,7 @@ import (
 // T43 S4: restore charges the shared durable ledger, not per-process local accounting. Without the
 // ledger in the state directory it refuses before touching either database.
 func TestRestoreRefusesWithoutSharedLedger(t *testing.T) {
+	enableBackups(t)
 	state := t.TempDir()
 	dir, err := filepath.EvalSymlinks(t.TempDir()) // the backup repository refuses symlinked paths
 	if err != nil || os.Chmod(dir, 0700) != nil {
@@ -41,19 +42,29 @@ func TestRestoreRefusesWithoutSharedLedger(t *testing.T) {
 	}
 }
 
-// T43 S5: backups are enabled. main runs the operator (invalid arguments exit 1) instead of refusing
-// every invocation with exit 2.
-func TestMainRunsTheOperator(t *testing.T) {
+// enableBackups switches the deferred operator on for a unit test of its code.
+func enableBackups(t *testing.T) {
+	backupsEnabled = true
+	t.Cleanup(func() { backupsEnabled = false })
+}
+
+// T43 split (owner 2026-12-01): backups and restore are deferred to a separate task. Every invocation
+// is refused with exit 2 before reading any argument, file or database.
+func TestMainIsDeferred(t *testing.T) {
 	if os.Getenv("FACTORY_SYNTHETIC_BACKUP_MAIN") == "1" {
-		os.Args = []string{"backup-operator", "-mode", "create"}
+		os.Args = []string{"backup-operator", "-mode", "create", "-state", os.Getenv("FACTORY_SYNTHETIC_STATE")}
 		main()
 		return
 	}
-	cmd := exec.Command(os.Args[0], "-test.run=^TestMainRunsTheOperator$")
-	cmd.Env = append(os.Environ(), "FACTORY_SYNTHETIC_BACKUP_MAIN=1")
+	state := filepath.Join(t.TempDir(), "must-remain-absent")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestMainIsDeferred$")
+	cmd.Env = append(os.Environ(), "FACTORY_SYNTHETIC_BACKUP_MAIN=1", "FACTORY_SYNTHETIC_STATE="+state)
 	out, err := cmd.CombinedOutput()
 	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() != 1 || strings.Contains(string(out), "deferred") {
+	if !errors.As(err, &exit) || exit.ExitCode() != 2 || !strings.Contains(string(out), errBackupDeferred.Error()) {
 		t.Fatalf("exit %v: %s", err, out)
+	}
+	if _, err := os.Stat(state); !os.IsNotExist(err) {
+		t.Fatal("refusal touched state", err)
 	}
 }

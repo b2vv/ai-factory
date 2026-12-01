@@ -26,13 +26,13 @@ func (i *Ingestor) SetBudget(l *budget.Ledger) error {
 	if len(pending) == 0 {
 		return nil
 	}
-	if len(pending) != 1 || (pending[0].Evidence.Kind != "ingest" && pending[0].Evidence.Kind != "maintenance") {
+	if len(pending) != 1 || (pending[0].Evidence.Kind != "ingest" && pending[0].Evidence.Kind != "maintenance" && pending[0].Evidence.Kind != "journal") {
 		return nil
 	}
 	return i.recoverPending(l)
 }
 
-// recoverPending resolves the single pending ingest/maintenance intent only on positive WAL proof,
+// recoverPending resolves the single pending ingest/maintenance/journal intent only on positive WAL proof,
 // at start-up and (T29) before a new ingest reservation, so a backend outage between Reserve and
 // Finish does not block capture until a restart. Recover re-samples, so it fails closed while the
 // backend is still down. Callers hold i.mu.
@@ -45,6 +45,11 @@ func (i *Ingestor) recoverPending(l *budget.Ledger) error {
 		return budget.ErrBlocked
 	}
 	return l.Recover(func(p budget.Intent) (bool, error) {
+		if p.Evidence.Kind == "journal" {
+			// A journal prune's only write is the atomic journal rewrite; opening the journal
+			// (before SetBudget) settled it to the old or the new state, so nothing is in flight.
+			return i.journal != nil && i.journal.broken == nil, nil
+		}
 		if p.Evidence.Kind == "maintenance" {
 			hash := recordsHash(recs, nil)
 			return hash == p.Evidence.KeyHash || hash == p.Evidence.PayloadHash, nil

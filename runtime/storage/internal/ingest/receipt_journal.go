@@ -322,8 +322,29 @@ func framesBytes(entries []journalEntry) (int64, error) {
 	return n, nil
 }
 
+// uncommitted drops the entries that the journal already holds byte for byte: a reclaim pass retried
+// after its append committed but its compaction failed adds no frames and needs no growth again
+// (T43 S7 round 2, finding 8). An entry that differs from the committed one is kept.
+func (j *receiptJournal) uncommitted(entries []journalEntry) []journalEntry {
+	var out []journalEntry
+	for _, e := range entries {
+		if old, ok := j.entries[archive.IdentityKey(e.identity())]; ok {
+			a, errA := journalFrame(old)
+			b, errB := journalFrame(e)
+			if errA == nil && errB == nil && bytes.Equal(a, b) {
+				continue
+			}
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
 // appendGrowth is the most a reclaim append of entries can add (journal creation included).
 func (j *receiptJournal) appendGrowth(entries []journalEntry) (int64, error) {
+	if len(entries) == 0 && j.exists {
+		return 0, nil // append writes nothing, not even the commit file
+	}
 	n, err := framesBytes(entries)
 	if err != nil {
 		return 0, err
@@ -666,31 +687,40 @@ func (i *Ingestor) PruneJournal(project string) error {
 		records++
 		bytesTotal += wal.RecordCost(rc.Key, rc.Payload)
 	}
+	// T43 S7 round 2, finding 7: the intent is named by the project alone, so a retry after an
+	// interrupted prune (rewrite done or not, Finish failed) resumes and releases the same intent
+	// instead of being refused by the ledger or leaving it stranded. At start-up SetBudget releases
+	// it once the journal has opened (and so settled any interrupted rewrite).
+	evidence := journalPruneEvidence(project)
+	held := false
+	if i.budget != nil {
+		if p := i.budget.Snapshot().Pending; len(p) == 1 && p[0].Evidence == evidence {
+			held = true
+		}
+	}
 	err = i.journal.erase(project, records, bytesTotal, func(growth int64) error {
 		if i.budget == nil {
 			return nil
 		}
-		sum := sha256.Sum256([]byte(project))
-		if err := i.budget.Reserve(budget.Evidence{Kind: "journal", KeyHash: hex.EncodeToString(sum[:])}, growth); err != nil {
+		if held {
+			return i.budget.Resume(evidence)
+		}
+		if err := i.budget.Reserve(evidence, growth); err != nil {
 			return err
 		}
-		i.journalReserved = true
+		held = true
 		return nil
 	})
 	if err != nil {
-		return err // a reservation stays held until reconciled (fail closed)
+		return err // a reservation stays held until a retry or the next start releases it
 	}
-	return i.finishJournalReservation()
+	if held {
+		return i.budget.Finish()
+	}
+	return nil
 }
 
-// finishJournalReservation releases a prune's reservation after its rewrite is durable.
-func (i *Ingestor) finishJournalReservation() error {
-	if !i.journalReserved || i.budget == nil {
-		return nil
-	}
-	if err := i.budget.Finish(); err != nil {
-		return err
-	}
-	i.journalReserved = false
-	return nil
+func journalPruneEvidence(project string) budget.Evidence {
+	sum := sha256.Sum256([]byte("journal-prune:" + project))
+	return budget.Evidence{Kind: "journal", KeyHash: hex.EncodeToString(sum[:])}
 }

@@ -12,6 +12,7 @@ import (
 	"aifactory.local/storage/internal/workflow"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -20,6 +21,14 @@ import (
 	"syscall"
 	"time"
 )
+
+// rollbackEnabled stays false until the workflow rollback (which depends on backups) is accepted on its
+// own task: T43 ships the storage beta without it (owner decision 2026-12-01, review round 2). The code
+// and its unit tests are kept; tests switch it on explicitly. The archive metadata migration is not
+// affected.
+var rollbackEnabled = false
+
+var errBackupDeferred = errors.New("migration-operator: deferred to a separate task; the backup-dependent workflow rollback is disabled in this release")
 
 func privateFile(path string, max int64) (*os.File, error) {
 	fd, e := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW, 0)
@@ -56,6 +65,9 @@ func run(args []string, out io.Writer) error {
 			return fmt.Errorf("archive upgrade requires explicit apply, exclusive window, state, project and private config")
 		}
 		return runArchiveMigration(*state, *project, *configPath, out)
+	}
+	if !rollbackEnabled {
+		return errBackupDeferred
 	}
 	if fs.NArg() != 0 || *to != 0 || !*ack || !*exclusive || *state == "" {
 		return fmt.Errorf("explicit schema 0, removal acknowledgement and exclusive window required")
@@ -130,6 +142,9 @@ func run(args []string, out io.Writer) error {
 func main() {
 	if e := run(os.Args[1:], os.Stdout); e != nil {
 		fmt.Fprintln(os.Stderr, e)
+		if errors.Is(e, errBackupDeferred) {
+			os.Exit(2)
+		}
 		os.Exit(1)
 	}
 }

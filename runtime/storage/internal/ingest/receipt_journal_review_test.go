@@ -276,3 +276,97 @@ func TestPurgeKeepsLifetimeTraffic(t *testing.T) {
 	defer i.Close()
 	check("after restart")
 }
+
+// Round 2, finding 8: a retried reclaim pass whose journal append was already committed adds nothing
+// to the journal and needs no new growth.
+func TestJournalAppendSkipsCommittedEntries(t *testing.T) {
+	d, s, cfg, u := journalFixture(t)
+	i, e := Open(d, cfg, s)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer i.Close()
+	acceptDrainReclaim(t, i, u, archive.Record{Project: "p", SessionID: "s", MessageID: "a"})
+	var again []journalEntry
+	for _, k := range i.journal.order {
+		again = append(again, i.journal.entries[k])
+	}
+	before, _ := os.ReadFile(journalPathFor(d))
+	if g, e := i.journal.appendGrowth(i.journal.uncommitted(again)); e != nil || g != 0 {
+		t.Fatal("growth for already committed entries", g, e)
+	}
+	if e = i.journal.append(i.journal.uncommitted(again)); e != nil {
+		t.Fatal(e)
+	}
+	if after, _ := os.ReadFile(journalPathFor(d)); len(after) != len(before) {
+		t.Fatal("committed entries appended twice", len(before), len(after))
+	}
+}
+
+// Round 2, finding 7: a prune interrupted after its reservation (here: the measurement for Finish fails)
+// leaves a "journal" intent that a retry, or the next start, finishes instead of stranding the ledger.
+func TestInterruptedPruneReleasesItsLedgerIntent(t *testing.T) {
+	for _, recovery := range []string{"retry", "restart"} {
+		t.Run(recovery, func(t *testing.T) {
+			root := t.TempDir()
+			d := filepath.Join(root, "wal")
+			cfg := config.Default()
+			cfg.FreeHeadroom = 0
+			s := archive.NewMemStore()
+			i, e := Open(d, config.NewAccountant(cfg), s)
+			if e != nil {
+				t.Fatal(e)
+			}
+			fail := false
+			sample := func() (budget.Sample, error) {
+				if fail {
+					return budget.Sample{}, errors.New("synthetic measurement failure")
+				}
+				return budget.LocalSample(root, cfg.LiveCapBytes)
+			}
+			l, e := budget.Initialize(filepath.Join(root, "budget.bin"), budget.Policy{LiveCap: cfg.LiveCapBytes}, sample)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if e = i.SetBudget(l); e != nil {
+				t.Fatal(e)
+			}
+			u := config.Usage{FreeBytes: 1 << 40}
+			acceptDrainReclaim(t, i, u, archive.Record{Project: "p", SessionID: "s", MessageID: "a"}, archive.Record{Project: "q", SessionID: "s", MessageID: "b"})
+			// The prune's Reserve measures once; the Finish after the rewrite then fails.
+			reserveSeen := false
+			l.SetSampler(func() (budget.Sample, error) {
+				if reserveSeen {
+					return budget.Sample{}, errors.New("synthetic measurement failure")
+				}
+				reserveSeen = true
+				return sample()
+			})
+			if e = i.PruneJournal("p"); e == nil {
+				t.Fatal("expected the synthetic Finish failure")
+			}
+			if p := l.Snapshot().Pending; len(p) != 1 || p[0].Evidence.Kind != "journal" {
+				t.Fatal("pending", p)
+			}
+			l.SetSampler(sample)
+			if recovery == "retry" {
+				if e = i.PruneJournal("p"); e != nil {
+					t.Fatal("retry", e)
+				}
+			} else {
+				i.Close()
+				if i, e = Open(d, config.NewAccountant(cfg), s); e != nil {
+					t.Fatal(e)
+				}
+				if e = i.SetBudget(l); e != nil {
+					t.Fatal("restart", e)
+				}
+			}
+			defer i.Close()
+			defer l.Close()
+			if p := l.Snapshot().Pending; len(p) != 0 {
+				t.Fatal("journal intent stranded", p)
+			}
+		})
+	}
+}

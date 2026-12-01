@@ -69,6 +69,7 @@ func (i *Ingestor) AcceptEnvelope(e archive.Envelope) (wal.Receipt, error) {
 	cost := wal.RecordCost(key, raw)
 	wb += reclaimHeadroom(i.acct.WALMaintenanceLimit())
 	if wb > i.acct.WALMaintenanceLimit() || cost > i.acct.WALMaintenanceLimit()-wb {
+		i.walFull = true // T43 S7 round 2, finding 6: as on the legacy path, reclaim on the next cycle
 		return wal.Receipt{}, budget.ErrCapacity
 	}
 	sourceCost, err := archive.EnvelopeReservationBytes(e)

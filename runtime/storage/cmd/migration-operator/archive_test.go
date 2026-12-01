@@ -33,18 +33,23 @@ func TestArchiveMigrationModeRequiresPrivateConfig(t *testing.T) {
 	}
 }
 
-// T43 S5: without -archive-metadata-v2 (or with it false) the arguments select the workflow rollback,
-// which now runs its own checks: a missing state is refused and not created.
+// T43 S5 + split: without -archive-metadata-v2 (or with it false) the arguments select the workflow
+// rollback. While it is deferred it refuses; switched on for a unit test it runs its own checks. In
+// both cases a missing state is refused and not created.
 func TestRollbackModeRunsItsOwnChecks(t *testing.T) {
-	for _, flagArgs := range [][]string{nil, {"-archive-metadata-v2=false"}} {
-		state := filepath.Join(t.TempDir(), "absent")
-		args := append(append([]string{}, flagArgs...), "-to", "0", "-ack-derived-data-removal", "-exclusive-window", "-state", state)
-		err := run(args, &bytes.Buffer{})
-		if err == nil || strings.Contains(err.Error(), "deferred by release scope") {
-			t.Fatal(flagArgs, err)
-		}
-		if _, statErr := os.Stat(state); !os.IsNotExist(statErr) {
-			t.Fatal("refusal created state", statErr)
+	for _, enabled := range []bool{false, true} {
+		for _, flagArgs := range [][]string{nil, {"-archive-metadata-v2=false"}} {
+			rollbackEnabled = enabled
+			state := filepath.Join(t.TempDir(), "absent")
+			args := append(append([]string{}, flagArgs...), "-to", "0", "-ack-derived-data-removal", "-exclusive-window", "-state", state)
+			err := run(args, &bytes.Buffer{})
+			rollbackEnabled = false
+			if err == nil || (err == errBackupDeferred) == enabled {
+				t.Fatal(enabled, flagArgs, err)
+			}
+			if _, statErr := os.Stat(state); !os.IsNotExist(statErr) {
+				t.Fatal("refusal created state", statErr)
+			}
 		}
 	}
 }

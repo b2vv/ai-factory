@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -54,6 +55,10 @@ func TestWriterBudgetDenialPrecedesEveryDestinationWrite(t *testing.T) {
 					t.Fatal(err)
 				}
 				_, e = workflow.Cutover(d, targetTasks, op, "p", path, digest(doc), registry.OwnerPostgres)
+			}
+			// Review round 2, finding 11: the refusal must be the denial itself, raised by the check.
+			if checks == 0 || e == nil || !strings.Contains(e.Error(), "synthetic shared budget exhausted") {
+				t.Fatalf("the budget check did not deny the write: checks=%d error=%v", checks, e)
 			}
 			if n := len(target.All("p")); e == nil || n != 0 || targetTasks.writes != 0 {
 				t.Fatalf("budget denial did not precede writes: checks=%d archive=%d workflow_writes=%d error=%v", checks, n, targetTasks.writes, e)

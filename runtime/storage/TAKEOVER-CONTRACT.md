@@ -3,8 +3,10 @@
 This is an owner-authorized default-off beta (owner decision 2026-12-01, task T43), not full
 acceptance. The beta label stands only once the independent storage review is recorded; until
 then the release metadata reads BETA_PENDING_INDEPENDENT_REVIEW. The background worker reclaims
-the WAL automatically, backed by a durable receipt journal; backups and backup-dependent operator
-modes are enabled explicit offline commands. Publication does not activate real capture or databases.
+the WAL automatically, backed by a durable receipt journal. Backups, restore and the
+backup-dependent workflow rollback are not part of this beta: they are deferred to a separate task
+(T44) and their operators refuse every run (exit 2). Publication does not activate real capture or
+databases.
 
 ## Archive query and receipts
 
@@ -87,6 +89,11 @@ access. The old Manager EnablePG/DisablePG methods are in-memory fixture helpers
 they are not the durable production cutover entry point.
 
 ## Backup and restore
+
+Deferred (owner decision 2026-12-01, T43 split): `cmd/backup-operator` and the migration-operator
+workflow rollback refuse every run with exit 2 in this release. The code below is kept and unit
+tested; the executable round trips are skipped until T44 accepts it. The description records the
+implemented behaviour for that task, not an available feature.
 
 `internal/backup` implements logical snapshot/restore with complete-payload SHA-256,
 version, timestamp and project authority epochs. The default CLI writes v2 framed
@@ -332,10 +339,11 @@ headroom is checked separately. This is not a MongoDB/PostgreSQL allocated-page
 quota. Durable accounting must cover server and offline writers under the same
 exclusive control-state ownership fence; unknown outcomes retain liability.
 
-Backup/restore delivery was deferred by the owner's 2026-10-31 scope decision and enabled by
-the owner on 2026-12-01 (T43): backup-operator and the migration-operator workflow rollback
-run as explicit offline commands under their existing preconditions, and require an existing
-state directory. Their executable round trips pass against isolated synthetic databases.
+Backup/restore delivery was deferred by the owner's 2026-10-31 scope decision. T43 enabled it
+on 2026-12-01, but the independent review (round 2) found open defects in restore and rollback;
+the owner then split them off (2026-12-01): backup-operator and the migration-operator workflow
+rollback refuse every run again, and their acceptance moves to T44. The code, the restore
+startup guard and the unit tests stay.
 No total-disk/state-loss recovery guarantee is made. Ordinary process restart,
 WAL durability, authorization, revocation and deletion barriers remain required.
 
@@ -420,7 +428,7 @@ upgrades derived schema explicitly, rebuilds the checkpoint and marks readiness
 only after required proofs. Repeating it resumes safely; an ambiguous failure
 requires inspecting current state before further action. Search-required config
 cannot complete with PG disabled. Source-only readiness is allowed only when no
-index is required. Backup-dependent destructive modes are separate explicit commands (enabled 2026-12-01).
+index is required. Backup-dependent destructive modes are separate explicit commands, deferred to T44 (they refuse every run).
 
 A live upgrade additionally requires an independently checked complete recovery
 set and isolated restore/rehearsal using exact images. The existing logical backup

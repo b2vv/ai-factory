@@ -202,6 +202,7 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 			seen[k] = true
 		}
 	}
+	entries = i.journal.uncommitted(entries)
 	journalGrowth, e := i.journal.appendGrowth(entries)
 	if e != nil {
 		i.mu.Unlock()
@@ -259,7 +260,7 @@ func (i *Ingestor) reclaimBudgetedLocked(eligible func(archive.Record) bool, pea
 	}
 	// T43: journal every identity this pass drops (every pass, not only the first) and commit it
 	// BEFORE compaction removes its WAL evidence, so receipts and dedup survive an archive outage.
-	// A retried pass rewrites the same entries; the latest per identity wins.
+	// A retried pass appends only entries the journal does not already hold identically.
 	if e = i.journal.append(entries); e != nil {
 		i.mu.Unlock()
 		return CompactOutcome{}, e
