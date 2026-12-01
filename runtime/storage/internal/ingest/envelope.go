@@ -9,8 +9,11 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 )
 
 var ErrMetadataTransaction = errors.New("ingest: v2 source requires control-owned metadata transaction")
@@ -236,4 +239,22 @@ func (i *Ingestor) KnownAcceptedIdentity(r archive.Record) bool {
 	defer i.mu.Unlock()
 	_, known := i.identHash[archive.IdentityKey(r)]
 	return known
+}
+
+// EnvelopeNeverFits reports whether a metadata record could not be admitted even into an empty WAL,
+// using the largest metadata the record can be stamped with. Metadata capture checks it before it
+// persists any reservation (T43 S7 round 5, finding 2).
+func (i *Ingestor) EnvelopeNeverFits(r archive.Record, eventTime *time.Time) bool {
+	worst := time.Date(9999, 12, 31, 23, 59, 59, 999999999, time.UTC)
+	r.ConsentEpoch = math.MaxInt64
+	e := archive.Envelope{Version: 2, Record: r, Metadata: archive.Metadata{
+		Generation: strings.Repeat("g", 128), Ordinal: math.MaxInt64, CapturedAt: &worst, SourceEventTime: eventTime}}
+	if e.Metadata.SourceEventTime == nil {
+		e.Metadata.SourceEventTime = &worst
+	}
+	raw, err := archive.EncodeEnvelope(e)
+	if err != nil {
+		return false // invalid input is refused by the normal path
+	}
+	return neverFits(wal.RecordCost(archive.IdentityKey(r), raw), i.acct.WALMaintenanceLimit())
 }

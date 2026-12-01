@@ -654,3 +654,69 @@ func TestReceiptFitsCountsTheStampedConsentEpoch(t *testing.T) {
 		t.Fatal("an unstamped record passed whose stamped receipt does not fit")
 	}
 }
+
+// Round 5, finding 1: after a restart the journal directory is synced before the commit is relied on.
+// If that sync fails, Open fails and nothing (no reconciliation, no reclaim) relies on the commit.
+func TestJournalOpenRequiresDurableDirectory(t *testing.T) {
+	d, s, cfg, u := journalFixture(t)
+	i, e := Open(d, cfg, s)
+	if e != nil {
+		t.Fatal(e)
+	}
+	acceptDrainReclaim(t, i, u, archive.Record{Project: "p", SessionID: "s", MessageID: "a"})
+	i.Close()
+	orig := syncDir
+	syncDir = func(string) error { return errors.New("synthetic directory sync failure") }
+	_, e = Open(d, cfg, s)
+	syncDir = orig
+	if e == nil {
+		t.Fatal("journal opened without a durable directory")
+	}
+	if i, e = Open(d, cfg, s); e != nil {
+		t.Fatal(e)
+	}
+	i.Close()
+}
+
+// Round 5, finding 1: a failed first journal creation leaves the journal broken, so the reclaim's
+// maintenance intent is held until a reopen.
+func TestFailedJournalCreationHoldsTheIntent(t *testing.T) {
+	root := t.TempDir()
+	d := filepath.Join(root, "wal")
+	cfg := config.Default()
+	cfg.FreeHeadroom = 0
+	i, e := Open(d, config.NewAccountant(cfg), archive.NewMemStore())
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer i.Close()
+	l, e := budget.Initialize(filepath.Join(root, "budget.bin"), budget.Policy{LiveCap: cfg.LiveCapBytes}, func() (budget.Sample, error) { return budget.LocalSample(root, cfg.LiveCapBytes) })
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer l.Close()
+	if e = i.SetBudget(l); e != nil {
+		t.Fatal(e)
+	}
+	u := config.Usage{FreeBytes: 1 << 40}
+	r := archive.Record{Project: "p", SessionID: "s", MessageID: "a"}
+	if _, e = i.Accept(archive.IdentityKey(r), r, u); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = i.Drain(); e != nil {
+		t.Fatal(e)
+	}
+	orig := syncDir
+	syncDir = func(string) error { return errors.New("synthetic directory sync failure") }
+	_, e = i.Reclaim()
+	syncDir = orig
+	if e == nil {
+		t.Fatal("expected the synthetic creation failure")
+	}
+	if p := l.Snapshot().Pending; len(p) != 1 || p[0].Evidence.Kind != "maintenance" {
+		t.Fatal("fixture: pending", p)
+	}
+	if e = i.ReconcileMaintenance(); e == nil || len(l.Snapshot().Pending) != 1 {
+		t.Fatal("intent released after a failed journal creation", e, l.Snapshot().Pending)
+	}
+}

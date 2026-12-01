@@ -1016,7 +1016,7 @@
     {
       "path": "runtime/storage/TAKEOVER-CONTRACT.md",
       "component": "storage",
-      "sha256": "1f50cbd37b91c8408e8bfc443a9abe6fe6a386cb044dcf72aa640b9a286d7257"
+      "sha256": "1eaffac728cb936d14fd1359121d5e92b096e6cc6507478897ffab472e54dc5e"
     },
     {
       "path": "runtime/storage/THIRD-PARTY/THIRD-PARTY-NOTICES.md",
@@ -1581,7 +1581,7 @@
     {
       "path": "runtime/storage/internal/api/metadata_capture.go",
       "component": "storage",
-      "sha256": "d57442d95728c78748002cd956cb64070f8d2415de102fd658cc794bc3a9be8c"
+      "sha256": "2fcf323bc73dfc82b60cfcfb647ade346e38ea4ddb9fd50236351423e1e16f54"
     },
     {
       "path": "runtime/storage/internal/api/metadata_capture_test.go",
@@ -1641,7 +1641,7 @@
     {
       "path": "runtime/storage/internal/api/receipt_size_review_test.go",
       "component": "storage",
-      "sha256": "13037cabd593f6d6d72fd84adacf750e657ecdd150b94c253af5c53d33ecc598"
+      "sha256": "637f4ff36b1a058d4e543feabc7d6114314fd1c2d680af8d2124a5a7861270c2"
     },
     {
       "path": "runtime/storage/internal/api/recent.go",
@@ -2346,7 +2346,7 @@
     {
       "path": "runtime/storage/internal/ingest/envelope.go",
       "component": "storage",
-      "sha256": "77361f933eb5c7f8b4ad1ee7da01a3ef1d4eefe6f9cef9855feb3b3b550db1ba"
+      "sha256": "52ea5b9256ebb011e0156dce826e9e323d0a73889910cf705c343b8ad841114d"
     },
     {
       "path": "runtime/storage/internal/ingest/envelope_accounting_test.go",
@@ -2381,12 +2381,12 @@
     {
       "path": "runtime/storage/internal/ingest/receipt_journal.go",
       "component": "storage",
-      "sha256": "4a77fdc40ae970e01abd6048cc410484139443f95d3cf5e9311783c540ea77fe"
+      "sha256": "d2f5977bb163c5987c26d905f953acb333f2275213234d86184b2a66899f9f34"
     },
     {
       "path": "runtime/storage/internal/ingest/receipt_journal_review_test.go",
       "component": "storage",
-      "sha256": "63a7126d70eee42aec9c4241d174d90485f02ac47ad9f6c18c224949945b35db"
+      "sha256": "0f1cfa7391f5b7081146b0d9a6f46af72b9dbb59b79a4956a947d9cf545fff7c"
     },
     {
       "path": "runtime/storage/internal/ingest/receipt_journal_test.go",

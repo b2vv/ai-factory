@@ -267,6 +267,13 @@ func openReceiptJournal(walDir string, hasReclaimed bool) (*receiptJournal, erro
 	default:
 		return nil, errJournal("committed prefix damaged or truncated")
 	}
+	// T43 S7 round 5, finding 1: a commit rename (or a .next removal) whose directory sync failed is
+	// visible after a process restart but not yet durable. Make the directory durable before anything
+	// relies on this commit: a failure here fails the open, so a reservation that depends on it stays
+	// held and no reclaim can drop a WAL frame the journal does not durably cover.
+	if err = syncDir(j.dir); err != nil {
+		return nil, err
+	}
 	if err = j.load(raw[:chosen.Length]); err != nil {
 		return nil, err
 	}
@@ -409,6 +416,9 @@ func (j *receiptJournal) appendGrowth(entries []journalEntry) (int64, error) {
 
 // create writes an empty journal (header only) and commits it.
 func (j *receiptJournal) create() error {
+	if j.broken != nil {
+		return j.broken
+	}
 	if j.exists {
 		return nil
 	}
@@ -417,13 +427,22 @@ func (j *receiptJournal) create() error {
 		return err
 	}
 	content := append(append([]byte{}, journalMagic...), header...)
+	// A failed creation leaves its outcome unresolved until a reopen settles it, like a failed
+	// append: mark the journal broken so no reconciliation releases the reclaim intent before then
+	// (T43 S7 round 5, finding 1).
 	if err = replaceFile(j.path, j.dir, content); err != nil {
-		return err
+		j.broken = errJournal("create failed: %v", err)
+		return j.broken
 	}
 	if err = j.writeCommit(j.commitPath, content); err != nil {
-		return err
+		j.broken = errJournal("create failed: %v", err)
+		return j.broken
 	}
-	return j.openAppend(content)
+	if err = j.openAppend(content); err != nil {
+		j.broken = errJournal("create failed: %v", err)
+		return j.broken
+	}
+	return nil
 }
 
 func (j *receiptJournal) writeCommit(path string, content []byte) error {
@@ -634,7 +653,8 @@ func truncateSync(path string, size int64) error {
 	return f.Sync()
 }
 
-func syncDir(dir string) error {
+// syncDir fsyncs a directory; tests replace it to inject a directory-sync failure.
+var syncDir = func(dir string) error {
 	d, err := os.Open(dir)
 	if err != nil {
 		return err

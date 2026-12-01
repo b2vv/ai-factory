@@ -46,6 +46,12 @@ func TestCaptureRefusesRecordThatNeverFitsTheWAL(t *testing.T) {
 			if ing.WALFull() {
 				t.Fatal("a never-fitting record set the reclaim trigger")
 			}
+			// Round 5, finding 2: the refusal comes before any metadata reservation is persisted.
+			if path == "metadata" {
+				if op, _, err := pendingOperation(t, ctl); err != nil || op != nil {
+					t.Fatal("a never-fitting record left a source reservation", op, err)
+				}
+			}
 		})
 	}
 }

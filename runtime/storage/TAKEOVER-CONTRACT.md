@@ -280,7 +280,9 @@ refuses identities whose receipt would not fit one journal frame before acceptan
 abandoned staging copies on open, restores the drain watermark over frames the receipt journal
 proves reclaimed after an interrupted or failed flip (before pending projection debt is
 rebuilt), and reconciles its own stranded ledger intents before the next drain, pass or capture;
-an intent whose receipt append is unresolved (broken journal) stays held until a reopen.
+an intent whose receipt append or journal creation is unresolved (broken journal) stays held
+until a reopen, and a reopen syncs the journal directory before it relies on the commit. A
+metadata record that can never fit is refused before any source reservation is persisted.
 
 Known limit (owner-approved exception, 2026-12-01, task T45): "every writer charges the shared
 ledger before it mutates" is partly met. A legacy drain "archive" intent that survives a
