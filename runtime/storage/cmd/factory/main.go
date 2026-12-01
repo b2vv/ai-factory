@@ -412,7 +412,7 @@ func pingLoop(ctx context.Context, m *archive.MongoStore, p *workflow.PGStore) {
 }
 
 // drainWorker periodically projects durable-accepted WAL records to the archive via the
-// server's shared, lock-serialized DrainOnce. On success it uses a short base interval; on an
+// server's shared, lock-serialized DrainOnce, then runs one automatic reclaim pass (ReclaimOnce). On success it uses a short base interval; on an
 // error (archive unavailable / BLOCKED journal) it backs off up to a cap. It NEVER holds the
 // mutation lock during the backoff sleep (DrainOnce takes and releases it per cycle). The
 // serve-gate inside DrainOnce quarantines revoked/barred records, so the worker never
@@ -427,6 +427,13 @@ func drainWorkerProjects(ctx context.Context, srv *api.Server, projectCount func
 	busySweeps := 0
 	for {
 		_, drainErr := srv.DrainOnce()
+		// T43: automatic reclaim after a successful drain, in its own lock acquisition. It acts
+		// only above the configured WAL threshold; a pass that dropped records counts as progress
+		// so the next pass follows quickly, and an error backs off like a drain error.
+		reclaimed := 0
+		if drainErr == nil {
+			reclaimed, drainErr = srv.ReclaimOnce()
+		}
 		if drainErr != nil {
 			if backoff *= 2; backoff > max {
 				backoff = max
@@ -436,6 +443,7 @@ func drainWorkerProjects(ctx context.Context, srv *api.Server, projectCount func
 		}
 		// Derived PG failures never undo or hold Mongo archive commitment.
 		advanced, indexErr := indexSweep(ctx, projectCount(), srv.IndexOnceProgress)
+		advanced = advanced || reclaimed > 0
 		delay, nextBusy := nextIndexDelay(backoff, drainErr == nil, indexErr == nil, advanced, busySweeps)
 		busySweeps = nextBusy
 		select {

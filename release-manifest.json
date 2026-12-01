@@ -1149,6 +1149,11 @@
       "sha256": "66fe56a989abe89bbeb54c979332c39b44797e23e1224c17ec67fec1343a026b"
     },
     {
+      "path": "runtime/storage/cmd/factory/auto_reclaim_test.go",
+      "component": "storage",
+      "sha256": "2d80a31363b1cb59fd3befb2577ecf739c8e1a262be835bb6b3bd29bfd4a346d"
+    },
+    {
       "path": "runtime/storage/cmd/factory/codex_v2_regression_test.go",
       "component": "storage",
       "sha256": "13a8a80740f086f86f87a848b866d7019c331ff732de991f4bcf7277033ed59b"
@@ -1161,7 +1166,7 @@
     {
       "path": "runtime/storage/cmd/factory/main.go",
       "component": "storage",
-      "sha256": "35edcb4466065aff17a7d31c744ca40d031ad28b6c2508d2ac3e7d3f2e6efc42"
+      "sha256": "cbbc4a99083ea34ea09830ac53db96076a1ee6baf2db0a1caebb52b571712ba7"
     },
     {
       "path": "runtime/storage/cmd/factory/metadata_startup_process_test.go",
@@ -1436,7 +1441,7 @@
     {
       "path": "runtime/storage/internal/api/api.go",
       "component": "storage",
-      "sha256": "5ff5d6cc8d161c438018060be0172f190e826d8a5dd95c3c720959000d6d9c72"
+      "sha256": "95b89367cf8e3b38373de068eb649af34778d180df728cd5102fffd351254385"
     },
     {
       "path": "runtime/storage/internal/api/api_test.go",
@@ -1452,6 +1457,11 @@
       "path": "runtime/storage/internal/api/attempts_test.go",
       "component": "storage",
       "sha256": "6c664ebb28e1535753f7abdbc20cf28e55886a20df240ecd8f99e61bfea2f4bc"
+    },
+    {
+      "path": "runtime/storage/internal/api/auto_reclaim_test.go",
+      "component": "storage",
+      "sha256": "64d6b9fca31c4bcd41dd19302cbae9ee4315df60e22ccfd29c32187ff50c1b78"
     },
     {
       "path": "runtime/storage/internal/api/bounded_window_test.go",
@@ -2046,7 +2056,7 @@
     {
       "path": "runtime/storage/internal/config/config.go",
       "component": "storage",
-      "sha256": "eabf60f828477ebe60c06fdb8883a57b9e6610d809694c6cba47645918644eb8"
+      "sha256": "92705160bd559328546c7b367dc768ca655dada2137ade493bf0095d9e7d17af"
     },
     {
       "path": "runtime/storage/internal/config/config_test.go",
@@ -2056,7 +2066,12 @@
     {
       "path": "runtime/storage/internal/config/load.go",
       "component": "storage",
-      "sha256": "2c05364c4199792251fe416a5b0dcc5e5b716cf9152de79a0e67f270434a6a1a"
+      "sha256": "47e86cb8ce9e217a15f5b5cf2911727616db85c5bf7e260defc476f1ed681c5f"
+    },
+    {
+      "path": "runtime/storage/internal/config/reclaim_test.go",
+      "component": "storage",
+      "sha256": "d556866188132df5fa2446915b3bd1b0d70648ce43dbd161d041ba1aea702987"
     },
     {
       "path": "runtime/storage/internal/control/archive_metadata.go",
@@ -2341,7 +2356,7 @@
     {
       "path": "runtime/storage/internal/ingest/reclaim.go",
       "component": "storage",
-      "sha256": "55cc8d26301658523f69cb6e15a20a30818f9ccc342bff78a153d3cb185e76ae"
+      "sha256": "fca918ddb47b53c0087877976191d4d81f6157ee4e77bcbe1b9fd9d7b513e93d"
     },
     {
       "path": "runtime/storage/internal/ingest/reclaim_budget_test.go",

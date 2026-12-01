@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 )
 
 // overlay is a partial, pointer-valued projection of Config used to apply only the
@@ -15,6 +16,7 @@ type overlay struct {
 	WALBytes        *int64   `json:"wal_bytes"`
 	LiveCapBytes    *int64   `json:"live_cap_bytes"`
 	WarnFraction    *float64 `json:"warn_fraction"`
+	ReclaimAt       *float64 `json:"reclaim_at_fraction"`
 	FreeHeadroom    *int64   `json:"free_headroom"`
 	MongoURI        *string  `json:"mongo_uri"`
 	MongoDB         *string  `json:"mongo_db"`
@@ -43,6 +45,15 @@ func Load(path string, getenv func(string) string) (Config, error) {
 		}
 	}
 	applyEnv(&c, getenv)
+	if getenv != nil {
+		if v := getenv("STORAGE_RECLAIM_AT_FRACTION"); v != "" {
+			f, err := strconv.ParseFloat(v, 64)
+			if err != nil {
+				return Config{}, fmt.Errorf("config: STORAGE_RECLAIM_AT_FRACTION: %w", err)
+			}
+			c.ReclaimAtFraction = f
+		}
+	}
 	if err := c.Validate(); err != nil {
 		return Config{}, err
 	}
@@ -67,6 +78,9 @@ func applyOverlay(c *Config, o overlay) {
 	}
 	if o.WarnFraction != nil {
 		c.WarnFraction = *o.WarnFraction
+	}
+	if o.ReclaimAt != nil {
+		c.ReclaimAtFraction = *o.ReclaimAt
 	}
 	if o.FreeHeadroom != nil {
 		c.FreeHeadroom = *o.FreeHeadroom

@@ -7,12 +7,15 @@ import "fmt"
 // Pilot defaults from D4. All are configurable; these are starting limits to
 // validate under synthetic load, not measured production sizing.
 const (
-	DefaultWALBytes         int64 = 256 * 1024 * 1024       // 256 MiB write-ahead log
-	DefaultLiveCapBytes     int64 = 10 * 1024 * 1024 * 1024 // 10 GiB live data (incl. DB/index/control/dedup metadata)
-	DefaultWarnFraction           = 0.80                    // warn at 80% of live cap
-	DefaultFreeHeadroom     int64 = 1 * 1024 * 1024 * 1024  // keep 1 GiB filesystem free
-	DefaultBackupMaxAgeDays       = 30                      // backups expire after 30 days
-	DefaultBackupBudget     int64 = 20 * 1024 * 1024 * 1024 // 20 GiB backup budget (separately accounted)
+	DefaultWALBytes int64 = 256 * 1024 * 1024 // 256 MiB write-ahead log
+	// DefaultReclaimAtFraction: the background worker reclaims archive-committed WAL records once
+	// the WAL directory holds this fraction of the WAL cap (T43). 0 turns automatic reclaim off.
+	DefaultReclaimAtFraction       = 0.5
+	DefaultLiveCapBytes      int64 = 10 * 1024 * 1024 * 1024 // 10 GiB live data (incl. DB/index/control/dedup metadata)
+	DefaultWarnFraction            = 0.80                    // warn at 80% of live cap
+	DefaultFreeHeadroom      int64 = 1 * 1024 * 1024 * 1024  // keep 1 GiB filesystem free
+	DefaultBackupMaxAgeDays        = 30                      // backups expire after 30 days
+	DefaultBackupBudget      int64 = 20 * 1024 * 1024 * 1024 // 20 GiB backup budget (separately accounted)
 )
 
 // Config is the effective runtime configuration. Modules are disabled by default.
@@ -36,6 +39,8 @@ type Config struct {
 	FreeHeadroom     int64
 	BackupMaxAgeDays int
 	BackupBudget     int64
+	// ReclaimAtFraction of WALBytes starts automatic reclaim; 0 = off (explicit reclaim only).
+	ReclaimAtFraction float64
 
 	AutoMessageTTL  bool // D4: no automatic message-age TTL -> false
 	BackfillEnabled bool // D4: historical backfill disabled -> false
@@ -45,18 +50,19 @@ type Config struct {
 // Default returns the owner-approved pilot defaults with every capability disabled.
 func Default() Config {
 	return Config{
-		MongoEnabled:     false,
-		PostgresEnabled:  false,
-		CaptureEnabled:   false,
-		WALBytes:         DefaultWALBytes,
-		LiveCapBytes:     DefaultLiveCapBytes,
-		WarnFraction:     DefaultWarnFraction,
-		FreeHeadroom:     DefaultFreeHeadroom,
-		BackupMaxAgeDays: DefaultBackupMaxAgeDays,
-		BackupBudget:     DefaultBackupBudget,
-		AutoMessageTTL:   false,
-		BackfillEnabled:  false,
-		HookGapOnly:      true,
+		MongoEnabled:      false,
+		PostgresEnabled:   false,
+		CaptureEnabled:    false,
+		WALBytes:          DefaultWALBytes,
+		LiveCapBytes:      DefaultLiveCapBytes,
+		WarnFraction:      DefaultWarnFraction,
+		FreeHeadroom:      DefaultFreeHeadroom,
+		BackupMaxAgeDays:  DefaultBackupMaxAgeDays,
+		BackupBudget:      DefaultBackupBudget,
+		ReclaimAtFraction: DefaultReclaimAtFraction,
+		AutoMessageTTL:    false,
+		BackfillEnabled:   false,
+		HookGapOnly:       true,
 	}
 }
 
@@ -64,6 +70,9 @@ func Default() Config {
 func (c Config) Validate() error {
 	if c.WALBytes <= 0 || c.LiveCapBytes <= 0 {
 		return fmt.Errorf("config: WAL and live cap must be positive")
+	}
+	if c.ReclaimAtFraction < 0 || c.ReclaimAtFraction > 1 {
+		return fmt.Errorf("config: reclaim fraction must be in [0,1]")
 	}
 	if c.WarnFraction <= 0 || c.WarnFraction > 1 {
 		return fmt.Errorf("config: warn fraction must be in (0,1]")

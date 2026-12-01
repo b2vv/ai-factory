@@ -14,7 +14,8 @@ import (
 
 // Reclaim removes only checkpoint-covered records verified byte-for-byte in the
 // authoritative archive. Quarantine, pending records and ambiguous journals remain.
-// Canonical receipt and dedup lookup fall back to that same archive after reclamation.
+// Canonical receipt and dedup lookup fall back to that same archive after reclamation, and to the
+// receipt journal when the archive is unreachable (T43).
 func (i *Ingestor) Reclaim() (CompactOutcome, error) { return i.ReclaimGated(nil) }
 
 // ReclaimGated additionally preserves records currently withheld by policy, even
@@ -30,7 +31,7 @@ func (i *Ingestor) ReclaimBudgeted(eligible func(archive.Record) bool, peakLimit
 	return i.reclaimBudgetedLocked(eligible, peakLimit)
 }
 
-// ReclaimWithUsage is explicit maintenance, not background activation. The caller
+// ReclaimWithUsage serves explicit maintenance and the background worker (api.Server.ReclaimOnce, T43). The caller
 // holds the cross-writer authority fence and supplies a reconciled measurement.
 // Pending archive debt is read under the same lock as generation selection/flip.
 func (i *Ingestor) ReclaimWithUsage(eligible func(archive.Record) bool, usage config.Usage) (CompactOutcome, error) {

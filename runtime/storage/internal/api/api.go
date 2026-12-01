@@ -13,6 +13,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -100,6 +101,44 @@ func (s *Server) DrainOnce() (int, error) {
 	err := s.ctl.WithStableAuthority(s.operatorPrincipal(), func(_ *registry.Registry) error {
 		var e error
 		n, e = s.ing.DrainGated(s.publishGate)
+		return e
+	})
+	return n, err
+}
+
+// ReclaimOnce is one automatic reclaim pass (T43), the background counterpart of explicit reclaim.
+// It runs only when the WAL directory holds at least ReclaimAtFraction of the WAL cap (0 = off),
+// under the same mutation lock and authority fence as DrainOnce, with a fresh capacity measurement.
+// Like explicit reclaim it drops only checkpoint-covered records verified in the archive, and it
+// keeps records the serve gate currently withholds. The receipt journal records each dropped
+// identity first. It returns the number of WAL records dropped.
+func (s *Server) ReclaimOnce() (int, error) {
+	if s.ing == nil || s.cfg.ReclaimAtFraction <= 0 {
+		return 0, nil
+	}
+	s.mutate.Lock()
+	defer s.mutate.Unlock()
+	if err := s.recoverArchiveLocked(); err != nil {
+		return 0, err
+	}
+	used, err := s.ing.MaintenanceBytes()
+	if err != nil {
+		return 0, err
+	}
+	if float64(used) < s.cfg.ReclaimAtFraction*float64(s.cfg.WALBytes) {
+		return 0, nil
+	}
+	if s.measure == nil {
+		return 0, errors.New("automatic reclaim: capacity meter unavailable")
+	}
+	usage, err := s.measure()
+	if err != nil {
+		return 0, fmt.Errorf("automatic reclaim: capacity measurement failed: %w", err)
+	}
+	n := 0
+	err = s.ctl.WithStableAuthority(s.operatorPrincipal(), func(_ *registry.Registry) error {
+		out, e := s.ing.ReclaimWithUsage(s.publishGate, usage)
+		n = out.Dropped
 		return e
 	})
 	return n, err
