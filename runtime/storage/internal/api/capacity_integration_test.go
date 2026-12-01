@@ -124,15 +124,21 @@ func TestCapacityRejectBeforeExceedLiveCap(t *testing.T) {
 	}
 }
 
+// T43 S7 round 4, finding 6: with a 1-byte WAL cap no record can ever fit, so the refusal is "too
+// large" (413), not retryable backpressure; nothing is accepted. WAL backpressure (503) on a full WAL
+// is covered by the reclaim tests (TestMetadataWALFullTriggersReclaim, TestReclaimOnceFullThresholdIsReachable).
 func TestCapacityWALBackpressure(t *testing.T) {
 	ts, _ := e2eServerWith(t, func(c *config.Config) { c.WALBytes = 1 })
 	consentProjA(t, ts)
 	code, m := op(t, ts, "/v1/capture", fixture("proj-A"))
-	if code != http.StatusServiceUnavailable {
-		t.Fatalf("capture past the WAL bound must be rejected (503), got %d (%v)", code, m)
+	if code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("a record that can never fit the WAL bound must be refused as too large (413), got %d (%v)", code, m)
 	}
-	if e, _ := m["error"].(string); !strings.Contains(e, "WAL bound") {
-		t.Fatalf("expected a WAL-bound backpressure reason, got %q", e)
+	if e, _ := m["error"].(string); !strings.Contains(e, "too large for the WAL cap") {
+		t.Fatalf("expected a WAL-size refusal reason, got %q", e)
+	}
+	if acc, _ := m["accepted"].(float64); acc != 0 {
+		t.Fatalf("the refusal must accept nothing, got %v", acc)
 	}
 }
 

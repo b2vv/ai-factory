@@ -1486,7 +1486,7 @@
     {
       "path": "runtime/storage/internal/api/capacity_integration_test.go",
       "component": "storage",
-      "sha256": "e6808e157714e205add8b628f6dedc8feba1c7836acc5e85cd47be661af9691b"
+      "sha256": "9169d802b19b2323f480208c83484e0e2e4f09598bcadc405421f3c51824bd35"
     },
     {
       "path": "runtime/storage/internal/api/capture_authorization.go",
