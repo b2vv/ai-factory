@@ -118,3 +118,22 @@ func (s *PGStore) Provisioned(ctx context.Context) (bool, error) {
 	}
 	return name != nil, nil
 }
+
+// DestinationIdentity names the database objects this connection resolves to: database, effective
+// schema (current_schema, after search_path and "$user" resolution), role, and server address and
+// port. Read-only. Maintenance intents bind to it so a retry through another role or schema cannot
+// resume or finish them (T44 review N2, N3).
+func (s *PGStore) DestinationIdentity(ctx context.Context) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, s.opTimeout)
+	defer cancel()
+	var db, schema, role, addr string
+	var port int
+	if e := s.pool.QueryRow(ctx, `SELECT current_database(), coalesce(current_schema(), ''), current_user, coalesce(host(inet_server_addr()), ''), coalesce(inet_server_port(), 0)`).Scan(&db, &schema, &role, &addr, &port); e != nil {
+		return "", e
+	}
+	if schema == "" {
+		return "", fmt.Errorf("workflow: no schema in the search path exists; refusing an unresolved destination")
+	}
+	raw, e := json.Marshal([]any{db, schema, role, addr, port})
+	return string(raw), e
+}

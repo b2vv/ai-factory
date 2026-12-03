@@ -1136,17 +1136,17 @@
     {
       "path": "runtime/storage/cmd/backup-operator/main.go",
       "component": "storage",
-      "sha256": "36375d4be68765c31035c8d1f687dc0f8274fe84d90c0d94efe6db31c233c7bb"
+      "sha256": "60767fff35df95396e943edcdaa2e24954f2f75a0bec4420cd76d44563431d46"
     },
     {
       "path": "runtime/storage/cmd/backup-operator/main_test.go",
       "component": "storage",
-      "sha256": "21ba63a08e540c6780a82b83d03fd41253204297a8039ba2a7b99e42053ec771"
+      "sha256": "69b25be4f9144306cd75aab09d6bac10f66c8797089d81a6df1a298a6566df52"
     },
     {
       "path": "runtime/storage/cmd/backup-operator/restore_integration_test.go",
       "component": "storage",
-      "sha256": "6d19cd1afb80fee974f6a207876bce8c35f83b716f85a1bd99c1af5d83117fbf"
+      "sha256": "e640927ba38e9184b531fc9efc7cf629032796cdab09398177b479a9298a7f88"
     },
     {
       "path": "runtime/storage/cmd/document-operator/main.go",
@@ -2886,7 +2886,7 @@
     {
       "path": "runtime/storage/internal/workflow/snapshot.go",
       "component": "storage",
-      "sha256": "cb9d08185da5ce93c8b8e1fdf6951126cde1f894ed0422b0eb9090c3ad3dc28a"
+      "sha256": "06932f16a2622077bc848fa64bde8f2fe3b39b507269684e6448799b6836fb04"
     },
     {
       "path": "runtime/storage/internal/workflow/workflow.go",

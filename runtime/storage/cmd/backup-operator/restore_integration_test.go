@@ -186,7 +186,16 @@ func TestRestorePreflightAndDestinationBinding(t *testing.T) {
 	if err != nil || len(raw) == 0 {
 		t.Fatal(err)
 	}
-	keyA, err := restoreKey(digest, uri, db, "a", pgA)
+	pgAStore, err := workflow.OpenPostgresForMaintenance(ctx, pgA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	destA, err := pgAStore.DestinationIdentity(ctx)
+	pgAStore.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyA, err := restoreKey(digest, uri, db, "a", pgA, destA)
 	if err != nil {
 		t.Fatal(err)
 	}

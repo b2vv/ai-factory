@@ -163,7 +163,13 @@ func run(args []string, out io.Writer) error {
 	}
 	// T44 S4 (review round 2, finding 2): the intent names the snapshot AND both destinations, so a
 	// rerun into other databases can neither resume nor finish a partial restore of these.
-	key, e := restoreKey(digest, uri, *db, *collection, dsn)
+	// T44 review N2: the PostgreSQL side is the destination the connection resolves to (database,
+	// effective schema, role, server), not only the DSN text.
+	pgDestination, e := env.Postgres.DestinationIdentity(ctx)
+	if e != nil {
+		return fmt.Errorf("workflow destination unresolved: %w", e)
+	}
+	key, e := restoreKey(digest, uri, *db, *collection, dsn, pgDestination)
 	if e != nil {
 		return e
 	}
@@ -215,6 +221,9 @@ func run(args []string, out io.Writer) error {
 		return fmt.Errorf("workflow unavailable or schema incompatible")
 	}
 	defer p.Close()
+	if now, e := p.DestinationIdentity(ctx); e != nil || now != pgDestination {
+		return fmt.Errorf("restore incomplete; keep target offline: the workflow destination changed during the restore")
+	}
 	result, e := backup.RestoreFile(d, op, a, p, input, time.Now())
 	if e != nil {
 		json.NewEncoder(out).Encode(map[string]any{"status": "incomplete_keep_offline", "result": result})
@@ -258,8 +267,8 @@ var errInspectOnly = errors.New("backup-operator: inspection-only adapter")
 
 // restoreKey binds a restore intent to the snapshot and both destinations. A destination is named by
 // its credential-free endpoint: scheme, hosts, database and collection for Mongo; host, port,
-// database and search_path for PostgreSQL.
-func restoreKey(digest, uri, db, collection, dsn string) (string, error) {
+// database and search_path for PostgreSQL, plus pgDestination, what the connection resolves to.
+func restoreKey(digest, uri, db, collection, dsn, pgDestination string) (string, error) {
 	scheme, rest, ok := strings.Cut(uri, "://")
 	if !ok {
 		return "", fmt.Errorf("invalid Mongo URI")
@@ -278,7 +287,7 @@ func restoreKey(digest, uri, db, collection, dsn string) (string, error) {
 	}
 	raw, e := json.Marshal([]any{"restore-v2", digest,
 		[]any{strings.ToLower(scheme), hosts, db, collection},
-		[]any{strings.ToLower(pg.Host), pg.Port, pg.Database, pg.RuntimeParams["search_path"]}})
+		[]any{strings.ToLower(pg.Host), pg.Port, pg.Database, pg.RuntimeParams["search_path"], pgDestination}})
 	if e != nil {
 		return "", e
 	}

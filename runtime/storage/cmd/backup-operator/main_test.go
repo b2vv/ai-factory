@@ -65,8 +65,12 @@ func TestMainRefusesIncompleteArguments(t *testing.T) {
 // T44 S4 (review round 2, finding 2): the restore intent names the snapshot and both destinations;
 // credentials do not change it, any other destination does.
 func TestRestoreKeyBindsSnapshotAndDestinations(t *testing.T) {
-	base := func(digest, uri, db, coll, dsn string) string {
-		k, err := restoreKey(digest, uri, db, coll, dsn)
+	base := func(digest, uri, db, coll, dsn string, resolved ...string) string {
+		pgDestination := `["x","public","u","10.0.0.1",5432]`
+		if len(resolved) > 0 {
+			pgDestination = resolved[0]
+		}
+		k, err := restoreKey(digest, uri, db, coll, dsn, pgDestination)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -84,6 +88,8 @@ func TestRestoreKeyBindsSnapshotAndDestinations(t *testing.T) {
 		"pg database": base("s1", "mongodb://h1:27017,h2:27017", "db", "c", "postgres://pg:5432/y?search_path=a"),
 		"pg schema":   base("s1", "mongodb://h1:27017,h2:27017", "db", "c", "postgres://pg:5432/x?search_path=b"),
 		"pg host":     base("s1", "mongodb://h1:27017,h2:27017", "db", "c", "postgres://pg2:5432/x?search_path=a"),
+		// T44 review N2: same DSN text, another role whose default search path resolves elsewhere.
+		"resolved pg schema": base("s1", "mongodb://h1:27017,h2:27017", "db", "c", "postgres://pg:5432/x?search_path=a", `["x","role_b","b","10.0.0.1",5432]`),
 	} {
 		if k == a {
 			t.Fatal("restore key ignores the", name)
