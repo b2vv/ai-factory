@@ -68,3 +68,32 @@ func TestMainIsDeferred(t *testing.T) {
 		t.Fatal("refusal touched state", err)
 	}
 }
+
+// T44 S4 (review round 2, finding 2): the restore intent names the snapshot and both destinations;
+// credentials do not change it, any other destination does.
+func TestRestoreKeyBindsSnapshotAndDestinations(t *testing.T) {
+	base := func(digest, uri, db, coll, dsn string) string {
+		k, err := restoreKey(digest, uri, db, coll, dsn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k
+	}
+	a := base("s1", "mongodb://u:p@h1:27017,h2:27017/?replicaSet=r", "db", "c", "postgres://u:p@pg:5432/x?search_path=a")
+	if a != base("s1", "mongodb://other:secret@H2:27017,h1:27017/admin", "db", "c", "postgres://v:q@pg:5432/x?search_path=a") {
+		t.Fatal("credentials or host order changed the destination identity")
+	}
+	for name, k := range map[string]string{
+		"snapshot":    base("s2", "mongodb://h1:27017,h2:27017", "db", "c", "postgres://pg:5432/x?search_path=a"),
+		"mongo host":  base("s1", "mongodb://h3:27017", "db", "c", "postgres://pg:5432/x?search_path=a"),
+		"database":    base("s1", "mongodb://h1:27017,h2:27017", "db2", "c", "postgres://pg:5432/x?search_path=a"),
+		"collection":  base("s1", "mongodb://h1:27017,h2:27017", "db", "c2", "postgres://pg:5432/x?search_path=a"),
+		"pg database": base("s1", "mongodb://h1:27017,h2:27017", "db", "c", "postgres://pg:5432/y?search_path=a"),
+		"pg schema":   base("s1", "mongodb://h1:27017,h2:27017", "db", "c", "postgres://pg:5432/x?search_path=b"),
+		"pg host":     base("s1", "mongodb://h1:27017,h2:27017", "db", "c", "postgres://pg2:5432/x?search_path=a"),
+	} {
+		if k == a {
+			t.Fatal("restore key ignores the", name)
+		}
+	}
+}

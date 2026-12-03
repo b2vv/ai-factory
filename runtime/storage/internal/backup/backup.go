@@ -109,6 +109,11 @@ func Create(d *control.Durable, actor registry.Principal, a archive.Store, p wor
 // not a cross-database transaction: errors return partial counts and require the
 // operator to keep the destination offline. No stale control backup is accepted.
 func Restore(d *control.Durable, actor registry.Principal, a archive.Store, p workflow.SnapshotStore, input io.Reader, now time.Time) (Result, error) {
+	return restore(d, actor, a, p, input, now, -1)
+}
+
+// restore with prepare >= 0 only preflights and reserves planned+prepare (see PrepareRestoreFile).
+func restore(d *control.Durable, actor registry.Principal, a archive.Store, p workflow.SnapshotStore, input io.Reader, now time.Time, prepare int64) (Result, error) {
 	var result Result
 	snap, e := ReadSnapshot(input, now)
 	if e != nil {
@@ -165,6 +170,9 @@ func Restore(d *control.Durable, actor registry.Principal, a archive.Store, p wo
 			for _, rec := range d.Retention().Restore(item.Archive, "capture") {
 				planned += archive.ReservationBytes(rec)
 			}
+		}
+		if prepare >= 0 {
+			return d.ReserveRestoreBytes(planned + prepare)
 		}
 		if e := d.ReserveRestoreBytes(planned); e != nil {
 			return e

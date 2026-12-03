@@ -20,8 +20,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/jackc/pgx/v5"
 	"io"
 	"os"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -114,50 +116,86 @@ func run(args []string, out io.Writer) error {
 	if e != nil {
 		return e
 	}
-	var input *os.File
-	if *mode == "restore" {
-		// T43 S4: restore charges the shared durable ledger in the state directory (the same one
-		// the server and the other offline helpers use), measured over the same backends through
-		// inspection-only adapters.
-		cfg := config.Default()
-		cfg.MongoEnabled, cfg.MongoURI, cfg.MongoDB, cfg.MongoCollection = true, uri, *db, *collection
-		cfg.PostgresEnabled, cfg.PostgresDSN = true, dsn
-		env, e := budgetenv.OpenOffline(*state, &cfg)
-		if e != nil {
-			return fmt.Errorf("shared budget ledger unavailable: %w", e)
-		}
-		defer env.Close()
-		if e = d.AttachBudget(env.DetachLedger()); e != nil {
-			return e
-		}
-		// T43 S7: validate the whole snapshot before any adapter that may create indexes or apply
-		// migrations is opened, so a bad snapshot changes nothing in either database.
-		input, e = repo.Open(*name)
-		if e != nil {
-			return e
-		}
-		defer input.Close()
-		if e = backup.VerifyFile(input, time.Now()); e != nil {
-			json.NewEncoder(out).Encode(map[string]any{"status": "refused_invalid_snapshot"})
-			return fmt.Errorf("snapshot refused before any database change: %w", e)
-		}
-		digest, e := fileDigest(input)
-		if e != nil {
-			return e
-		}
-		// Only an unfinished restore of this same snapshot may be resumed; any other pending
-		// reservation blocks the restore until it is reconciled.
-		if p := d.Budget().Snapshot().Pending; len(p) > 0 && (len(p) != 1 || p[0].Evidence != (ledger.Evidence{Kind: "restore", KeyHash: digest})) {
-			return fmt.Errorf("restore refused: %w", ledger.ErrBlocked)
-		}
-		d.SetRestoreSnapshot(digest)
-		// T43 S7: archive writes outside the intake end receipt-journal absence inference.
-		if e = ingest.MarkArchiveOnlyWrites(filepath.Join(*state, "ingest", "wal")); e != nil {
-			return e
-		}
-	}
+	op := registry.Principal{ID: "local-operator", Kind: registry.Operator}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
+	if *mode == "create" {
+		// T44 S4: refuse an existing name before reading anything, and read both sources through
+		// inspection-only adapters: creating a backup never creates indexes or applies migrations.
+		if *projects == "" {
+			return fmt.Errorf("explicit project list required")
+		}
+		if e = repo.Available(*name); e != nil {
+			return e
+		}
+		a, e := archive.OpenMongoForBudget(ctx, uri, *db, *collection)
+		if e != nil {
+			return fmt.Errorf("archive unavailable")
+		}
+		defer a.Close()
+		p, e := workflow.OpenPostgresForMaintenance(ctx, dsn)
+		if e != nil {
+			return fmt.Errorf("workflow unavailable")
+		}
+		defer p.Close()
+		if e = repo.Save(*name, func(w io.Writer) error { return backup.CreateStream(d, op, a, p, strings.Split(*projects, ","), w) }); e != nil {
+			return e
+		}
+		return json.NewEncoder(out).Encode(map[string]string{"status": "published", "name": *name})
+	}
+
+	// Restore. T43 S4: it charges the shared durable ledger in the state directory (the same one the
+	// server and the other offline helpers use), measured through inspection-only adapters.
+	cfg := config.Default()
+	cfg.MongoEnabled, cfg.MongoURI, cfg.MongoDB, cfg.MongoCollection = true, uri, *db, *collection
+	cfg.PostgresEnabled, cfg.PostgresDSN = true, dsn
+	env, e := budgetenv.OpenOffline(*state, &cfg)
+	if e != nil {
+		return fmt.Errorf("shared budget ledger unavailable: %w", e)
+	}
+	defer env.Close()
+	if e = d.AttachBudget(env.DetachLedger()); e != nil {
+		return e
+	}
+	// T43 S7: validate the whole snapshot before anything else.
+	input, e := repo.Open(*name)
+	if e != nil {
+		return e
+	}
+	defer input.Close()
+	if e = backup.VerifyFile(input, time.Now()); e != nil {
+		json.NewEncoder(out).Encode(map[string]any{"status": "refused_invalid_snapshot"})
+		return fmt.Errorf("snapshot refused before any database change: %w", e)
+	}
+	digest, e := fileDigest(input)
+	if e != nil {
+		return e
+	}
+	// T44 S4 (review round 2, finding 2): the intent names the snapshot AND both destinations, so a
+	// rerun into other databases can neither resume nor finish a partial restore of these.
+	key, e := restoreKey(digest, uri, *db, *collection, dsn)
+	if e != nil {
+		return e
+	}
+	if p := d.Budget().Snapshot().Pending; len(p) > 0 && (len(p) != 1 || p[0].Evidence != (ledger.Evidence{Kind: "restore", KeyHash: key})) {
+		return fmt.Errorf("restore refused: %w", ledger.ErrBlocked)
+	}
+	d.SetRestoreSnapshot(key)
+	// T44 S4 (review round 2, finding 1): authority, metadata state, empty destinations and capacity
+	// are checked, and the intent reserved, on inspection-only adapters before the first write of
+	// any kind: the archive-only marker, index creation, migrations or rows.
+	provisioned, e := env.Postgres.Provisioned(ctx)
+	if e != nil {
+		return fmt.Errorf("workflow unavailable")
+	}
+	if e = backup.PrepareRestoreFile(d, op, inspectArchive{env.Mongo}, inspectWorkflow{env.Postgres, provisioned}, input, time.Now(), backup.RestoreSchemaAllowance); e != nil {
+		json.NewEncoder(out).Encode(map[string]any{"status": "refused_before_any_write"})
+		return fmt.Errorf("restore refused before any database change: %w", e)
+	}
+	// T43 S7: archive writes outside the intake end receipt-journal absence inference.
+	if e = ingest.MarkArchiveOnlyWrites(filepath.Join(*state, "ingest", "wal")); e != nil {
+		return e
+	}
 	a, e := archive.OpenMongo(ctx, uri, *db, *collection)
 	if e != nil {
 		return fmt.Errorf("archive unavailable")
@@ -168,22 +206,75 @@ func run(args []string, out io.Writer) error {
 		return fmt.Errorf("workflow unavailable or schema incompatible")
 	}
 	defer p.Close()
-	op := registry.Principal{ID: "local-operator", Kind: registry.Operator}
-	if *mode == "create" {
-		if *projects == "" {
-			return fmt.Errorf("explicit project list required")
-		}
-		if e = repo.Save(*name, func(w io.Writer) error { return backup.CreateStream(d, op, a, p, strings.Split(*projects, ","), w) }); e != nil {
-			return e
-		}
-		return json.NewEncoder(out).Encode(map[string]string{"status": "published", "name": *name})
-	}
 	result, e := backup.RestoreFile(d, op, a, p, input, time.Now())
 	if e != nil {
 		json.NewEncoder(out).Encode(map[string]any{"status": "incomplete_keep_offline", "result": result})
 		return fmt.Errorf("restore incomplete; keep target offline: %w", e)
 	}
 	return json.NewEncoder(out).Encode(map[string]any{"status": "restored", "result": result})
+}
+
+// inspectArchive answers the restore preflight from an adapter that never provisions: emptiness is
+// all the preflight asks of Scan, and it never writes.
+type inspectArchive struct{ *archive.MongoStore }
+
+func (s inspectArchive) Scan(project string, after *archive.Position) (archive.Window, error) {
+	if after != nil {
+		return archive.Window{}, errInspectOnly
+	}
+	empty, e := s.ProjectEmpty(project)
+	if e != nil || empty {
+		return archive.Window{}, e
+	}
+	return archive.Window{More: true}, nil
+}
+func (inspectArchive) Put(archive.Record) error { return errInspectOnly }
+
+// inspectWorkflow treats a database the server has not migrated yet as an empty destination.
+type inspectWorkflow struct {
+	*workflow.PGStore
+	provisioned bool
+}
+
+func (s inspectWorkflow) Snapshot(project string) ([]workflow.Task, error) {
+	if !s.provisioned {
+		return nil, nil
+	}
+	return s.PGStore.Snapshot(project)
+}
+func (inspectWorkflow) Replace(string, []workflow.Task) error { return errInspectOnly }
+func (inspectWorkflow) InvalidateDerived(string) error        { return errInspectOnly }
+
+var errInspectOnly = errors.New("backup-operator: inspection-only adapter")
+
+// restoreKey binds a restore intent to the snapshot and both destinations. A destination is named by
+// its credential-free endpoint: scheme, hosts, database and collection for Mongo; host, port,
+// database and search_path for PostgreSQL.
+func restoreKey(digest, uri, db, collection, dsn string) (string, error) {
+	scheme, rest, ok := strings.Cut(uri, "://")
+	if !ok {
+		return "", fmt.Errorf("invalid Mongo URI")
+	}
+	if i := strings.IndexAny(rest, "/?"); i >= 0 {
+		rest = rest[:i]
+	}
+	if i := strings.LastIndex(rest, "@"); i >= 0 {
+		rest = rest[i+1:]
+	}
+	hosts := strings.Split(strings.ToLower(rest), ",")
+	sort.Strings(hosts)
+	pg, e := pgx.ParseConfig(dsn)
+	if e != nil {
+		return "", fmt.Errorf("invalid PostgreSQL DSN")
+	}
+	raw, e := json.Marshal([]any{"restore-v2", digest,
+		[]any{strings.ToLower(scheme), hosts, db, collection},
+		[]any{strings.ToLower(pg.Host), pg.Port, pg.Database, pg.RuntimeParams["search_path"]}})
+	if e != nil {
+		return "", e
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:]), nil
 }
 func main() {
 	if e := run(os.Args[1:], os.Stdout); e != nil {

@@ -103,6 +103,17 @@ func (w *budgetWriter) Write(p []byte) (int, error) {
 // Save publishes with an exclusive hard-link operation, never replaces a file.
 // Errors after publication can be ambiguous: the caller must inspect the named
 // backup before retrying. Only this call's incomplete temporary file is removed.
+// Available refuses an invalid name or one that already exists, before any source is read (T44 S4).
+func (r *Repository) Available(name string) error {
+	if !backupName.MatchString(name) {
+		return fmt.Errorf("backup: invalid .backup name")
+	}
+	if _, e := os.Lstat(filepath.Join(r.dir, name)); !os.IsNotExist(e) {
+		return fmt.Errorf("backup: destination exists or cannot be checked")
+	}
+	return nil
+}
+
 func (r *Repository) Save(name string, produce func(io.Writer) error) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

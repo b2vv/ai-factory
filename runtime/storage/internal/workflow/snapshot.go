@@ -106,3 +106,15 @@ func ReservationBytes(project string, tasks []Task) (int64, error) {
 	}
 	return total, nil
 }
+
+// Provisioned reports whether the workflow table exists. Read-only; the restore preflight uses it to
+// treat a database the server has not migrated yet as an empty destination (T44 S4).
+func (s *PGStore) Provisioned(ctx context.Context) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, s.opTimeout)
+	defer cancel()
+	var name *string
+	if e := s.pool.QueryRow(ctx, `SELECT to_regclass('workflow_tasks')::text`).Scan(&name); e != nil {
+		return false, e
+	}
+	return name != nil, nil
+}

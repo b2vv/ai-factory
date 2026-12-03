@@ -72,3 +72,13 @@ func (s *MongoStore) Scan(project string, after *Position) (Window, error) {
 	}
 	return w, nil
 }
+
+// ProjectEmpty reports whether the collection holds no record of project. It uses no index hint, so
+// it also answers on a collection the server has not provisioned yet; it never creates anything
+// (T44 S4: the restore preflight runs on inspection-only adapters).
+func (s *MongoStore) ProjectEmpty(project string) (bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), s.opTimeout)
+	defer cancel()
+	n, err := s.coll.CountDocuments(ctx, bson.M{"project": project}, options.Count().SetLimit(1))
+	return n == 0, err
+}

@@ -238,6 +238,28 @@ func VerifyFile(input io.ReadSeeker, now time.Time) error {
 }
 
 func RestoreFile(d *control.Durable, actor registry.Principal, a archive.Store, p workflow.SnapshotStore, input io.ReadSeeker, now time.Time) (Result, error) {
+	return restoreFile(d, actor, a, p, input, now, -1)
+}
+
+// RestoreSchemaAllowance is reserved on top of the planned rows for the indexes and migrations the
+// writing adapters create on an unprovisioned destination; Finish re-measures the real growth.
+const RestoreSchemaAllowance int64 = 1 << 20
+
+// PrepareRestoreFile runs the whole restore preflight (snapshot, current authority, metadata state,
+// empty destinations) and reserves the restore intent for the planned growth plus allowance, and
+// writes nothing else (T44 S4). a and p may be inspection-only adapters. The intent stays pending:
+// the operator then marks archive-only writes, opens the writing adapters (index creation and
+// migrations are inside the allowance) and calls RestoreFile, which resumes it.
+func PrepareRestoreFile(d *control.Durable, actor registry.Principal, a archive.Store, p workflow.SnapshotStore, input io.ReadSeeker, now time.Time, allowance int64) error {
+	if allowance < 0 {
+		return fmt.Errorf("backup: negative restore allowance")
+	}
+	_, e := restoreFile(d, actor, a, p, input, now, allowance)
+	return e
+}
+
+// restoreFile restores input, or with prepare >= 0 only preflights it and reserves planned+prepare.
+func restoreFile(d *control.Durable, actor registry.Principal, a archive.Store, p workflow.SnapshotStore, input io.ReadSeeker, now time.Time, prepare int64) (Result, error) {
 	var result Result
 	if _, e := input.Seek(0, io.SeekStart); e != nil {
 		return result, e
@@ -246,7 +268,7 @@ func RestoreFile(d *control.Durable, actor registry.Principal, a archive.Store, 
 		if _, e := input.Seek(0, io.SeekStart); e != nil {
 			return result, e
 		}
-		return Restore(d, actor, a, p, input, now)
+		return restore(d, actor, a, p, input, now, prepare)
 	}
 	e := d.WithStableAuthority(actor, func(reg *registry.Registry) error {
 		if _, e := input.Seek(0, io.SeekStart); e != nil {
@@ -297,6 +319,9 @@ func RestoreFile(d *control.Durable, actor registry.Principal, a archive.Store, 
 		}
 		if _, e = input.Seek(0, io.SeekStart); e != nil {
 			return e
+		}
+		if prepare >= 0 {
+			return d.ReserveRestoreBytes(planned + prepare)
 		}
 		if e := d.ReserveRestoreBytes(planned); e != nil {
 			return e

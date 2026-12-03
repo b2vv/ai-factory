@@ -1136,12 +1136,17 @@
     {
       "path": "runtime/storage/cmd/backup-operator/main.go",
       "component": "storage",
-      "sha256": "ced55f346a7cbd6b2fc30d3696b0302c24da1e5fe7142aef77176ed5c6ef6f4c"
+      "sha256": "b35b830a3021413b1d1d45b63adf6082950462769bcc5ff49a45bbeb73d896fc"
     },
     {
       "path": "runtime/storage/cmd/backup-operator/main_test.go",
       "component": "storage",
-      "sha256": "fb822981536f7923da4d84cf3563f08ddd49addb00f50b0de19c83ba9f4c5add"
+      "sha256": "a1d5ebab3c6a897dade51165d04e6490cc8e6c1cab601e1e3380e3aaff8d896f"
+    },
+    {
+      "path": "runtime/storage/cmd/backup-operator/restore_integration_test.go",
+      "component": "storage",
+      "sha256": "e5dc8da308852a7db6b4f770b2deecdf6f5efbe805bb0d6366bbfa5fe007ea69"
     },
     {
       "path": "runtime/storage/cmd/document-operator/main.go",
@@ -1871,7 +1876,7 @@
     {
       "path": "runtime/storage/internal/archive/mongo_window.go",
       "component": "storage",
-      "sha256": "71b2af93bdf7f08ade66ee7a4e69ff01ca57c6cf6f9eac32a86a7f9738b6c82a"
+      "sha256": "bd21de6ef8df14f0c8b99006ff6a8e2e3121282ca91373233e37e3dfd47eaf98"
     },
     {
       "path": "runtime/storage/internal/archive/normalization_test.go",
@@ -1946,7 +1951,7 @@
     {
       "path": "runtime/storage/internal/backup/backup.go",
       "component": "storage",
-      "sha256": "035eda19a895a2edb6cb0b3ebf2acde3333c978381f8e9feb463024a4de7727f"
+      "sha256": "8e6b75c75cddb129c1501c5ed387b9f03503403867b1b99a32864a3a4c841279"
     },
     {
       "path": "runtime/storage/internal/backup/backup_integration_test.go",
@@ -1971,7 +1976,7 @@
     {
       "path": "runtime/storage/internal/backup/repository.go",
       "component": "storage",
-      "sha256": "021ff71f5eda16daf085a2555c494baa26a061e401ea6d2554842b547b4a1902"
+      "sha256": "c6debcf8d631dd8a6e5828a05c3fd52324cda5d548fba31c594f97d6bad3255c"
     },
     {
       "path": "runtime/storage/internal/backup/repository_test.go",
@@ -1981,7 +1986,7 @@
     {
       "path": "runtime/storage/internal/backup/restore_review_test.go",
       "component": "storage",
-      "sha256": "33fbb65dd6f51cf67d6935471147063104a83c31f42b8837136c3b68c405d612"
+      "sha256": "79d4735e16a922c79e884807ee47a9c13c3895f35bc360a70e090d6d36f8ad78"
     },
     {
       "path": "runtime/storage/internal/backup/rollback_sources.go",
@@ -1991,7 +1996,7 @@
     {
       "path": "runtime/storage/internal/backup/stream.go",
       "component": "storage",
-      "sha256": "f5a052f6689c0cc24b725c7e8db54f87bfb8a11482bcd7193503ff858781ee77"
+      "sha256": "82c757be02f59a6641fbbd927ed42a3b8c673d8f56b4af1ac8c8d896a60b81d7"
     },
     {
       "path": "runtime/storage/internal/backup/stream_test.go",
@@ -2881,7 +2886,7 @@
     {
       "path": "runtime/storage/internal/workflow/snapshot.go",
       "component": "storage",
-      "sha256": "51f408bb08834f80213ff3870e9fd2ee890ed661c50ab311d627f4d273d96d96"
+      "sha256": "cb9d08185da5ce93c8b8e1fdf6951126cde1f894ed0422b0eb9090c3ad3dc28a"
     },
     {
       "path": "runtime/storage/internal/workflow/workflow.go",

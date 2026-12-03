@@ -134,3 +134,59 @@ func TestRestoreRefusesMetadataActiveProject(t *testing.T) {
 		}
 	}
 }
+
+// T44 S4 (review round 2, finding 1): PrepareRestoreFile checks everything and reserves the intent
+// without writing; a refused preflight leaves no intent; RestoreFile then resumes and finishes it.
+func TestPrepareRestoreReservesWithoutWriting(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "control")
+	cfg := config.Default()
+	cfg.FreeHeadroom = 0
+	d, e := control.InitializeBudgeted(state, cfg)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer d.Close()
+	l, e := budget.Open(filepath.Join(state, "budget.bin"), func() (budget.Sample, error) { return budget.LocalSample(state, cfg.LiveCapBytes) })
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = d.AttachBudget(l); e != nil {
+		t.Fatal(e)
+	}
+	op := registry.Principal{ID: "op", Kind: registry.Operator}
+	d.MintProject(op, "p", "synthetic")
+	d.SetConsent(op, "p", "synthetic", "capture", true)
+	source := archive.NewMemStore()
+	source.Put(archive.Record{Project: "p", Provider: "synthetic", SourceInstance: "fixture", SessionID: "s", MessageID: "m", ConsentEpoch: 1, Text: "synthetic"})
+	var raw bytes.Buffer
+	if e = CreateStream(d, op, source, newSnapshotFake(), []string{"p"}, &raw); e != nil {
+		t.Fatal(e)
+	}
+	d.SetRestoreSnapshot("bound-key")
+	// A non-empty destination refuses with no intent.
+	busy := archive.NewMemStore()
+	busy.Put(archive.Record{Project: "p", Provider: "synthetic", SourceInstance: "fixture", SessionID: "s", MessageID: "other", ConsentEpoch: 1, Text: "x"})
+	if e = PrepareRestoreFile(d, op, busy, newSnapshotFake(), bytes.NewReader(raw.Bytes()), time.Now(), RestoreSchemaAllowance); e == nil {
+		t.Fatal("non-empty destination prepared")
+	}
+	if p := l.Snapshot().Pending; len(p) != 0 {
+		t.Fatal("refused preflight left an intent", p)
+	}
+	target, rows := archive.NewMemStore(), newSnapshotFake()
+	if e = PrepareRestoreFile(d, op, target, rows, bytes.NewReader(raw.Bytes()), time.Now(), RestoreSchemaAllowance); e != nil {
+		t.Fatal(e)
+	}
+	if w, _ := target.Scan("p", nil); len(w.Records) != 0 {
+		t.Fatal("prepare wrote", w.Records)
+	}
+	p := l.Snapshot().Pending
+	if len(p) != 1 || p[0].Evidence != (budget.Evidence{Kind: "restore", KeyHash: "bound-key"}) || p[0].Bytes < RestoreSchemaAllowance {
+		t.Fatal("intent", p)
+	}
+	if _, e = RestoreFile(d, op, target, rows, bytes.NewReader(raw.Bytes()), time.Now()); e != nil {
+		t.Fatal(e)
+	}
+	if p := l.Snapshot().Pending; len(p) != 0 {
+		t.Fatal("restore intent not finished", p)
+	}
+}
