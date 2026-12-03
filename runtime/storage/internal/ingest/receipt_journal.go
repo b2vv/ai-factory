@@ -648,6 +648,28 @@ func JournalRewriteBytes(walDir string) (int64, error) {
 	return st.Size() + 2*journalCommitBytes, nil
 }
 
+// JournalIdentities returns the identity keys the receipt journal holds for projects (none without a
+// journal). The restore keeps only these candidates in memory while it scans a snapshot (T44 review N6).
+func JournalIdentities(walDir string, projects map[string]bool) (map[string]bool, error) {
+	out := map[string]bool{}
+	if _, err := os.Stat(journalPathFor(walDir)); os.IsNotExist(err) {
+		return out, nil
+	} else if err != nil {
+		return nil, err
+	}
+	j, err := openReceiptJournal(walDir, true)
+	if err != nil {
+		return nil, err
+	}
+	defer j.close()
+	for k, e := range j.entries {
+		if projects[e.Project] {
+			out[k] = true
+		}
+	}
+	return out, nil
+}
+
 // RetireForRestore reconciles the receipt journal with a backup restore (T44 S5, review round 2,
 // finding 4). Every entry of a restored project whose identity the restore does not write with the
 // same payload describes a record lost with the database: it is retired and its traffic carried into

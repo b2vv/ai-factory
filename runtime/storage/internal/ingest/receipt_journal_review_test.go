@@ -781,6 +781,9 @@ func TestRetireForRestoreKeepsLifetimeTraffic(t *testing.T) {
 		t.Fatal(e)
 	}
 	k, sum := ReceiptDigest(backed)
+	if ids, e := JournalIdentities(d, map[string]bool{"p": true}); e != nil || len(ids) != 2 || !ids[k] || !ids[archive.IdentityKey(lost)] {
+		t.Fatal("journal identities of p", ids, e)
+	}
 	n, e := RetireForRestore(d, map[string]bool{"p": true}, map[string]string{k: sum})
 	if e != nil || n != 1 {
 		t.Fatal("retired", n, e)

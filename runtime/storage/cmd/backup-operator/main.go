@@ -201,15 +201,29 @@ func run(args []string, out io.Writer) error {
 	// of a restored project describes a record lost with the database. Retire those the restore does
 	// not write back unchanged, carrying their traffic into the lifetime totals, before the restore
 	// intent can be released. A rerun finds nothing more to retire.
-	projectSet, keep := map[string]bool{}, map[string]string{}
-	if e = backup.ForEachRestored(d, input, time.Now(), func(id string) { projectSet[id] = true }, func(r archive.Record) {
-		k, sum := ingest.ReceiptDigest(r)
-		keep[k] = sum
-	}); e != nil {
-		return e
-	}
-	if _, e = ingest.RetireForRestore(walDir, projectSet, keep); e != nil {
-		return fmt.Errorf("receipt journal reconciliation failed; keep target offline: %w", e)
+	// Review N6: without a journal there is nothing to scan; with one, only identities the journal
+	// holds for restored projects are kept in memory.
+	if journalGrowth > 0 {
+		projectSet, keep := map[string]bool{}, map[string]string{}
+		if e = backup.ForEachRestored(d, input, time.Now(), func(id string) { projectSet[id] = true }, func(archive.Record) {}); e != nil {
+			return e
+		}
+		candidates, e := ingest.JournalIdentities(walDir, projectSet)
+		if e != nil {
+			return e
+		}
+		if len(candidates) > 0 {
+			if e = backup.ForEachRestored(d, input, time.Now(), func(string) {}, func(r archive.Record) {
+				if k, sum := ingest.ReceiptDigest(r); candidates[k] {
+					keep[k] = sum
+				}
+			}); e != nil {
+				return e
+			}
+			if _, e = ingest.RetireForRestore(walDir, projectSet, keep); e != nil {
+				return fmt.Errorf("receipt journal reconciliation failed; keep target offline: %w", e)
+			}
+		}
 	}
 	a, e := archive.OpenMongo(ctx, uri, *db, *collection)
 	if e != nil {
