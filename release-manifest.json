@@ -1146,7 +1146,7 @@
     {
       "path": "runtime/storage/cmd/backup-operator/restore_integration_test.go",
       "component": "storage",
-      "sha256": "e640927ba38e9184b531fc9efc7cf629032796cdab09398177b479a9298a7f88"
+      "sha256": "3bb760658e7e2cc4b90f8485ade2e0815e3d20b2e04a92abc0a491195c88a928"
     },
     {
       "path": "runtime/storage/cmd/document-operator/main.go",

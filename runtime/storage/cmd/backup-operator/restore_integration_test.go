@@ -206,7 +206,8 @@ func TestRestorePreflightAndDestinationBinding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = env.Ledger.Reserve(budget.Evidence{Kind: "restore", KeyHash: keyA}, 1<<20); err != nil { // as a partial restore into A leaves it
+	// As a partial restore into A leaves it: the plan (rows plus the schema allowance) fits 8 MiB.
+	if err = env.Ledger.Reserve(budget.Evidence{Kind: "restore", KeyHash: keyA}, 8<<20); err != nil {
 		t.Fatal(err)
 	}
 	env.Close()
