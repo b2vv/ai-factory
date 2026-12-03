@@ -2,9 +2,8 @@ import React, {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {ReviewedMarkdown} from './markdown.js';
 import {queueView} from './queue.js';
-import {validSnapshot} from './status.js';
+import {stageName, validSnapshot} from './status.js';
 
-const names = {Plan:'План',Implementation:'Реалізація',Tests:'Тести',Review:'Рев’ю',Push:'Публікація',Update:'Оновлення kit'};
 const states = {
   Unknown:['Невідомо','neutral'],
   'Verified locally':['Локальні перевірки зафіксовано','neutral'],
@@ -26,8 +25,8 @@ const stamp = value => value ? new Intl.DateTimeFormat('uk-UA',{dateStyle:'mediu
 
 // Grid summary: one pill per stage, tone from its state; an unknown stage is drawn hollow.
 const stageTone = state => state==='Unknown'||state==='Not recorded' ? 'unknown' : (states[state] ?? states.Unknown)[1];
-function StageStrip({stages}) {
-  return <span className="stage-strip">{stages.map(s=><span key={s.name} className={'stage-pill '+stageTone(s.state)}>{names[s.name] ?? s.name}<span className="visually-hidden">: {(states[s.state] ?? states.Unknown)[0]}</span></span>)}</span>;
+function StageStrip({stages,project}) {
+  return <span className="stage-strip">{stages.map(s=><span key={s.name} className={'stage-pill '+stageTone(s.state)}>{stageName(s.name,project)}<span className="visually-hidden">: {(states[s.state] ?? states.Unknown)[0]}</span></span>)}</span>;
 }
 
 function Badge({state}) {
@@ -122,7 +121,7 @@ function App() {
       <button key={p.id} className="project-card" aria-pressed={chosen?.id===p.id} aria-controls="project-evidence" onClick={()=>setSelected(p.id)}>
         <span className="project-top"><span className="project-index">{String(i+1).padStart(2,'0')} / {p.name}</span><Badge state={p.state}/></span>
         <strong>{p.task}</strong>
-        <StageStrip stages={p.stages}/>
+        <StageStrip stages={p.stages} project={p}/>
         <span className="revision">{p.revision==='Unknown'?'Ревізія невідома':p.revision} <span aria-hidden="true">↗</span><span className="visually-hidden">відкрити докази</span></span>
       </button>)}</div>}
     {chosen && <section className="detail" id="project-evidence" aria-labelledby="detail-title">
@@ -136,7 +135,7 @@ function App() {
       {chosen.detailId && <PilotDetails key={chosen.detailId} id={chosen.detailId} token={chosen.detailToken} label='Деталі задачі'/>}
       <ol className="stages">{chosen.stages.map((s,i)=><li key={s.name}>
         <span aria-hidden="true" className="stage-index">0{i+1}</span>
-        <div className="stage-copy"><h3>{names[s.name]}</h3><p>{s.detail}</p>{s.source&&<p className="source">{s.source}</p>}</div>
+        <div className="stage-copy"><h3>{stageName(s.name,chosen)}</h3><p>{s.detail}</p>{s.source&&<p className="source">{s.source}</p>}</div>
         <Badge state={s.state}/>
       </li>)}</ol>
       <OpenTasks queue={chosen.queue}/>

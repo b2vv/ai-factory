@@ -39,6 +39,7 @@ type project struct {
 	DetailToken string             `json:"detailToken,omitempty"`
 	Provenance  string             `json:"provenance,omitempty"`
 	Workflow    string             `json:"workflow,omitempty"`
+	UpdateLabel string             `json:"updateLabel,omitempty"`
 	Transition  *transitionDisplay `json:"transition,omitempty"`
 	Queue       *queueDisplay      `json:"queue,omitempty"`
 }

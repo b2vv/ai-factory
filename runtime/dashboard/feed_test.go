@@ -162,7 +162,7 @@ func TestStaleCard(t *testing.T) {
 	head, other := strings.Repeat("a", 40), strings.Repeat("c", 40)
 	setup := func(t *testing.T, p feedRecord, headNow string) roots {
 		t.Helper()
-		useProjects(t, projectConfig{ID: "project-a", Name: "Project A", Root: t.TempDir()})
+		useProjects(t, projectConfig{ID: "project-a", Name: "Project A", Root: t.TempDir(), UpdateLabel: "Kit update"})
 		r := roots{feed: t.TempDir()}
 		writeHead(t, r.repo("project-a"), headNow)
 		raw, err := json.Marshal(p)
@@ -195,6 +195,21 @@ func TestStaleCard(t *testing.T) {
 			t.Fatalf("unexpected card: %+v", c)
 		}
 		lastKnown(t, c)
+	})
+	t.Run("update label on every card kind", func(t *testing.T) {
+		for _, headNow := range []string{head, other} {
+			r := setup(t, fixture(now), headNow)
+			if c, _ := r.readOne("project-a", now); c.UpdateLabel != "Kit update" {
+				t.Fatalf("card at %s lost the project's update label: %+v", headNow[:7], c)
+			}
+		}
+		r := setup(t, fixture(now), head)
+		if err := os.Remove(filepath.Join(r.feed, "project-a.json")); err != nil {
+			t.Fatal(err)
+		}
+		if c, _ := r.readOne("project-a", now); c.UpdateLabel != "Kit update" {
+			t.Fatalf("unpublished card lost the project's update label: %+v", c)
+		}
 	})
 	t.Run("too old", func(t *testing.T) {
 		p := fixture(now.Add(-feedTTL - time.Minute))

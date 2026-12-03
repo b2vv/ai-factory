@@ -22,6 +22,9 @@ The file is a JSON array (1–32 entries, at most 64 KiB) of objects:
 - `root` (required): clean absolute path of an ordinary Git checkout, without
   commas, quotes or control characters. Only its `.git` metadata is read.
 - `workflow` (optional): a short plain-text rule shown with the project.
+- `updateLabel` (optional): the name of the Update stage on the project's card, plain
+  text up to 40 bytes. Without it the card says «Розгортання» (deployment), which fits a
+  product project; the kit's own project sets «Оновлення kit».
 - `aliases` (optional, up to 8): `[{"id": "<route-id>", "task": "<task-id>"}]`.
   An alias serves `/api/details/<route-id>` only while the project's current
   record has exactly that task ID. Alias IDs share the namespace of project IDs.

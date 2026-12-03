@@ -29,7 +29,7 @@ func TestProjectsConfig(t *testing.T) {
 		}
 	}
 	valid := `[{"id":"project-a","name":"Project A","root":"/srv/project-a","aliases":[{"id":"project-a-t1","task":"t1"}]},` +
-		`{"id":"project-b","name":"Project B","root":"/srv/checkouts/project-b","workflow":"Review, then QA."}]`
+		`{"id":"project-b","name":"Project B","root":"/srv/checkouts/project-b","workflow":"Review, then QA.","updateLabel":"Kit update"}]`
 	put(valid)
 	g, err := loadProjects(path, "")
 	if err != nil {
@@ -37,7 +37,7 @@ func TestProjectsConfig(t *testing.T) {
 	}
 	if strings.Join(g.ids, ",") != "project-a,project-b" || g.root("project-b") != "/srv/checkouts/project-b" ||
 		g.name("project-a") != "Project A" || g.details["project-a-t1"] != "project-a" || g.aliases["project-a-t1"] != "t1" ||
-		g.byID["project-b"].Workflow == "" || g.name("unknown") != "" {
+		g.byID["project-b"].Workflow == "" || g.byID["project-b"].UpdateLabel != "Kit update" || g.byID["project-a"].UpdateLabel != "" || g.name("unknown") != "" {
 		t.Fatalf("unexpected registry: %+v", g)
 	}
 	g, err = loadProjects(path, "/inputs/projects")
@@ -72,6 +72,9 @@ func TestProjectsConfig(t *testing.T) {
 		`[` + entry("a", "/srv/a\nb") + `]`, `[` + entry("a", "/srv/a\"b") + `]`,
 		`[{"id":"a","name":"/private/path","root":"/srv/a"}]`, `[{"id":"a","name":"","root":"/srv/a"}]`,
 		`[{"id":"a","name":"N","root":"/srv/a","workflow":"see https://example.invalid"}]`,
+		`[{"id":"a","name":"N","root":"/srv/a","updateLabel":"see https://example.invalid"}]`,
+		`[{"id":"a","name":"N","root":"/srv/a","updateLabel":"` + strings.Repeat("x", 41) + `"}]`,
+		`[{"id":"a","name":"N","root":"/srv/a","updateLabel":"a\nb"}]`,
 		`[{"id":"a","name":"N","root":"/srv/a","aliases":[{"id":"a","task":"t"}]}]`,
 		`[{"id":"a","name":"N","root":"/srv/a","aliases":[{"id":"x","task":"t"},{"id":"x","task":"u"}]}]`,
 		`[{"id":"a","name":"N","root":"/srv/a","aliases":[{"id":"x","task":"Bad Task"}]}]`,

@@ -35,7 +35,8 @@ ADDRESS = re.compile(r'(?i)(://|file:|~[/\\]|(?:^|[\s(`"\'])[/\\]|[a-z]:\\|\.\.[
 PROJECT_ID = re.compile(r'[a-z0-9][a-z0-9-]{0,62}')
 TASK_SLUG = re.compile(r'[a-z0-9][a-z0-9-]{0,47}')
 MAX_PROJECTS, MAX_ALIASES, MAX_ROOT = 32, 8, 1024
-CAPABILITY_KEYS = {'id', 'name', 'workflow', 'aliases'}
+CAPABILITY_KEYS = {'id', 'name', 'workflow', 'updateLabel', 'aliases'}
+ROW_KEYS = ('id', 'name', 'root', 'workflow', 'updateLabel', 'aliases')
 
 
 def text_ok(value, limit):
@@ -69,6 +70,8 @@ def check_capabilities(entries):
         if not valid_root(root):
             raise Blocked(f"project root of {cap['id']} must be a clean absolute path without commas, quotes or control characters")
         if 'workflow' in cap and not text_ok(cap['workflow'], 560): raise Blocked(f"invalid workflow note for {cap['id']}")
+        if 'updateLabel' in cap and not text_ok(cap['updateLabel'], 40):
+            raise Blocked(f"invalid update stage label for {cap['id']}")
         aliases = cap.get('aliases', [])
         if 'aliases' in cap and (not isinstance(aliases, list) or not aliases):
             raise Blocked(f"invalid aliases for {cap['id']}")
@@ -87,6 +90,7 @@ def rows(entries):
     for root, cap in entries:
         row = {'id': cap['id'], 'name': cap['name'], 'root': root}
         if 'workflow' in cap: row['workflow'] = cap['workflow']
+        if 'updateLabel' in cap: row['updateLabel'] = cap['updateLabel']
         if cap.get('aliases'): row['aliases'] = [{'id': a['id'], 'task': a['task']} for a in cap['aliases']]
         out.append(row)
     return out

@@ -75,18 +75,20 @@ command below prints a plan; add `--apply` to write:
 
 ### The dashboard's project list
 
-An entry may carry a `dashboard` capability `{id, name, workflow?, aliases?}`. Every list
+An entry may carry a `dashboard` capability `{id, name, workflow?, updateLabel?, aliases?}`. Every list
 write also writes `<kit>/.ai-factory-state/dashboard-projects.json` (0600): the dashboard's
 projects config for the entries that have it, in list order, with `root` = the entry root;
 the file is absent when no entry has it. The kit checks the dashboard's own rules before
-writing (id and alias shape and uniqueness, name ≤ 80 and workflow ≤ 560 UTF-8 bytes
+writing (id and alias shape and uniqueness, name ≤ 80, workflow ≤ 560 and updateLabel ≤ 40 UTF-8 bytes
 without paths or URLs, ≤ 8 aliases, a clean absolute root, ≤ 32 projects); with Go present
 the bytes are also checked by the dashboard validator. A generated file edited outside the
 kit stops the write.
 
-- `kit.py project install ... --dashboard-id <id> [--dashboard-name <name>] [--dashboard-workflow <note>]`
+- `kit.py project install ... --dashboard-id <id> [--dashboard-name <name>] [--dashboard-workflow <note>] [--dashboard-update-label <label>]`
   sets the capability (the name defaults to the current one, then the entry name; the workflow
-  note, shown on the project's card, is kept unless given, and an empty value removes it);
+  note, shown on the project's card, and the Update stage label (default on the card:
+  «Розгортання»; the kit's own project uses «Оновлення kit») are kept unless given, and an
+  empty value removes them);
   `--no-dashboard` removes the capability; without either flag it is kept.
 - `kit.py project dashboard-import --root <kit> --from <projects.json>` imports a hand-kept
   dashboard config once: each row is matched to a list entry by root; an unknown root or an

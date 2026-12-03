@@ -68,6 +68,12 @@ class Parity(unittest.TestCase):
             'workflow 561': [(r, cap('alpha', workflow='w' * 561))],
             'URL in name': [(r, cap('alpha', name='see https://example.invalid'))],
             'path in workflow': [(r, cap('alpha', workflow='read /etc/passwd'))],
+            'update label': [(r, cap('alpha', updateLabel='Оновлення kit'))],
+            'update label 40': [(r, cap('alpha', updateLabel='u' * 40))],
+            'update label 41': [(r, cap('alpha', updateLabel='u' * 41))],
+            'cyrillic update label 42 bytes': [(r, cap('alpha', updateLabel='я' * 21))],
+            'blank update label': [(r, cap('alpha', updateLabel='  '))],
+            'URL in update label': [(r, cap('alpha', updateLabel='see https://x.invalid'))],
             'windows path in name': [(r, cap('alpha', name='C:\\temp'))],
             'blank name': [(r, cap('alpha', name='   '))],
             'control char in name': [(r, cap('alpha', name='a\tb'))],
@@ -144,6 +150,21 @@ class ListCommands(T.Base):
         self.blocked('install', '--project', str(self.a), '--dashboard-workflow', 'x', '--apply')  # needs the id
         self.assertEqual(before, self.gen.read_bytes())
 
+    def test_install_sets_and_clears_the_update_label(self):
+        self.install(self.a, '--dashboard-id', 'alpha', '--dashboard-update-label', 'Оновлення kit')
+        self.assertEqual('Оновлення kit', self.generated()[0]['updateLabel'])
+        DB.go_validate(CFG, self.gen.read_bytes())
+        self.assertEqual('NOOP', self.install(self.a)['status'])  # kept without the flag
+        self.install(self.a, '--dashboard-id', 'alpha', '--dashboard-name', 'Alpha')
+        self.assertEqual('Оновлення kit', self.generated()[0]['updateLabel'])  # a rename keeps it
+        self.install(self.a, '--dashboard-id', 'alpha', '--dashboard-update-label', '')
+        self.assertNotIn('updateLabel', self.generated()[0])  # an empty value clears it
+        before = self.gen.read_bytes()
+        for bad in ('x' * 41, 'see https://example.invalid'):
+            self.blocked('install', '--project', str(self.a), '--dashboard-id', 'alpha', '--dashboard-update-label', bad, '--apply')
+        self.blocked('install', '--project', str(self.a), '--dashboard-update-label', 'x', '--apply')  # needs the id
+        self.assertEqual(before, self.gen.read_bytes())
+
     def test_remove_drops_the_row(self):
         self.install(self.a, '--dashboard-id', 'alpha')
         self.install(self.b, '--dashboard-id', 'beta')
@@ -181,7 +202,8 @@ class ListCommands(T.Base):
         self.ok('install', '--project', str(self.b), '--apply')
         hand = self.cf.base / 'hand-projects.json'
         rows = [{'id': 'beta', 'name': 'Beta', 'root': str(self.b), 'aliases': [{'id': 'beta-1', 'task': 'one'}]},
-                {'id': 'alpha', 'name': 'Alpha', 'root': str(self.a), 'workflow': 'Review, then merge.'}]
+                {'id': 'alpha', 'name': 'Alpha', 'root': str(self.a), 'workflow': 'Review, then merge.',
+                 'updateLabel': 'Kit update'}]
         hand.write_text(json.dumps(rows))
         plan = self.ok('dashboard-import', '--from', str(hand))
         self.assertTrue(plan['status'].startswith('PLANNED'))

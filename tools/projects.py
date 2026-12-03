@@ -486,9 +486,11 @@ def install(root, args):
         cap = {**old, 'id': args.dashboard_id, 'name': args.dashboard_name or old.get('name') or entry['name']}
         if args.dashboard_workflow == '': cap.pop('workflow', None)
         elif args.dashboard_workflow is not None: cap['workflow'] = args.dashboard_workflow
+        if args.dashboard_update_label == '': cap.pop('updateLabel', None)
+        elif args.dashboard_update_label is not None: cap['updateLabel'] = args.dashboard_update_label
         entry['capabilities']['dashboard'] = cap
-    elif args.dashboard_name or args.dashboard_workflow is not None:
-        raise Blocked('--dashboard-name and --dashboard-workflow need --dashboard-id')
+    elif args.dashboard_name or args.dashboard_workflow is not None or args.dashboard_update_label is not None:
+        raise Blocked('--dashboard-name, --dashboard-workflow and --dashboard-update-label need --dashboard-id')
     if (args.obsidian_vault is None) != (args.obsidian_port is None):
         raise Blocked('--obsidian-vault and --obsidian-port go together')
     if args.clear_obsidian:
@@ -752,7 +754,7 @@ def dashboard_import(root, args):
     doc = json.loads(json.dumps(before))
     conflicts = []
     for row in rows:
-        if not isinstance(row, dict) or not {'id', 'name', 'root'} <= set(row) <= {'id', 'name', 'root', 'workflow', 'aliases'}:
+        if not isinstance(row, dict) or not {'id', 'name', 'root'} <= set(row) <= set(DB.ROW_KEYS):
             raise Blocked('invalid row in the projects file')
         entry = find(doc, root=Path(row['root']))
         if entry is None:
@@ -760,11 +762,11 @@ def dashboard_import(root, args):
         old = entry['capabilities'].get('dashboard')
         if old and old['id'] != row['id']:
             conflicts.append(f"{row['id']}: project already has dashboard id {old['id']}"); continue
-        entry['capabilities']['dashboard'] = {key: row[key] for key in ('id', 'name', 'workflow', 'aliases') if key in row}
+        entry['capabilities']['dashboard'] = {key: row[key] for key in DB.ROW_KEYS if key != 'root' and key in row}
     if conflicts: return {'status': 'BLOCKED', 'conflicts': conflicts}
     validate(doc)
     generated = {r['id']: r for r in DB.rows(dashboard_entries(doc))}
-    imported = {r['id']: {key: r[key] for key in ('id', 'name', 'root', 'workflow', 'aliases') if key in r} for r in rows}
+    imported = {r['id']: {key: r[key] for key in DB.ROW_KEYS if key in r} for r in rows}
     if generated != imported:
         raise Blocked('the generated projects file would not match the imported one')
     data = dashboard_bytes(doc)
@@ -1259,6 +1261,8 @@ def parser():
             d.add_argument('--no-dashboard', action='store_true', help='take the project off the dashboard')
             p.add_argument('--dashboard-name', help='dashboard display name (default: current or the entry name)')
             p.add_argument('--dashboard-workflow', help="the project's workflow note on its dashboard card (an empty value removes it)")
+            p.add_argument('--dashboard-update-label', help="the name of the Update stage on the project's card, for example "
+                           "a kit update (default on the dashboard: deployment; an empty value removes it)")
             o = p.add_mutually_exclusive_group()
             o.add_argument('--obsidian-vault', help="absolute path of the project's Obsidian vault (with --obsidian-port; kept in the list)")
             o.add_argument('--clear-obsidian', action='store_true', help='remove the Obsidian pointer from the list and the managed block')

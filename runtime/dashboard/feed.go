@@ -332,7 +332,7 @@ func (r roots) readOne(id string, now time.Time) (project, feedRecord) {
 func (r roots) readStatus(id string, now time.Time) (project, feedRecord) {
 	head := revision(r.repo(id))
 	out := base(id, projects.name(id), "Поточну задачу не підтверджено", head)
-	out.Workflow = projects.byID[id].Workflow
+	out.Workflow, out.UpdateLabel = projects.byID[id].Workflow, projects.byID[id].UpdateLabel
 	statusRaw, statusErr := fileFromFeed(r.feed, id)
 	transitionRaw, transitionErr := feedFile(r.feed, id, kindTransition)
 	f, ferr := decodeRecord(statusRaw)
@@ -358,18 +358,20 @@ func (r roots) readStatus(id string, now time.Time) (project, feedRecord) {
 			return out, feedRecord{}
 		}
 		card := f.card(head, digestBytes(statusRaw))
-		card.Workflow = out.Workflow
+		card.Workflow, card.UpdateLabel = out.Workflow, out.UpdateLabel
 		card.Transition = t.display(true)
 		return card, f
 	}
 	if content && f.Schema == feedSchema && (reason == staleRevision || reason == staleAge) {
-		return f.staleCard(head, digestBytes(statusRaw), reason, out.Workflow), f
+		card := f.staleCard(head, digestBytes(statusRaw), reason, out.Workflow)
+		card.UpdateLabel = out.UpdateLabel
+		return card, f
 	}
 	if !usable || f.Schema != feedSchema {
 		return out, feedRecord{}
 	}
 	card := f.card(head, digestBytes(statusRaw))
-	card.Workflow = out.Workflow
+	card.Workflow, card.UpdateLabel = out.Workflow, out.UpdateLabel
 	card.Provenance += " Це збережений запис без прив’язки до поточного переходу."
 	return card, f
 }

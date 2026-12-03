@@ -29,11 +29,13 @@ type projectAlias struct {
 }
 
 type projectConfig struct {
-	ID       string         `json:"id"`
-	Name     string         `json:"name"`
-	Root     string         `json:"root"`
-	Workflow string         `json:"workflow,omitempty"`
-	Aliases  []projectAlias `json:"aliases,omitempty"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Root     string `json:"root"`
+	Workflow string `json:"workflow,omitempty"`
+	// UpdateLabel names the Update stage on this project's card (for example a kit update); the UI has a default.
+	UpdateLabel string         `json:"updateLabel,omitempty"`
+	Aliases     []projectAlias `json:"aliases,omitempty"`
 }
 
 type projectRegistry struct {
@@ -49,7 +51,7 @@ var projects projectRegistry
 func (g projectRegistry) name(id string) string { return g.byID[id].Name }
 func (g projectRegistry) root(id string) string { return g.byID[id].Root }
 
-var projectConfigField = map[string]bool{"id": true, "name": true, "root": true, "workflow": true, "aliases": true, "task": true}
+var projectConfigField = map[string]bool{"id": true, "name": true, "root": true, "workflow": true, "updateLabel": true, "aliases": true, "task": true}
 
 func validRoot(root string) bool {
 	if len(root) == 0 || len(root) > maxRoot || !utf8.ValidString(root) || !filepath.IsAbs(root) ||
@@ -86,6 +88,9 @@ func newRegistry(list []projectConfig, rootsUnder string) (projectRegistry, erro
 		}
 		if p.Workflow != "" && !textOK(p.Workflow, 560, false) {
 			return g, errors.New("invalid project workflow note")
+		}
+		if p.UpdateLabel != "" && !textOK(p.UpdateLabel, 40, false) {
+			return g, errors.New("invalid project update label")
 		}
 		if len(p.Aliases) > maxAliases {
 			return g, errors.New("too many project aliases")

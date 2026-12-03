@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validSnapshot} from './status.js';
+import {stageName, validSnapshot} from './status.js';
 
 const card = (extra={}) => ({id:'a',name:'A',task:'T',state:'Unknown',revision:'Unknown',next:'',stages:[],...extra});
 
@@ -16,4 +16,13 @@ test('rejects shapes the page cannot render',()=>{
     {checkedAt:'x',projects:[card({queue:null})]}, {checkedAt:'x',projects:[card({transition:'x'})]}]) {
     assert.equal(validSnapshot(bad),false,JSON.stringify(bad));
   }
+});
+
+test('names the Update stage by project: deployment by default, the project label when set',()=>{
+  assert.equal(stageName('Update',card()),'Розгортання');
+  assert.equal(stageName('Update',card({updateLabel:'Оновлення kit'})),'Оновлення kit');
+  assert.equal(stageName('Update',card({updateLabel:'  '})),'Розгортання');
+  assert.equal(stageName('Update',card({updateLabel:7})),'Розгортання');
+  assert.equal(stageName('Plan',card({updateLabel:'Оновлення kit'})),'План');
+  assert.equal(stageName('Other',card()),'Other');
 });
