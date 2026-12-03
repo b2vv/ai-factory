@@ -61,9 +61,8 @@ func isolatedDSN(t *testing.T) string {
 	return u.String()
 }
 
-// T43 S5 enabled this executable round trip; the T43 split defers it again with the workflow rollback.
+// T43 S5 enabled this executable round trip; T44 re-enables it with the workflow rollback.
 func TestB5ExecutableRefusesUnsafeThenVerifiedRoundTrip(t *testing.T) {
-	t.Skip("DEFERRED: backups, restore and the workflow rollback moved to a separate task (T43 split, owner 2026-12-01); the operator refuses every run")
 	dsn := isolatedDSN(t)
 	ctx := context.Background()
 	pg, e := workflow.OpenPostgres(ctx, dsn)

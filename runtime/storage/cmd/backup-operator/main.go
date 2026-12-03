@@ -47,17 +47,7 @@ func secret(path string) (string, error) {
 	return strings.TrimSpace(string(b)), nil
 }
 
-// backupsEnabled stays false until backups and restore are accepted on their own task: T43 ships the
-// storage beta without them (owner decision 2026-12-01, review round 2). The code and its unit tests
-// are kept; tests switch it on explicitly.
-var backupsEnabled = false
-
-var errBackupDeferred = errors.New("backup-operator: deferred to a separate task; backups and restore are disabled in this release")
-
 func run(args []string, out io.Writer) error {
-	if !backupsEnabled {
-		return errBackupDeferred
-	}
 	fs := flag.NewFlagSet("backup-operator", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	mode := fs.String("mode", "", "create, restore or expire")
@@ -298,9 +288,6 @@ func restoreKey(digest, uri, db, collection, dsn string) (string, error) {
 func main() {
 	if e := run(os.Args[1:], os.Stdout); e != nil {
 		fmt.Fprintln(os.Stderr, e)
-		if errors.Is(e, errBackupDeferred) {
-			os.Exit(2)
-		}
 		os.Exit(1)
 	}
 }

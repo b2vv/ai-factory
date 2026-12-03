@@ -34,13 +34,16 @@ class StorageAcceptance(unittest.TestCase):
                 self.assertNotIn(word, value, key)
         self.assertTrue(b['known_limits'], 'remaining limits are disclosed')
 
-    def test_backups_are_deferred_not_claimed(self):
-        # T43 split (owner 2026-12-01): backups, restore and the workflow rollback moved to T44.
+    def test_backups_are_enabled_with_their_review_state(self):
+        # T44 (2026-12-03): backups, restore and the workflow rollback are enabled again; the block
+        # says whether their independent review is recorded or still pending, never silently FIT.
         b = self.block()
-        self.assertTrue(b['backups'].startswith('DEFERRED_TO_SEPARATE_TASK'), b['backups'])
-        self.assertTrue(any('deferred' in limit for limit in b['known_limits']))
+        self.assertTrue(b['backups'].startswith('ENABLED_T44_'), b['backups'])
+        self.assertTrue('REVIEW_PENDING' in b['backups'] or 'REVIEW_RECORDED' in b['backups'], b['backups'])
+        if 'REVIEW_PENDING' in b['backups']:
+            self.assertTrue(any('T44' in limit and 'pending' in limit for limit in b['known_limits']))
         manifest = json.loads((ROOT / 'release-manifest.json').read_text())
-        self.assertIn('deferred to a separate task', manifest['components']['storage']['activation'])
+        self.assertIn('enabled by T44', manifest['components']['storage']['activation'])
 
     def test_component_entry_agrees_with_the_block(self):
         manifest = json.loads((ROOT / 'release-manifest.json').read_text())

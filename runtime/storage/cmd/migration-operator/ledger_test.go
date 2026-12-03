@@ -13,8 +13,6 @@ import (
 // T43 S7 finding 9: the enabled workflow rollback charges the shared durable ledger like every other
 // offline writer; without the ledger in the state it refuses before touching the database.
 func TestRollbackRequiresSharedLedger(t *testing.T) {
-	rollbackEnabled = true // deferred in this release; the code is still tested
-	t.Cleanup(func() { rollbackEnabled = false })
 	state := t.TempDir()
 	ctl, err := control.Initialize(state) // control state without budget.bin
 	if err != nil {

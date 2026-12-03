@@ -37,7 +37,6 @@ func TestRestorePreflightAndDestinationBinding(t *testing.T) {
 	if dsn == "" || uri == "" {
 		t.Skip("BLOCKED: real PG and Mongo required")
 	}
-	enableBackups(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	stamp := time.Now().UnixNano()

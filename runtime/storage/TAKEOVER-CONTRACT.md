@@ -4,8 +4,8 @@ This is an owner-authorized default-off beta (owner decision 2026-12-01, task T4
 acceptance. The beta label stands on the recorded independent storage review: eight Codex rounds, the
 last with verdict FIT and no blocking findings (2026-12-01). The background worker reclaims
 the WAL automatically, backed by a durable receipt journal. Backups, restore and the
-backup-dependent workflow rollback are not part of this beta: they are deferred to a separate task
-(T44) and their operators refuse every run (exit 2). Publication does not activate real capture or
+backup-dependent workflow rollback were split off to T44 and are enabled there (2026-12-03); their
+independent review is recorded in storage_acceptance. Publication does not activate real capture or
 databases.
 
 ## Archive query and receipts
@@ -90,10 +90,22 @@ they are not the durable production cutover entry point.
 
 ## Backup and restore
 
-Deferred (owner decision 2026-12-01, T43 split): `cmd/backup-operator` and the migration-operator
-workflow rollback refuse every run with exit 2 in this release. The code below is kept and unit
-tested; the executable round trips are skipped until T44 accepts it. The description records the
-implemented behaviour for that task, not an available feature.
+Enabled by T44 (2026-12-03): `cmd/backup-operator` (create, restore, expire) and the
+migration-operator workflow rollback. Restore order, all before the first write of any kind:
+whole-snapshot verification; inspection-only adapters (no index creation, no migrations; an
+unprovisioned database is an empty destination); current authority; refusal of any project with
+archive metadata active (the logical format holds plain records only; use the coordinated recovery
+set below); empty destinations; then one shared-ledger `restore` intent for the planned rows plus a
+fixed schema allowance and the receipt-journal rewrite. Only then the archive-only marker, the
+receipt-journal reconciliation (entries of restored projects the restore does not write back
+unchanged are retired, their traffic kept in the lifetime totals), the writing adapters and the rows.
+The intent is named by the snapshot digest and both credential-free destination identities (Mongo
+scheme, hosts, database, collection; PostgreSQL host, port, database, search_path): only a rerun of
+the same snapshot into the same emptied destinations resumes or finishes it, and the server refuses
+to start while it is pending. Create refuses an existing name first and reads through
+inspection-only adapters. A workflow rollback holds a `rollback` intent across the down migration;
+the server refuses to start while it is pending, and a retry with the same verified snapshot
+finishes it when PostgreSQL shows the rollback committed, or reruns the verified rollback.
 
 `internal/backup` implements logical snapshot/restore with complete-payload SHA-256,
 version, timestamp and project authority epochs. The default CLI writes v2 framed
@@ -359,9 +371,8 @@ exclusive control-state ownership fence; unknown outcomes retain liability.
 
 Backup/restore delivery was deferred by the owner's 2026-10-31 scope decision. T43 enabled it
 on 2026-12-01, but the independent review (round 2) found open defects in restore and rollback;
-the owner then split them off (2026-12-01): backup-operator and the migration-operator workflow
-rollback refuse every run again, and their acceptance moves to T44. The code, the restore
-startup guard and the unit tests stay.
+the owner then split them off (2026-12-01) to T44, which fixed those findings and enabled both
+operators again (2026-12-03).
 No total-disk/state-loss recovery guarantee is made. Ordinary process restart,
 WAL durability, authorization, revocation and deletion barriers remain required.
 
@@ -446,7 +457,7 @@ upgrades derived schema explicitly, rebuilds the checkpoint and marks readiness
 only after required proofs. Repeating it resumes safely; an ambiguous failure
 requires inspecting current state before further action. Search-required config
 cannot complete with PG disabled. Source-only readiness is allowed only when no
-index is required. Backup-dependent destructive modes are separate explicit commands, deferred to T44 (they refuse every run).
+index is required. Backup-dependent destructive modes are separate explicit commands (T44).
 
 A live upgrade additionally requires an independently checked complete recovery
 set and isolated restore/rehearsal using exact images. The existing logical backup

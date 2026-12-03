@@ -85,7 +85,7 @@
       "dependencies": [
         "core"
       ],
-      "activation": "Default-off beta, independent review recorded: explicit optional component only; no DB/capture/hook/project activation. Automatic WAL reclaim with a durable receipt journal; backup, restore and the backup-dependent workflow rollback are deferred to a separate task and refuse every run. See runtime/storage/TAKEOVER-CONTRACT.md and storage_acceptance."
+      "activation": "Default-off beta, independent review recorded: explicit optional component only; no DB/capture/hook/project activation. Automatic WAL reclaim with a durable receipt journal; backup, restore and the backup-dependent workflow rollback enabled by T44 (offline operators). See runtime/storage/TAKEOVER-CONTRACT.md and storage_acceptance."
     },
     "capture-bridge": {
       "required": false,
@@ -1016,7 +1016,7 @@
     {
       "path": "runtime/storage/TAKEOVER-CONTRACT.md",
       "component": "storage",
-      "sha256": "f3b13ab49a3fdbd38bc091c9e15006131a9ddf21dec0bcf69200a4fa1c6cb69c"
+      "sha256": "8a8986b2e0d368ccaff066ab4d6b6a0c5becf10506063619dca3031b3650c835"
     },
     {
       "path": "runtime/storage/THIRD-PARTY/THIRD-PARTY-NOTICES.md",
@@ -1136,17 +1136,17 @@
     {
       "path": "runtime/storage/cmd/backup-operator/main.go",
       "component": "storage",
-      "sha256": "6f2c2aa8b6d300204f9a579639e3122bb7496089384afaec6e3ac55d36fae476"
+      "sha256": "36375d4be68765c31035c8d1f687dc0f8274fe84d90c0d94efe6db31c233c7bb"
     },
     {
       "path": "runtime/storage/cmd/backup-operator/main_test.go",
       "component": "storage",
-      "sha256": "a1d5ebab3c6a897dade51165d04e6490cc8e6c1cab601e1e3380e3aaff8d896f"
+      "sha256": "21ba63a08e540c6780a82b83d03fd41253204297a8039ba2a7b99e42053ec771"
     },
     {
       "path": "runtime/storage/cmd/backup-operator/restore_integration_test.go",
       "component": "storage",
-      "sha256": "e5dc8da308852a7db6b4f770b2deecdf6f5efbe805bb0d6366bbfa5fe007ea69"
+      "sha256": "6d19cd1afb80fee974f6a207876bce8c35f83b716f85a1bd99c1af5d83117fbf"
     },
     {
       "path": "runtime/storage/cmd/document-operator/main.go",
@@ -1236,22 +1236,22 @@
     {
       "path": "runtime/storage/cmd/migration-operator/archive_test.go",
       "component": "storage",
-      "sha256": "05d429f3941c102a832f13c9c7a9725433a470423856afe270f0c744f3c7068b"
+      "sha256": "5962d1a5cfcdcf2000e7f777d180da3b4c5009c80d86c0290948aaf7a1a0e7dd"
     },
     {
       "path": "runtime/storage/cmd/migration-operator/exit_test.go",
       "component": "storage",
-      "sha256": "c53e71621339c195f79d68f489db48521a82c98ed640826c5fe20682dc913a8c"
+      "sha256": "ae0aa9fc94f39e8d2ef902e93a8150854e9155353a9d30cee47710cc5a731458"
     },
     {
       "path": "runtime/storage/cmd/migration-operator/ledger_test.go",
       "component": "storage",
-      "sha256": "fde436e8de2a343d7efe8a43aa6f8cb33980b1bd3e04c22cab498f55c762c48f"
+      "sha256": "1ddea79fd31cbc21d0cd974d44532d6e6354cf14de4871459425aa57f616dd54"
     },
     {
       "path": "runtime/storage/cmd/migration-operator/main.go",
       "component": "storage",
-      "sha256": "1d03ac472262ecd0b04a5b7c05a8a5b18ed6eb102b73a988e3f84cc34385d8b8"
+      "sha256": "00ecfc4a16bc107b1df1b9430763b5516040a42510fe465e9533180bb149fa66"
     },
     {
       "path": "runtime/storage/cmd/workflow-operator/main.go",
@@ -1956,7 +1956,7 @@
     {
       "path": "runtime/storage/internal/backup/backup_integration_test.go",
       "component": "storage",
-      "sha256": "c35c41e6d0a262c15340390dc30e0ac7af157fe0b43a9a1851ef6d95966f9a09"
+      "sha256": "572dab011bc2a4dc087079156328cc10f62c725bc2053bd737b2616db7dd0cf9"
     },
     {
       "path": "runtime/storage/internal/backup/expiry.go",
@@ -2511,7 +2511,7 @@
     {
       "path": "runtime/storage/internal/maintenance/rollback_integration_test.go",
       "component": "storage",
-      "sha256": "b9f7a663b0ff154845407f3be4fe085f98ece61637fcf86ccc5aac48d020cc2e"
+      "sha256": "32ec7d19e47de362a8112eaf6be4086d1a64f276862aa833b16b709d845c2267"
     },
     {
       "path": "runtime/storage/internal/meter/meter.go",
@@ -4571,7 +4571,7 @@
     {
       "path": "tests/collection/test_storage_acceptance.py",
       "component": "core",
-      "sha256": "1323178a9274105d09ab0c8cf11084ab65c7435bb16bea81f690db09643ddd5d"
+      "sha256": "338d5dd78b418e0617fb18cafeaa3f901f1ace4b77f90945060c290e9a409d6a"
     },
     {
       "path": "tests/connect-capture/test_connect_capture.py",
@@ -4979,7 +4979,7 @@
     "activation": "DEFAULT_OFF",
     "independent_review": "RECORDED_CODEX_EIGHT_ROUNDS_FINAL_FIT_NO_BLOCKING",
     "automatic_reclaim": "IMPLEMENTED_WORKER_THRESHOLD_WITH_RECEIPT_JOURNAL",
-    "backups": "DEFERRED_TO_SEPARATE_TASK_T44",
+    "backups": "ENABLED_T44_INDEPENDENT_REVIEW_PENDING",
     "shared_accounting": "SHARED_DURABLE_LEDGER_SERVER_AND_OFFLINE_HELPERS",
     "known_limits": [
       "Synthetic and isolated-database tests only; no live-host, power-loss or replica-set evidence",
@@ -4988,7 +4988,9 @@
       "Logical-v1 live cap is not a MongoDB/PostgreSQL allocated-page quota",
       "No old-version compatibility; upgrades are coordinated cold upgrades",
       "Live upgrade rehearsal with a coordinated recovery set not performed",
-      "Backup, restore and the workflow rollback are deferred to T44; their operators refuse every run",
+      "Backup, restore and the workflow rollback (T44): independent review pending",
+      "Logical backup restore refuses projects with archive metadata active; they need the coordinated recovery set",
+      "A restore destination is identified by its credential-free endpoint, not a server-reported identity",
       "Every-writer ledger admission is partly met (owner-approved exception, T45): the drain archive intent has no recovery and schema writers apply indexes or migrations before admission",
       "Admission fills the WAL to half of its cap so a full compaction rewrite always fits"
     ],
