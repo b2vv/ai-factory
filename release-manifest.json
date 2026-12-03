@@ -1176,7 +1176,7 @@
     {
       "path": "runtime/storage/cmd/factory/main.go",
       "component": "storage",
-      "sha256": "1d079f0791506b55689492e63cfb09ed80ec470c35f448578c7b45b9523715df"
+      "sha256": "bb8d2bd665b1f83a3cf9c4eb25cb62b4a313419d4553768b6ef2dcd705102a70"
     },
     {
       "path": "runtime/storage/cmd/factory/metadata_startup_process_test.go",
@@ -1191,7 +1191,7 @@
     {
       "path": "runtime/storage/cmd/factory/restore_guard_test.go",
       "component": "storage",
-      "sha256": "61b13fa5ddb1f6256ff9935d4d1a663fd2ea28d31652bf7d3d6d601d5b954127"
+      "sha256": "6f82c745fbc0a2db21e2e1210d4c52a8da75d32a6a10991a8424948d0c7e5f4d"
     },
     {
       "path": "runtime/storage/cmd/factory/smoke_test.go",

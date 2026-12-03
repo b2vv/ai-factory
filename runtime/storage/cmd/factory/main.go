@@ -135,6 +135,13 @@ func run() error {
 		if cfg.MongoEnabled {
 			return errors.New("archive startup refused while control authority is blocked")
 		}
+		// T44 review N4: opening PostgreSQL applies up-migrations; check for unfinished offline
+		// maintenance even though the blocked state does not attach the ledger.
+		if cfg.PostgresEnabled {
+			if err = refuseMaintenanceWhileBlocked(*state); err != nil {
+				return err
+			}
+		}
 	}
 
 	metadataActive := false
@@ -570,4 +577,20 @@ func refuseIncompleteMaintenance(l *budget.Ledger) error {
 		}
 	}
 	return nil
+}
+
+// refuseMaintenanceWhileBlocked reads the accounting ledger (without attaching it) when control
+// authority is blocked, and refuses start-up on a pending restore or rollback intent or an unreadable
+// ledger. A state without a ledger has no maintenance intent.
+func refuseMaintenanceWhileBlocked(state string) error {
+	path := filepath.Join(state, "budget.bin")
+	if _, err := os.Lstat(path); os.IsNotExist(err) {
+		return nil
+	}
+	l, err := budget.Open(path, nil)
+	if err != nil {
+		return fmt.Errorf("workflow startup refused while control authority is blocked: accounting ledger unreadable: %w", err)
+	}
+	defer l.Close()
+	return refuseIncompleteMaintenance(l)
 }
