@@ -198,3 +198,39 @@ func TestRegisteredGeneratedFileAndStagingRemainBilledAfterRestart(t *testing.T)
 		t.Fatal(e)
 	}
 }
+
+// T44 review N1: a resumed operation must still fit its reservation and the current measurement.
+func TestResumeCoveringRechecksPlanAndPolicy(t *testing.T) {
+	var used int64
+	free := int64(1 << 40)
+	path := filepath.Join(t.TempDir(), "budget.bin")
+	l, e := Initialize(path, Policy{LiveCap: FileBytes + 1000, Headroom: 100}, func() (Sample, error) {
+		return Sample{Components: map[string]int64{"local": used}, Free: free}, nil
+	})
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer l.Close()
+	intent := Evidence{Kind: "restore", KeyHash: "k"}
+	if e = l.Reserve(intent, 500); e != nil {
+		t.Fatal(e)
+	}
+	if e = l.ResumeCovering(intent, 500); e != nil {
+		t.Fatal("covered resume", e)
+	}
+	if e = l.ResumeCovering(Evidence{Kind: "restore", KeyHash: "other"}, 1); !errors.Is(e, ErrBlocked) {
+		t.Fatal("other intent", e)
+	}
+	if e = l.ResumeCovering(intent, 501); !errors.Is(e, ErrCapacity) {
+		t.Fatal("plan larger than the reservation", e)
+	}
+	free = 300 // disk filled up while offline: 500 more bytes would cross the 100-byte floor
+	if e = l.ResumeCovering(intent, 500); !errors.Is(e, ErrCapacity) {
+		t.Fatal("free-space floor ignored on resume", e)
+	}
+	free = 1 << 40
+	used = 600 // other growth: 500 more bytes would pass the live cap
+	if e = l.ResumeCovering(intent, 500); !errors.Is(e, ErrCapacity) {
+		t.Fatal("live cap ignored on resume", e)
+	}
+}

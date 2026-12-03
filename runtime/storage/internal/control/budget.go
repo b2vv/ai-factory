@@ -130,7 +130,9 @@ func (d *Durable) ReserveRestoreBytes(cost int64) error {
 	}
 	evidence := budget.Evidence{Kind: "restore", KeyHash: key}
 	if p := d.budget.Snapshot().Pending; len(p) > 0 {
-		if e := d.budget.Resume(evidence); e != nil {
+		// T44 review N1: a resumed restore restarts into emptied destinations; its whole plan must
+		// still fit the surviving reservation and the current measurement.
+		if e := d.budget.ResumeCovering(evidence, cost); e != nil {
 			return fmt.Errorf("%w: %v", ErrCapacity, e)
 		}
 		d.externalActive = true

@@ -2016,12 +2016,12 @@
     {
       "path": "runtime/storage/internal/budget/ledger.go",
       "component": "storage",
-      "sha256": "cabb31eeba0a5df475fcb858c588023a3105627058cc02194632a40f48ddbc6f"
+      "sha256": "8631dbe84f161a1dfd230f4bedf5c4f92c6ece85f9fe55017fa4ee2b8edf1260"
     },
     {
       "path": "runtime/storage/internal/budget/ledger_test.go",
       "component": "storage",
-      "sha256": "a08236f58f5a21f3d59064e25658116eae749e424a885d059fcd6c7477c5391d"
+      "sha256": "eda8d8c12e9cc143ec5f7ccddde988a5a65ece5ba3bc308288ef7e6df95271fd"
     },
     {
       "path": "runtime/storage/internal/budget/local.go",
@@ -2166,7 +2166,7 @@
     {
       "path": "runtime/storage/internal/control/budget.go",
       "component": "storage",
-      "sha256": "483515716c1dea09d97e071439b7f99469e4ea922812f8f1a2aee52144c3d1bc"
+      "sha256": "68a477cd698dcc67ca79e0e92352c196d80a23966e6d9ecec87413624c110523"
     },
     {
       "path": "runtime/storage/internal/control/control.go",

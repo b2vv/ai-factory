@@ -229,6 +229,34 @@ func (l *Ledger) Reserve(evidence Evidence, growth int64) error {
 	return l.persist(next)
 }
 
+// ResumeCovering resumes the one pending intent like Resume, but only when it holds at least need
+// bytes and the current measurement still admits need under the policy, exactly as a fresh Reserve
+// would. A retry that restarts an operation (a restore into emptied destinations) uses it, so time
+// spent offline cannot let the retry write past the cap or the free-space floor (T44 review N1).
+func (l *Ledger) ResumeCovering(evidence Evidence, need int64) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.poisoned || len(l.state.Pending) != 1 || l.state.Pending[0].Evidence != evidence {
+		return ErrBlocked
+	}
+	if need < 0 || need > l.state.Pending[0].Bytes {
+		return ErrCapacity
+	}
+	next, snap, e := l.refreshed()
+	if e != nil {
+		return e
+	}
+	used, e := sum(next.Components)
+	if e != nil {
+		return e
+	}
+	p := next.Policy
+	if used > p.LiveCap || need > p.LiveCap-used || snap.Free < p.Headroom || need > snap.Free-p.Headroom {
+		return ErrCapacity
+	}
+	return nil
+}
+
 // Finish is called only after the operation's durable success has been verified.
 // A measurement or persistence failure retains the intent and refuses new writes.
 func (l *Ledger) Finish() error {
