@@ -190,3 +190,28 @@ func TestPrepareRestoreReservesWithoutWriting(t *testing.T) {
 		t.Fatal("restore intent not finished", p)
 	}
 }
+
+// T44 S5: ForEachRestored reports, for both formats, the projects and records a restore writes.
+func TestForEachRestoredListsWhatARestoreWrites(t *testing.T) {
+	d, op := streamControl(t)
+	source, tasks := archive.NewMemStore(), newSnapshotFake()
+	r := archive.Record{Project: "p", Provider: "synthetic", SourceInstance: "fixture", SessionID: "s", MessageID: "m", ConsentEpoch: 1, Text: "synthetic"}
+	source.Put(r)
+	var v1, v2 bytes.Buffer
+	if e := Create(d, op, source, tasks, []string{"p"}, &v1); e != nil {
+		t.Fatal(e)
+	}
+	if e := CreateStream(d, op, source, tasks, []string{"p"}, &v2); e != nil {
+		t.Fatal(e)
+	}
+	for name, raw := range map[string][]byte{"v1": v1.Bytes(), "v2": v2.Bytes()} {
+		var projects []string
+		var records []archive.Record
+		if e := ForEachRestored(d, bytes.NewReader(raw), time.Now(), func(id string) { projects = append(projects, id) }, func(x archive.Record) { records = append(records, x) }); e != nil {
+			t.Fatal(name, e)
+		}
+		if len(projects) != 1 || projects[0] != "p" || len(records) != 1 || records[0] != r {
+			t.Fatal(name, projects, records)
+		}
+	}
+}

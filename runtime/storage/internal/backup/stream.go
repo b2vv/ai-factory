@@ -391,6 +391,52 @@ func restoreFile(d *control.Durable, actor registry.Principal, a archive.Store, 
 	return result, e
 }
 
+// ForEachRestored calls project for every project a restore of input writes and record for every
+// archive record it writes (retention applied), without touching any database, and leaves input at
+// its start. The operator uses it to reconcile the receipt journal with the restore (T44 S5).
+func ForEachRestored(d *control.Durable, input io.ReadSeeker, now time.Time, project func(string), record func(archive.Record)) error {
+	if _, e := input.Seek(0, io.SeekStart); e != nil {
+		return e
+	}
+	keep := func(r archive.Record) {
+		if len(d.Retention().Restore([]archive.Record{r}, "capture")) != 0 {
+			record(r)
+		}
+	}
+	if isStream(bufio.NewReader(input)) {
+		if _, e := input.Seek(0, io.SeekStart); e != nil {
+			return e
+		}
+		if _, e := walkStream(input, now, false, func(f streamFrame) error {
+			switch f.Kind {
+			case "project":
+				project(f.Project.ID)
+			case "record":
+				keep(*f.Record)
+			}
+			return nil
+		}); e != nil {
+			return e
+		}
+	} else {
+		if _, e := input.Seek(0, io.SeekStart); e != nil {
+			return e
+		}
+		snap, e := readSnapshot(input, now, false)
+		if e != nil {
+			return e
+		}
+		for _, item := range snap.Projects {
+			project(item.ID)
+			for _, r := range item.Archive {
+				keep(r)
+			}
+		}
+	}
+	_, e := input.Seek(0, io.SeekStart)
+	return e
+}
+
 // ReadWorkflowSnapshot verifies either format but retains only bounded workflow
 // metadata for B5. Large archive payloads need not be materialized for PG rollback.
 func ReadWorkflowSnapshot(input io.Reader, now time.Time) (Snapshot, error) {

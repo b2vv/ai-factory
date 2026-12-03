@@ -537,6 +537,13 @@ func (j *receiptJournal) erase(project string, liveRecords, liveBytes int64, res
 		pending = append(pending, project)
 	}
 	sort.Strings(pending)
+	return j.rewrite(records, bytesTotal, pending, keep, reserve)
+}
+
+// rewrite replaces the journal with totals, pending projects and keep, crash-safely: the new journal
+// and its pending commit are durable before either replaces the current pair. reserve is called with
+// the bytes the rewrite needs before any write.
+func (j *receiptJournal) rewrite(records, bytesTotal int64, pending []string, keep []journalEntry, reserve func(int64) error) error {
 	frames := []journalEntry{{Kind: "header", Coverage: j.coverage}, {Kind: "totals", ErasedRecords: records, ErasedBytes: bytesTotal, Pending: pending}}
 	content := append([]byte{}, journalMagic...)
 	for _, e := range append(frames, keep...) {
@@ -554,27 +561,27 @@ func (j *receiptJournal) erase(project string, liveRecords, liveBytes int64, res
 	}
 	// New journal and its pending commit are durable before either replaces the current pair.
 	if err := writeSynced(j.path+".tmp", content); err != nil {
-		j.broken = errJournal("erase failed: %v", err)
+		j.broken = errJournal("rewrite failed: %v", err)
 		return j.broken
 	}
 	if err := j.writeCommit(j.commitPath+".next", content); err != nil {
-		j.broken = errJournal("erase failed: %v", err)
+		j.broken = errJournal("rewrite failed: %v", err)
 		return j.broken
 	}
 	if err := os.Rename(j.path+".tmp", j.path); err != nil {
-		j.broken = errJournal("erase failed: %v", err)
+		j.broken = errJournal("rewrite failed: %v", err)
 		return j.broken
 	}
 	if err := syncDir(j.dir); err != nil {
-		j.broken = errJournal("erase failed: %v", err)
+		j.broken = errJournal("rewrite failed: %v", err)
 		return j.broken
 	}
 	if err := os.Rename(j.commitPath+".next", j.commitPath); err != nil {
-		j.broken = errJournal("erase failed: %v", err)
+		j.broken = errJournal("rewrite failed: %v", err)
 		return j.broken
 	}
 	if err := syncDir(j.dir); err != nil {
-		j.broken = errJournal("erase failed: %v", err)
+		j.broken = errJournal("rewrite failed: %v", err)
 		return j.broken
 	}
 	j.entries, j.order = map[string]journalEntry{}, nil
@@ -591,6 +598,79 @@ func (j *receiptJournal) erase(project string, liveRecords, liveBytes int64, res
 		return j.broken
 	}
 	return nil
+}
+
+// retire drops the entries drop selects and moves their records and bytes into the erased totals, so
+// lifetime traffic never decreases (T44 S5). Nothing is written when nothing is dropped.
+func (j *receiptJournal) retire(drop func(journalEntry) bool, reserve func(int64) error) (int, error) {
+	if j.broken != nil {
+		return 0, j.broken
+	}
+	records, bytesTotal := j.erasedRecords, j.erasedBytes
+	var keep []journalEntry
+	for _, k := range j.order {
+		e := j.entries[k]
+		if drop(e) {
+			records++
+			bytesTotal += e.Bytes
+			continue
+		}
+		keep = append(keep, e)
+	}
+	retired := len(j.order) - len(keep)
+	if retired == 0 {
+		return 0, nil
+	}
+	pending := []string{}
+	for p := range j.pending {
+		pending = append(pending, p)
+	}
+	sort.Strings(pending)
+	return retired, j.rewrite(records, bytesTotal, pending, keep, reserve)
+}
+
+// ReceiptDigest is the identity key and payload digest a receipt-journal entry holds for r.
+func ReceiptDigest(r archive.Record) (key, payload string) {
+	sum, _ := recordSHA256(r)
+	return archive.IdentityKey(r), sum
+}
+
+// JournalRewriteBytes bounds the extra bytes retiring entries can need: a staged copy no larger than
+// the current journal and two commit files. Zero when there is no journal.
+func JournalRewriteBytes(walDir string) (int64, error) {
+	st, err := os.Stat(journalPathFor(walDir))
+	if os.IsNotExist(err) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return st.Size() + 2*journalCommitBytes, nil
+}
+
+// RetireForRestore reconciles the receipt journal with a backup restore (T44 S5, review round 2,
+// finding 4). Every entry of a restored project whose identity the restore does not write with the
+// same payload describes a record lost with the database: it is retired and its traffic carried into
+// the erased totals. keep maps identity key to payload digest (see ReceiptDigest). Call it offline,
+// under the control lock and the restore intent (whose allowance covers JournalRewriteBytes), before
+// the restore intent is released.
+func RetireForRestore(walDir string, projects map[string]bool, keep map[string]string) (int, error) {
+	if _, err := os.Stat(journalPathFor(walDir)); os.IsNotExist(err) {
+		return 0, nil
+	} else if err != nil {
+		return 0, err
+	}
+	j, err := openReceiptJournal(walDir, true)
+	if err != nil {
+		return 0, err
+	}
+	defer j.close()
+	return j.retire(func(e journalEntry) bool {
+		if !projects[e.Project] {
+			return false
+		}
+		return keep[archive.IdentityKey(e.identity())] != e.PayloadSHA256
+	}, func(int64) error { return nil })
 }
 
 func discardStaging(dir string, paths ...string) error {

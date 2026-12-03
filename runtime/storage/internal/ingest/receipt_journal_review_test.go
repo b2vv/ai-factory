@@ -755,3 +755,65 @@ func TestArchiveOnlyWitnessBeforeFirstReclaim(t *testing.T) {
 		t.Fatal("an unknown identity was accepted without the archive after a restore")
 	}
 }
+
+// T44 S5 (review round 2, finding 4): a restore from an older backup retires the journal entries of
+// restored projects that the backup does not hold (records lost with the database), keeps the ones
+// it restores unchanged, leaves other projects alone, and never lowers lifetime traffic: neither at
+// once nor after the retired identity is accepted again with a smaller payload and reclaimed.
+func TestRetireForRestoreKeepsLifetimeTraffic(t *testing.T) {
+	d, s, cfg, u := journalFixture(t)
+	i, e := Open(d, cfg, s)
+	if e != nil {
+		t.Fatal(e)
+	}
+	backed := archive.Record{Project: "p", SessionID: "s", MessageID: "backed", Text: "in the backup"}
+	lost := archive.Record{Project: "p", SessionID: "s", MessageID: "lost", Text: strings.Repeat("after the backup ", 64)}
+	other := archive.Record{Project: "q", SessionID: "s", MessageID: "other", Text: "other project"}
+	acceptDrainReclaim(t, i, u, backed, lost, other)
+	before, e := i.Progress()
+	if e != nil {
+		t.Fatal(e)
+	}
+	i.Close()
+	// The database is lost and the backup (holding only backed) restored.
+	s.Purge("p", "")
+	if e = MarkArchiveOnlyWrites(d); e != nil {
+		t.Fatal(e)
+	}
+	k, sum := ReceiptDigest(backed)
+	n, e := RetireForRestore(d, map[string]bool{"p": true}, map[string]string{k: sum})
+	if e != nil || n != 1 {
+		t.Fatal("retired", n, e)
+	}
+	if n, e = RetireForRestore(d, map[string]bool{"p": true}, map[string]string{k: sum}); e != nil || n != 0 {
+		t.Fatal("a repeated reconciliation changed the journal", n, e)
+	}
+	if e = s.Put(backed); e != nil {
+		t.Fatal(e)
+	}
+	if i, e = Open(d, cfg, s); e != nil {
+		t.Fatal(e)
+	}
+	defer i.Close()
+	check := func(step string) {
+		t.Helper()
+		p, e := i.Progress()
+		if e != nil || p.LifetimeRecords < before.LifetimeRecords || p.LifetimeBytes < before.LifetimeBytes {
+			t.Fatalf("%s: %+v %v (at least %d records, %d bytes)", step, p, e, before.LifetimeRecords, before.LifetimeBytes)
+		}
+	}
+	check("after the reconciliation")
+	// With the archive down, the retired identity is no longer reported committed.
+	s.SetAvailable(false)
+	if _, e = i.Accept(archive.IdentityKey(lost), lost, u); e == nil {
+		t.Fatal("a retired journal entry still deduplicated during an outage")
+	}
+	if rc, e := i.Accept(archive.IdentityKey(other), other, u); e != nil || !rc.Duplicate {
+		t.Fatal("another project's entry was retired", rc, e)
+	}
+	s.SetAvailable(true)
+	smaller := lost
+	smaller.Text = "small"
+	acceptDrainReclaim(t, i, u, smaller)
+	check("after the lost identity is accepted again, smaller, and reclaimed")
+}

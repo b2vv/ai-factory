@@ -1136,7 +1136,7 @@
     {
       "path": "runtime/storage/cmd/backup-operator/main.go",
       "component": "storage",
-      "sha256": "b35b830a3021413b1d1d45b63adf6082950462769bcc5ff49a45bbeb73d896fc"
+      "sha256": "6f2c2aa8b6d300204f9a579639e3122bb7496089384afaec6e3ac55d36fae476"
     },
     {
       "path": "runtime/storage/cmd/backup-operator/main_test.go",
@@ -1986,7 +1986,7 @@
     {
       "path": "runtime/storage/internal/backup/restore_review_test.go",
       "component": "storage",
-      "sha256": "79d4735e16a922c79e884807ee47a9c13c3895f35bc360a70e090d6d36f8ad78"
+      "sha256": "2982af3bbb4d6cac343a86b8ed4c8c0471af464e86eaa10b0f38f6aafffb5c3f"
     },
     {
       "path": "runtime/storage/internal/backup/rollback_sources.go",
@@ -1996,7 +1996,7 @@
     {
       "path": "runtime/storage/internal/backup/stream.go",
       "component": "storage",
-      "sha256": "82c757be02f59a6641fbbd927ed42a3b8c673d8f56b4af1ac8c8d896a60b81d7"
+      "sha256": "748ef163c298f01cad53315ae73528c9207f6cf5da4cc819393baa80982e4725"
     },
     {
       "path": "runtime/storage/internal/backup/stream_test.go",
@@ -2386,12 +2386,12 @@
     {
       "path": "runtime/storage/internal/ingest/receipt_journal.go",
       "component": "storage",
-      "sha256": "5fe65e7ac5975335aefdf2a9177a42acc805272856d182b1bda87253378faf4d"
+      "sha256": "6190170b72bc644986b3dcaea3115cd541dc48ce7d2daf5bc090c5d6ca822ddf"
     },
     {
       "path": "runtime/storage/internal/ingest/receipt_journal_review_test.go",
       "component": "storage",
-      "sha256": "b0a1a731fe2e713af5cd0d359cd75672e10bb612517f05cba3f6c5fc3ab9b07c"
+      "sha256": "37f5d359ce848bf2545cb3095d735e969555b16e5094d3c6a8d73de450b47127"
     },
     {
       "path": "runtime/storage/internal/ingest/receipt_journal_test.go",

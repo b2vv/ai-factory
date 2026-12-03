@@ -188,13 +188,32 @@ func run(args []string, out io.Writer) error {
 	if e != nil {
 		return fmt.Errorf("workflow unavailable")
 	}
-	if e = backup.PrepareRestoreFile(d, op, inspectArchive{env.Mongo}, inspectWorkflow{env.Postgres, provisioned}, input, time.Now(), backup.RestoreSchemaAllowance); e != nil {
+	walDir := filepath.Join(*state, "ingest", "wal")
+	journalGrowth, e := ingest.JournalRewriteBytes(walDir)
+	if e != nil {
+		return e
+	}
+	if e = backup.PrepareRestoreFile(d, op, inspectArchive{env.Mongo}, inspectWorkflow{env.Postgres, provisioned}, input, time.Now(), backup.RestoreSchemaAllowance+journalGrowth); e != nil {
 		json.NewEncoder(out).Encode(map[string]any{"status": "refused_before_any_write"})
 		return fmt.Errorf("restore refused before any database change: %w", e)
 	}
 	// T43 S7: archive writes outside the intake end receipt-journal absence inference.
-	if e = ingest.MarkArchiveOnlyWrites(filepath.Join(*state, "ingest", "wal")); e != nil {
+	if e = ingest.MarkArchiveOnlyWrites(walDir); e != nil {
 		return e
+	}
+	// T44 S5 (review round 2, finding 4): the destinations are empty, so every receipt-journal entry
+	// of a restored project describes a record lost with the database. Retire those the restore does
+	// not write back unchanged, carrying their traffic into the lifetime totals, before the restore
+	// intent can be released. A rerun finds nothing more to retire.
+	projectSet, keep := map[string]bool{}, map[string]string{}
+	if e = backup.ForEachRestored(d, input, time.Now(), func(id string) { projectSet[id] = true }, func(r archive.Record) {
+		k, sum := ingest.ReceiptDigest(r)
+		keep[k] = sum
+	}); e != nil {
+		return e
+	}
+	if _, e = ingest.RetireForRestore(walDir, projectSet, keep); e != nil {
+		return fmt.Errorf("receipt journal reconciliation failed; keep target offline: %w", e)
 	}
 	a, e := archive.OpenMongo(ctx, uri, *db, *collection)
 	if e != nil {
