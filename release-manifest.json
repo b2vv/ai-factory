@@ -2361,7 +2361,7 @@
     {
       "path": "runtime/storage/internal/ingest/ingest.go",
       "component": "storage",
-      "sha256": "b56d2d239c7c33633f62ae02908c871e33c237f020ba2fc7db51d0a64d4c080c"
+      "sha256": "58d730c72e76b4cf516c7ed6c7608d5bd2ff9684d6c3b6ea71fb8ec98ea0921c"
     },
     {
       "path": "runtime/storage/internal/ingest/ingest_integration_test.go",
@@ -2386,7 +2386,7 @@
     {
       "path": "runtime/storage/internal/ingest/receipt_journal_review_test.go",
       "component": "storage",
-      "sha256": "0f1cfa7391f5b7081146b0d9a6f46af72b9dbb59b79a4956a947d9cf545fff7c"
+      "sha256": "b0a1a731fe2e713af5cd0d359cd75672e10bb612517f05cba3f6c5fc3ab9b07c"
     },
     {
       "path": "runtime/storage/internal/ingest/receipt_journal_test.go",

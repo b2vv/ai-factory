@@ -720,3 +720,38 @@ func TestFailedJournalCreationHoldsTheIntent(t *testing.T) {
 		t.Fatal("intent released after a failed journal creation", e, l.Snapshot().Pending)
 	}
 }
+
+// T44 S1 (review round 2, finding 3): before the intake has ever reclaimed, the archive-only witness
+// still makes a restored identity authoritative: a conflicting replay is a conflict with the archive
+// up and is refused with it down.
+func TestArchiveOnlyWitnessBeforeFirstReclaim(t *testing.T) {
+	d, s, cfg, u := journalFixture(t)
+	if e := MarkArchiveOnlyWrites(d); e != nil {
+		t.Fatal(e)
+	}
+	restored := archive.Record{Project: "p", SessionID: "s", MessageID: "restored", Text: "from backup"}
+	if e := s.Put(restored); e != nil {
+		t.Fatal(e)
+	}
+	i, e := Open(d, cfg, s)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer i.Close()
+	c := restored
+	c.Text = "conflicting replay"
+	if _, e = i.Accept(archive.IdentityKey(c), c, u); !errors.Is(e, wal.ErrKeyConflict) {
+		t.Fatal("conflicting replay of a restored identity not refused as a conflict:", e)
+	}
+	if rc, e := i.Accept(archive.IdentityKey(restored), restored, u); e != nil || !rc.Duplicate {
+		t.Fatal("identical replay of a restored identity:", rc, e)
+	}
+	s.SetAvailable(false)
+	if _, e = i.Accept(archive.IdentityKey(c), c, u); e == nil {
+		t.Fatal("a restored identity was accepted while the archive was down")
+	}
+	fresh := archive.Record{Project: "p", SessionID: "s", MessageID: "new"}
+	if _, e = i.Accept(archive.IdentityKey(fresh), fresh, u); e == nil {
+		t.Fatal("an unknown identity was accepted without the archive after a restore")
+	}
+}

@@ -272,7 +272,8 @@ func (i *Ingestor) Accept(key string, r archive.Record, usage config.Usage) (wal
 	}
 	// Reclaimed identities remain authoritative in the archive. Lookup errors are
 	// not absence: fail closed before accepting a potentially conflicting replay.
-	if i.hasReclaimed {
+	// T44 S1: so do identities a backup restore wrote, even before the intake's first reclaim.
+	if i.hasReclaimed || i.journal.archiveOnly {
 		if stored, found, e := i.store.Lookup(r); e != nil {
 			// T43: the archive is unreachable. The receipt journal holds every identity a reclaim
 			// dropped; it answers when it covers every reclaim, else fail closed as before.
