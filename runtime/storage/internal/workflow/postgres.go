@@ -85,6 +85,10 @@ func openPostgres(ctx context.Context, dsn string, applyMigrations bool) (*PGSto
 	return s, nil
 }
 
+// Migrate applies the embedded migrations on a store opened for maintenance, after the caller has
+// checked which destination the connection resolves to (T44 review round 2).
+func (s *PGStore) Migrate(ctx context.Context) error { return s.migrate(ctx) }
+
 // migrate applies embedded SQL migrations in lexical order, each once, tracked in a
 // schema_migrations table inside a transaction.
 func (s *PGStore) migrate(ctx context.Context) error {

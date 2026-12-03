@@ -1016,7 +1016,7 @@
     {
       "path": "runtime/storage/TAKEOVER-CONTRACT.md",
       "component": "storage",
-      "sha256": "8a8986b2e0d368ccaff066ab4d6b6a0c5becf10506063619dca3031b3650c835"
+      "sha256": "f305276a623ea5397c03017f9cd27990ab0599e5b23b5f5029d767a40ee84181"
     },
     {
       "path": "runtime/storage/THIRD-PARTY/THIRD-PARTY-NOTICES.md",
@@ -1136,17 +1136,17 @@
     {
       "path": "runtime/storage/cmd/backup-operator/main.go",
       "component": "storage",
-      "sha256": "0d0cddedec522212d3915e8ea9244b03e93b3e850bc004ec09117a7ae0b4e938"
+      "sha256": "4fe6764a306c6b20aa6d0bdb07875fa23f7f5509e99c4a1cb54e66ab44ea1a2e"
     },
     {
       "path": "runtime/storage/cmd/backup-operator/main_test.go",
       "component": "storage",
-      "sha256": "69b25be4f9144306cd75aab09d6bac10f66c8797089d81a6df1a298a6566df52"
+      "sha256": "c53d69dfbdc4dae3555b21e2fb4e6838cf39574f90557d57088f14807147b8b0"
     },
     {
       "path": "runtime/storage/cmd/backup-operator/restore_integration_test.go",
       "component": "storage",
-      "sha256": "3bb760658e7e2cc4b90f8485ade2e0815e3d20b2e04a92abc0a491195c88a928"
+      "sha256": "cbc5bcc92fa82dd24582a921c3a10f92f740aff9c79518b745c04ccf75b87d62"
     },
     {
       "path": "runtime/storage/cmd/document-operator/main.go",
@@ -1251,7 +1251,7 @@
     {
       "path": "runtime/storage/cmd/migration-operator/main.go",
       "component": "storage",
-      "sha256": "00ecfc4a16bc107b1df1b9430763b5516040a42510fe465e9533180bb149fa66"
+      "sha256": "ec2ad25853aab99cefb34c645c205e6b147e1785c8de8f1675e27c772570d0b2"
     },
     {
       "path": "runtime/storage/cmd/workflow-operator/main.go",
@@ -1876,7 +1876,7 @@
     {
       "path": "runtime/storage/internal/archive/mongo_window.go",
       "component": "storage",
-      "sha256": "bd21de6ef8df14f0c8b99006ff6a8e2e3121282ca91373233e37e3dfd47eaf98"
+      "sha256": "d93d1392309c6113d77604923e6d85558f24ad03e4ed985d18b8ab013e1054a0"
     },
     {
       "path": "runtime/storage/internal/archive/normalization_test.go",
@@ -1951,7 +1951,7 @@
     {
       "path": "runtime/storage/internal/backup/backup.go",
       "component": "storage",
-      "sha256": "8e6b75c75cddb129c1501c5ed387b9f03503403867b1b99a32864a3a4c841279"
+      "sha256": "24feded84cea8a6b48bcdf66e0f3627388a6c213c9a573abdac8039ce222f7d4"
     },
     {
       "path": "runtime/storage/internal/backup/backup_integration_test.go",
@@ -1986,7 +1986,7 @@
     {
       "path": "runtime/storage/internal/backup/restore_review_test.go",
       "component": "storage",
-      "sha256": "2982af3bbb4d6cac343a86b8ed4c8c0471af464e86eaa10b0f38f6aafffb5c3f"
+      "sha256": "04cb1bd8f95c68e9f917551d4f1d9fce783712ebbc05e17c3045a5b8afb98381"
     },
     {
       "path": "runtime/storage/internal/backup/rollback_sources.go",
@@ -1996,7 +1996,7 @@
     {
       "path": "runtime/storage/internal/backup/stream.go",
       "component": "storage",
-      "sha256": "748ef163c298f01cad53315ae73528c9207f6cf5da4cc819393baa80982e4725"
+      "sha256": "811ea07c1c230145f5bcb0e5d99fcf3b786a221d36477b018495e344c9f00b67"
     },
     {
       "path": "runtime/storage/internal/backup/stream_test.go",
@@ -2386,12 +2386,12 @@
     {
       "path": "runtime/storage/internal/ingest/receipt_journal.go",
       "component": "storage",
-      "sha256": "195ceb63222fcc1ad6a0fabb1df9c76d3d5be83bcde9beed36835ca85ac0759e"
+      "sha256": "6a2b73cf10faf0c363897d546c44b0b838755b8ee21ba94c692b2386398c573e"
     },
     {
       "path": "runtime/storage/internal/ingest/receipt_journal_review_test.go",
       "component": "storage",
-      "sha256": "6bbb2986514c160bc2ae4adfa36f12a39e4af19fffa2ebd7fb461b96c236d4a9"
+      "sha256": "21e923ffe6054de1f0cf657ca8152a527f37b135ac98637470af48e2b5159396"
     },
     {
       "path": "runtime/storage/internal/ingest/receipt_journal_test.go",
@@ -2871,7 +2871,7 @@
     {
       "path": "runtime/storage/internal/workflow/postgres.go",
       "component": "storage",
-      "sha256": "0f1719b3183c62c0f56ae3dbf7aae7b9ef813857f9fe9d5f888a2ea5ad90f573"
+      "sha256": "ef0df518e2485b3d5ed9ac3e79fb85150d73a7beed14f6c1f75752ca87f9d55d"
     },
     {
       "path": "runtime/storage/internal/workflow/postgres_integration_test.go",
@@ -2881,7 +2881,12 @@
     {
       "path": "runtime/storage/internal/workflow/rollback.go",
       "component": "storage",
-      "sha256": "425362dcdcd5c70b7fd9b4bcf30cbcb1fe74ebac47af34cf7296f99686e0387c"
+      "sha256": "3d4b98a4d4279c32ee5ed5cadd74a79c66cc67d9dd034107913a5aab48ed4209"
+    },
+    {
+      "path": "runtime/storage/internal/workflow/rollback_applied_integration_test.go",
+      "component": "storage",
+      "sha256": "5e4bd08e380997387aebe6a34e9a86acc2f116c88373665f7dea64062a509725"
     },
     {
       "path": "runtime/storage/internal/workflow/rollback_index.go",
@@ -2891,7 +2896,12 @@
     {
       "path": "runtime/storage/internal/workflow/snapshot.go",
       "component": "storage",
-      "sha256": "06932f16a2622077bc848fa64bde8f2fe3b39b507269684e6448799b6836fb04"
+      "sha256": "1df63a1d9fd1295acd0ab8321f935f4d27bc061231fdb208399b2db3bb193392"
+    },
+    {
+      "path": "runtime/storage/internal/workflow/single_host_test.go",
+      "component": "storage",
+      "sha256": "35fad71b580e98510ad24b1ec08a8358f3e95f35eea3c1af846beb9273165860"
     },
     {
       "path": "runtime/storage/internal/workflow/workflow.go",
@@ -4989,13 +4999,14 @@
     "known_limits": [
       "Synthetic and isolated-database tests only; no live-host, power-loss or replica-set evidence",
       "Receipts reclaimed by an alpha reclaim before the receipt journal existed keep the archive-only fallback",
-      "Receipt journal is append-only, charged to the budget and pruned only on project purge",
+      "Receipt journal is append-only, charged to the budget, pruned on project purge and reconciled on restore",
       "Logical-v1 live cap is not a MongoDB/PostgreSQL allocated-page quota",
       "No old-version compatibility; upgrades are coordinated cold upgrades",
       "Live upgrade rehearsal with a coordinated recovery set not performed",
       "Backup, restore and the workflow rollback (T44): independent review pending",
       "Logical backup restore refuses projects with archive metadata active; they need the coordinated recovery set",
-      "A restore destination is identified by its credential-free endpoint, not a server-reported identity",
+      "A restore or rollback destination is identified by its endpoint and the PostgreSQL session settings it resolves to, not by a cluster system identifier",
+      "A restore retiring a receipt whose frame survives an interrupted reclaim compaction can count that traffic twice in the lifetime totals (never fewer)",
       "Every-writer ledger admission is partly met (owner-approved exception, T45): the drain archive intent has no recovery and schema writers apply indexes or migrations before admission",
       "Admission fills the WAL to half of its cap so a full compaction rewrite always fits"
     ],

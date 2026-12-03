@@ -635,6 +635,15 @@ func ReceiptDigest(r archive.Record) (key, payload string) {
 	return archive.IdentityKey(r), sum
 }
 
+// DiscardJournalStaging removes the staging copies an interrupted journal rewrite left behind, as
+// opening the journal does. The restore calls it before admission, so an abandoned copy is not
+// charged against the retry that would clean it up (T44 review round 2).
+func DiscardJournalStaging(walDir string) error {
+	path := journalPathFor(walDir)
+	commit := commitPathFor(walDir)
+	return discardStaging(filepath.Dir(path), path+".tmp", commit+".tmp", commit+".next.tmp", reclaimedMarkerStaging(walDir))
+}
+
 // JournalRewriteBytes bounds the extra bytes retiring entries can need: a staged copy no larger than
 // the current journal and two commit files. Zero when there is no journal.
 func JournalRewriteBytes(walDir string) (int64, error) {

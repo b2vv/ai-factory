@@ -166,14 +166,14 @@ func TestPrepareRestoreReservesWithoutWriting(t *testing.T) {
 	// A non-empty destination refuses with no intent.
 	busy := archive.NewMemStore()
 	busy.Put(archive.Record{Project: "p", Provider: "synthetic", SourceInstance: "fixture", SessionID: "s", MessageID: "other", ConsentEpoch: 1, Text: "x"})
-	if e = PrepareRestoreFile(d, op, busy, newSnapshotFake(), bytes.NewReader(raw.Bytes()), time.Now(), RestoreSchemaAllowance); e == nil {
+	if e = PrepareRestoreFile(d, op, busy, newSnapshotFake(), bytes.NewReader(raw.Bytes()), time.Now(), RestoreSchemaAllowance, false); e == nil {
 		t.Fatal("non-empty destination prepared")
 	}
 	if p := l.Snapshot().Pending; len(p) != 0 {
 		t.Fatal("refused preflight left an intent", p)
 	}
 	target, rows := archive.NewMemStore(), newSnapshotFake()
-	if e = PrepareRestoreFile(d, op, target, rows, bytes.NewReader(raw.Bytes()), time.Now(), RestoreSchemaAllowance); e != nil {
+	if e = PrepareRestoreFile(d, op, target, rows, bytes.NewReader(raw.Bytes()), time.Now(), RestoreSchemaAllowance, false); e != nil {
 		t.Fatal(e)
 	}
 	if w, _ := target.Scan("p", nil); len(w.Records) != 0 {

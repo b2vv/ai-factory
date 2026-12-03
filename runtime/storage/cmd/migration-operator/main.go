@@ -85,6 +85,10 @@ func run(args []string, out io.Writer) error {
 	// T43 S7: the rollback charges the shared durable ledger like every offline writer. Any
 	// unfinished reservation blocks it until reconciled; its own intent is held from after the
 	// verification until the schema change is committed and read back.
+	// T44 review round 2: the rollback must verify and change one server.
+	if e = workflow.SingleHost(strings.TrimSpace(string(raw))); e != nil {
+		return e
+	}
 	cfg := config.Default()
 	cfg.PostgresEnabled, cfg.PostgresDSN = true, strings.TrimSpace(string(raw))
 	env, e := budgetenv.OpenOffline(*state, &cfg)

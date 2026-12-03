@@ -139,38 +139,49 @@ func (s *PGStore) RollbackInitialWithIndex(ctx context.Context, verify func(map[
 	return tx.Commit(ctx)
 }
 
-// RollbackApplied reports whether the reviewed rollback has already committed: the migration table
-// is empty and none of the tables the down files drop exists. It is read-only and refuses a mixed
-// state, so a retry after an ambiguous commit can tell "done" from "not done" (T44 S2).
+// RollbackApplied reports whether the reviewed rollback has already committed (true) or the reviewed
+// pre-rollback layout is fully in place (false): the migration rows are exactly 0001, or 0001 and
+// 0002, workflow_tasks exists, and the three derived-index tables exist exactly when 0002 is
+// recorded. Committed means no migration rows and none of those tables. Anything else is refused, so
+// a retry never releases a rollback intent on a mixed schema (T44 S2, review round 2). Read-only.
 func (s *PGStore) RollbackApplied(ctx context.Context) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.opTimeout)
 	defer cancel()
-	var migrations *string
-	if e := s.pool.QueryRow(ctx, `SELECT to_regclass('schema_migrations')::text`).Scan(&migrations); e != nil {
+	exists := func(table string) (bool, error) {
+		var name *string
+		e := s.pool.QueryRow(ctx, `SELECT to_regclass($1)::text`, table).Scan(&name)
+		return name != nil, e
+	}
+	ok, e := exists("schema_migrations")
+	if e != nil {
 		return false, e
 	}
-	if migrations == nil {
+	if !ok {
 		return false, fmt.Errorf("workflow: migration table missing; refusing unknown state")
 	}
-	var applied int
-	if e := s.pool.QueryRow(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&applied); e != nil {
+	rows, e := s.pool.Query(ctx, `SELECT name FROM schema_migrations ORDER BY name`)
+	if e != nil {
 		return false, e
 	}
-	present := 0
+	names, e := pgx.CollectRows(rows, pgx.RowTo[string])
+	if e != nil {
+		return false, e
+	}
+	present := map[string]bool{}
 	for _, table := range []string{"workflow_tasks", "archive_index", "document_index", "derived_index_version"} {
-		var name *string
-		if e := s.pool.QueryRow(ctx, `SELECT to_regclass($1)::text`, table).Scan(&name); e != nil {
+		if present[table], e = exists(table); e != nil {
 			return false, e
 		}
-		if name != nil {
-			present++
-		}
 	}
+	index := present["archive_index"] && present["document_index"] && present["derived_index_version"]
+	noIndex := !present["archive_index"] && !present["document_index"] && !present["derived_index_version"]
 	switch {
-	case applied == 0 && present == 0:
+	case len(names) == 0 && !present["workflow_tasks"] && noIndex:
 		return true, nil
-	case applied > 0 && present > 0:
+	case len(names) == 1 && names[0] == "0001_workflow.sql" && present["workflow_tasks"] && noIndex:
+		return false, nil
+	case len(names) == 2 && names[0] == "0001_workflow.sql" && names[1] == "0002_derived_index.sql" && present["workflow_tasks"] && index:
 		return false, nil
 	}
-	return false, fmt.Errorf("workflow: migration rows and tables disagree; refusing unknown state")
+	return false, fmt.Errorf("workflow: migration rows and tables are not a reviewed layout; refusing unknown state")
 }

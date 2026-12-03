@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/jackc/pgx/v5"
 	"sort"
 )
 
@@ -119,21 +120,38 @@ func (s *PGStore) Provisioned(ctx context.Context) (bool, error) {
 	return name != nil, nil
 }
 
-// DestinationIdentity names the database objects this connection resolves to: database, effective
-// schema (current_schema, after search_path and "$user" resolution), role, and server address and
-// port. Read-only. Maintenance intents bind to it so a retry through another role or schema cannot
-// resume or finish them (T44 review N2, N3).
+// DestinationIdentity names the database objects this connection resolves to: the configured
+// endpoint (host or Unix socket directory, and port), the server port setting, database, role, the
+// search_path setting and the schemas it resolves to (current_schemas, which decides where
+// unqualified relations are read and created). Read-only. Maintenance intents bind to it so a retry
+// through another endpoint, role, schema or path cannot resume or finish them (T44 review N2, N3).
 func (s *PGStore) DestinationIdentity(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.opTimeout)
 	defer cancel()
-	var db, schema, role, addr string
-	var port int
-	if e := s.pool.QueryRow(ctx, `SELECT current_database(), coalesce(current_schema(), ''), current_user, coalesce(host(inet_server_addr()), ''), coalesce(inet_server_port(), 0)`).Scan(&db, &schema, &role, &addr, &port); e != nil {
+	var db, role, path, schemas, port string
+	if e := s.pool.QueryRow(ctx, `SELECT current_database(), current_user, current_setting('search_path'), array_to_string(current_schemas(false), ','), current_setting('port')`).Scan(&db, &role, &path, &schemas, &port); e != nil {
 		return "", e
 	}
-	if schema == "" {
+	if schemas == "" {
 		return "", fmt.Errorf("workflow: no schema in the search path exists; refusing an unresolved destination")
 	}
-	raw, e := json.Marshal([]any{db, schema, role, addr, port})
+	conn := s.pool.Config().ConnConfig
+	raw, e := json.Marshal([]any{conn.Host, conn.Port, port, db, role, path, schemas})
 	return string(raw), e
+}
+
+// SingleHost refuses a DSN with fallback hosts: a maintenance operation must check and write the
+// same server, and a pool may otherwise connect elsewhere between its connections (T44 review).
+func SingleHost(dsn string) error {
+	cfg, e := pgx.ParseConfig(dsn)
+	if e != nil {
+		return fmt.Errorf("workflow: invalid DSN")
+	}
+	// Fallbacks to the same host and port only vary TLS (sslmode=prefer); another host is refused.
+	for _, f := range cfg.Fallbacks {
+		if f.Host != cfg.Host || f.Port != cfg.Port {
+			return fmt.Errorf("workflow: maintenance requires a single-host DSN")
+		}
+	}
+	return nil
 }

@@ -74,9 +74,13 @@ func TestRestorePreflightAndDestinationBinding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Disconnect(context.Background())
+	t.Cleanup(func() { client.Disconnect(context.Background()) }) // runs after the drop below
 	db := fmt.Sprintf("t44_%d", stamp)
-	t.Cleanup(func() { client.Database(db).Drop(context.Background()) })
+	t.Cleanup(func() {
+		if err := client.Database(db).Drop(context.Background()); err != nil {
+			t.Error("drop test database", err)
+		}
+	})
 	collections := func() []string {
 		names, err := client.Database(db).ListCollectionNames(ctx, bson.M{})
 		if err != nil {
@@ -214,6 +218,11 @@ func TestRestorePreflightAndDestinationBinding(t *testing.T) {
 	out.Reset()
 	if err = run(args(state, secretFile("pg-b", pgB), "b", "restore"), &out); err == nil {
 		t.Fatal("a rerun into other databases resumed the restore of A", out.String())
+	}
+	// Only the PostgreSQL destination differs (review round 2): still another operation.
+	out.Reset()
+	if err = run(args(state, secretFile("pg-b2", pgB), "a", "restore"), &out); err == nil {
+		t.Fatal("a rerun into another PostgreSQL schema resumed the restore of A", out.String())
 	}
 	for _, name := range collections() {
 		if name == "b" {

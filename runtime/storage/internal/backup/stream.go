@@ -214,7 +214,15 @@ func isStream(reader *bufio.Reader) bool {
 // VerifyFile checks a whole snapshot (v1 or streaming v2: framing, hashes, age) without touching
 // any database, and leaves input at its start. The operator calls it before opening adapters that
 // may create indexes or apply migrations (T43).
-func VerifyFile(input io.ReadSeeker, now time.Time) error {
+func VerifyFile(input io.ReadSeeker, now time.Time) error { return verifyFile(input, now, false) }
+
+// VerifyFileForResume is VerifyFile without the age limit, for an operation whose intent is already
+// reserved: a snapshot may age out while its restore waits to be resumed (T44 review round 2).
+func VerifyFileForResume(input io.ReadSeeker, now time.Time) error {
+	return verifyFile(input, now, true)
+}
+
+func verifyFile(input io.ReadSeeker, now time.Time, allowExpired bool) error {
 	if _, e := input.Seek(0, io.SeekStart); e != nil {
 		return e
 	}
@@ -222,14 +230,14 @@ func VerifyFile(input io.ReadSeeker, now time.Time) error {
 		if _, e := input.Seek(0, io.SeekStart); e != nil {
 			return e
 		}
-		if _, e := walkStream(input, now, false, func(streamFrame) error { return nil }); e != nil {
+		if _, e := walkStream(input, now, allowExpired, func(streamFrame) error { return nil }); e != nil {
 			return e
 		}
 	} else {
 		if _, e := input.Seek(0, io.SeekStart); e != nil {
 			return e
 		}
-		if _, e := readSnapshot(input, now, false); e != nil {
+		if _, e := readSnapshot(input, now, allowExpired); e != nil {
 			return e
 		}
 	}
@@ -238,7 +246,13 @@ func VerifyFile(input io.ReadSeeker, now time.Time) error {
 }
 
 func RestoreFile(d *control.Durable, actor registry.Principal, a archive.Store, p workflow.SnapshotStore, input io.ReadSeeker, now time.Time) (Result, error) {
-	return restoreFile(d, actor, a, p, input, now, -1)
+	return restoreFile(d, actor, a, p, input, now, -1, false)
+}
+
+// ResumeRestoreFile is RestoreFile for a restore whose intent is already reserved (by
+// PrepareRestoreFile or an earlier attempt): the snapshot's age is not checked again.
+func ResumeRestoreFile(d *control.Durable, actor registry.Principal, a archive.Store, p workflow.SnapshotStore, input io.ReadSeeker, now time.Time) (Result, error) {
+	return restoreFile(d, actor, a, p, input, now, -1, true)
 }
 
 // RestoreSchemaAllowance is reserved on top of the planned rows for the indexes and migrations the
@@ -250,16 +264,17 @@ const RestoreSchemaAllowance int64 = 1 << 20
 // writes nothing else (T44 S4). a and p may be inspection-only adapters. The intent stays pending:
 // the operator then marks archive-only writes, opens the writing adapters (index creation and
 // migrations are inside the allowance) and calls RestoreFile, which resumes it.
-func PrepareRestoreFile(d *control.Durable, actor registry.Principal, a archive.Store, p workflow.SnapshotStore, input io.ReadSeeker, now time.Time, allowance int64) error {
+// resuming skips the age check, for a retry of a restore whose intent is pending.
+func PrepareRestoreFile(d *control.Durable, actor registry.Principal, a archive.Store, p workflow.SnapshotStore, input io.ReadSeeker, now time.Time, allowance int64, resuming bool) error {
 	if allowance < 0 {
 		return fmt.Errorf("backup: negative restore allowance")
 	}
-	_, e := restoreFile(d, actor, a, p, input, now, allowance)
+	_, e := restoreFile(d, actor, a, p, input, now, allowance, resuming)
 	return e
 }
 
 // restoreFile restores input, or with prepare >= 0 only preflights it and reserves planned+prepare.
-func restoreFile(d *control.Durable, actor registry.Principal, a archive.Store, p workflow.SnapshotStore, input io.ReadSeeker, now time.Time, prepare int64) (Result, error) {
+func restoreFile(d *control.Durable, actor registry.Principal, a archive.Store, p workflow.SnapshotStore, input io.ReadSeeker, now time.Time, prepare int64, allowExpired bool) (Result, error) {
 	var result Result
 	if _, e := input.Seek(0, io.SeekStart); e != nil {
 		return result, e
@@ -268,14 +283,14 @@ func restoreFile(d *control.Durable, actor registry.Principal, a archive.Store, 
 		if _, e := input.Seek(0, io.SeekStart); e != nil {
 			return result, e
 		}
-		return restore(d, actor, a, p, input, now, prepare)
+		return restore(d, actor, a, p, input, now, prepare, allowExpired)
 	}
 	e := d.WithStableAuthority(actor, func(reg *registry.Registry) error {
 		if _, e := input.Seek(0, io.SeekStart); e != nil {
 			return e
 		}
 		var planned int64
-		_, e := walkStream(input, now, false, func(f streamFrame) error {
+		_, e := walkStream(input, now, allowExpired, func(f streamFrame) error {
 			if f.Kind == "record" && len(d.Retention().Restore([]archive.Record{*f.Record}, "capture")) != 0 {
 				planned += archive.ReservationBytes(*f.Record)
 			}
@@ -327,7 +342,7 @@ func restoreFile(d *control.Durable, actor registry.Principal, a archive.Store, 
 			return e
 		}
 		activeProject := false
-		_, e = walkStream(input, now, false, func(f streamFrame) error {
+		_, e = walkStream(input, now, allowExpired, func(f streamFrame) error {
 			switch f.Kind {
 			case "project":
 				if activeProject {
@@ -394,6 +409,7 @@ func restoreFile(d *control.Durable, actor registry.Principal, a archive.Store, 
 // ForEachRestored calls project for every project a restore of input writes and record for every
 // archive record it writes (retention applied), without touching any database, and leaves input at
 // its start. The operator uses it to reconcile the receipt journal with the restore (T44 S5).
+// The age is not checked: it runs under an already reserved restore intent.
 func ForEachRestored(d *control.Durable, input io.ReadSeeker, now time.Time, project func(string), record func(archive.Record)) error {
 	if _, e := input.Seek(0, io.SeekStart); e != nil {
 		return e
@@ -407,7 +423,7 @@ func ForEachRestored(d *control.Durable, input io.ReadSeeker, now time.Time, pro
 		if _, e := input.Seek(0, io.SeekStart); e != nil {
 			return e
 		}
-		if _, e := walkStream(input, now, false, func(f streamFrame) error {
+		if _, e := walkStream(input, now, true, func(f streamFrame) error {
 			switch f.Kind {
 			case "project":
 				project(f.Project.ID)
@@ -422,7 +438,7 @@ func ForEachRestored(d *control.Durable, input io.ReadSeeker, now time.Time, pro
 		if _, e := input.Seek(0, io.SeekStart); e != nil {
 			return e
 		}
-		snap, e := readSnapshot(input, now, false)
+		snap, e := readSnapshot(input, now, true)
 		if e != nil {
 			return e
 		}

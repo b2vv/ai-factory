@@ -5,7 +5,7 @@ acceptance. The beta label stands on the recorded independent storage review: ei
 last with verdict FIT and no blocking findings (2026-12-01). The background worker reclaims
 the WAL automatically, backed by a durable receipt journal. Backups, restore and the
 backup-dependent workflow rollback were split off to T44 and are enabled there (2026-12-03); their
-independent review is recorded in storage_acceptance. Publication does not activate real capture or
+independent review state is in storage_acceptance. Publication does not activate real capture or
 databases.
 
 ## Archive query and receipts
@@ -99,13 +99,20 @@ set below); empty destinations; then one shared-ledger `restore` intent for the 
 fixed schema allowance and the receipt-journal rewrite. Only then the archive-only marker, the
 receipt-journal reconciliation (entries of restored projects the restore does not write back
 unchanged are retired, their traffic kept in the lifetime totals), the writing adapters and the rows.
-The intent is named by the snapshot digest and both credential-free destination identities (Mongo
-scheme, hosts, database, collection; PostgreSQL host, port, database, search_path): only a rerun of
-the same snapshot into the same emptied destinations resumes or finishes it, and the server refuses
-to start while it is pending. Create refuses an existing name first and reads through
-inspection-only adapters. A workflow rollback holds a `rollback` intent across the down migration;
-the server refuses to start while it is pending, and a retry with the same verified snapshot
-finishes it when PostgreSQL shows the rollback committed, or reruns the verified rollback.
+The intent is named by the snapshot digest and both destinations: Mongo by scheme, hosts, all
+non-secret URI options, database and collection; PostgreSQL by the DSN endpoint and what the
+connection resolves to (endpoint, server port, database, role, search_path and the schemas it
+resolves to). Restore and rollback require a single-host PostgreSQL DSN, and the writing connection
+must resolve to the inspected destination before it applies any migration. Mongo emptiness is read
+from the primary. Only a rerun of the same snapshot into the same emptied destinations resumes or
+finishes the intent; the resume re-checks the whole plan against the held bytes and the current
+capacity, and is not refused for the snapshot's age. The server refuses to start while a restore or
+rollback intent is pending, also when control authority is blocked, and `expire` refuses while one
+is pending. Create refuses an existing name first and reads through inspection-only adapters. A
+workflow rollback holds a `rollback` intent named by the whole backup file, the verified sources
+and the resolved PostgreSQL destination. Only the same operation settles it, before the backup's age
+is checked: finished when PostgreSQL shows the rollback committed; released and rerun when it shows
+the reviewed pre-rollback layout; refused on any other layout.
 
 `internal/backup` implements logical snapshot/restore with complete-payload SHA-256,
 version, timestamp and project authority epochs. The default CLI writes v2 framed

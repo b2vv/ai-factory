@@ -7,6 +7,7 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.mongodb.org/mongo-driver/mongo/readpref"
 )
 
 func (s *MongoStore) Lookup(r Record) (Record, bool, error) {
@@ -79,6 +80,11 @@ func (s *MongoStore) Scan(project string, after *Position) (Window, error) {
 func (s *MongoStore) ProjectEmpty(project string) (bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), s.opTimeout)
 	defer cancel()
-	n, err := s.coll.CountDocuments(ctx, bson.M{"project": project}, options.Count().SetLimit(1))
+	// The primary: a lagging secondary could report a project empty that the write target is not.
+	primary, err := s.coll.Clone(options.Collection().SetReadPreference(readpref.Primary()))
+	if err != nil {
+		return false, err
+	}
+	n, err := primary.CountDocuments(ctx, bson.M{"project": project}, options.Count().SetLimit(1))
 	return n == 0, err
 }

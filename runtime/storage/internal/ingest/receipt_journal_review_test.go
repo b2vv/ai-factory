@@ -820,3 +820,18 @@ func TestRetireForRestoreKeepsLifetimeTraffic(t *testing.T) {
 	acceptDrainReclaim(t, i, u, smaller)
 	check("after the lost identity is accepted again, smaller, and reclaimed")
 }
+
+// T44 review round 2: an interrupted rewrite's staging copy is removed before a retry is admitted.
+func TestDiscardJournalStaging(t *testing.T) {
+	d := t.TempDir()
+	staged := journalPathFor(d) + ".tmp"
+	if err := os.WriteFile(staged, []byte("abandoned"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := DiscardJournalStaging(d); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(staged); !os.IsNotExist(err) {
+		t.Fatal("staging copy left", err)
+	}
+}

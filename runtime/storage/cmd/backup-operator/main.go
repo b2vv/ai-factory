@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"github.com/jackc/pgx/v5"
 	"io"
+	"net/url"
 	"os"
 	"sort"
 	"strings"
@@ -87,6 +88,10 @@ func run(args []string, out io.Writer) error {
 	}
 	defer repo.Close()
 	if *mode == "expire" {
+		// T44 review round 2: never delete the input of an unfinished restore or rollback.
+		if e = refusePendingMaintenance(*state); e != nil {
+			return e
+		}
 		result, err := repo.Expire(time.Now())
 		status := "expired"
 		if err != nil {
@@ -107,8 +112,19 @@ func run(args []string, out io.Writer) error {
 		return e
 	}
 	op := registry.Principal{ID: "local-operator", Kind: registry.Operator}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
+	var cancels []context.CancelFunc
+	// Each connection or database step gets its own deadline (T44 review round 2): a long snapshot
+	// scan must not use up the time of a later connection.
+	step := func() context.Context {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		cancels = append(cancels, cancel)
+		return ctx
+	}
+	defer func() {
+		for _, c := range cancels {
+			c()
+		}
+	}()
 	if *mode == "create" {
 		// T44 S4: refuse an existing name before reading anything, and read both sources through
 		// inspection-only adapters: creating a backup never creates indexes or applies migrations.
@@ -118,12 +134,12 @@ func run(args []string, out io.Writer) error {
 		if e = repo.Available(*name); e != nil {
 			return e
 		}
-		a, e := archive.OpenMongoForBudget(ctx, uri, *db, *collection)
+		a, e := archive.OpenMongoForBudget(step(), uri, *db, *collection)
 		if e != nil {
 			return fmt.Errorf("archive unavailable")
 		}
 		defer a.Close()
-		p, e := workflow.OpenPostgresForMaintenance(ctx, dsn)
+		p, e := workflow.OpenPostgresForMaintenance(step(), dsn)
 		if e != nil {
 			return fmt.Errorf("workflow unavailable")
 		}
@@ -134,7 +150,11 @@ func run(args []string, out io.Writer) error {
 		return json.NewEncoder(out).Encode(map[string]string{"status": "published", "name": *name})
 	}
 
-	// Restore. T43 S4: it charges the shared durable ledger in the state directory (the same one the
+	// Restore. A single-host DSN: preflight, measurement and writes must reach the same server.
+	if e = workflow.SingleHost(dsn); e != nil {
+		return e
+	}
+	// T43 S4: it charges the shared durable ledger in the state directory (the same one the
 	// server and the other offline helpers use), measured through inspection-only adapters.
 	cfg := config.Default()
 	cfg.MongoEnabled, cfg.MongoURI, cfg.MongoDB, cfg.MongoCollection = true, uri, *db, *collection
@@ -147,16 +167,11 @@ func run(args []string, out io.Writer) error {
 	if e = d.AttachBudget(env.DetachLedger()); e != nil {
 		return e
 	}
-	// T43 S7: validate the whole snapshot before anything else.
 	input, e := repo.Open(*name)
 	if e != nil {
 		return e
 	}
 	defer input.Close()
-	if e = backup.VerifyFile(input, time.Now()); e != nil {
-		json.NewEncoder(out).Encode(map[string]any{"status": "refused_invalid_snapshot"})
-		return fmt.Errorf("snapshot refused before any database change: %w", e)
-	}
 	digest, e := fileDigest(input)
 	if e != nil {
 		return e
@@ -165,7 +180,7 @@ func run(args []string, out io.Writer) error {
 	// rerun into other databases can neither resume nor finish a partial restore of these.
 	// T44 review N2: the PostgreSQL side is the destination the connection resolves to (database,
 	// effective schema, role, server), not only the DSN text.
-	pgDestination, e := env.Postgres.DestinationIdentity(ctx)
+	pgDestination, e := env.Postgres.DestinationIdentity(step())
 	if e != nil {
 		return fmt.Errorf("workflow destination unresolved: %w", e)
 	}
@@ -173,23 +188,39 @@ func run(args []string, out io.Writer) error {
 	if e != nil {
 		return e
 	}
-	if p := d.Budget().Snapshot().Pending; len(p) > 0 && (len(p) != 1 || p[0].Evidence != (ledger.Evidence{Kind: "restore", KeyHash: key})) {
+	pending := d.Budget().Snapshot().Pending
+	if len(pending) > 0 && (len(pending) != 1 || pending[0].Evidence != (ledger.Evidence{Kind: "restore", KeyHash: key})) {
 		return fmt.Errorf("restore refused: %w", ledger.ErrBlocked)
+	}
+	resuming := len(pending) == 1
+	// T43 S7: validate the whole snapshot before any database change. A fresh restore must also be
+	// within the age limit; the exact retry of a pending one is not refused for age (T44 review).
+	verify := backup.VerifyFile
+	if resuming {
+		verify = backup.VerifyFileForResume
+	}
+	if e = verify(input, time.Now()); e != nil {
+		json.NewEncoder(out).Encode(map[string]any{"status": "refused_invalid_snapshot"})
+		return fmt.Errorf("snapshot refused before any database change: %w", e)
 	}
 	d.SetRestoreSnapshot(key)
 	// T44 S4 (review round 2, finding 1): authority, metadata state, empty destinations and capacity
 	// are checked, and the intent reserved, on inspection-only adapters before the first write of
 	// any kind: the archive-only marker, index creation, migrations or rows.
-	provisioned, e := env.Postgres.Provisioned(ctx)
+	provisioned, e := env.Postgres.Provisioned(step())
 	if e != nil {
 		return fmt.Errorf("workflow unavailable")
 	}
 	walDir := filepath.Join(*state, "ingest", "wal")
+	// An interrupted journal rewrite's staging copy is removed before admission, not charged to it.
+	if e = ingest.DiscardJournalStaging(walDir); e != nil {
+		return e
+	}
 	journalGrowth, e := ingest.JournalRewriteBytes(walDir)
 	if e != nil {
 		return e
 	}
-	if e = backup.PrepareRestoreFile(d, op, inspectArchive{env.Mongo}, inspectWorkflow{env.Postgres, provisioned}, input, time.Now(), backup.RestoreSchemaAllowance+journalGrowth); e != nil {
+	if e = backup.PrepareRestoreFile(d, op, inspectArchive{env.Mongo}, inspectWorkflow{env.Postgres, provisioned}, input, time.Now(), backup.RestoreSchemaAllowance+journalGrowth, resuming); e != nil {
 		json.NewEncoder(out).Encode(map[string]any{"status": "refused_before_any_write"})
 		return fmt.Errorf("restore refused before any database change: %w", e)
 	}
@@ -225,20 +256,26 @@ func run(args []string, out io.Writer) error {
 			}
 		}
 	}
-	a, e := archive.OpenMongo(ctx, uri, *db, *collection)
+	a, e := archive.OpenMongo(step(), uri, *db, *collection)
 	if e != nil {
 		return fmt.Errorf("archive unavailable")
 	}
 	defer a.Close()
-	p, e := workflow.OpenPostgres(ctx, dsn)
+	// The writing connection is checked to resolve to the inspected destination before it applies
+	// any migration (T44 review round 2).
+	p, e := workflow.OpenPostgresForMaintenance(step(), dsn)
 	if e != nil {
-		return fmt.Errorf("workflow unavailable or schema incompatible")
+		return fmt.Errorf("workflow unavailable")
 	}
 	defer p.Close()
-	if now, e := p.DestinationIdentity(ctx); e != nil || now != pgDestination {
+	if now, e := p.DestinationIdentity(step()); e != nil || now != pgDestination {
 		return fmt.Errorf("restore incomplete; keep target offline: the workflow destination changed during the restore")
 	}
-	result, e := backup.RestoreFile(d, op, a, p, input, time.Now())
+	if e = p.Migrate(step()); e != nil {
+		return fmt.Errorf("restore incomplete; keep target offline: workflow schema: %w", e)
+	}
+	// The intent is reserved: the age limit no longer applies to this restore.
+	result, e := backup.ResumeRestoreFile(d, op, a, p, input, time.Now())
 	if e != nil {
 		json.NewEncoder(out).Encode(map[string]any{"status": "incomplete_keep_offline", "result": result})
 		return fmt.Errorf("restore incomplete; keep target offline: %w", e)
@@ -287,6 +324,24 @@ func restoreKey(digest, uri, db, collection, dsn, pgDestination string) (string,
 	if !ok {
 		return "", fmt.Errorf("invalid Mongo URI")
 	}
+	// Options can select another deployment under the same hosts (srvServiceName, replicaSet,
+	// directConnection, ...): all of them are part of the identity except secrets (T44 review).
+	var options []string
+	if _, query, found := strings.Cut(rest, "?"); found {
+		values, e := url.ParseQuery(query)
+		if e != nil {
+			return "", fmt.Errorf("invalid Mongo URI options")
+		}
+		for k, vs := range values {
+			if strings.Contains(strings.ToLower(k), "password") {
+				continue
+			}
+			for _, v := range vs {
+				options = append(options, strings.ToLower(k)+"="+v)
+			}
+		}
+		sort.Strings(options)
+	}
 	if i := strings.IndexAny(rest, "/?"); i >= 0 {
 		rest = rest[:i]
 	}
@@ -300,7 +355,7 @@ func restoreKey(digest, uri, db, collection, dsn, pgDestination string) (string,
 		return "", fmt.Errorf("invalid PostgreSQL DSN")
 	}
 	raw, e := json.Marshal([]any{"restore-v2", digest,
-		[]any{strings.ToLower(scheme), hosts, db, collection},
+		[]any{strings.ToLower(scheme), hosts, options, db, collection},
 		[]any{strings.ToLower(pg.Host), pg.Port, pg.Database, pg.RuntimeParams["search_path"], pgDestination}})
 	if e != nil {
 		return "", e
@@ -329,4 +384,23 @@ func fileDigest(input *os.File) (string, error) {
 		return "", e
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// refusePendingMaintenance refuses while the state's ledger holds a restore or rollback intent.
+func refusePendingMaintenance(state string) error {
+	path := filepath.Join(state, "budget.bin")
+	if _, e := os.Lstat(path); os.IsNotExist(e) {
+		return nil
+	}
+	l, e := ledger.Open(path, nil)
+	if e != nil {
+		return fmt.Errorf("accounting ledger unavailable: %w", e)
+	}
+	defer l.Close()
+	for _, p := range l.Snapshot().Pending {
+		if p.Evidence.Kind == "restore" || p.Evidence.Kind == "rollback" {
+			return fmt.Errorf("expiry refused: a %s is unfinished and may need its backup", p.Evidence.Kind)
+		}
+	}
+	return nil
 }
