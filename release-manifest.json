@@ -1946,7 +1946,7 @@
     {
       "path": "runtime/storage/internal/backup/backup.go",
       "component": "storage",
-      "sha256": "b18fe154407ca0aed91d47f0a145e20d5e540eed74392cfed620a279e5a15b17"
+      "sha256": "035eda19a895a2edb6cb0b3ebf2acde3333c978381f8e9feb463024a4de7727f"
     },
     {
       "path": "runtime/storage/internal/backup/backup_integration_test.go",
@@ -1981,7 +1981,7 @@
     {
       "path": "runtime/storage/internal/backup/restore_review_test.go",
       "component": "storage",
-      "sha256": "5d9e404dd915eea89c83aa412dbb42a9ccce5bfb764688043b4071117502a9ae"
+      "sha256": "33fbb65dd6f51cf67d6935471147063104a83c31f42b8837136c3b68c405d612"
     },
     {
       "path": "runtime/storage/internal/backup/rollback_sources.go",
@@ -1991,7 +1991,7 @@
     {
       "path": "runtime/storage/internal/backup/stream.go",
       "component": "storage",
-      "sha256": "f3d78ad15923c22d8a6f0eb5d1b5671e12ee1a5d5ec0233416edc1190c21ff40"
+      "sha256": "f5a052f6689c0cc24b725c7e8db54f87bfb8a11482bcd7193503ff858781ee77"
     },
     {
       "path": "runtime/storage/internal/backup/stream_test.go",
@@ -2121,7 +2121,7 @@
     {
       "path": "runtime/storage/internal/control/archive_metadata.go",
       "component": "storage",
-      "sha256": "82e14c5b448bb3a5aaf693fc5faed78dd1ed196bc346edf2f469fd17caa7d959"
+      "sha256": "ff32fef708544593012704a1fd9f1346edb7d1d354ffafa208acfbe28bf4272e"
     },
     {
       "path": "runtime/storage/internal/control/archive_metadata_test.go",

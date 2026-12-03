@@ -272,6 +272,10 @@ func RestoreFile(d *control.Durable, actor registry.Principal, a archive.Store, 
 			if !ok || owner != item.Owner || epoch != item.Epoch {
 				return fmt.Errorf("backup: current workflow authority differs")
 			}
+			// T44 S3 (review round 2, finding 10): the logical format holds plain records only.
+			if d.ArchiveMetadataActiveUnderAuthority(item.ID) {
+				return fmt.Errorf("backup: project %s has archive metadata active; the logical backup cannot restore its envelopes, use the coordinated recovery set (TAKEOVER-CONTRACT.md)", item.ID)
+			}
 			window, e := a.Scan(item.ID, nil)
 			if e != nil {
 				return e

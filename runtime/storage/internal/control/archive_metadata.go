@@ -64,6 +64,14 @@ func (d *Durable) BeginArchiveMigration(actor registry.Principal, project, gener
 	}
 	return d.applyArchiveBegin(project, generation)
 }
+
+// ArchiveMetadataActiveUnderAuthority reports whether project has an archive metadata epoch. Call it
+// only inside WithStableAuthority, which already holds the control lock (T44 S3).
+func (d *Durable) ArchiveMetadataActiveUnderAuthority(project string) bool {
+	_, ok := d.archiveStates[project]
+	return ok
+}
+
 func (d *Durable) ArchiveState(project string) (ArchiveState, bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()

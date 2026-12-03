@@ -126,6 +126,10 @@ func Restore(d *control.Durable, actor registry.Principal, a archive.Store, p wo
 			if !ok || owner != item.Owner || epoch != item.Epoch {
 				return fmt.Errorf("backup: current workflow authority differs; explicit reconciliation required")
 			}
+			// T44 S3 (review round 2, finding 10).
+			if d.ArchiveMetadataActiveUnderAuthority(item.ID) {
+				return fmt.Errorf("backup: project %s has archive metadata active; the logical backup cannot restore its envelopes, use the coordinated recovery set (TAKEOVER-CONTRACT.md)", item.ID)
+			}
 			if _, e := workflow.Document(item.Tasks); e != nil {
 				return e
 			}

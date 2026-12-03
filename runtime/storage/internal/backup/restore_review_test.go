@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -103,5 +104,33 @@ func TestFailedRestoreLeavesARestoreIntentThatOnlyTheSameSnapshotResumes(t *test
 	}
 	if p := l.Snapshot().Pending; len(p) != 0 {
 		t.Fatal("restore intent not finished", p)
+	}
+}
+
+// T44 S3 (review round 2, finding 10): a project with archive metadata active is refused before any
+// write, in both formats; the logical backup cannot restore its envelopes.
+func TestRestoreRefusesMetadataActiveProject(t *testing.T) {
+	d, op := streamControl(t)
+	source, tasks := archive.NewMemStore(), newSnapshotFake()
+	source.Put(archive.Record{Project: "p", Provider: "synthetic", SourceInstance: "fixture", SessionID: "s", MessageID: "m", ConsentEpoch: 1, Text: "synthetic"})
+	var v1, v2 bytes.Buffer
+	if e := Create(d, op, source, tasks, []string{"p"}, &v1); e != nil {
+		t.Fatal(e)
+	}
+	if e := CreateStream(d, op, source, tasks, []string{"p"}, &v2); e != nil {
+		t.Fatal(e)
+	}
+	if e := d.BeginArchiveMigration(op, "p", "0123456789abcdef0123456789abcdef"); e != nil {
+		t.Fatal(e)
+	}
+	for name, raw := range map[string][]byte{"v1": v1.Bytes(), "v2": v2.Bytes()} {
+		target, rows := archive.NewMemStore(), newSnapshotFake()
+		_, e := RestoreFile(d, op, target, rows, bytes.NewReader(raw), time.Now())
+		if e == nil || !strings.Contains(e.Error(), "archive metadata active") {
+			t.Fatal(name, "metadata-active project not refused:", e)
+		}
+		if w, _ := target.Scan("p", nil); len(w.Records) != 0 || len(rows.rows["p"]) != 0 {
+			t.Fatal(name, "refused restore wrote", w.Records, rows.rows)
+		}
 	}
 }
