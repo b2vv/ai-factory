@@ -27,38 +27,49 @@ type Source struct {
 // RollbackWorkflowV1 verifies the specific table touched by the paired down file.
 // The operator must freeze external database/file writers for this maintenance
 // window; the control process lock prevents the server from sharing this lineage.
-func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGStore, actor registry.Principal, input io.Reader, sources map[string]Source, acknowledge bool) error {
+func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGStore, actor registry.Principal, input io.ReadSeeker, sources map[string]Source, acknowledge bool) error {
 	if !acknowledge {
 		return fmt.Errorf("maintenance: explicit derived-data removal acknowledgement required")
 	}
-	snap, archiveProofs, e := backup.ReadRollbackSources(input, time.Now())
+	// T44 review N3: the intent names this exact operation: the whole backup file, the verified
+	// Markdown sources and the PostgreSQL destination the connection resolves to.
+	digest, e := readerDigest(input)
 	if e != nil {
 		return e
 	}
-	snapshotID, e := rollbackSnapshotID(snap)
+	destination, e := p.DestinationIdentity(ctx)
 	if e != nil {
 		return e
 	}
-	evidence := budget.Evidence{Kind: "rollback", KeyHash: snapshotID}
-	// T44 S2: a rollback whose commit was not acknowledged leaves its intent pending. Only a retry
-	// with the same verified snapshot may settle it: when PG shows the rollback committed, the intent
-	// is finished without touching the schema; otherwise the verified rollback below runs again under
-	// the resumed intent.
+	key, e := rollbackKey(digest, sources, destination)
+	if e != nil {
+		return e
+	}
+	evidence := budget.Evidence{Kind: "rollback", KeyHash: key}
+	// T44 S2, review N7: a rollback whose commit was not acknowledged leaves its intent pending. Only
+	// this same operation may settle it, and it does so before the backup's age is checked (a backup
+	// may age out while the intent waits). The down migration is one transaction: when PostgreSQL
+	// shows it committed, the intent is finished; when it shows the reviewed schema still in place,
+	// nothing was changed and the intent is released before the verified rollback is tried again.
 	if l := d.Budget(); l != nil {
 		if pending := l.Snapshot().Pending; len(pending) == 1 && pending[0].Evidence == evidence {
 			done, e := p.RollbackApplied(ctx)
 			if e != nil {
 				return e
 			}
-			if done {
-				return d.WithStableAuthority(actor, func(*registry.Registry) error {
-					if e := d.ReserveIdentifiedExternal(evidence, 0); e != nil {
-						return e
-					}
-					return d.FinishExternal()
-				})
+			if e := d.WithStableAuthority(actor, func(*registry.Registry) error {
+				if e := d.ReserveIdentifiedExternal(evidence, 0); e != nil {
+					return e
+				}
+				return d.FinishExternal()
+			}); e != nil || done {
+				return e
 			}
 		}
+	}
+	snap, archiveProofs, e := backup.ReadRollbackSources(input, time.Now())
+	if e != nil {
+		return e
 	}
 	saved := map[string]backup.Project{}
 	receipts := map[string]control.WorkflowReceipt{}
@@ -162,13 +173,28 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 	})
 }
 
-// rollbackSnapshotID names the rollback intent by the verified snapshot it restores from.
-func rollbackSnapshotID(snap backup.Snapshot) (string, error) {
-	encoded, e := json.Marshal(snap)
+// readerDigest is the SHA-256 of all of input; input is left at its start.
+func readerDigest(input io.ReadSeeker) (string, error) {
+	if _, e := input.Seek(0, io.SeekStart); e != nil {
+		return "", e
+	}
+	h := sha256.New()
+	if _, e := io.Copy(h, input); e != nil {
+		return "", e
+	}
+	if _, e := input.Seek(0, io.SeekStart); e != nil {
+		return "", e
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// rollbackKey names a rollback intent by the backup file digest, the sources and the destination.
+func rollbackKey(backupDigest string, sources map[string]Source, destination string) (string, error) {
+	raw, e := json.Marshal([]any{"rollback-v2", backupDigest, sources, destination})
 	if e != nil {
 		return "", e
 	}
-	sum := sha256.Sum256(encoded)
+	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:]), nil
 }
 

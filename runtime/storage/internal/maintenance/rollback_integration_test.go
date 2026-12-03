@@ -231,40 +231,9 @@ func TestB5ExecutableRefusesUnsafeThenVerifiedRoundTrip(t *testing.T) {
 	if e = exec.Command(binary, args...).Run(); e == nil {
 		t.Fatal("executable bypassed acknowledgement")
 	}
-	// T44 S2 (review round 2, finding 9): the down migration commits but its acknowledgement is lost,
-	// so the rollback intent stays pending. Start-up refuses it; the same rollback retried settles it.
-	snap, _, e := backup.ReadRollbackSources(bytes.NewReader(good.Bytes()), time.Now())
-	if e != nil {
-		t.Fatal(e)
-	}
-	snapshotID, e := rollbackSnapshotID(snap)
-	if e != nil {
-		t.Fatal(e)
-	}
-	envCfg := config.Default()
-	envCfg.FreeHeadroom = 0
-	envCfg.PostgresEnabled, envCfg.PostgresDSN = true, dsn
-	env, e := budgetenv.OpenOffline(state, &envCfg)
-	if e != nil {
-		t.Fatal(e)
-	}
-	if e = env.Ledger.Reserve(budget.Evidence{Kind: "rollback", KeyHash: snapshotID}, 0); e != nil {
-		t.Fatal(e)
-	}
-	env.Close()
-	if e = pg.RollbackInitialWithIndex(ctx, func(map[string][]workflow.Task) error { return nil }, func([]workflow.DerivedIndexRecord, []workflow.DerivedDocumentRecord) error { return nil }); e != nil {
-		t.Fatal("simulated committed rollback", e)
-	}
 	if out, e := exec.Command(binary, append(args, "-ack-derived-data-removal")...).CombinedOutput(); e != nil {
-		t.Fatalf("retry after a lost acknowledgement: %v %s", e, out)
+		t.Fatalf("verified rollback: %v %s", e, out)
 	}
-	if env, e = budgetenv.OpenOffline(state, &envCfg); e != nil {
-		t.Fatal(e)
-	}
-	if p := env.Ledger.Snapshot().Pending; len(p) != 0 {
-		t.Fatal("rollback intent not settled by the retry", p)
-	}
-	env.Close()
 	var count int
 	if e = conn.QueryRow(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&count); e != nil || count != 0 {
 		t.Fatal(count, e)
@@ -276,6 +245,50 @@ func TestB5ExecutableRefusesUnsafeThenVerifiedRoundTrip(t *testing.T) {
 	// Repeating the command must refuse, never auto-migrate schema up before down.
 	if e = exec.Command(binary, append(args, "-ack-derived-data-removal")...).Run(); e == nil {
 		t.Fatal("repeated down implicitly migrated")
+	}
+	// T44 S2, review N5/N3: separately from the fresh rollback above, the down migration commits but
+	// its acknowledgement is lost, so the rollback intent stays pending. The same rollback retried
+	// settles it; the intent is bound to the whole backup file, the sources and the destination.
+	if pg2, e := workflow.OpenPostgres(ctx, dsn); e != nil { // the server's up-migrations, back to schema 2
+		t.Fatal(e)
+	} else {
+		destination, e := pg2.DestinationIdentity(ctx)
+		if e != nil {
+			t.Fatal(e)
+		}
+		digest, e := readerDigest(bytes.NewReader(good.Bytes()))
+		if e != nil {
+			t.Fatal(e)
+		}
+		key, e := rollbackKey(digest, sources, destination)
+		if e != nil {
+			t.Fatal(e)
+		}
+		envCfg := config.Default()
+		envCfg.FreeHeadroom = 0
+		envCfg.PostgresEnabled, envCfg.PostgresDSN = true, dsn
+		env, e := budgetenv.OpenOffline(state, &envCfg)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = env.Ledger.Reserve(budget.Evidence{Kind: "rollback", KeyHash: key}, 0); e != nil {
+			t.Fatal(e)
+		}
+		env.Close()
+		if e = pg2.RollbackInitialWithIndex(ctx, func(map[string][]workflow.Task) error { return nil }, func([]workflow.DerivedIndexRecord, []workflow.DerivedDocumentRecord) error { return nil }); e != nil {
+			t.Fatal("simulated committed rollback", e)
+		}
+		pg2.Close()
+		if out, e := exec.Command(binary, append(args, "-ack-derived-data-removal")...).CombinedOutput(); e != nil {
+			t.Fatalf("retry after a lost acknowledgement: %v %s", e, out)
+		}
+		if env, e = budgetenv.OpenOffline(state, &envCfg); e != nil {
+			t.Fatal(e)
+		}
+		if p := env.Ledger.Snapshot().Pending; len(p) != 0 {
+			t.Fatal("rollback intent not settled by the retry", p)
+		}
+		env.Close()
 	}
 	pg.Close()
 	pg, e = workflow.OpenPostgres(ctx, dsn)

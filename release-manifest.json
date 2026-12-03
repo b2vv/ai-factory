@@ -2506,12 +2506,17 @@
     {
       "path": "runtime/storage/internal/maintenance/rollback.go",
       "component": "storage",
-      "sha256": "31954482fb7a188cf1d03dc9d2766d0cfb2048dbe5193a0afa83fcf4a38150b5"
+      "sha256": "53bdd73d4ea33833c9aa56a020d2ba2f7919bdb1c7880c0e3cdf492cd7632fdb"
     },
     {
       "path": "runtime/storage/internal/maintenance/rollback_integration_test.go",
       "component": "storage",
-      "sha256": "32ec7d19e47de362a8112eaf6be4086d1a64f276862aa833b16b709d845c2267"
+      "sha256": "9df98b64e0dd603979eba30b59212a60bf9f819c5ce337b5ee9f1f9b97a088db"
+    },
+    {
+      "path": "runtime/storage/internal/maintenance/rollback_key_test.go",
+      "component": "storage",
+      "sha256": "0175114a1e0353d917e07b77f2afbce40138c2450abfd5717be1db417c782dbb"
     },
     {
       "path": "runtime/storage/internal/meter/meter.go",
