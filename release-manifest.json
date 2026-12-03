@@ -2056,7 +2056,7 @@
     {
       "path": "runtime/storage/internal/budgetenv/shared_inventory_test.go",
       "component": "storage",
-      "sha256": "7860e12309a780b32b47f32ccfeda0f73d58cc1dafa37f69421ce8368253be7d"
+      "sha256": "393e267ef4b5ef4234a0ee3ad65ac2e30da3f63dcf77bb3e728cdc8f13cbe1af"
     },
     {
       "path": "runtime/storage/internal/capture/CODEX-EVENTS.md",
