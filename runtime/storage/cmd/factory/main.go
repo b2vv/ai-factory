@@ -164,7 +164,7 @@ func run() error {
 			return err
 		}
 		defer budgetEnv.Close()
-		if err = refuseIncompleteRestore(budgetEnv.Ledger); err != nil {
+		if err = refuseIncompleteMaintenance(budgetEnv.Ledger); err != nil {
 			return err
 		}
 		if err = ctl.AttachBudget(budgetEnv.DetachLedger()); err != nil {
@@ -556,13 +556,17 @@ func startSessionExtractWorker(parent context.Context, srv *api.Server, poll tim
 	return func() { cancel(); <-done }
 }
 
-// refuseIncompleteRestore keeps the server from serving a target that a backup restore left
-// part-written (T43): the restore's ledger intent stays pending until a rerun of the same snapshot
-// into an emptied target finishes it.
-func refuseIncompleteRestore(l *budget.Ledger) error {
+// refuseIncompleteMaintenance keeps the server from starting on a target that offline maintenance
+// left unfinished, before any schema write. A backup restore's intent stays pending until a rerun of
+// the same snapshot into the same emptied target finishes it (T43); a workflow rollback's until a
+// retry with the same verified snapshot settles it (T44 S2).
+func refuseIncompleteMaintenance(l *budget.Ledger) error {
 	for _, p := range l.Snapshot().Pending {
-		if p.Evidence.Kind == "restore" {
+		switch p.Evidence.Kind {
+		case "restore":
 			return errors.New("a backup restore is incomplete: keep the target offline, empty the restored projects in both databases and rerun the same restore before starting the server")
+		case "rollback":
+			return errors.New("a workflow rollback is unfinished: rerun the same migration-operator rollback (same backup and sources) before starting the server")
 		}
 	}
 	return nil

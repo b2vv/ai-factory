@@ -107,7 +107,9 @@ func run(args []string, out io.Writer) error {
 	if e = d.AttachBudget(env.DetachLedger()); e != nil {
 		return e
 	}
-	if len(d.Budget().Snapshot().Pending) > 0 {
+	// T44 S2: the one pending intent a rollback may settle is its own; RollbackWorkflowV1 resumes it
+	// only for the same verified snapshot.
+	if p := d.Budget().Snapshot().Pending; len(p) > 0 && (len(p) != 1 || p[0].Evidence.Kind != "rollback") {
 		return fmt.Errorf("rollback refused: %w", budget.ErrBlocked)
 	}
 	f, e = privateFile(*sourcePath, 1<<20)

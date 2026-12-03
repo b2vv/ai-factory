@@ -6,6 +6,8 @@ import (
 	"aifactory.local/storage/internal/archive"
 	"aifactory.local/storage/internal/authz"
 	"aifactory.local/storage/internal/backup"
+	"aifactory.local/storage/internal/budget"
+	"aifactory.local/storage/internal/budgetenv"
 	"aifactory.local/storage/internal/config"
 	"aifactory.local/storage/internal/control"
 	"aifactory.local/storage/internal/documents"
@@ -230,9 +232,40 @@ func TestB5ExecutableRefusesUnsafeThenVerifiedRoundTrip(t *testing.T) {
 	if e = exec.Command(binary, args...).Run(); e == nil {
 		t.Fatal("executable bypassed acknowledgement")
 	}
-	if out, e := exec.Command(binary, append(args, "-ack-derived-data-removal")...).CombinedOutput(); e != nil {
-		t.Fatalf("verified rollback: %v %s", e, out)
+	// T44 S2 (review round 2, finding 9): the down migration commits but its acknowledgement is lost,
+	// so the rollback intent stays pending. Start-up refuses it; the same rollback retried settles it.
+	snap, _, e := backup.ReadRollbackSources(bytes.NewReader(good.Bytes()), time.Now())
+	if e != nil {
+		t.Fatal(e)
 	}
+	snapshotID, e := rollbackSnapshotID(snap)
+	if e != nil {
+		t.Fatal(e)
+	}
+	envCfg := config.Default()
+	envCfg.FreeHeadroom = 0
+	envCfg.PostgresEnabled, envCfg.PostgresDSN = true, dsn
+	env, e := budgetenv.OpenOffline(state, &envCfg)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = env.Ledger.Reserve(budget.Evidence{Kind: "rollback", KeyHash: snapshotID}, 0); e != nil {
+		t.Fatal(e)
+	}
+	env.Close()
+	if e = pg.RollbackInitialWithIndex(ctx, func(map[string][]workflow.Task) error { return nil }, func([]workflow.DerivedIndexRecord, []workflow.DerivedDocumentRecord) error { return nil }); e != nil {
+		t.Fatal("simulated committed rollback", e)
+	}
+	if out, e := exec.Command(binary, append(args, "-ack-derived-data-removal")...).CombinedOutput(); e != nil {
+		t.Fatalf("retry after a lost acknowledgement: %v %s", e, out)
+	}
+	if env, e = budgetenv.OpenOffline(state, &envCfg); e != nil {
+		t.Fatal(e)
+	}
+	if p := env.Ledger.Snapshot().Pending; len(p) != 0 {
+		t.Fatal("rollback intent not settled by the retry", p)
+	}
+	env.Close()
 	var count int
 	if e = conn.QueryRow(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&count); e != nil || count != 0 {
 		t.Fatal(count, e)

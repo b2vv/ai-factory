@@ -138,3 +138,39 @@ func (s *PGStore) RollbackInitialWithIndex(ctx context.Context, verify func(map[
 	}
 	return tx.Commit(ctx)
 }
+
+// RollbackApplied reports whether the reviewed rollback has already committed: the migration table
+// is empty and none of the tables the down files drop exists. It is read-only and refuses a mixed
+// state, so a retry after an ambiguous commit can tell "done" from "not done" (T44 S2).
+func (s *PGStore) RollbackApplied(ctx context.Context) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, s.opTimeout)
+	defer cancel()
+	var migrations *string
+	if e := s.pool.QueryRow(ctx, `SELECT to_regclass('schema_migrations')::text`).Scan(&migrations); e != nil {
+		return false, e
+	}
+	if migrations == nil {
+		return false, fmt.Errorf("workflow: migration table missing; refusing unknown state")
+	}
+	var applied int
+	if e := s.pool.QueryRow(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&applied); e != nil {
+		return false, e
+	}
+	present := 0
+	for _, table := range []string{"workflow_tasks", "archive_index", "document_index", "derived_index_version"} {
+		var name *string
+		if e := s.pool.QueryRow(ctx, `SELECT to_regclass($1)::text`, table).Scan(&name); e != nil {
+			return false, e
+		}
+		if name != nil {
+			present++
+		}
+	}
+	switch {
+	case applied == 0 && present == 0:
+		return true, nil
+	case applied > 0 && present > 0:
+		return false, nil
+	}
+	return false, fmt.Errorf("workflow: migration rows and tables disagree; refusing unknown state")
+}

@@ -35,12 +35,31 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 	if e != nil {
 		return e
 	}
-	encoded, e := json.Marshal(snap)
+	snapshotID, e := rollbackSnapshotID(snap)
 	if e != nil {
 		return e
 	}
-	snapshotSum := sha256.Sum256(encoded)
-	snapshotID := hex.EncodeToString(snapshotSum[:])
+	evidence := budget.Evidence{Kind: "rollback", KeyHash: snapshotID}
+	// T44 S2: a rollback whose commit was not acknowledged leaves its intent pending. Only a retry
+	// with the same verified snapshot may settle it: when PG shows the rollback committed, the intent
+	// is finished without touching the schema; otherwise the verified rollback below runs again under
+	// the resumed intent.
+	if l := d.Budget(); l != nil {
+		if pending := l.Snapshot().Pending; len(pending) == 1 && pending[0].Evidence == evidence {
+			done, e := p.RollbackApplied(ctx)
+			if e != nil {
+				return e
+			}
+			if done {
+				return d.WithStableAuthority(actor, func(*registry.Registry) error {
+					if e := d.ReserveIdentifiedExternal(evidence, 0); e != nil {
+						return e
+					}
+					return d.FinishExternal()
+				})
+			}
+		}
+	}
 	saved := map[string]backup.Project{}
 	receipts := map[string]control.WorkflowReceipt{}
 	for _, item := range snap.Projects {
@@ -108,7 +127,7 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 			}
 			// T43 S7: verified; hold an identified ledger intent across the destructive schema
 			// change, so an ambiguous commit stays visible to every other writer until reconciled.
-			return d.ReserveIdentifiedExternal(budget.Evidence{Kind: "rollback", KeyHash: snapshotID}, 0)
+			return d.ReserveIdentifiedExternal(evidence, 0)
 		}, func(records []workflow.DerivedIndexRecord, docs []workflow.DerivedDocumentRecord) error {
 			for _, r := range records {
 				if _, ok := saved[r.Project]; !ok {
@@ -142,4 +161,15 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 		return d.FinishExternal()
 	})
 }
+
+// rollbackSnapshotID names the rollback intent by the verified snapshot it restores from.
+func rollbackSnapshotID(snap backup.Snapshot) (string, error) {
+	encoded, e := json.Marshal(snap)
+	if e != nil {
+		return "", e
+	}
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:]), nil
+}
+
 func Revision(raw []byte) string { h := sha256.Sum256(raw); return hex.EncodeToString(h[:]) }

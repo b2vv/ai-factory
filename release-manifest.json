@@ -1171,7 +1171,7 @@
     {
       "path": "runtime/storage/cmd/factory/main.go",
       "component": "storage",
-      "sha256": "17f7ac3f3ad97a17e4292a635cc386fcc97b02b9186de85c31dd298333dbdb10"
+      "sha256": "1d079f0791506b55689492e63cfb09ed80ec470c35f448578c7b45b9523715df"
     },
     {
       "path": "runtime/storage/cmd/factory/metadata_startup_process_test.go",
@@ -1186,7 +1186,7 @@
     {
       "path": "runtime/storage/cmd/factory/restore_guard_test.go",
       "component": "storage",
-      "sha256": "f206fe1aed67942876d7374762c05f7ca81d9f65fee2e4a5fb3108cdb911c378"
+      "sha256": "61b13fa5ddb1f6256ff9935d4d1a663fd2ea28d31652bf7d3d6d601d5b954127"
     },
     {
       "path": "runtime/storage/cmd/factory/smoke_test.go",
@@ -1246,7 +1246,7 @@
     {
       "path": "runtime/storage/cmd/migration-operator/main.go",
       "component": "storage",
-      "sha256": "9181579ae1c9dec84963aad568fcbd9f352227cd1c665c4953013250ae7d7ed5"
+      "sha256": "1d03ac472262ecd0b04a5b7c05a8a5b18ed6eb102b73a988e3f84cc34385d8b8"
     },
     {
       "path": "runtime/storage/cmd/workflow-operator/main.go",
@@ -2501,12 +2501,12 @@
     {
       "path": "runtime/storage/internal/maintenance/rollback.go",
       "component": "storage",
-      "sha256": "891d6b720b5e378aa493f64299b1884c6d6b894a1fd38c82b931a65edf95c76f"
+      "sha256": "31954482fb7a188cf1d03dc9d2766d0cfb2048dbe5193a0afa83fcf4a38150b5"
     },
     {
       "path": "runtime/storage/internal/maintenance/rollback_integration_test.go",
       "component": "storage",
-      "sha256": "fc5775688cd66f6c3f8bd96ca3a8d03d275484ffeb84b4064ac79aef206ae355"
+      "sha256": "b9f7a663b0ff154845407f3be4fe085f98ece61637fcf86ccc5aac48d020cc2e"
     },
     {
       "path": "runtime/storage/internal/meter/meter.go",
@@ -2871,7 +2871,7 @@
     {
       "path": "runtime/storage/internal/workflow/rollback.go",
       "component": "storage",
-      "sha256": "33322f0fbc6b364cdb4ffe602f1292262a8fe24d14af2cde00cfe66f0d16e5cf"
+      "sha256": "425362dcdcd5c70b7fd9b4bcf30cbcb1fe74ebac47af34cf7296f99686e0387c"
     },
     {
       "path": "runtime/storage/internal/workflow/rollback_index.go",
