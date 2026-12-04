@@ -120,5 +120,11 @@ if [ "$action" = candidate ]; then
   exec $dock run "$@" --name factory-dashboard-expansion-candidate --no-healthcheck \
     --publish 127.0.0.1:8733:8733 "$image" -container -port 8733 $inputs
 fi
+if [ -n "${DASHBOARD_ALLOW_HOSTS:-}" ]; then
+  # Extra local names for the main listener (e.g. a Kiri router name); the dashboard
+  # itself refuses anything outside .localhost, .test or .kiri.local.
+  exec $dock run "$@" --name factory-dashboard --restart unless-stopped \
+    --publish 127.0.0.1:8732:8732 "$image" -container $inputs -allow-host "$DASHBOARD_ALLOW_HOSTS"
+fi
 exec $dock run "$@" --name factory-dashboard --restart unless-stopped \
   --publish 127.0.0.1:8732:8732 "$image"

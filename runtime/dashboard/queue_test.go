@@ -143,7 +143,7 @@ func TestOwnerStatusCarriesQueue(t *testing.T) {
 	read := func() snapshot {
 		return snapshot{Projects: []project{{ID: "project-a", Queue: &queueDisplay{Items: []queueItem{{ID: "t1", Title: "Queue title", State: "Ready", Summary: "S"}}}}}}
 	}
-	h := dashboard("127.0.0.1:8732", func(_ context.Context) snapshot { return read() }, nil)
+	h := dashboard("127.0.0.1:8732", localHosts{}, func(_ context.Context) snapshot { return read() }, nil)
 	req := httptest.NewRequest("GET", "http://127.0.0.1:8732/api/status", nil)
 	req.Host = "127.0.0.1:8732"
 	w := httptest.NewRecorder()

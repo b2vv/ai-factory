@@ -109,7 +109,7 @@ func TestAtomicPublisherAndDynamicRoute(t *testing.T) {
 	if err != nil || dst.Mode().Perm() != 0600 {
 		t.Fatal("wrong published mode")
 	}
-	h := dashboard("127.0.0.1:8732", func(context.Context) snapshot { return r.snapshot() }, func(id string) (project, feedRecord) { return r.readOne(id, now.Add(time.Second)) })
+	h := dashboard("127.0.0.1:8732", localHosts{}, func(context.Context) snapshot { return r.snapshot() }, func(id string) (project, feedRecord) { return r.readOne(id, now.Add(time.Second)) })
 	get := func(url string) (int, string, string) {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1:8732"+url, nil))

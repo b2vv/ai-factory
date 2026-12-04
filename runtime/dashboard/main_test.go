@@ -13,7 +13,7 @@ import (
 func TestHTTPNarrowReadOnlyScope(t *testing.T) {
 	const local = "127.0.0.1:8732"
 	reads := 0
-	h := dashboard(local, func(context.Context) snapshot { reads++; return snapshot{} }, nil)
+	h := dashboard(local, localHosts{}, func(context.Context) snapshot { reads++; return snapshot{} }, nil)
 	for _, tc := range []struct {
 		method, url, origin, fetchSite string
 		code                           int
@@ -71,7 +71,7 @@ func TestHTTPNarrowReadOnlyScope(t *testing.T) {
 	}
 }
 
-var _ http.Handler = dashboard("", nil, nil)
+var _ http.Handler = dashboard("", localHosts{}, nil, nil)
 
 func TestGitMetadataReader(t *testing.T) {
 	root := t.TempDir()

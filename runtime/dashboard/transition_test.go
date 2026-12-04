@@ -115,7 +115,7 @@ func TestTransitionKeepsCuratedBytesAndExactScope(t *testing.T) {
 					}
 				}
 			}
-			h := dashboard("127.0.0.1:8732", func(context.Context) snapshot { return snapshot{} }, func(id string) (project, feedRecord) { return r.readOne(id, now) })
+			h := dashboard("127.0.0.1:8732", localHosts{}, func(context.Context) snapshot { return snapshot{} }, func(id string) (project, feedRecord) { return r.readOne(id, now) })
 			for _, route := range []string{"/api/details/project-a", "/api/details/project-a-099"} {
 				w := httptest.NewRecorder()
 				h.ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1:8732"+route, nil))

@@ -175,7 +175,11 @@ var proxyHeaders = []string{"Forwarded", "Via", "X-Forwarded-For", "X-Forwarded-
 	"X-Forwarded-Port", "X-Forwarded-Server", "X-Forwarded-Ssl", "X-Real-IP", "CF-Connecting-IP", "True-Client-IP"}
 
 // dashboard is the local listener's handler: no login, so it refuses any request that came through a proxy.
-func dashboard(host string, read func(context.Context) snapshot, readProject func(string) (project, feedRecord)) http.Handler {
+// allow holds the extra local names (-allow-host) a local router such as Kiri may use; such a router keeps
+// Host and adds no proxy headers. A request for an allowed name must carry no Origin or exactly the https
+// origin of that same name; it is then served as if it came to the loopback authority. Any other name is
+// left to the exact-host check, which refuses it.
+func dashboard(host string, allow localHosts, read func(context.Context) snapshot, readProject func(string) (project, feedRecord)) http.Handler {
 	next := dashboardAtOrigin(host, "http://"+host, read, readProject)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		for _, name := range proxyHeaders {
@@ -183,6 +187,19 @@ func dashboard(host string, read func(context.Context) snapshot, readProject fun
 				dashboardHeaders(w)
 				http.Error(w, "Forbidden", http.StatusForbidden)
 				return
+			}
+		}
+		if r.Host != host && allow.match(r.Host) {
+			origins := r.Header.Values("Origin")
+			if len(origins) > 1 || len(origins) == 1 && origins[0] != "https://"+r.Host {
+				dashboardHeaders(w)
+				http.Error(w, "Forbidden", http.StatusForbidden)
+				return
+			}
+			r = r.Clone(r.Context())
+			r.Host = host
+			if len(origins) == 1 {
+				r.Header.Set("Origin", "http://"+host)
 			}
 		}
 		next.ServeHTTP(w, r)
@@ -289,7 +306,13 @@ func main() {
 	shareDomain := flag.String("share-domain", "", "required with sharing: the share provider's domain, e.g. share.example.test")
 	shareAuth := flag.Bool("share-auth", false, "allow only configured logins on the share listener; otherwise return 403")
 	shareDigest := flag.String("share-digest", "", "mode-0600 file with one login, role, and password digest per line")
+	var allowHostValues hostValues
+	flag.Var(&allowHostValues, "allow-host", "extra local hostname the main listener accepts, e.g. factory-dashboard.kiri.local; repeatable or comma-separated; only under .localhost, .test or .kiri.local; *.<name> under those suffixes matches its subdomains; the Origin must then be https://<that host>")
 	flag.Parse()
+	allowHosts, err := parseLocalHosts(allowHostValues)
+	if err != nil {
+		log.Fatal(err)
+	}
 	sources := roots{*feedRoot}
 	publishers := 0
 	for _, on := range []bool{*publish, *transition, *queue} {
@@ -297,7 +320,8 @@ func main() {
 			publishers++
 		}
 	}
-	if flag.NArg() != 0 || *apply && publishers == 0 || publishers > 1 || *listProjects && (publishers > 0 || *probe) {
+	if flag.NArg() != 0 || *apply && publishers == 0 || publishers > 1 || *listProjects && (publishers > 0 || *probe) ||
+		!allowHosts.empty() && (publishers > 0 || *probe || *listProjects) {
 		log.Fatal("invalid arguments; see -help")
 	}
 	if !*probe {
@@ -320,6 +344,9 @@ func main() {
 		}
 	})
 	var shareHandler http.Handler
+	if sharing && !allowHosts.empty() {
+		log.Fatal("-allow-host applies only to the main listener, not to the share listener")
+	}
 	if sharing {
 		h, err := shareHandlerFor(shareOptions{host: *shareHost, domain: *shareDomain, digest: *shareDigest, auth: *shareAuth,
 			port: *port, publishing: publishers > 0, probe: *probe}, sources)
@@ -392,7 +419,7 @@ func main() {
 	}
 	handler := shareHandler
 	if handler == nil {
-		handler = dashboard(host, func(_ context.Context) snapshot { return sources.snapshot() }, func(id string) (project, feedRecord) { return sources.readOne(id, time.Now()) })
+		handler = dashboard(host, allowHosts, func(_ context.Context) snapshot { return sources.snapshot() }, func(id string) (project, feedRecord) { return sources.readOne(id, time.Now()) })
 	}
 	srv := &http.Server{Handler: handler, DisableGeneralOptionsHandler: sharing, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 4 * time.Second, WriteTimeout: 8 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 16 << 10}
 	if sharing {

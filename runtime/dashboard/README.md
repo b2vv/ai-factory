@@ -71,7 +71,28 @@ a Host header check is not a network access restriction. The local listener
 also refuses any request carrying proxy headers (`Forwarded`, `Via`,
 `X-Forwarded-*`, `X-Real-IP`, `CF-Connecting-IP`, `True-Client-IP`): it has no
 login and must never sit behind a proxy or tunnel. Do not use a share tunnel
-to publish internal reports. Never build or replace
+to publish internal reports.
+
+To open the dashboard through a local router that keeps the `Host` header and
+adds no proxy headers, such as the Kiri router
+(`https://factory-dashboard.kiri.local`), allow that name explicitly. The
+default (no flag) accepts only the loopback authority, as a DNS-rebinding
+guard. `-allow-host` is repeatable or comma-separated; each entry is a
+lowercase hostname without a port under `.localhost`, `.test` or
+`.kiri.local`, or `*.<name>` under one of those suffixes (for example
+`*.kiri.local`), which matches its subdomains. A public domain is refused at
+start-up, exact or by wildcard. A request for an allowed name must carry no
+`Origin` or exactly `https://<that name>`; the proxy-header refusal and the
+cross-site checks still apply. The flag is for the main listener only: it is
+refused together with `-share-host`, publishing, `-probe` or
+`-list-projects`. With the launcher, set `DASHBOARD_ALLOW_HOSTS` (comma-separated)
+before `sh docker-local.sh run`:
+
+```sh
+DASHBOARD_ALLOW_HOSTS=factory-dashboard.kiri.local sh docker-local.sh run
+```
+
+Never build or replace
 the service for a record update. The container has a dedicated bridge,
 loopback-only publishing, no Docker socket, non-root user, read-only root,
 dropped capabilities, and restart policy `unless-stopped`. Its only evidence

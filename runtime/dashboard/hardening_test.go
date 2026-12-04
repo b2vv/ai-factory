@@ -12,7 +12,7 @@ import (
 
 func TestLocalListenerRefusesProxiedRequests(t *testing.T) {
 	const local = "127.0.0.1:8732"
-	h := dashboard(local, func(context.Context) snapshot { return snapshot{} }, nil)
+	h := dashboard(local, localHosts{}, func(context.Context) snapshot { return snapshot{} }, nil)
 	plain := httptest.NewRecorder()
 	h.ServeHTTP(plain, httptest.NewRequest("GET", "http://"+local+"/api/status", nil))
 	if plain.Code != 200 {
@@ -145,16 +145,26 @@ func TestDockerLocalUsesTheChosenEngine(t *testing.T) {
 	if err := os.Mkdir(feed, 0700); err != nil {
 		t.Fatal(err)
 	}
-	run := func(extra ...string) (string, error) {
+	launch := func(action string, extra ...string) (string, error) {
 		os.Remove(calls)
-		cmd := exec.Command(sh, "docker-local.sh", "share", "sha256:"+strings.Repeat("a", 64))
+		cmd := exec.Command(sh, "docker-local.sh", action, "sha256:"+strings.Repeat("a", 64))
 		cmd.Env = append([]string{"PATH=" + bin + ":/usr/bin:/bin", "DASHBOARD_PROJECTS=" + projectsFile, "DASHBOARD_FEED=" + feed,
 			"DASHBOARD_SHARE_HOST=dash-*.share.example.test", "DASHBOARD_SHARE_DOMAIN=share.example.test"}, extra...)
 		out, err := cmd.CombinedOutput()
 		got, _ := os.ReadFile(calls)
 		return string(out) + string(got), err
 	}
-	out, err := run()
+	run := func(extra ...string) (string, error) { return launch("share", extra...) }
+	// The main service keeps the image's default arguments unless DASHBOARD_ALLOW_HOSTS opts in to extra local names.
+	out, err := launch("run")
+	if err != nil || strings.Contains(out, "-allow-host") || !strings.Contains(out, "--publish 127.0.0.1:8732:8732 sha256:") {
+		t.Fatalf("default run: %v: %s", err, out)
+	}
+	out, err = launch("run", "DASHBOARD_ALLOW_HOSTS=factory-dashboard.kiri.local")
+	if err != nil || !strings.Contains(out, "-container -projects /inputs/projects.json -roots-under /inputs/projects -feed /inputs/feed -allow-host factory-dashboard.kiri.local") {
+		t.Fatalf("run with allowed hosts: %v: %s", err, out)
+	}
+	out, err = run()
 	if err != nil || strings.Contains(out, "--context") || !strings.Contains(out, "run --detach") {
 		t.Fatalf("default engine: %v: %s", err, out)
 	}

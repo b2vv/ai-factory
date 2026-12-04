@@ -680,7 +680,7 @@
     },
     {
       "path": "runtime/dashboard/README.md",
-      "sha256": "737a7b5a3cd63f463cefcefff5101697dba59b99523100dc83aca8e87d6212b3",
+      "sha256": "113b05b9c31a53e38f8cc990db558e49341d823bb31174ae956d443ae6cca75a",
       "component": "dashboard"
     },
     {
@@ -695,7 +695,7 @@
     },
     {
       "path": "runtime/dashboard/docker-local.sh",
-      "sha256": "7d3fe4ed6fa516e8ae2e2a51c64b672646f737aece757fb48fd939a35f6f3012",
+      "sha256": "a8eeb8a706a80d16b85d9864a598aedcaea2100e73aa5ff08729924f2fd55d3a",
       "component": "dashboard"
     },
     {
@@ -705,7 +705,7 @@
     },
     {
       "path": "runtime/dashboard/feed_test.go",
-      "sha256": "13cb542f35dcc44f2043331e77ea92b27efcddcbe4447bc676a8db39b9310f06",
+      "sha256": "d0a62f8196a20df932a5fc7f37108cf0c71cb8d15f3dc3f8675e44f5a339008c",
       "component": "dashboard"
     },
     {
@@ -715,17 +715,27 @@
     },
     {
       "path": "runtime/dashboard/hardening_test.go",
-      "sha256": "77af29545d022ce19ca298336d61bd5076d496d4f990bab01eba3a2d2f1c24c2",
+      "sha256": "207f82ce8f706bdf7133f8b66288192dcae7cd67da8a80009819823ea555c523",
+      "component": "dashboard"
+    },
+    {
+      "path": "runtime/dashboard/localhosts.go",
+      "sha256": "e09f8120d58f438ee26b61df09f331753f65df9be85f0c1a79f497345489c5db",
+      "component": "dashboard"
+    },
+    {
+      "path": "runtime/dashboard/localhosts_test.go",
+      "sha256": "a433a8cc8dd2e0ea7ca10dfd90bb8ceb3979bd06791ad0d902224addb107610b",
       "component": "dashboard"
     },
     {
       "path": "runtime/dashboard/main.go",
-      "sha256": "3dba99a6e6b7060400ec55dd49230f29433358064ac5c456a13c14044801f64d",
+      "sha256": "a165c72fd5ebb2ed3b592b9e50f531d574aef78bb8b186b74ac5dc22ababb682",
       "component": "dashboard"
     },
     {
       "path": "runtime/dashboard/main_test.go",
-      "sha256": "5bc6cb56d774a1367760957d3d21c4c3ae49e131b92626a8eb554857ad1cae0b",
+      "sha256": "f210e5de25f7eaa6b1726e30cd9868e8606fc8876d319d93c8f0ad02847e62e2",
       "component": "dashboard"
     },
     {
@@ -760,7 +770,7 @@
     },
     {
       "path": "runtime/dashboard/queue_test.go",
-      "sha256": "b9a3dcb0addc3cb5c6c5575eb6863587ea6af803d3e4591ecb137c33d8353abc",
+      "sha256": "7ccc38fa2a35917f30419c3b8afa5d0b70c75dcf4e4adc3c665484fdd3d72985",
       "component": "dashboard"
     },
     {
@@ -790,7 +800,7 @@
     },
     {
       "path": "runtime/dashboard/transition_test.go",
-      "sha256": "9a33e1d295a758b39eecbff9b83ef8c224a9ecb766bb39134971092d47fa2239",
+      "sha256": "b97ac250a129f944c481ec5bf6caa3a0c2664604142e9ab79bdaef6aaa7d6605",
       "component": "dashboard"
     },
     {
