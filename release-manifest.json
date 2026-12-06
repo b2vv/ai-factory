@@ -1026,7 +1026,7 @@
     {
       "path": "runtime/storage/TAKEOVER-CONTRACT.md",
       "component": "storage",
-      "sha256": "5d8f5dbe2bd3e2656247308ed572e8707cab96933edaab942b251486b3dee233"
+      "sha256": "f5dcad75f44f51138785d9559f3342ec1aad701a1e191bd80889f787bf8cae29"
     },
     {
       "path": "runtime/storage/THIRD-PARTY/THIRD-PARTY-NOTICES.md",
@@ -1146,7 +1146,7 @@
     {
       "path": "runtime/storage/cmd/backup-operator/main.go",
       "component": "storage",
-      "sha256": "f67eec62f8aec4cfc9c4e47153d790c58bd667096037c5509ce40adda6f6ca32"
+      "sha256": "28a7e2a66ee423781721ab6db50eb3e8187ed29f918218953a1e81915589ba9c"
     },
     {
       "path": "runtime/storage/cmd/backup-operator/main_test.go",
@@ -1156,7 +1156,7 @@
     {
       "path": "runtime/storage/cmd/backup-operator/restore_integration_test.go",
       "component": "storage",
-      "sha256": "cfe631dc8b79d45dda7a73077cc88a7797f542cb19926bfb6ff64adfa93053cf"
+      "sha256": "4b1b54510cfbe8fdeb0e09390761bb021d139ee84addbc125094a0bc39006360"
     },
     {
       "path": "runtime/storage/cmd/document-operator/main.go",
@@ -2541,7 +2541,7 @@
     {
       "path": "runtime/storage/internal/maintenance/rollback.go",
       "component": "storage",
-      "sha256": "bc9218a70aded1ba0adeabd78144d7e5df8bea9865c01f0b68054bcf56889935"
+      "sha256": "75dd10c7f176f3d7fff2fc1a2ee91c118c4a58b3843af016c9084626d723d900"
     },
     {
       "path": "runtime/storage/internal/maintenance/rollback_integration_test.go",

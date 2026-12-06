@@ -548,7 +548,8 @@ func TestRestorePreflightAndDestinationBinding(t *testing.T) {
 	}
 
 	// R6-1 (b): the attempt recorded claiming:N and claimed the archive only, at the exact cap. The retry
-	// keeps N, reserves only the missing PostgreSQL claim, writes it, and finishes.
+	// credits the claim it finds, removes it, claims both destinations under a new nonce, and finishes
+	// (round 7: a nonce is never published by two admissions).
 	stateF, pgF := authorized("exact-claiming"), schemaDSN(fmt.Sprintf("t44_f_%d", stamp))
 	cfgF, keyF := destination(stateF, "f", pgF)
 	atExactCap(stateF, cfgF, keyF)
@@ -562,6 +563,26 @@ func TestRestorePreflightAndDestinationBinding(t *testing.T) {
 	settled("claiming retry at the exact cap", stateF, cfgF)
 	if claimRows(pgF, keyF) != 0 || claimDocs(keyF) != 0 {
 		t.Fatal("the settled restore left claims of its attempt")
+	}
+
+	// Round 7: the attempt recorded claiming:N and wrote claim N into both destinations, then stopped
+	// before claimed:N. Its retry must not carry N forward: N could also sit on destinations the
+	// interrupted attempt reached, so it must never become the proof of the retry. The retry removes N
+	// here, claims under a new nonce and finishes; at the exact cap both found claims are credited.
+	stateH, pgH := authorized("claiming-both"), schemaDSN(fmt.Sprintf("t44_h_%d", stamp))
+	cfgH, keyH := destination(stateH, "h", pgH)
+	atExactCap(stateH, cfgH, keyH)
+	nH := nonce()
+	stageIn(stateH, cfgH, keyH, control.ClaimingStage(nH))
+	archiveClaim("h", nH, keyH)
+	workflowClaim(pgH, nH, keyH)
+	out.Reset()
+	if err = run(args(stateH, secretFile("pg-h", pgH), "h", "restore"), &out); err != nil {
+		t.Fatal("a claiming retry with both claims present at the exact cap was refused", err, out.String())
+	}
+	settled("claiming retry with both claims", stateH, cfgH)
+	if claimHeld(pgH, "h", nH, keyH) || claimRows(pgH, keyH) != 0 || claimDocs(keyH) != 0 {
+		t.Fatal("the retry kept the interrupted attempt's nonce or its own claims")
 	}
 
 	// R6-2: state G1's restore holds claim N in both destinations (claimed:N) and stopped before any

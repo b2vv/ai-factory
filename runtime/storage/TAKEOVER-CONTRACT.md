@@ -125,15 +125,17 @@ its intent, writes claim N to Mongo and then to PostgreSQL, records `claimed:N`,
 the archive-only marker, reconciles the receipt journal (entries of restored projects the restore does
 not write back unchanged are retired, their traffic kept in the lifetime totals), creates the indexes,
 applies the migrations and writes the rows. A retry whose stage is empty or `claiming:N` wrote nothing
-but claims: it is admitted again (empty destinations, capacity). An empty stage draws a new nonce; a
-`claiming:N` retry keeps N, reads which destinations already carry claim N and writes only the missing
-claims (claim writes are idempotent). A retry at `claimed:N` continues only when both destinations carry
+but claims: it is admitted again (empty destinations, capacity). Every admission draws a new nonce, so a
+nonce is published by one admission only: a `claiming:N` retry reads which destinations it reaches
+carry claim N, credits those claims, removes them after admission and claims both destinations under
+a new nonce. Claim N may also sit on destinations the interrupted attempt reached; it never proves the
+retry. A retry at `claimed:N` continues only when both destinations carry
 claim N; a claim of an earlier attempt (another nonce) does not count, so neither a routing change nor
 a leftover claim lets another deployment resume or finish the intent. From then on every PostgreSQL
 transaction of the run (inventory, preflight, migrations, rows, settlement) re-verifies claim N inside
-itself. The reservation covers only the claims the run writes: two for a new attempt, the missing ones
-at `claiming:N`, none at `claimed:N`; a claim already present is counted in the measured usage, so a
-retry of an attempt admitted at the exact cap is not stranded by its own claims. A settled operation
+itself. The reservation covers the claims the run adds to usage: two per admission, less the claims N
+found at `claiming:N` (already in the measured usage and removed before the new ones), none at
+`claimed:N`, so a retry of an attempt admitted at the exact cap is not stranded by its own claims. A settled operation
 deletes its own attempt's claims (by nonce) and no other: a claim of another nonce for the same intent
 key may be the live proof of another state's pending attempt, and stays, billed and inert. A claim that
 is left (a failed delete, or an earlier nonce) is billed and never matches another attempt. Claims are billed at a fixed logical cost each (`logical.ClaimBytes`) by both inventories,
@@ -170,7 +172,7 @@ that first locks claim N and aborts without it, then verifies the locked migrati
 rows, sources and index proofs. A first attempt whose down transaction certainly did not commit (any
 refusal before COMMIT) releases its intent and deletes its own claim (by nonce); an unacknowledged
 COMMIT keeps the intent. A retry at an empty stage runs as a fresh attempt with a new nonce; a retry at
-`claiming:N` keeps N, reserves the claim only when claim N is absent, and writes it idempotently; both
+`claiming:N` credits and removes claim N where it finds it and claims under a new nonce; both
 need the pre-rollback layout (a rolled-back layout without the claimed stage is refused). A retry at
 `claimed:N` requires claim N first, and the layout proof is read in a transaction that re-verifies the
 claim: with the committed layout it settles (before the backup's age is checked);
@@ -458,7 +460,8 @@ operators again (2026-12-03). T44's own independent review rounds found further 
 binding across reconnects, claim reuse, holds, claim billing); round 6 addresses them with
 single-connection maintenance, per-attempt nonce claims and billed claims; round 7 reserves only the
 claims a run writes, deletes claims by nonce, uses a precreated claim table without DDL and checks the
-PostgreSQL backend session in every maintenance transaction. That work awaits independent review (see `storage_acceptance` in the release manifest).
+PostgreSQL backend session in every maintenance transaction; every admission draws a new nonce, so a
+nonce is never published by two admissions. That work awaits independent review (see `storage_acceptance` in the release manifest).
 No total-disk/state-loss recovery guarantee is made. Ordinary process restart,
 WAL durability, authorization, revocation and deletion barriers remain required.
 

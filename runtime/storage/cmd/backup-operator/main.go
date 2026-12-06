@@ -234,10 +234,10 @@ func run(args []string, out io.Writer) error {
 		// preflight, migrations, rows) re-verifies claim N inside itself.
 		p.RequireClaim(nonce, key)
 	}
-	// T44 review round 6, R6-1: only claims this invocation still has to write are reserved. A new
-	// attempt writes two (one per destination). The retry of an attempt that recorded "claiming:N"
-	// reuses N and writes only the claims N it does not find (a claim found is already counted in the
-	// measured usage); a "claimed:N" retry writes none.
+	// T44 review round 6, R6-1: only claims this invocation still has to write are reserved. Every
+	// admission writes two new claims (one per destination). Claims N an interrupted "claiming:N"
+	// attempt left here are already in the measured usage and are removed before the new ones, so they
+	// are credited; a "claimed:N" retry writes none.
 	missingClaims := int64(0)
 	switch stage {
 	case control.StageUnclaimed:
@@ -324,15 +324,25 @@ func run(args []string, out io.Writer) error {
 	// Admitted. A new attempt records its nonce, claims the archive (majority-acknowledged: a stale or
 	// stepped-down Mongo node fails here, before any PostgreSQL write) and then PostgreSQL, and records
 	// that both carry the claim before any other destination write. The retry of a "claiming:N" attempt
-	// keeps N and writes the claims it did not find (the claim writes are idempotent).
+	// removes its own claims N and claims again under a new nonce.
 	if !claimed {
-		if stage == control.StageUnclaimed {
-			if nonce, e = control.NewClaimNonce(); e != nil {
-				return e
+		// Every admission draws a new nonce, so a nonce is published by one admission only and claims
+		// it left on other destinations can never prove this attempt (T44 review round 7). Claims N of
+		// an interrupted "claiming:N" attempt found here were credited above; they are removed after
+		// admission and before the stage forgets N.
+		if stage == control.StageClaiming {
+			if e = a.DeleteClaim(nonce, key); e != nil {
+				return fmt.Errorf("restore incomplete; keep target offline: archive claim cleanup: %w", e)
 			}
-			if e = d.AdvanceRestore(control.ClaimingStage(nonce)); e != nil {
-				return fmt.Errorf("restore incomplete; keep target offline: %w", e)
+			if e = p.DeleteClaim(step(), nonce, key); e != nil {
+				return fmt.Errorf("restore incomplete; keep target offline: workflow claim cleanup: %w", e)
 			}
+		}
+		if nonce, e = control.NewClaimNonce(); e != nil {
+			return e
+		}
+		if e = d.AdvanceRestore(control.ClaimingStage(nonce)); e != nil {
+			return fmt.Errorf("restore incomplete; keep target offline: %w", e)
 		}
 		if e = a.Claim(nonce, key); e != nil {
 			return fmt.Errorf("restore incomplete; keep target offline: archive claim: %w", e)

@@ -148,10 +148,9 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 			}
 		} else {
 			// Nothing but claims was written before: admitted again (pre-down layout, capacity). The
-			// role must be able to keep the claim (R5-9). A first attempt draws nonce N; the retry of
-			// an attempt that recorded "claiming:N" reuses N, so its claim, if it was committed, is
-			// already counted in usage and is not reserved again: only a claim this invocation still
-			// has to write is reserved (T44 review round 6, R6-1).
+			// role must be able to keep the claim (R5-9). A claim N an interrupted "claiming:N" attempt
+			// committed here is already counted in usage and is removed before the new claim, so it
+			// is credited against it (T44 review round 6, R6-1).
 			if e := p.CheckClaimAccess(ctx); e != nil {
 				return e
 			}
@@ -168,13 +167,20 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 			if e := d.ReserveMaintenance("rollback", key, cost); e != nil {
 				return e
 			}
-			if stage != control.StageClaiming {
-				if nonce, e = control.NewClaimNonce(); e != nil {
-					return e
+			// Every admission draws a new nonce, so a nonce is published by one admission only and a
+			// claim it left on another destination can never prove this attempt (T44 review round 7).
+			// A claim N found here is this operation's own and was credited above; it is removed after
+			// admission and before the stage forgets N.
+			if stage == control.StageClaiming {
+				if e := p.DeleteClaim(ctx, nonce, key); e != nil {
+					return fmt.Errorf("maintenance: rollback claim cleanup: %w", e)
 				}
-				if e := d.AdvanceMaintenance("rollback", key, control.ClaimingStage(nonce)); e != nil {
-					return e
-				}
+			}
+			if nonce, e = control.NewClaimNonce(); e != nil {
+				return e
+			}
+			if e := d.AdvanceMaintenance("rollback", key, control.ClaimingStage(nonce)); e != nil {
+				return e
 			}
 			if e := p.Claim(ctx, nonce, key); e != nil {
 				return fmt.Errorf("maintenance: rollback claim: %w", e)
