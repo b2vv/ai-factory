@@ -141,6 +141,9 @@ func claimIn(ctx context.Context, tx pgx.Tx, nonce, op, lock string) error {
 	return e
 }
 
+// ErrClaimNotRemoved reports a claim that is still present after its deletion.
+var ErrClaimNotRemoved = errors.New("workflow: maintenance claim still present after deletion")
+
 // DeleteClaim removes claim nonce of operation op, the claim of the attempt that settles the intent,
 // and no other: a claim of another nonce may be the live proof of another state's pending attempt on
 // the same operation key (T44 review round 6, R6-2). The caller treats a failure as harmless: a
@@ -153,7 +156,19 @@ func (s *PGStore) DeleteClaim(ctx context.Context, nonce, op string) error {
 		if e != nil || !exists {
 			return e
 		}
-		_, e = tx.Exec(ctx, `DELETE FROM `+claimTable+` WHERE nonce = $1 AND op = $2`, nonce, op)
-		return e
+		if _, e = tx.Exec(ctx, `DELETE FROM `+claimTable+` WHERE nonce = $1 AND op = $2`, nonce, op); e != nil {
+			return e
+		}
+		// A precreated table may let a DELETE succeed without removing the row (a policy, rule or
+		// trigger). A retry credits the claims it removes, so their absence is read back, not assumed
+		// (T44 review round 7).
+		var left bool
+		if e = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+claimTable+` WHERE nonce = $1)`, nonce).Scan(&left); e != nil {
+			return e
+		}
+		if left {
+			return ErrClaimNotRemoved
+		}
+		return nil
 	})
 }

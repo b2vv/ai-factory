@@ -290,6 +290,14 @@ func TestClaimsAreRemovedByNonce(t *testing.T) {
 	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM `+claimTable).Scan(&n); err != nil || n != 1 {
 		t.Fatal("claim rows", n, err)
 	}
+	// T44 review round 7: a precreated table can acknowledge a DELETE that removes nothing (here a rule).
+	// A retry credits the claims it removes, so the deletion reports the claim it did not remove.
+	if _, err := s.pool.Exec(ctx, `CREATE RULE keep_claims AS ON DELETE TO `+claimTable+` DO INSTEAD NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteClaim(ctx, theirs, "op"); !errors.Is(err, ErrClaimNotRemoved) {
+		t.Fatal("a claim the DELETE did not remove was reported removed", err)
+	}
 }
 
 // T44 review round 6, R6-4: a single-connection (maintenance) store records the backend session its

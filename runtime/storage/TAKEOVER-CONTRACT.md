@@ -127,7 +127,8 @@ not write back unchanged are retired, their traffic kept in the lifetime totals)
 applies the migrations and writes the rows. A retry whose stage is empty or `claiming:N` wrote nothing
 but claims: it is admitted again (empty destinations, capacity). Every admission draws a new nonce, so a
 nonce is published by one admission only: a `claiming:N` retry reads which destinations it reaches
-carry claim N, credits those claims, removes them after admission and claims both destinations under
+carry claim N, credits those claims, removes them after admission (reading back that they are gone, so
+a DELETE a table policy, rule or trigger turns into nothing stops the run) and claims both destinations under
 a new nonce. Claim N may also sit on destinations the interrupted attempt reached; it never proves the
 retry. A retry at `claimed:N` continues only when both destinations carry
 claim N; a claim of an earlier attempt (another nonce) does not count, so neither a routing change nor

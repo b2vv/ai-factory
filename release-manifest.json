@@ -1026,7 +1026,7 @@
     {
       "path": "runtime/storage/TAKEOVER-CONTRACT.md",
       "component": "storage",
-      "sha256": "f5dcad75f44f51138785d9559f3342ec1aad701a1e191bd80889f787bf8cae29"
+      "sha256": "b46779be77f3748e821db90b9425cfac7a4e6d2fdb7678f07b3ca8f7170cb808"
     },
     {
       "path": "runtime/storage/THIRD-PARTY/THIRD-PARTY-NOTICES.md",
@@ -1806,7 +1806,7 @@
     {
       "path": "runtime/storage/internal/archive/claim.go",
       "component": "storage",
-      "sha256": "f648e3f42413835be48226fa56ca95bfc6207e607539367c08b192c468e5d37a"
+      "sha256": "0abc18836788c614175e5e24da9b211945a5c9d1d13eca857448de1f98ec1fa9"
     },
     {
       "path": "runtime/storage/internal/archive/single.go",
@@ -2871,7 +2871,7 @@
     {
       "path": "runtime/storage/internal/workflow/claim.go",
       "component": "storage",
-      "sha256": "144ffabdd14b9a43e9f5a88e7c3933e90cfe704b38b20b200ae5a79d6afd03c0"
+      "sha256": "71d1fcfafb4313d22eeff585b09c62cf51ea05f757f89530dac2c453731f54c9"
     },
     {
       "path": "runtime/storage/internal/workflow/inventory_integration_test.go",
@@ -2926,7 +2926,7 @@
     {
       "path": "runtime/storage/internal/workflow/rollback_applied_integration_test.go",
       "component": "storage",
-      "sha256": "f61edf243119a348781e8f266d4cfacd1ac08d1c63335e52cdc320ab05e6b1ae"
+      "sha256": "c938d944c70226e22a9d32bd332cb593059002ea1a2dae63dbdc6c4d0f9d9c31"
     },
     {
       "path": "runtime/storage/internal/workflow/rollback_index.go",

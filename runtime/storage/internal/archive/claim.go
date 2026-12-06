@@ -64,9 +64,23 @@ func (s *MongoStore) DeleteClaim(nonce, op string) error {
 	defer noteWrite()
 	ctx, cancel := context.WithTimeout(context.Background(), s.opTimeout)
 	defer cancel()
-	_, err := s.claims().DeleteOne(ctx, bson.D{{Key: "_id", Value: nonce}, {Key: "op", Value: op}})
-	return err
+	if _, err := s.claims().DeleteOne(ctx, bson.D{{Key: "_id", Value: nonce}, {Key: "op", Value: op}}); err != nil {
+		return err
+	}
+	// A retry credits the claims it removes, so their absence is read back, not assumed (T44 review
+	// round 7).
+	left, err := s.claims().CountDocuments(ctx, bson.D{{Key: "_id", Value: nonce}})
+	if err != nil {
+		return err
+	}
+	if left != 0 {
+		return ErrClaimNotRemoved
+	}
+	return nil
 }
+
+// ErrClaimNotRemoved reports a claim that is still present after its deletion.
+var ErrClaimNotRemoved = errors.New("archive: maintenance claim still present after deletion")
 
 // claimCount is the number of claim documents in this deployment, for the logical inventory.
 func (s *MongoStore) claimCount(ctx context.Context) (int64, error) {
