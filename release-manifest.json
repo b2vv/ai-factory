@@ -1860,7 +1860,7 @@
     },
     {
       "path": "runtime/storage/internal/archive/inventory_integration_test.go",
-      "sha256": "b8bdc50bb7fe21a412904545cb4185b3c38a9c9d9a6fbefbc3a0a47609c97947",
+      "sha256": "0c0394388f5a1983380d47490c2a6d60cd55cf94aba0592465c8ffbb23ce7659",
       "component": "storage"
     },
     {

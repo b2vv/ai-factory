@@ -4,6 +4,7 @@ package archive
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"aifactory.local/storage/internal/logical"
@@ -120,5 +121,31 @@ func TestInventoryEqualsFullReadThroughEveryWrite(t *testing.T) {
 	}
 	if _, err := s.Inventory(ctx, rebuilt.Total-1, rebuilt); err == nil {
 		t.Fatal("incremental pass escaped the cap")
+	}
+}
+
+// T44 review round 7, R7-1: DeleteClaim reads the claim back. Here the server acknowledges a deletion
+// that removes nothing, because the nonce is held by another operation. A retry credits the claims it
+// removes, so that is reported, the claim stays, and an absent claim is not an error.
+func TestMongoDeleteClaimReadsBack(t *testing.T) {
+	s := newMongoStore(t)
+	const nonce = "0123456789abcdef0123456789abcdef"
+	if err := s.Claim(nonce, "op"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteClaim(nonce, "other-op"); !errors.Is(err, ErrClaimNotRemoved) {
+		t.Fatal("a claim the deletion did not remove was reported removed", err)
+	}
+	if held, err := s.Claimed(nonce, "op"); err != nil || !held {
+		t.Fatal("the deletion removed another operation's claim", held, err)
+	}
+	// The second pass deletes a claim that is already gone.
+	for range 2 {
+		if err := s.DeleteClaim(nonce, "op"); err != nil {
+			t.Fatal(err)
+		}
+		if held, err := s.Claimed(nonce, "op"); err != nil || held {
+			t.Fatal("the claim is still present after its deletion", held, err)
+		}
 	}
 }
