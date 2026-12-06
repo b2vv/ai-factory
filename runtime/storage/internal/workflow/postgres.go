@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -52,7 +53,13 @@ type PGStore struct {
 	pool      *pgxpool.Pool
 	up        atomic.Bool
 	opTimeout time.Duration
+	pinMu     sync.Mutex
+	pinned    string // maintenance pools only: the identity every connection must resolve to
 }
+
+// ErrDestinationMoved is returned when a maintenance pool connection resolves to another
+// destination than its first connection did.
+var ErrDestinationMoved = errors.New("workflow: a connection resolved to another PostgreSQL destination; refusing")
 
 // OpenPostgres connects, verifies the connection, and applies migrations. It returns an
 // error if the backend is unreachable or migrations fail, so an enabled-but-broken backend
@@ -67,11 +74,37 @@ func OpenPostgresForMaintenance(ctx context.Context, dsn string) (*PGStore, erro
 	return openPostgres(ctx, dsn, false)
 }
 func openPostgres(ctx context.Context, dsn string, applyMigrations bool) (*PGStore, error) {
-	pool, err := pgxpool.New(ctx, dsn)
+	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, err
 	}
-	s := &PGStore{pool: pool, opTimeout: 5 * time.Second}
+	s := &PGStore{opTimeout: 5 * time.Second}
+	if !applyMigrations {
+		// A maintenance pool is pinned to the destination its first connection resolves to: a later
+		// connection that DNS or a proxy routes to another cluster, database, role or schema is
+		// refused, so inspection, admission, writes and completion see one destination (T44 review 3).
+		cfg.AfterConnect = func(ctx context.Context, c *pgx.Conn) error {
+			id, e := connIdentity(ctx, c)
+			if e != nil {
+				return e
+			}
+			s.pinMu.Lock()
+			defer s.pinMu.Unlock()
+			if s.pinned == "" {
+				s.pinned = id
+				return nil
+			}
+			if id != s.pinned {
+				return ErrDestinationMoved
+			}
+			return nil
+		}
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	s.pool = pool
 	if err := s.Ping(ctx); err != nil {
 		pool.Close()
 		return nil, err

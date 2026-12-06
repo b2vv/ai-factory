@@ -51,7 +51,12 @@ func (r *Repository) Expire(now time.Time) (ExpiryResult, error) {
 		if e != nil {
 			return result, fmt.Errorf("backup: expiry validation failed for %s: %w", name, e)
 		}
-		if now.Sub(created) > time.Duration(config.DefaultBackupMaxAgeDays)*24*time.Hour {
+		hold, e := held(filepath.Join(r.dir, name))
+		if e != nil {
+			return result, e
+		}
+		// A held backup is the input of a pending restore or rollback: retained at any age.
+		if !hold && now.Sub(created) > time.Duration(config.DefaultBackupMaxAgeDays)*24*time.Hour {
 			expired = append(expired, candidate{name, info})
 		} else {
 			result.Retained = append(result.Retained, name)
@@ -66,6 +71,9 @@ func (r *Repository) Expire(now time.Time) (ExpiryResult, error) {
 		}
 		if !info.Mode().IsRegular() || !os.SameFile(c.info, info) {
 			return result, fmt.Errorf("backup: expiry target changed")
+		}
+		if hold, e := held(filepath.Join(r.dir, c.name)); e != nil || hold {
+			return result, fmt.Errorf("backup: expiry target became held")
 		}
 	}
 	for _, c := range expired {

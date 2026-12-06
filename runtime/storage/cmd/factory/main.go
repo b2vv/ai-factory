@@ -129,18 +129,16 @@ func run() error {
 		return err
 	}
 	defer ctl.Close()
+	// T44 review round 3 (N4): before any adapter opens or the listener binds, whatever is enabled and
+	// whether or not control authority is blocked, a pending restore or rollback refuses start-up.
+	if err = refusePendingMaintenance(*state); err != nil {
+		return err
+	}
 	if blocked, reason := ctl.Blocked(); blocked {
 		// Start anyway so /health is observable, but make the fail-closed state loud.
 		fmt.Fprintln(os.Stderr, "factory: control registry BLOCKED:", reason)
 		if cfg.MongoEnabled {
 			return errors.New("archive startup refused while control authority is blocked")
-		}
-		// T44 review N4: opening PostgreSQL applies up-migrations; check for unfinished offline
-		// maintenance even though the blocked state does not attach the ledger.
-		if cfg.PostgresEnabled {
-			if err = refuseMaintenanceWhileBlocked(*state); err != nil {
-				return err
-			}
 		}
 	}
 
@@ -579,17 +577,17 @@ func refuseIncompleteMaintenance(l *budget.Ledger) error {
 	return nil
 }
 
-// refuseMaintenanceWhileBlocked reads the accounting ledger (without attaching it) when control
-// authority is blocked, and refuses start-up on a pending restore or rollback intent or an unreadable
-// ledger. A state without a ledger has no maintenance intent.
-func refuseMaintenanceWhileBlocked(state string) error {
+// refusePendingMaintenance reads the accounting ledger without attaching it and refuses start-up on a
+// pending restore or rollback intent or an unreadable ledger. A state without a ledger has no
+// maintenance intent. It runs on every start-up, before any adapter opens.
+func refusePendingMaintenance(state string) error {
 	path := filepath.Join(state, "budget.bin")
 	if _, err := os.Lstat(path); os.IsNotExist(err) {
 		return nil
 	}
 	l, err := budget.Open(path, nil)
 	if err != nil {
-		return fmt.Errorf("workflow startup refused while control authority is blocked: accounting ledger unreadable: %w", err)
+		return fmt.Errorf("startup refused: accounting ledger unreadable: %w", err)
 	}
 	defer l.Close()
 	return refuseIncompleteMaintenance(l)

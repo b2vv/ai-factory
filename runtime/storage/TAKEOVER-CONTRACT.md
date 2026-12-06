@@ -100,19 +100,28 @@ fixed schema allowance and the receipt-journal rewrite. Only then the archive-on
 receipt-journal reconciliation (entries of restored projects the restore does not write back
 unchanged are retired, their traffic kept in the lifetime totals), the writing adapters and the rows.
 The intent is named by the snapshot digest and both destinations: Mongo by scheme, hosts, all
-non-secret URI options, database and collection; PostgreSQL by the DSN endpoint and what the
-connection resolves to (endpoint, server port, database, role, search_path and the schemas it
-resolves to). Restore and rollback require a single-host PostgreSQL DSN, and the writing connection
-must resolve to the inspected destination before it applies any migration. Mongo emptiness is read
-from the primary. Only a rerun of the same snapshot into the same emptied destinations resumes or
-finishes the intent; the resume re-checks the whole plan against the held bytes and the current
-capacity, and is not refused for the snapshot's age. The server refuses to start while a restore or
-rollback intent is pending, also when control authority is blocked, and `expire` refuses while one
-is pending. Create refuses an existing name first and reads through inspection-only adapters. A
-workflow rollback holds a `rollback` intent named by the whole backup file, the verified sources
-and the resolved PostgreSQL destination. Only the same operation settles it, before the backup's age
-is checked: finished when PostgreSQL shows the rollback committed; released and rerun when it shows
-the reviewed pre-rollback layout; refused on any other layout.
+non-secret URI options (a repeated option is refused as ambiguous routing), database and
+collection; PostgreSQL by the DSN endpoint and what the connection resolves to (endpoint, cluster
+system identifier, server port, database, role, search_path and the schemas it resolves to).
+Restore and rollback require a single-host PostgreSQL DSN; a maintenance pool pins every connection
+to the destination its first connection resolved to, and the writing connection must resolve to the
+inspected destination before it applies any migration. Every archive read (emptiness, capacity
+inventory, read-back) goes to the Mongo primary. Nothing is removed before admission: files an
+earlier attempt left (receipt-journal staging, pending commit, the marker) are counted once as usage
+and taken off the allowance, and the journal open after admission discards the staging. Only a rerun
+of the same snapshot into the same emptied destinations resumes or finishes the intent; the resume
+re-checks the whole plan against the held bytes and the current capacity, and is not refused for the
+snapshot's age. The input backup is held (an empty `<name>.hold` beside it, written before the
+intent is reserved and removed once no intent is pending); expiry retains a held backup whichever
+state runs it, and a crash leaves the hold until an operator removes it. The server refuses to start
+while a restore or rollback intent is pending, in every configuration and before any adapter opens
+or the listener binds. Create refuses an existing name first and reads through inspection-only
+adapters. A workflow rollback holds a `rollback` intent named by the whole backup file, the verified
+sources and the resolved PostgreSQL destination. Only the same operation settles it, before the
+backup's age is checked: finished when PostgreSQL shows the rollback committed; otherwise the intent
+stays pending and the fully verified rollback (locked migration rows, table shape, rows, sources and
+index proofs) runs under it, so a refused retry keeps the guard. The rollback's database deadline
+covers each database step, not reading the backup.
 
 `internal/backup` implements logical snapshot/restore with complete-payload SHA-256,
 version, timestamp and project authority epochs. The default CLI writes v2 framed
@@ -127,7 +136,8 @@ project targets, current offline control ownership and matching workflow authori
 It never restores old grants or replaces the control registry. Current consent
 cutoffs and deletion barriers filter archive records before writing them. A stale
 or unavailable current control lineage requires operator recovery, not a fallback
-to backup authority. Snapshots older than 30 days are rejected.
+to backup authority. A fresh restore rejects snapshots older than 30 days; the exact retry of a
+pending restore or rollback does not.
 
 Restore is not a cross-database atomic transaction. An error reports partial
 counts; the destination must stay offline until reconciled. The operator validates the whole
@@ -137,7 +147,8 @@ the server refuses to start; only a rerun of the same snapshot into emptied targ
 finishes it. The workflow rollback holds a "rollback" intent from verification until its schema
 change commits. This implementation
 provides an explicit expiry command that verifies every named backup before deleting
-only snapshots older than 30 days. Unknown files remain counted against the budget;
+only snapshots older than 30 days that no pending restore or rollback holds. Unknown files remain
+counted against the budget;
 corrupt or future-dated snapshots refuse the entire expiry pass. There is no installed
 background scheduler. Operators must freeze external writers and backup-file changes
 during the explicit maintenance window and both restore verification passes.

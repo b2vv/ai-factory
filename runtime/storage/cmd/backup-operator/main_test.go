@@ -114,6 +114,16 @@ func TestRestoreKeyMongoOptions(t *testing.T) {
 	if k("mongodb://h/?replicaSet=r&tlsCertificateKeyFilePassword=x") != k("mongodb://h/?tlsCertificateKeyFilePassword=y&replicaSet=r") {
 		t.Fatal("a secret option or option order changed the identity")
 	}
+	// T44 review round 3: the driver keeps one value of a repeated option, so two orders of the same
+	// repeated key would name different deployments with one key. A repeated key is refused.
+	for _, uri := range []string{"mongodb://a,b/?replicaSet=one&replicaSet=two", "mongodb://a/?replicaSet=one&replicaset=two"} {
+		if _, err := restoreKey("s", uri, "db", "c", "postgres://pg:5432/x", "d"); err == nil {
+			t.Fatal("repeated option accepted", uri)
+		}
+	}
+	if k("mongodb://h/?readPreferenceTags=dc:a&readPreferenceTags=dc:b") == k("mongodb://h/?readPreferenceTags=dc:b&readPreferenceTags=dc:a") {
+		t.Fatal("ordered readPreferenceTags lost their order")
+	}
 }
 
 // T44 review round 2: expiry never deletes a backup while a restore or rollback is unfinished.

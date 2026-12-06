@@ -289,6 +289,44 @@ func TestB5ExecutableRefusesUnsafeThenVerifiedRoundTrip(t *testing.T) {
 			t.Fatal("rollback intent not settled by the retry", p)
 		}
 		env.Close()
+		// T44 review round 3, finding 8: when the rollback did not commit, the retry keeps the intent
+		// and runs the fully verified rollback under it. A layout with the reviewed names but another
+		// column type is refused by the locked verifier and the intent stays pending.
+		pg3, e := workflow.OpenPostgres(ctx, dsn)
+		if e != nil {
+			t.Fatal(e)
+		}
+		pg3.Close()
+		if _, e = conn.Exec(ctx, `ALTER TABLE workflow_tasks ALTER COLUMN fields TYPE text`); e != nil {
+			t.Fatal(e)
+		}
+		if env, e = budgetenv.OpenOffline(state, &envCfg); e != nil {
+			t.Fatal(e)
+		}
+		evidence := budget.Evidence{Kind: "rollback", KeyHash: key}
+		if e = env.Ledger.Reserve(evidence, 0); e != nil {
+			t.Fatal(e)
+		}
+		env.Close()
+		if out, e := exec.Command(binary, append(args, "-ack-derived-data-removal")...).CombinedOutput(); e == nil {
+			t.Fatalf("retry on a changed column type succeeded: %s", out)
+		}
+		if env, e = budgetenv.OpenOffline(state, &envCfg); e != nil {
+			t.Fatal(e)
+		}
+		if p := env.Ledger.Snapshot().Pending; len(p) != 1 || p[0].Evidence != evidence {
+			t.Fatal("the guard was released on an unreviewed layout", p)
+		}
+		if _, e = conn.Exec(ctx, `ALTER TABLE workflow_tasks ALTER COLUMN fields TYPE jsonb USING fields::jsonb`); e != nil {
+			t.Fatal(e)
+		}
+		if e = env.Ledger.Resume(evidence); e != nil {
+			t.Fatal(e)
+		}
+		if e = env.Ledger.Finish(); e != nil {
+			t.Fatal(e)
+		}
+		env.Close()
 	}
 	pg.Close()
 	pg, e = workflow.OpenPostgres(ctx, dsn)

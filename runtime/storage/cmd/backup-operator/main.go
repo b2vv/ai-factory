@@ -204,6 +204,16 @@ func run(args []string, out io.Writer) error {
 		return fmt.Errorf("snapshot refused before any database change: %w", e)
 	}
 	d.SetRestoreSnapshot(key)
+	// The input is held before the intent is reserved, so no expiry, from this state or another, can
+	// remove it while the restore is pending. The hold goes once no intent is pending (T44 review 3).
+	if e = repo.Hold(*name); e != nil {
+		return e
+	}
+	defer func() {
+		if len(d.Budget().Snapshot().Pending) == 0 {
+			_ = repo.Release(*name)
+		}
+	}()
 	// T44 S4 (review round 2, finding 1): authority, metadata state, empty destinations and capacity
 	// are checked, and the intent reserved, on inspection-only adapters before the first write of
 	// any kind: the archive-only marker, index creation, migrations or rows.
@@ -212,15 +222,18 @@ func run(args []string, out io.Writer) error {
 		return fmt.Errorf("workflow unavailable")
 	}
 	walDir := filepath.Join(*state, "ingest", "wal")
-	// An interrupted journal rewrite's staging copy is removed before admission, not charged to it.
-	if e = ingest.DiscardJournalStaging(walDir); e != nil {
-		return e
-	}
-	journalGrowth, e := ingest.JournalRewriteBytes(walDir)
+	// Nothing is removed before admission. Files an earlier attempt left (journal staging, pending
+	// commit, the marker) are already counted as usage and are replaced, not added to, so they are
+	// taken off the allowance; the journal open after admission discards the staging (T44 review 3).
+	journalGrowth, leftover, e := ingest.RestoreJournalBytes(walDir)
 	if e != nil {
 		return e
 	}
-	if e = backup.PrepareRestoreFile(d, op, inspectArchive{env.Mongo}, inspectWorkflow{env.Postgres, provisioned}, input, time.Now(), backup.RestoreSchemaAllowance+journalGrowth, resuming); e != nil {
+	allowance := backup.RestoreSchemaAllowance + journalGrowth - leftover
+	if allowance < 0 {
+		allowance = 0
+	}
+	if e = backup.PrepareRestoreFile(d, op, inspectArchive{env.Mongo}, inspectWorkflow{env.Postgres, provisioned}, input, time.Now(), allowance, resuming); e != nil {
 		json.NewEncoder(out).Encode(map[string]any{"status": "refused_before_any_write"})
 		return fmt.Errorf("restore refused before any database change: %w", e)
 	}
@@ -332,13 +345,20 @@ func restoreKey(digest, uri, db, collection, dsn, pgDestination string) (string,
 		if e != nil {
 			return "", fmt.Errorf("invalid Mongo URI options")
 		}
+		seen := map[string]bool{}
 		for k, vs := range values {
-			if strings.Contains(strings.ToLower(k), "password") {
+			key := strings.ToLower(k)
+			// The driver keeps only one value of a repeated option (and treats keys case-
+			// insensitively), so a repeated key is ambiguous routing: refuse it rather than name two
+			// deployments the same (T44 review 3). readPreferenceTags is an ordered list by design.
+			if seen[key] || (len(vs) > 1 && key != "readpreferencetags") {
+				return "", fmt.Errorf("Mongo URI option %q is repeated; give it once", key)
+			}
+			seen[key] = true
+			if strings.Contains(key, "password") {
 				continue
 			}
-			for _, v := range vs {
-				options = append(options, strings.ToLower(k)+"="+v)
-			}
+			options = append(options, key+"="+strings.Join(vs, "\x00"))
 		}
 		sort.Strings(options)
 	}

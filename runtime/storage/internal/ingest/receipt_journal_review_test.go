@@ -822,16 +822,29 @@ func TestRetireForRestoreKeepsLifetimeTraffic(t *testing.T) {
 }
 
 // T44 review round 2: an interrupted rewrite's staging copy is removed before a retry is admitted.
-func TestDiscardJournalStaging(t *testing.T) {
-	d := t.TempDir()
+func TestRestoreJournalBytesCountsLeftoversWithoutRemoving(t *testing.T) {
+	// T44 review round 3: nothing is removed before admission, and what an interrupted attempt left
+	// (journal staging, pending commit, the marker) comes off the allowance instead of being charged twice.
+	d := filepath.Join(t.TempDir(), "wal")
+	write := func(path string, n int) {
+		if err := os.WriteFile(path, make([]byte, n), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	staged := journalPathFor(d) + ".tmp"
-	if err := os.WriteFile(staged, []byte("abandoned"), 0600); err != nil {
-		t.Fatal(err)
+	write(staged, 100)
+	write(archiveOnlyPathFor(d), 3)
+	growth, leftover, err := RestoreJournalBytes(d)
+	if err != nil || growth != 0 || leftover != 3 {
+		t.Fatal("without a journal only the marker is a leftover", growth, leftover, err)
 	}
-	if err := DiscardJournalStaging(d); err != nil {
-		t.Fatal(err)
+	write(journalPathFor(d), 1000)
+	write(commitPathFor(d)+".next", 50)
+	growth, leftover, err = RestoreJournalBytes(d)
+	if err != nil || growth != 1000+2*journalCommitBytes || leftover != 153 {
+		t.Fatal(growth, leftover, err)
 	}
-	if _, err := os.Stat(staged); !os.IsNotExist(err) {
-		t.Fatal("staging copy left", err)
+	if _, err := os.Stat(staged); err != nil {
+		t.Fatal("staging removed before admission", err)
 	}
 }

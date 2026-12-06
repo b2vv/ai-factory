@@ -49,25 +49,28 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 	// T44 S2, review N7: a rollback whose commit was not acknowledged leaves its intent pending. Only
 	// this same operation may settle it, and it does so before the backup's age is checked (a backup
 	// may age out while the intent waits). The down migration is one transaction: when PostgreSQL
-	// shows it committed, the intent is finished; when it shows the reviewed schema still in place,
-	// nothing was changed and the intent is released before the verified rollback is tried again.
+	// shows it committed, the intent is finished. Otherwise the intent is kept, not released: the
+	// retry runs the fully verified rollback under it (locked shape, rows, sources and index checks),
+	// so a layout that only looks reviewed never loses its guard (T44 review round 3, finding 8).
+	read := backup.ReadRollbackSources
 	if l := d.Budget(); l != nil {
 		if pending := l.Snapshot().Pending; len(pending) == 1 && pending[0].Evidence == evidence {
 			done, e := p.RollbackApplied(ctx)
 			if e != nil {
 				return e
 			}
-			if e := d.WithStableAuthority(actor, func(*registry.Registry) error {
-				if e := d.ReserveIdentifiedExternal(evidence, 0); e != nil {
-					return e
-				}
-				return d.FinishExternal()
-			}); e != nil || done {
-				return e
+			if done {
+				return d.WithStableAuthority(actor, func(*registry.Registry) error {
+					if e := d.ReserveIdentifiedExternal(evidence, 0); e != nil {
+						return e
+					}
+					return d.FinishExternal()
+				})
 			}
+			read = backup.ReadRollbackSourcesForResume
 		}
 	}
-	snap, archiveProofs, e := backup.ReadRollbackSources(input, time.Now())
+	snap, archiveProofs, e := read(input, time.Now())
 	if e != nil {
 		return e
 	}

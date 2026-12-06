@@ -120,23 +120,43 @@ func (s *PGStore) Provisioned(ctx context.Context) (bool, error) {
 	return name != nil, nil
 }
 
-// DestinationIdentity names the database objects this connection resolves to: the configured
-// endpoint (host or Unix socket directory, and port), the server port setting, database, role, the
-// search_path setting and the schemas it resolves to (current_schemas, which decides where
-// unqualified relations are read and created). Read-only. Maintenance intents bind to it so a retry
-// through another endpoint, role, schema or path cannot resume or finish them (T44 review N2, N3).
+// DestinationIdentity names the destination this store resolves to: the configured endpoint (host or
+// Unix socket directory, and port), the cluster's system identifier, the server port setting,
+// database, role, the search_path setting and the schemas it resolves to (current_schemas, which
+// decides where unqualified relations are read and created). Read-only. Maintenance intents bind to
+// it so a retry through another endpoint, cluster, role, schema or path cannot resume or finish them
+// (T44 review N2, N3, round 3). A maintenance pool pins every connection to this identity.
 func (s *PGStore) DestinationIdentity(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.opTimeout)
 	defer cancel()
-	var db, role, path, schemas, port string
-	if e := s.pool.QueryRow(ctx, `SELECT current_database(), current_user, current_setting('search_path'), array_to_string(current_schemas(false), ','), current_setting('port')`).Scan(&db, &role, &path, &schemas, &port); e != nil {
+	c, e := s.pool.Acquire(ctx)
+	if e != nil {
+		return "", e
+	}
+	defer c.Release()
+	id, e := connIdentity(ctx, c.Conn())
+	if e != nil {
+		return "", e
+	}
+	s.pinMu.Lock()
+	pinned := s.pinned
+	s.pinMu.Unlock()
+	if pinned != "" && pinned != id {
+		return "", ErrDestinationMoved
+	}
+	return id, nil
+}
+
+func connIdentity(ctx context.Context, c *pgx.Conn) (string, error) {
+	var system, db, role, path, schemas, port string
+	if e := c.QueryRow(ctx, `SELECT (SELECT system_identifier::text FROM pg_control_system()), current_database(), current_user, current_setting('search_path'), array_to_string(current_schemas(false), ','), current_setting('port')`).Scan(&system, &db, &role, &path, &schemas, &port); e != nil {
 		return "", e
 	}
 	if schemas == "" {
 		return "", fmt.Errorf("workflow: no schema in the search path exists; refusing an unresolved destination")
 	}
-	conn := s.pool.Config().ConnConfig
-	raw, e := json.Marshal([]any{conn.Host, conn.Port, port, db, role, path, schemas})
+	conn := c.Config()
+	raw, e := json.Marshal([]any{conn.Host, conn.Port, system, port, db, role, path, schemas})
 	return string(raw), e
 }
 

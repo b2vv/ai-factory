@@ -635,13 +635,34 @@ func ReceiptDigest(r archive.Record) (key, payload string) {
 	return archive.IdentityKey(r), sum
 }
 
-// DiscardJournalStaging removes the staging copies an interrupted journal rewrite left behind, as
-// opening the journal does. The restore calls it before admission, so an abandoned copy is not
-// charged against the retry that would clean it up (T44 review round 2).
-func DiscardJournalStaging(walDir string) error {
-	path := journalPathFor(walDir)
-	commit := commitPathFor(walDir)
-	return discardStaging(filepath.Dir(path), path+".tmp", commit+".tmp", commit+".next.tmp", reclaimedMarkerStaging(walDir))
+// RestoreJournalBytes returns what a restore's own receipt-journal and marker files need: growth, the
+// rewrite bound (JournalRewriteBytes), and leftover, the bytes an earlier attempt already left on
+// disk that this restore replaces rather than adds to: the staging copies and pending commit the next
+// journal open discards or adopts, and the archive-only marker when it is already published. The
+// caller reserves growth less leftover. It measures and removes nothing, so it runs before admission;
+// leftovers are counted once, as existing usage, and an exact retry at the cap still fits the plan
+// the first attempt fitted (T44 review round 3, findings 3 and 7).
+func RestoreJournalBytes(walDir string) (growth, leftover int64, err error) {
+	growth, err = JournalRewriteBytes(walDir)
+	if err != nil {
+		return 0, 0, err
+	}
+	paths := []string{archiveOnlyPathFor(walDir)}
+	if growth > 0 { // the journal exists, so the restore opens it and staging is discarded then
+		path, commit := journalPathFor(walDir), commitPathFor(walDir)
+		paths = append(paths, path+".tmp", commit+".tmp", commit+".next", commit+".next.tmp", reclaimedMarkerStaging(walDir))
+	}
+	for _, p := range paths {
+		st, err := os.Stat(p)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return 0, 0, err
+		}
+		leftover += st.Size()
+	}
+	return growth, leftover, nil
 }
 
 // JournalRewriteBytes bounds the extra bytes retiring entries can need: a staged copy no larger than

@@ -23,6 +23,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 	"go.mongodb.org/mongo-driver/mongo/readconcern"
+	"go.mongodb.org/mongo-driver/mongo/readpref"
 	"go.mongodb.org/mongo-driver/mongo/writeconcern"
 )
 
@@ -127,10 +128,7 @@ func openMongo(ctx context.Context, uri, db, collection string, ensureIndexes bo
 	// NOTE ON TOPOLOGY: on a SINGLE-NODE standalone (the test deployment) "majority" == w:1,
 	// so what is proven there is single-node journaled durability; a true multi-node majority
 	// guarantee requires a replica set and is NOT exercised by the single-node tests.
-	journal := true
-	clientOpts := options.Client().ApplyURI(uri).
-		SetWriteConcern(&writeconcern.WriteConcern{W: "majority", Journal: &journal}).
-		SetReadConcern(readconcern.Majority())
+	clientOpts := mongoClientOptions(uri)
 	client, err := mongo.Connect(ctx, clientOpts)
 	if err != nil {
 		return nil, err
@@ -282,4 +280,16 @@ func (s *MongoStore) Close() error {
 	ctx, cancel := context.WithTimeout(context.Background(), s.opTimeout)
 	defer cancel()
 	return s.client.Disconnect(ctx)
+}
+
+// mongoClientOptions applies the URI, then the durability and read rules every archive adapter uses.
+func mongoClientOptions(uri string) *options.ClientOptions {
+	journal := true
+	clientOpts := options.Client().ApplyURI(uri).
+		SetWriteConcern(&writeconcern.WriteConcern{W: "majority", Journal: &journal}).
+		SetReadConcern(readconcern.Majority()).
+		// Every read goes to the primary, whatever the URI asks: emptiness, capacity inventory and
+		// restore read-back must not see a lagging secondary (T44 review rounds 2 and 3).
+		SetReadPreference(readpref.Primary())
+	return clientOpts
 }
