@@ -470,7 +470,8 @@ WAL durability, authorization, revocation and deletion barriers remain required.
 Automatic reclaim was enabled by the owner on 2026-12-01 (T43) after the receipt journal and
 lifetime counter answered the two earlier rejection reasons. Synthetic tests (including a
 worker run under sustained capture in a Linux container) do not establish live-host
-behaviour. The independent storage review is pending (T43, S7).
+behaviour. The independent storage review (T43, S7) was recorded on 2026-12-01: eight Codex
+rounds, final round FIT with no blocking finding.
 
 ## Authoritative record retrieval
 

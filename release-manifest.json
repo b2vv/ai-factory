@@ -1026,7 +1026,7 @@
     {
       "path": "runtime/storage/TAKEOVER-CONTRACT.md",
       "component": "storage",
-      "sha256": "d905edba5d2457e86d2e6b121dead5f19ca3ddf1d42ae969e2d624b7ba624a9a"
+      "sha256": "d2cda79e02798a2acd09d1b0f586c88e0b7bf75be7765c8c42305cc4e28ac30f"
     },
     {
       "path": "runtime/storage/THIRD-PARTY/THIRD-PARTY-NOTICES.md",
@@ -4626,7 +4626,7 @@
     {
       "path": "tests/collection/test_storage_acceptance.py",
       "component": "core",
-      "sha256": "61156b5fca3b56d7fc1aba17f9403e475690ff5906efe60b7167bc84730f3a99"
+      "sha256": "cb0c727cccd0fa54bdaf70be09963d96a05675630dc7e69a3130d171473dbb83"
     },
     {
       "path": "tests/connect-capture/test_connect_capture.py",
