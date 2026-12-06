@@ -166,33 +166,39 @@ func (s *PGStore) LogicalBytes(ctx context.Context, limit int64) (int64, error) 
 	if total > limit {
 		return 0, fmt.Errorf("workflow: logical inventory exceeds cap")
 	}
-	exists, metadataSchema, e := managedLayout(ctx, s.pool)
+	e := s.inTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		exists, metadataSchema, e := managedLayout(ctx, tx)
+		if e != nil {
+			return e
+		}
+		for _, table := range managedTables {
+			if !exists[table] {
+				continue
+			}
+			rows, e := tx.Query(ctx, `SELECT `+tableColumns(table, metadataSchema)+` FROM `+table)
+			if e != nil {
+				return e
+			}
+			for rows.Next() {
+				cost, e := rowCost(table, metadataSchema, rows.Scan)
+				if e == nil {
+					total, e = logical.Add(total, cost, limit)
+				}
+				if e != nil {
+					rows.Close()
+					return e
+				}
+			}
+			e = rows.Err()
+			rows.Close()
+			if e != nil {
+				return e
+			}
+		}
+		return nil
+	})
 	if e != nil {
 		return 0, e
-	}
-	for _, table := range managedTables {
-		if !exists[table] {
-			continue
-		}
-		rows, e := s.pool.Query(ctx, `SELECT `+tableColumns(table, metadataSchema)+` FROM `+table)
-		if e != nil {
-			return 0, e
-		}
-		for rows.Next() {
-			cost, e := rowCost(table, metadataSchema, rows.Scan)
-			if e == nil {
-				total, e = logical.Add(total, cost, limit)
-			}
-			if e != nil {
-				rows.Close()
-				return 0, e
-			}
-		}
-		e = rows.Err()
-		rows.Close()
-		if e != nil {
-			return 0, e
-		}
 	}
 	return total, nil
 }
@@ -200,6 +206,8 @@ func (s *PGStore) LogicalBytes(ctx context.Context, limit int64) (int64, error) 
 // ProveArchiveIndex checks one exact derived write; absence is not success.
 func (s *PGStore) ProveArchiveIndex(ctx context.Context, key, payload string) (bool, error) {
 	var found bool
-	e := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM archive_index WHERE key_hash=$1 AND payload_hash=$2)`, key, payload).Scan(&found)
+	e := s.inTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM archive_index WHERE key_hash=$1 AND payload_hash=$2)`, key, payload).Scan(&found)
+	})
 	return found, e
 }

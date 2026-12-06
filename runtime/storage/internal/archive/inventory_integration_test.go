@@ -61,7 +61,29 @@ func TestInventoryEqualsFullReadThroughEveryWrite(t *testing.T) {
 	if inv.Total != before+logical.ClaimBytes {
 		t.Fatal("a maintenance claim is not billed", before, inv.Total)
 	}
-	if err := s.DeleteClaims("op"); err != nil {
+	// T44 review round 6: a retry re-claims its nonce idempotently (R6-1), a nonce held for another
+	// operation is refused, and settling one attempt removes its claim only, never another attempt's
+	// live proof for the same operation (R6-2).
+	if err := s.Claim("0123456789abcdef0123456789abcdef", "op"); err != nil {
+		t.Fatal("an idempotent re-claim failed", err)
+	}
+	if err := s.Claim("0123456789abcdef0123456789abcdef", "other"); err == nil {
+		t.Fatal("a nonce held by another operation was claimed")
+	}
+	if err := s.Claim("fedcba9876543210fedcba9876543210", "op"); err != nil {
+		t.Fatal(err)
+	}
+	check("second claim")
+	if inv.Total != before+2*logical.ClaimBytes {
+		t.Fatal("re-claims were billed twice or a second claim was not billed", before, inv.Total)
+	}
+	if err := s.DeleteClaim("fedcba9876543210fedcba9876543210", "op"); err != nil {
+		t.Fatal(err)
+	}
+	if held, err := s.Claimed("0123456789abcdef0123456789abcdef", "op"); err != nil || !held {
+		t.Fatal("settling one attempt removed another attempt's claim", held, err)
+	}
+	if err := s.DeleteClaim("0123456789abcdef0123456789abcdef", "op"); err != nil {
 		t.Fatal(err)
 	}
 	check("claims removed")

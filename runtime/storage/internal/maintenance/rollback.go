@@ -55,7 +55,8 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 	// T44 review round 5 (R5-3, R5-4): the rollback intent records, in its stage, the random nonce of the
 	// attempt that claims the destination. Order: reserve, stage claiming:N, commit claim N in its own
 	// transaction, stage claimed:N, then the down transaction, which locks claim N and aborts without
-	// it. The destination is used over one physical connection for the whole run.
+	// it. The destination is used over one physical connection for the whole run, and every transaction
+	// on it first checks it still reaches the backend session it reached at connect (round 6, R6-4).
 	var pending *budget.Intent
 	if list := l.Snapshot().Pending; len(list) > 0 {
 		if len(list) != 1 || list[0].Evidence.Kind != "rollback" || list[0].Evidence.KeyHash != key {
@@ -69,10 +70,6 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 			return e
 		}
 	}
-	done, e := p.RollbackApplied(ctx)
-	if e != nil {
-		return e
-	}
 	if stage == control.StageClaimed {
 		// The down migration may have run, on the destination carrying claim N only. Another
 		// deployment, even a copy with the same layout taken before the claim, lacks it: refused, and
@@ -84,6 +81,16 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 		if !claimed {
 			return fmt.Errorf("maintenance: %w", workflow.ErrClaimMissing)
 		}
+		// T44 review round 6, R6-4: from here on every transaction of the store, the layout proof
+		// below included, re-verifies claim N in the same backend transaction.
+		p.RequireClaim(nonce, key)
+		defer p.RequireClaim("", "")
+	}
+	done, e := p.RollbackApplied(ctx)
+	if e != nil {
+		return e
+	}
+	if stage == control.StageClaimed {
 		// T44 S2, review N7: a committed rollback whose acknowledgement was lost is settled before the
 		// backup's age is checked (a backup may age out while the intent waits).
 		if done {
@@ -94,7 +101,7 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 				if e := d.FinishExternal(); e != nil {
 					return e
 				}
-				_ = p.DeleteClaims(ctx, key)
+				_ = p.DeleteClaim(ctx, nonce, key)
 				return nil
 			})
 		}
@@ -140,19 +147,34 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 				return e
 			}
 		} else {
-			// Nothing but claims was written before: admitted again from scratch with a new nonce. The
-			// role must be able to keep the claim; the reservation covers the claim row (R5-9, R5-10).
+			// Nothing but claims was written before: admitted again (pre-down layout, capacity). The
+			// role must be able to keep the claim (R5-9). A first attempt draws nonce N; the retry of
+			// an attempt that recorded "claiming:N" reuses N, so its claim, if it was committed, is
+			// already counted in usage and is not reserved again: only a claim this invocation still
+			// has to write is reserved (T44 review round 6, R6-1).
 			if e := p.CheckClaimAccess(ctx); e != nil {
 				return e
 			}
-			if e := d.ReserveMaintenance("rollback", key, logical.ClaimBytes); e != nil {
+			cost := logical.ClaimBytes
+			if stage == control.StageClaiming {
+				present, e := p.Claimed(ctx, nonce, key)
+				if e != nil {
+					return e
+				}
+				if present {
+					cost = 0
+				}
+			}
+			if e := d.ReserveMaintenance("rollback", key, cost); e != nil {
 				return e
 			}
-			if nonce, e = control.NewClaimNonce(); e != nil {
-				return e
-			}
-			if e := d.AdvanceMaintenance("rollback", key, control.ClaimingStage(nonce)); e != nil {
-				return e
+			if stage != control.StageClaiming {
+				if nonce, e = control.NewClaimNonce(); e != nil {
+					return e
+				}
+				if e := d.AdvanceMaintenance("rollback", key, control.ClaimingStage(nonce)); e != nil {
+					return e
+				}
 			}
 			if e := p.Claim(ctx, nonce, key); e != nil {
 				return fmt.Errorf("maintenance: rollback claim: %w", e)
@@ -160,7 +182,9 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 			if e := d.AdvanceMaintenance("rollback", key, control.ClaimedStage(nonce)); e != nil {
 				return e
 			}
+			p.RequireClaim(nonce, key)
 		}
+		defer p.RequireClaim("", "")
 		e := p.RollbackInitialClaimed(ctx, nonce, key, func(rows map[string][]workflow.Task) error {
 			// Every saved project must match current authority, not stale backup epochs.
 			for id, item := range saved {
@@ -240,19 +264,21 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 			// ran the down migration anywhere) that certainly did not commit releases its intent, as a
 			// refused verification did before the claim existed. An unacknowledged commit, a missing
 			// claim or any retry keeps the intent (fail closed).
+			// Only this attempt's claim goes (R6-2).
 			if pending == nil && !errors.Is(e, workflow.ErrCommitUncertain) && !errors.Is(e, workflow.ErrClaimMissing) {
 				if d.FinishExternal() == nil {
-					_ = p.DeleteClaims(ctx, key)
+					_ = p.DeleteClaim(ctx, nonce, key)
 				}
 			}
 			return e
 		}
 		// The down migration committed: release the intent (Finish re-measures the inventory), then drop
-		// this rollback's claims (a leftover one is billed and never matches another attempt).
+		// this attempt's claim only (R6-2): a claim of another nonce stays, billed, and never matches
+		// another attempt.
 		if e := d.FinishExternal(); e != nil {
 			return e
 		}
-		_ = p.DeleteClaims(ctx, key)
+		_ = p.DeleteClaim(ctx, nonce, key)
 		return nil
 	})
 }

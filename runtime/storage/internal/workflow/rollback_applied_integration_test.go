@@ -4,6 +4,8 @@ package workflow
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"net/url"
 	"strings"
@@ -149,11 +151,13 @@ func TestClaimAccessCheck(t *testing.T) {
 	}
 }
 
-// T44 review rounds 4 and 5: an application role without EXECUTE on pg_control_system() opens a
-// maintenance pool (factory start-up uses one for accounting), and its fingerprint does not depend on
-// that privilege: granting it later leaves the destination identity, and so every intent key, unchanged
-// (R5-9). A role without CREATE on its schema is refused claims before anything is reserved. The
-// fixture's cluster-wide changes are undone after the admin pool is used for the last time (R5-12).
+// T44 review rounds 4 and 5: an application role opens a maintenance pool (factory start-up uses one
+// for accounting), and its fingerprint does not depend on the control-function privilege: granting it
+// leaves the destination identity, and so every intent key, unchanged (R5-9). A role without CREATE on
+// its schema is refused claims before anything is reserved. Round 6: the fixture never changes a
+// PUBLIC grant and uses a role of its own, uniquely named, dropped afterwards (R6-5); a role with only
+// USAGE and the four table privileges on an administrator-created claim table claims, reads and
+// removes claims through a single-connection store, with no CREATE on the schema (R6-3).
 func TestMaintenancePoolWithoutControlPrivilege(t *testing.T) {
 	_, dsn := isolatedArchiveSchema(t)
 	ctx := context.Background()
@@ -163,27 +167,21 @@ func TestMaintenancePoolWithoutControlPrivilege(t *testing.T) {
 	}
 	// Cleanups run last-in first-out: the pool closes after the SQL cleanup registered below.
 	t.Cleanup(admin.Close)
-	role := "t44_limited_role"
+	var suffix [8]byte
+	if _, err = rand.Read(suffix[:]); err != nil {
+		t.Fatal(err)
+	}
+	role := "t44_limited_" + hex.EncodeToString(suffix[:])
+	if _, err = admin.pool.Exec(ctx, `CREATE ROLE `+role+` LOGIN PASSWORD 'limited'`); err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() {
-		for _, q := range []string{
-			`GRANT EXECUTE ON FUNCTION pg_control_system() TO PUBLIC`,
-			`DROP OWNED BY ` + role,
-			`DROP ROLE IF EXISTS ` + role,
-		} {
+		for _, q := range []string{`DROP OWNED BY ` + role, `DROP ROLE ` + role} {
 			if _, err := admin.pool.Exec(context.Background(), q); err != nil {
 				t.Error("fixture cleanup", q, err)
 			}
 		}
 	})
-	for _, q := range []string{
-		`DROP ROLE IF EXISTS ` + role,
-		`CREATE ROLE ` + role + ` LOGIN PASSWORD 'limited'`,
-		`REVOKE EXECUTE ON FUNCTION pg_control_system() FROM PUBLIC`,
-	} {
-		if _, err := admin.pool.Exec(ctx, q); err != nil {
-			t.Fatal(q, err)
-		}
-	}
 	u, err := url.Parse(dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -195,7 +193,7 @@ func TestMaintenancePoolWithoutControlPrivilege(t *testing.T) {
 	identity := func() string {
 		p, err := OpenPostgresForMaintenance(ctx, u.String())
 		if err != nil {
-			t.Fatal("maintenance pool refused for a role without the control-function privilege", err)
+			t.Fatal("maintenance pool refused for an application role", err)
 		}
 		defer p.Close()
 		id, err := p.DestinationIdentity(ctx)
@@ -205,6 +203,7 @@ func TestMaintenancePoolWithoutControlPrivilege(t *testing.T) {
 		return id
 	}
 	without := identity()
+	// A grant to the fixture's own role only; DROP OWNED in the cleanup revokes it.
 	if _, err = admin.pool.Exec(ctx, `GRANT EXECUTE ON FUNCTION pg_control_system() TO `+role); err != nil {
 		t.Fatal(err)
 	}
@@ -235,5 +234,153 @@ func TestMaintenancePoolWithoutControlPrivilege(t *testing.T) {
 	}
 	if err = limited.CheckClaimAccess(ctx); err == nil || !strings.Contains(err.Error(), "lacks") {
 		t.Fatal("a role without privileges on the claim table was admitted", err)
+	}
+	// R6-3: the documented least-privilege path. The table exists, so Claim issues no DDL.
+	if _, err = admin.pool.Exec(ctx, `GRANT SELECT, INSERT, UPDATE, DELETE ON `+claimTable+` TO `+role); err != nil {
+		t.Fatal(err)
+	}
+	single, err := OpenPostgresSingle(ctx, isolated.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer single.Close()
+	if err = single.CheckClaimAccess(ctx); err != nil {
+		t.Fatal("the documented grants were refused", err)
+	}
+	const nonce = "0123456789abcdef0123456789abcdef"
+	if err = single.Claim(ctx, nonce, "op"); err != nil {
+		t.Fatal("a role with DML on the administrator-created claim table could not claim", err)
+	}
+	if err = single.Claim(ctx, nonce, "op"); err != nil {
+		t.Fatal("an idempotent re-claim failed", err)
+	}
+	if held, err := single.Claimed(ctx, nonce, "op"); err != nil || !held {
+		t.Fatal("claim lookup", held, err)
+	}
+	if err = single.DeleteClaim(ctx, nonce, "op"); err != nil {
+		t.Fatal("claim removal", err)
+	}
+	if held, err := single.Claimed(ctx, nonce, "op"); err != nil || held {
+		t.Fatal("claim not removed", held, err)
+	}
+}
+
+// T44 review round 6, R6-2 and R6-1: settling an attempt removes its own claim only; a claim of
+// another nonce for the same operation (another state's pending attempt) stays. A re-claim is
+// idempotent and a nonce held by another operation is refused.
+func TestClaimsAreRemovedByNonce(t *testing.T) {
+	s, _ := isolatedArchiveSchema(t)
+	ctx := context.Background()
+	const mine, theirs = "0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210"
+	for _, n := range []string{mine, mine, theirs} {
+		if err := s.Claim(ctx, n, "op"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Claim(ctx, mine, "other-op"); err == nil {
+		t.Fatal("a nonce held by another operation was claimed")
+	}
+	if err := s.DeleteClaim(ctx, mine, "op"); err != nil {
+		t.Fatal(err)
+	}
+	if held, err := s.Claimed(ctx, theirs, "op"); err != nil || !held {
+		t.Fatal("settling one attempt removed another attempt's claim", held, err)
+	}
+	var n int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM `+claimTable).Scan(&n); err != nil || n != 1 {
+		t.Fatal("claim rows", n, err)
+	}
+}
+
+// T44 review round 6, R6-4: a single-connection (maintenance) store records the backend session its
+// connection reached and runs every statement in a transaction that first re-reads it. A transaction
+// that reaches another session (as a transaction-pooling proxy can arrange on the same client socket)
+// fails with ErrBackendMoved before its own statements, for every maintenance operation, and writes
+// nothing; a statement outside the checked helper is refused outright. Once a claim is required, every
+// transaction proves it in the same transaction.
+func TestSingleConnectionStoreChecksBackend(t *testing.T) {
+	admin, dsn := isolatedArchiveSchema(t)
+	ctx := context.Background()
+	single, err := OpenPostgresSingle(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer single.Close()
+	if single.backend == "" {
+		t.Fatal("the backend identity was not recorded at connect")
+	}
+	const nonce = "0123456789abcdef0123456789abcdef"
+	if err = single.Claim(ctx, nonce, "op"); err != nil {
+		t.Fatal(err)
+	}
+	// No statement reaches the connection outside the checked helper, whatever the method.
+	if err = single.pool.QueryRow(ctx, `SELECT 1`).Scan(new(int)); !errors.Is(err, ErrUncheckedStatement) {
+		t.Fatal("an unchecked statement reached the maintenance connection", err)
+	}
+	if _, err = single.pool.Exec(ctx, `DELETE FROM `+claimTable); !errors.Is(err, ErrUncheckedStatement) {
+		t.Fatal("an unchecked write reached the maintenance connection", err)
+	}
+	if _, _, err = single.Get("p", "task"); !errors.Is(err, ErrUncheckedStatement) {
+		t.Fatal("a method outside the maintenance path reached the connection unchecked", err)
+	}
+	accept := func(map[string][]Task) error { return nil }
+	acceptIndex := func([]DerivedIndexRecord, []DerivedDocumentRecord) error { return nil }
+	operations := map[string]func() error{
+		"destination identity": func() error { _, e := single.DestinationIdentity(ctx); return e },
+		"provisioned":          func() error { _, e := single.Provisioned(ctx); return e },
+		"claim access":         func() error { return single.CheckClaimAccess(ctx) },
+		"claim":                func() error { return single.Claim(ctx, "fedcba9876543210fedcba9876543210", "op") },
+		"claimed":              func() error { _, e := single.Claimed(ctx, nonce, "op"); return e },
+		"delete claim":         func() error { return single.DeleteClaim(ctx, nonce, "op") },
+		"wal position":         func() error { _, e := single.WALPosition(ctx); return e },
+		"inventory":            func() error { _, e := single.Inventory(ctx, 1<<40, nil); return e },
+		"logical bytes":        func() error { _, e := single.LogicalBytes(ctx, 1<<40); return e },
+		"archive index proof":  func() error { _, e := single.ProveArchiveIndex(ctx, "k", "p"); return e },
+		"snapshot":             func() error { _, e := single.Snapshot("p"); return e },
+		"replace":              func() error { return single.Replace("p", []Task{{ID: "t", Version: 1}}) },
+		"invalidate derived":   func() error { return single.InvalidateDerived("p") },
+		"migrate":              func() error { return single.Migrate(ctx) },
+		"rollback applied":     func() error { _, e := single.RollbackApplied(ctx); return e },
+		"rollback":             func() error { return single.RollbackInitialClaimed(ctx, nonce, "op", accept, acceptIndex) },
+	}
+	recorded := single.backend
+	single.pinMu.Lock()
+	single.backend = recorded + "-elsewhere"
+	single.pinMu.Unlock()
+	for name, op := range operations {
+		if err := op(); !errors.Is(err, ErrBackendMoved) {
+			t.Fatal("a transaction on another backend session was not refused:", name, err)
+		}
+	}
+	var claims, tasks int
+	if err = admin.pool.QueryRow(ctx, `SELECT count(*) FROM `+claimTable).Scan(&claims); err != nil || claims != 1 {
+		t.Fatal("a refused transaction wrote a claim", claims, err)
+	}
+	if err = admin.pool.QueryRow(ctx, `SELECT count(*) FROM workflow_tasks`).Scan(&tasks); err != nil || tasks != 0 {
+		t.Fatal("a refused transaction wrote rows", tasks, err)
+	}
+	if done, err := admin.RollbackApplied(ctx); err != nil || done {
+		t.Fatal("a refused rollback changed the layout", done, err)
+	}
+	single.pinMu.Lock()
+	single.backend = recorded
+	single.pinMu.Unlock()
+	// A required claim is proved inside every transaction: without it, reads and writes refuse.
+	single.RequireClaim("fedcba9876543210fedcba9876543210", "op")
+	if _, err = single.Snapshot("p"); !errors.Is(err, ErrClaimMissing) {
+		t.Fatal("a read ran without the required claim", err)
+	}
+	if err = single.Replace("p", []Task{{ID: "t", Version: 1}}); !errors.Is(err, ErrClaimMissing) {
+		t.Fatal("a write ran without the required claim", err)
+	}
+	if err = single.Migrate(ctx); !errors.Is(err, ErrClaimMissing) {
+		t.Fatal("a migration ran without the required claim", err)
+	}
+	single.RequireClaim(nonce, "op")
+	if err = single.Replace("p", []Task{{ID: "t", Version: 1}}); err != nil {
+		t.Fatal("a write under the required claim", err)
+	}
+	if tasks, err := single.Snapshot("p"); err != nil || len(tasks) != 1 {
+		t.Fatal("a read under the required claim", tasks, err)
 	}
 }

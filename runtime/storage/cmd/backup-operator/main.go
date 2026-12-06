@@ -230,6 +230,32 @@ func run(args []string, out io.Writer) error {
 		if !inMongo || !inPG {
 			return fmt.Errorf("restore refused: a destination does not carry this restore's claim; it is not the deployment the interrupted restore wrote")
 		}
+		// T44 review round 6, R6-4: every later PostgreSQL transaction of this run (inventory,
+		// preflight, migrations, rows) re-verifies claim N inside itself.
+		p.RequireClaim(nonce, key)
+	}
+	// T44 review round 6, R6-1: only claims this invocation still has to write are reserved. A new
+	// attempt writes two (one per destination). The retry of an attempt that recorded "claiming:N"
+	// reuses N and writes only the claims N it does not find (a claim found is already counted in the
+	// measured usage); a "claimed:N" retry writes none.
+	missingClaims := int64(0)
+	switch stage {
+	case control.StageUnclaimed:
+		missingClaims = 2
+	case control.StageClaiming:
+		inMongo, e := a.Claimed(nonce, key)
+		if e != nil {
+			return fmt.Errorf("archive unavailable")
+		}
+		inPG, e := p.Claimed(step(), nonce, key)
+		if e != nil {
+			return fmt.Errorf("workflow unavailable")
+		}
+		for _, present := range []bool{inMongo, inPG} {
+			if !present {
+				missingClaims++
+			}
+		}
 	}
 	// T43 S7: validate the whole snapshot before any database change. A fresh restore must also be
 	// within the age limit; the exact retry of a pending one is not refused for age (T44 review).
@@ -280,8 +306,8 @@ func run(args []string, out io.Writer) error {
 	// commit, the marker and its staging copy) are counted as usage and are replaced or kept, not added
 	// to, so they come off the allowance; the journal open after admission discards the staging (T44
 	// review rounds 3 and 4). Applied migration records cost nothing in the logical inventory, so they
-	// need no credit (round 5, R5-11). The allowance covers this attempt's two claims, one per
-	// destination (R5-10).
+	// need no credit (round 5, R5-11). The allowance covers the claims this invocation writes (R5-10,
+	// R6-1).
 	journalGrowth, leftover, e := ingest.RestoreJournalBytes(walDir)
 	if e != nil {
 		return e
@@ -290,20 +316,23 @@ func run(args []string, out io.Writer) error {
 	if allowance < 0 {
 		allowance = 0
 	}
-	allowance += 2 * logical.ClaimBytes
+	allowance += missingClaims * logical.ClaimBytes
 	if e = backup.PrepareRestoreFile(d, op, inspectArchive{a}, inspectWorkflow{p, provisioned}, input, time.Now(), allowance, resuming); e != nil {
 		json.NewEncoder(out).Encode(map[string]any{"status": "refused_before_any_database_write"})
 		return fmt.Errorf("restore refused before any database change: %w", e)
 	}
 	// Admitted. A new attempt records its nonce, claims the archive (majority-acknowledged: a stale or
 	// stepped-down Mongo node fails here, before any PostgreSQL write) and then PostgreSQL, and records
-	// that both carry the claim before any other destination write.
+	// that both carry the claim before any other destination write. The retry of a "claiming:N" attempt
+	// keeps N and writes the claims it did not find (the claim writes are idempotent).
 	if !claimed {
-		if nonce, e = control.NewClaimNonce(); e != nil {
-			return e
-		}
-		if e = d.AdvanceRestore(control.ClaimingStage(nonce)); e != nil {
-			return fmt.Errorf("restore incomplete; keep target offline: %w", e)
+		if stage == control.StageUnclaimed {
+			if nonce, e = control.NewClaimNonce(); e != nil {
+				return e
+			}
+			if e = d.AdvanceRestore(control.ClaimingStage(nonce)); e != nil {
+				return fmt.Errorf("restore incomplete; keep target offline: %w", e)
+			}
 		}
 		if e = a.Claim(nonce, key); e != nil {
 			return fmt.Errorf("restore incomplete; keep target offline: archive claim: %w", e)
@@ -311,6 +340,7 @@ func run(args []string, out io.Writer) error {
 		if e = p.Claim(step(), nonce, key); e != nil {
 			return fmt.Errorf("restore incomplete; keep target offline: workflow claim: %w", e)
 		}
+		p.RequireClaim(nonce, key)
 		if e = d.AdvanceRestore(control.ClaimedStage(nonce)); e != nil {
 			return fmt.Errorf("restore incomplete; keep target offline: %w", e)
 		}
@@ -359,10 +389,12 @@ func run(args []string, out io.Writer) error {
 		json.NewEncoder(out).Encode(map[string]any{"status": "incomplete_keep_offline", "result": result})
 		return fmt.Errorf("restore incomplete; keep target offline: %w", e)
 	}
-	// Settled: every claim of this restore (all attempts) goes. A leftover one is billed and its nonce
-	// never satisfies another attempt.
-	_ = p.DeleteClaims(step(), key)
-	_ = a.DeleteClaims(key)
+	// Settled: this attempt's claims go, and only they (T44 review round 6, R6-2): a claim of another
+	// nonce for the same operation key may be the live proof of another state's pending restore. A
+	// leftover claim is billed and its nonce never satisfies another attempt.
+	_ = p.DeleteClaim(step(), nonce, key)
+	p.RequireClaim("", "")
+	_ = a.DeleteClaim(nonce, key)
 	return json.NewEncoder(out).Encode(map[string]any{"status": "restored", "result": result})
 }
 

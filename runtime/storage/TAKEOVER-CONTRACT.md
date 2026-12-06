@@ -96,7 +96,12 @@ over exactly one physical connection for the whole run: a single-host PostgreSQL
 one connection that never expires and refuses every later one, and a Mongo client limited to one
 application connection whose dialer refuses every dial once a second connection is created or the
 first is lost. A reconnect therefore fails the run instead of reaching another server behind the same
-name. The Mongo client reads from the primary, writes with majority write concern and journaling,
+name. The PostgreSQL endpoint must pin the backend session (a direct server connection or session
+pooling): the connection records its backend session (process id, server start time, server address and
+port) when it is made, every statement of the run is sent in a transaction whose first statement
+re-reads it, and a transaction that reaches another session is refused before its own statements, so a
+transaction-pooling endpoint fails the run instead of handing a transaction to another server. A
+statement outside such a transaction is refused by the connection itself. The Mongo client reads from the primary, writes with majority write concern and journaling,
 and refuses a server that is not a writable primary (a direct connection to a secondary); a node that
 stepped down after that check fails at the first claim write, before any PostgreSQL write. An archive
 collection named `storage_maintenance*` is refused. Restore order, all before the first database write
@@ -105,9 +110,11 @@ migrations; an unprovisioned database is an empty destination); current authorit
 project with archive metadata active (the logical format holds plain records only; use the coordinated
 recovery set below); empty destinations; a check that both users can keep claims (PostgreSQL: the claim
 table exists in the reviewed shape with SELECT, INSERT, UPDATE and DELETE, or the role may create it in
-its schema; a table of an earlier shape must be dropped first; Mongo: `find`, `insert` and `remove` on
-`storage_maintenance_claims`); then one shared-ledger `restore` intent for the planned rows plus a fixed
-schema allowance, the receipt-journal rewrite and two claims. Before admission the restore writes only
+its schema; an existing table is used as it is, with no DDL, so a role with schema USAGE and those four
+privileges on an administrator-created table needs no CREATE; a table of an earlier shape must be
+dropped first; Mongo: `find`, `insert` and `remove` on `storage_maintenance_claims`); then one
+shared-ledger `restore` intent for the planned rows plus a fixed schema allowance, the receipt-journal
+rewrite and the claims this run still has to write. Before admission the restore writes only
 in its own state (a ledger refresh) and its own hold beside the input backup (below); a refusal removes
 the hold and reports `refused_before_any_database_write`.
 
@@ -118,12 +125,18 @@ its intent, writes claim N to Mongo and then to PostgreSQL, records `claimed:N`,
 the archive-only marker, reconciles the receipt journal (entries of restored projects the restore does
 not write back unchanged are retired, their traffic kept in the lifetime totals), creates the indexes,
 applies the migrations and writes the rows. A retry whose stage is empty or `claiming:N` wrote nothing
-but claims: it is admitted again from scratch (empty destinations, capacity) with a new nonce, and a
-claim N left behind stays inert. A retry at `claimed:N` continues only when both destinations carry
+but claims: it is admitted again (empty destinations, capacity). An empty stage draws a new nonce; a
+`claiming:N` retry keeps N, reads which destinations already carry claim N and writes only the missing
+claims (claim writes are idempotent). A retry at `claimed:N` continues only when both destinations carry
 claim N; a claim of an earlier attempt (another nonce) does not count, so neither a routing change nor
-a leftover claim lets another deployment resume or finish the intent. A settled operation deletes every
-claim of its intent key; a claim that is left (a failed delete) is billed and never matches another
-attempt. Claims are billed at a fixed logical cost each (`logical.ClaimBytes`) by both inventories,
+a leftover claim lets another deployment resume or finish the intent. From then on every PostgreSQL
+transaction of the run (inventory, preflight, migrations, rows, settlement) re-verifies claim N inside
+itself. The reservation covers only the claims the run writes: two for a new attempt, the missing ones
+at `claiming:N`, none at `claimed:N`; a claim already present is counted in the measured usage, so a
+retry of an attempt admitted at the exact cap is not stranded by its own claims. A settled operation
+deletes its own attempt's claims (by nonce) and no other: a claim of another nonce for the same intent
+key may be the live proof of another state's pending attempt, and stays, billed and inert. A claim that
+is left (a failed delete, or an earlier nonce) is billed and never matches another attempt. Claims are billed at a fixed logical cost each (`logical.ClaimBytes`) by both inventories,
 including rows of a claim table an earlier build left, so the server's and operators' users need read
 access to the claim table and collection. The intent is named by the snapshot digest and both
 destinations: Mongo by scheme, hosts, all non-secret URI options (a repeated option is refused as
@@ -155,17 +168,22 @@ attempt requires the reviewed pre-rollback layout; it reserves the claim, record
 claim N in its own transaction, records `claimed:N`, and runs the down migration in one transaction
 that first locks claim N and aborts without it, then verifies the locked migration rows, table shape,
 rows, sources and index proofs. A first attempt whose down transaction certainly did not commit (any
-refusal before COMMIT) releases its intent and deletes its claims; an unacknowledged COMMIT keeps the
-intent. A retry at an empty or `claiming:N` stage runs as a fresh attempt with a new nonce and needs the
-pre-rollback layout (a rolled-back layout without the claimed stage is refused). A retry at `claimed:N`
-requires claim N first: with the committed layout it settles (before the backup's age is checked);
+refusal before COMMIT) releases its intent and deletes its own claim (by nonce); an unacknowledged
+COMMIT keeps the intent. A retry at an empty stage runs as a fresh attempt with a new nonce; a retry at
+`claiming:N` keeps N, reserves the claim only when claim N is absent, and writes it idempotently; both
+need the pre-rollback layout (a rolled-back layout without the claimed stage is refused). A retry at
+`claimed:N` requires claim N first, and the layout proof is read in a transaction that re-verifies the
+claim: with the committed layout it settles (before the backup's age is checked);
 with the pre-rollback layout the down transaction runs under it again; a retry that fails keeps the
 intent. A pre-rollback copy taken before the claim lacks claim N and is refused with the intent kept.
 The rollback's database steps carry their own timeouts; reading the backup is not bounded by them.
 
 Remaining limits: a physical copy of a destination taken after it received an attempt's claim carries
 that claim and is, for this protocol, the same destination; a crash leaves the hold (and an unfinished
-intent) for the same operation's next run; restore is not a cross-database transaction.
+intent) for the same operation's next run; restore is not a cross-database transaction; a
+transaction-pooling PostgreSQL endpoint is refused at run time (the first transaction that reaches
+another backend session fails the run), not when the DSN is read, and a pooler that happens to keep one
+server session for the client passes because it then behaves as a session-pinned endpoint.
 
 `internal/backup` implements logical snapshot/restore with complete-payload SHA-256,
 version, timestamp and project authority epochs. The default CLI writes v2 framed
@@ -438,8 +456,9 @@ on 2026-12-01, but the independent review (round 2) found open defects in restor
 the owner then split them off (2026-12-01) to T44, which addressed those findings and enabled both
 operators again (2026-12-03). T44's own independent review rounds found further defects (destination
 binding across reconnects, claim reuse, holds, claim billing); round 6 addresses them with
-single-connection maintenance, per-attempt nonce claims and billed claims. That work awaits
-independent review (see `storage_acceptance` in the release manifest).
+single-connection maintenance, per-attempt nonce claims and billed claims; round 7 reserves only the
+claims a run writes, deletes claims by nonce, uses a precreated claim table without DDL and checks the
+PostgreSQL backend session in every maintenance transaction. That work awaits independent review (see `storage_acceptance` in the release manifest).
 No total-disk/state-loss recovery guarantee is made. Ordinary process restart,
 WAL durability, authorization, revocation and deletion barriers remain required.
 

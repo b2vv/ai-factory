@@ -22,13 +22,26 @@ func (s *MongoStore) claims() *mongo.Collection {
 }
 
 // Claim records claim nonce of operation op in this deployment. Majority-acknowledged and journaled
-// like every archive write: a success was accepted by a primary holding a majority.
+// like every archive write: a success was accepted by a primary holding a majority. It is idempotent:
+// a retry of the attempt that recorded "claiming:N" finds claim N already there and succeeds (T44
+// review round 6, R6-1); a document with this nonce for another operation is refused. It needs no
+// privilege beyond find and insert.
 func (s *MongoStore) Claim(nonce, op string) error {
 	defer noteWrite()
 	ctx, cancel := context.WithTimeout(context.Background(), s.opTimeout)
 	defer cancel()
 	_, err := s.claims().InsertOne(ctx, bson.D{{Key: "_id", Value: nonce}, {Key: "op", Value: op}})
-	return err
+	if !mongo.IsDuplicateKeyError(err) {
+		return err
+	}
+	held, err := s.Claimed(nonce, op)
+	if err != nil {
+		return err
+	}
+	if !held {
+		return fmt.Errorf("archive: claim %s is held by another operation", nonce)
+	}
+	return nil
 }
 
 // Claimed reports whether this deployment carries claim nonce of operation op. Read-only, from the
@@ -43,13 +56,15 @@ func (s *MongoStore) Claimed(nonce, op string) (bool, error) {
 	return err == nil, err
 }
 
-// DeleteClaims removes every claim of operation op (all its attempts) once its intent is settled. The
-// caller treats a failure as harmless: a leftover claim is billed and its nonce is never reused.
-func (s *MongoStore) DeleteClaims(op string) error {
+// DeleteClaim removes claim nonce of operation op, the claim of the attempt that settles the intent,
+// and no other: a claim of another nonce may be the live proof of another state's pending attempt on
+// the same operation key (T44 review round 6, R6-2). The caller treats a failure as harmless: a
+// leftover claim is billed and its nonce is never reused.
+func (s *MongoStore) DeleteClaim(nonce, op string) error {
 	defer noteWrite()
 	ctx, cancel := context.WithTimeout(context.Background(), s.opTimeout)
 	defer cancel()
-	_, err := s.claims().DeleteMany(ctx, bson.D{{Key: "op", Value: op}})
+	_, err := s.claims().DeleteOne(ctx, bson.D{{Key: "_id", Value: nonce}, {Key: "op", Value: op}})
 	return err
 }
 

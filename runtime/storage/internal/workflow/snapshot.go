@@ -42,29 +42,36 @@ func canonicalTasks(tasks []Task) ([]byte, error) {
 func (s *PGStore) Snapshot(project string) ([]Task, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), s.opTimeout)
 	defer cancel()
-	rows, e := s.pool.Query(ctx, `SELECT id,version,fields FROM workflow_tasks WHERE project=$1 ORDER BY id LIMIT $2`, project, MaxSnapshotTasks+1)
+	var tasks []Task
+	e := s.inTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		rows, e := tx.Query(ctx, `SELECT id,version,fields FROM workflow_tasks WHERE project=$1 ORDER BY id LIMIT $2`, project, MaxSnapshotTasks+1)
+		if e != nil {
+			return e
+		}
+		defer rows.Close()
+		tasks = []Task{}
+		bytes := 0
+		for rows.Next() {
+			var t Task
+			var raw []byte
+			if e = rows.Scan(&t.ID, &t.Version, &raw); e != nil {
+				return e
+			}
+			bytes += len(raw) + len(t.ID) + 32
+			if bytes > MaxSnapshotBytes || len(tasks) >= MaxSnapshotTasks {
+				return fmt.Errorf("workflow: snapshot limit exceeded")
+			}
+			if e = json.Unmarshal(raw, &t.Fields); e != nil {
+				return e
+			}
+			tasks = append(tasks, t)
+		}
+		return rows.Err()
+	})
 	if e != nil {
 		return nil, e
 	}
-	defer rows.Close()
-	tasks := []Task{}
-	bytes := 0
-	for rows.Next() {
-		var t Task
-		var raw []byte
-		if e = rows.Scan(&t.ID, &t.Version, &raw); e != nil {
-			return nil, e
-		}
-		bytes += len(raw) + len(t.ID) + 32
-		if bytes > MaxSnapshotBytes || len(tasks) >= MaxSnapshotTasks {
-			return nil, fmt.Errorf("workflow: snapshot limit exceeded")
-		}
-		if e = json.Unmarshal(raw, &t.Fields); e != nil {
-			return nil, e
-		}
-		tasks = append(tasks, t)
-	}
-	return tasks, rows.Err()
+	return tasks, nil
 }
 
 // Replace is used only under the control registry's cutover fence while Markdown
@@ -75,24 +82,21 @@ func (s *PGStore) Replace(project string, tasks []Task) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), s.opTimeout)
 	defer cancel()
-	tx, e := s.pool.Begin(ctx)
-	if e != nil {
-		return e
-	}
-	defer tx.Rollback(ctx)
-	if _, e = tx.Exec(ctx, `DELETE FROM workflow_tasks WHERE project=$1`, project); e != nil {
-		return e
-	}
-	for _, t := range tasks {
-		b, e := json.Marshal(t.Fields)
-		if e != nil {
+	return s.inTx(ctx, pgx.TxOptions{}, func(tx pgx.Tx) error {
+		if _, e := tx.Exec(ctx, `DELETE FROM workflow_tasks WHERE project=$1`, project); e != nil {
 			return e
 		}
-		if _, e = tx.Exec(ctx, `INSERT INTO workflow_tasks(project,id,version,fields) VALUES($1,$2,$3,$4)`, project, t.ID, t.Version, b); e != nil {
-			return e
+		for _, t := range tasks {
+			b, e := json.Marshal(t.Fields)
+			if e != nil {
+				return e
+			}
+			if _, e = tx.Exec(ctx, `INSERT INTO workflow_tasks(project,id,version,fields) VALUES($1,$2,$3,$4)`, project, t.ID, t.Version, b); e != nil {
+				return e
+			}
 		}
-	}
-	return tx.Commit(ctx)
+		return nil
+	})
 }
 
 // ReservationBytes includes every task representation and primary-key tuple.
@@ -114,10 +118,10 @@ func (s *PGStore) Provisioned(ctx context.Context) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.opTimeout)
 	defer cancel()
 	var name *string
-	if e := s.pool.QueryRow(ctx, `SELECT to_regclass('workflow_tasks')::text`).Scan(&name); e != nil {
-		return false, e
-	}
-	return name != nil, nil
+	e := s.inTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT to_regclass('workflow_tasks')::text`).Scan(&name)
+	})
+	return name != nil, e
 }
 
 // DestinationIdentity names the destination this store resolves to: the configured endpoint (host or
@@ -131,12 +135,13 @@ func (s *PGStore) Provisioned(ctx context.Context) (bool, error) {
 func (s *PGStore) DestinationIdentity(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.opTimeout)
 	defer cancel()
-	c, e := s.pool.Acquire(ctx)
-	if e != nil {
-		return "", e
-	}
-	defer c.Release()
-	id, e := connIdentity(ctx, c.Conn())
+	var id string
+	e := s.inTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		conn := tx.Conn().Config()
+		var e error
+		id, e = connIdentity(ctx, tx, conn.Host, conn.Port)
+		return e
+	})
 	if e != nil {
 		return "", e
 	}
@@ -149,16 +154,15 @@ func (s *PGStore) DestinationIdentity(ctx context.Context) (string, error) {
 	return id, nil
 }
 
-func connIdentity(ctx context.Context, c *pgx.Conn) (string, error) {
+func connIdentity(ctx context.Context, q querier, host string, configuredPort uint16) (string, error) {
 	var db, role, path, schemas, port string
-	if e := c.QueryRow(ctx, `SELECT current_database(), current_user, current_setting('search_path'), array_to_string(current_schemas(false), ','), current_setting('port')`).Scan(&db, &role, &path, &schemas, &port); e != nil {
+	if e := q.QueryRow(ctx, `SELECT current_database(), current_user, current_setting('search_path'), array_to_string(current_schemas(false), ','), current_setting('port')`).Scan(&db, &role, &path, &schemas, &port); e != nil {
 		return "", e
 	}
 	if schemas == "" {
 		return "", fmt.Errorf("workflow: no schema in the search path exists; refusing an unresolved destination")
 	}
-	conn := c.Config()
-	raw, e := json.Marshal([]any{conn.Host, conn.Port, port, db, role, path, schemas})
+	raw, e := json.Marshal([]any{host, configuredPort, port, db, role, path, schemas})
 	return string(raw), e
 }
 

@@ -1026,7 +1026,7 @@
     {
       "path": "runtime/storage/TAKEOVER-CONTRACT.md",
       "component": "storage",
-      "sha256": "98cac8ca21fed1c21094968ad25cb568683af6adc3140049feeb918be879577d"
+      "sha256": "5d8f5dbe2bd3e2656247308ed572e8707cab96933edaab942b251486b3dee233"
     },
     {
       "path": "runtime/storage/THIRD-PARTY/THIRD-PARTY-NOTICES.md",
@@ -1146,7 +1146,7 @@
     {
       "path": "runtime/storage/cmd/backup-operator/main.go",
       "component": "storage",
-      "sha256": "307c1041e3243215f1e15f9846f0bfa1974fa14bf6b1f6c80defed33a28e63b0"
+      "sha256": "f67eec62f8aec4cfc9c4e47153d790c58bd667096037c5509ce40adda6f6ca32"
     },
     {
       "path": "runtime/storage/cmd/backup-operator/main_test.go",
@@ -1156,7 +1156,7 @@
     {
       "path": "runtime/storage/cmd/backup-operator/restore_integration_test.go",
       "component": "storage",
-      "sha256": "273ea8fe36397a23bc402d82a44f35b3cf7fa068a472f0a5de6021f8212d3a7a"
+      "sha256": "cfe631dc8b79d45dda7a73077cc88a7797f542cb19926bfb6ff64adfa93053cf"
     },
     {
       "path": "runtime/storage/cmd/document-operator/main.go",
@@ -1806,7 +1806,7 @@
     {
       "path": "runtime/storage/internal/archive/claim.go",
       "component": "storage",
-      "sha256": "354e27cd70b69ab5889b634db40003ac80efa852be7c006adc5ca5956aef0970"
+      "sha256": "f648e3f42413835be48226fa56ca95bfc6207e607539367c08b192c468e5d37a"
     },
     {
       "path": "runtime/storage/internal/archive/single.go",
@@ -1860,7 +1860,7 @@
     },
     {
       "path": "runtime/storage/internal/archive/inventory_integration_test.go",
-      "sha256": "f87a9085b07f13d72db39da9e76edf904d6731cd5a9ba6cdd69f966c8e977358",
+      "sha256": "b8bdc50bb7fe21a412904545cb4185b3c38a9c9d9a6fbefbc3a0a47609c97947",
       "component": "storage"
     },
     {
@@ -2541,12 +2541,12 @@
     {
       "path": "runtime/storage/internal/maintenance/rollback.go",
       "component": "storage",
-      "sha256": "064a67dc7789138e117d4bde699f9444cdc00ebb47bf4c3a46999e6feff47442"
+      "sha256": "bc9218a70aded1ba0adeabd78144d7e5df8bea9865c01f0b68054bcf56889935"
     },
     {
       "path": "runtime/storage/internal/maintenance/rollback_integration_test.go",
       "component": "storage",
-      "sha256": "83c152fafb036b61b5f06fc2c664b40bf9eed523eed24fd1b8bf85093228cbb9"
+      "sha256": "17978dc523ca4c8297e4ae7115327c87d85a3d82808a54fb864ad5aa9ab4d196"
     },
     {
       "path": "runtime/storage/internal/maintenance/rollback_key_test.go",
@@ -2861,17 +2861,17 @@
     {
       "path": "runtime/storage/internal/workflow/invalidate.go",
       "component": "storage",
-      "sha256": "4a7a6ea0f70784c8e317aa5e79025beaacbc96ecb85bc909e4c604de2557fc87"
+      "sha256": "ce578e0606b7e79c32c29fa92343491b69c9a839d175d2ebcb075386883f38fe"
     },
     {
       "path": "runtime/storage/internal/workflow/inventory.go",
-      "sha256": "ebbe3cf782f2fa95d6312358f086fe2eaa244e716401586bbd15ddb4190056b5",
+      "sha256": "ba04f5d1639db2ec9380c1e9129659a5151cda64e3e714983f8db63da4f6a3fc",
       "component": "storage"
     },
     {
       "path": "runtime/storage/internal/workflow/claim.go",
       "component": "storage",
-      "sha256": "96c469f83b90b34ad070c182edf3766eb167e60be2896affada95db61c4f3f1d"
+      "sha256": "144ffabdd14b9a43e9f5a88e7c3933e90cfe704b38b20b200ae5a79d6afd03c0"
     },
     {
       "path": "runtime/storage/internal/workflow/inventory_integration_test.go",
@@ -2881,7 +2881,7 @@
     {
       "path": "runtime/storage/internal/workflow/logical.go",
       "component": "storage",
-      "sha256": "bfb6c61f44565b9a5fae328939582a99cbb0d29e0d345a9c97098c2b51703843"
+      "sha256": "cbeaae4f1c0b92817d67f2ba2e90ce025e016ebe4565015227beeaedd632e494"
     },
     {
       "path": "runtime/storage/internal/workflow/migrations/0001_workflow.sql",
@@ -2911,7 +2911,7 @@
     {
       "path": "runtime/storage/internal/workflow/postgres.go",
       "component": "storage",
-      "sha256": "47fa3f1d17676683d0d35da60e20b9fbbed3cb9c604c0a0d0ae1a5672eef394f"
+      "sha256": "51175efafeb7c9a9c7a6530d83bb989e29b612c3a12437443b068ea95602749c"
     },
     {
       "path": "runtime/storage/internal/workflow/postgres_integration_test.go",
@@ -2921,12 +2921,12 @@
     {
       "path": "runtime/storage/internal/workflow/rollback.go",
       "component": "storage",
-      "sha256": "9747d4e2a554f361b17071525ea38cef41c4396eed6a9d80c10a7c3dd3799dac"
+      "sha256": "d7f3b9d15754572ee3d868fcca3267ada646e40fdfeb056963a989c3d3c978e3"
     },
     {
       "path": "runtime/storage/internal/workflow/rollback_applied_integration_test.go",
       "component": "storage",
-      "sha256": "407c4ee685bb983c0b3225fc518b1a38c07cad69ad94f3802b2400554bf2ffee"
+      "sha256": "f61edf243119a348781e8f266d4cfacd1ac08d1c63335e52cdc320ab05e6b1ae"
     },
     {
       "path": "runtime/storage/internal/workflow/rollback_index.go",
@@ -2936,7 +2936,7 @@
     {
       "path": "runtime/storage/internal/workflow/snapshot.go",
       "component": "storage",
-      "sha256": "554cc88628dbaaa5fb5c3d64bc9b92588f540fb0306f9c3830f811159cef8a37"
+      "sha256": "313c2001cd2d58e5c7b9b8e012b0c843a6571dd4860f7a839fa0fab6e348f161"
     },
     {
       "path": "runtime/storage/internal/workflow/single_host_test.go",
@@ -5046,6 +5046,8 @@
       "Backup, restore and the workflow rollback (T44): independent review pending",
       "Logical backup restore refuses projects with archive metadata active; they need the coordinated recovery set",
       "Restore and rollback use one physical connection per destination per run and recognize the destination an attempt wrote by that attempt's nonce claim kept in it; a physical copy of a destination taken after it received the attempt's claim carries the claim and counts as that destination",
+      "Restore and rollback require a session-pinned PostgreSQL endpoint (direct server or session pooling); every maintenance transaction re-reads the backend session recorded at connect, so a transaction-pooling endpoint is refused at run time when a transaction reaches another session, not when the DSN is read",
+      "A settled restore or rollback deletes only its own attempt's claims; claims of earlier nonces stay, billed and inert, until an operator removes them",
       "Maintenance claims are billed by both inventories, so the server and operator database users need read access to the claim table and collection; a claim table of an earlier unreleased shape must be dropped before maintenance",
       "A crash during a restore or rollback leaves its hold, which keeps the input backup from expiry until the same operation runs again or an operator removes it",
       "A restore retiring a receipt whose frame survives an interrupted reclaim compaction can count that traffic twice in the lifetime totals (never fewer)",

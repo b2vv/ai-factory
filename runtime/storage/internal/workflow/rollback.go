@@ -33,11 +33,19 @@ func (s *PGStore) RollbackInitialClaimed(ctx context.Context, nonce, op string, 
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.opTimeout)
 	defer cancel()
-	tx, e := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable})
-	if e != nil {
-		return e
+	e := s.inTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable}, func(tx pgx.Tx) error {
+		return s.rollbackIn(ctx, tx, nonce, op, verify, verifyIndex)
+	})
+	var commit commitError
+	if errors.As(e, &commit) {
+		return fmt.Errorf("%w: %v", ErrCommitUncertain, commit.error)
 	}
-	defer tx.Rollback(ctx)
+	return e
+}
+
+// rollbackIn is the down transaction of RollbackInitialClaimed; inTx commits it.
+func (s *PGStore) rollbackIn(ctx context.Context, tx pgx.Tx, nonce, op string, verify func(map[string][]Task) error, verifyIndex func([]DerivedIndexRecord, []DerivedDocumentRecord) error) error {
+	var e error
 	if nonce != "" {
 		if e = verifyClaimIn(ctx, tx, nonce, op); e != nil {
 			return e
@@ -155,9 +163,6 @@ func (s *PGStore) RollbackInitialClaimed(ctx context.Context, nonce, op string, 
 	if _, e = tx.Exec(ctx, `DELETE FROM schema_migrations WHERE name='0001_workflow.sql'`); e != nil {
 		return e
 	}
-	if e = tx.Commit(ctx); e != nil {
-		return fmt.Errorf("%w: %v", ErrCommitUncertain, e)
-	}
 	return nil
 }
 
@@ -166,12 +171,26 @@ func (s *PGStore) RollbackInitialClaimed(ctx context.Context, nonce, op string, 
 // 0002, workflow_tasks exists, and the three derived-index tables exist exactly when 0002 is
 // recorded. Committed means no migration rows and none of those tables. Anything else is refused, so
 // a retry never releases a rollback intent on a mixed schema (T44 S2, review round 2). Read-only.
+//
+// On a store that requires a claim (RequireClaim), the layout and the claim are read in the same
+// transaction, so the proof that a committed layout is this rollback's result comes from one backend
+// session (T44 review round 6, R6-4).
 func (s *PGStore) RollbackApplied(ctx context.Context) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.opTimeout)
 	defer cancel()
+	var done bool
+	e := s.inTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		var e error
+		done, e = rollbackAppliedIn(ctx, tx)
+		return e
+	})
+	return done, e
+}
+
+func rollbackAppliedIn(ctx context.Context, tx pgx.Tx) (bool, error) {
 	exists := func(table string) (bool, error) {
 		var name *string
-		e := s.pool.QueryRow(ctx, `SELECT to_regclass($1)::text`, table).Scan(&name)
+		e := tx.QueryRow(ctx, `SELECT to_regclass($1)::text`, table).Scan(&name)
 		return name != nil, e
 	}
 	ok, e := exists("schema_migrations")
@@ -181,7 +200,7 @@ func (s *PGStore) RollbackApplied(ctx context.Context) (bool, error) {
 	if !ok {
 		return false, fmt.Errorf("workflow: migration table missing; refusing unknown state")
 	}
-	rows, e := s.pool.Query(ctx, `SELECT name FROM schema_migrations ORDER BY name`)
+	rows, e := tx.Query(ctx, `SELECT name FROM schema_migrations ORDER BY name`)
 	if e != nil {
 		return false, e
 	}

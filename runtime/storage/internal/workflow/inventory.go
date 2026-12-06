@@ -47,49 +47,48 @@ type Inventory struct {
 func (s *PGStore) Inventory(ctx context.Context, limit int64, prev *Inventory) (*Inventory, error) {
 	ctx, cancel := context.WithTimeout(ctx, InventoryTimeout)
 	defer cancel()
-	tx, e := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if e != nil {
-		return nil, e
-	}
-	defer tx.Rollback(ctx)
-	exists, metadataSchema, e := managedLayout(ctx, tx)
-	if e != nil {
-		return nil, e
-	}
-	if prev != nil && (prev.metadataSchema != metadataSchema || !sameTables(prev.exists, exists)) {
-		prev = nil
-	}
-	next := &Inventory{exists: exists, metadataSchema: metadataSchema, rows: map[string]map[string]rowState{}}
-	total := SchemaLogicalBytes()
-	if total > limit {
-		return nil, fmt.Errorf("workflow: logical inventory exceeds cap")
-	}
-	for _, table := range managedTables {
-		if !exists[table] {
-			continue
-		}
-		var old map[string]rowState
-		if prev != nil {
-			old = prev.rows[table]
-		}
-		rows, e := s.tableInventory(ctx, tx, table, metadataSchema, old)
+	var next *Inventory
+	e := s.inTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		exists, metadataSchema, e := managedLayout(ctx, tx)
 		if e != nil {
-			return nil, e
+			return e
 		}
-		for _, r := range rows {
-			if r.cost < 0 {
-				return nil, fmt.Errorf("workflow: negative logical cost")
-			}
-			if total, e = logical.Add(total, r.cost, limit); e != nil {
-				return nil, e
-			}
+		if prev != nil && (prev.metadataSchema != metadataSchema || !sameTables(prev.exists, exists)) {
+			prev = nil
 		}
-		next.rows[table] = rows
-	}
-	if e = tx.Commit(ctx); e != nil {
+		next = &Inventory{exists: exists, metadataSchema: metadataSchema, rows: map[string]map[string]rowState{}}
+		total := SchemaLogicalBytes()
+		if total > limit {
+			return fmt.Errorf("workflow: logical inventory exceeds cap")
+		}
+		for _, table := range managedTables {
+			if !exists[table] {
+				continue
+			}
+			var old map[string]rowState
+			if prev != nil {
+				old = prev.rows[table]
+			}
+			rows, e := s.tableInventory(ctx, tx, table, metadataSchema, old)
+			if e != nil {
+				return e
+			}
+			for _, r := range rows {
+				if r.cost < 0 {
+					return fmt.Errorf("workflow: negative logical cost")
+				}
+				if total, e = logical.Add(total, r.cost, limit); e != nil {
+					return e
+				}
+			}
+			next.rows[table] = rows
+		}
+		next.Total = total
+		return nil
+	})
+	if e != nil {
 		return nil, e
 	}
-	next.Total = total
 	return next, nil
 }
 

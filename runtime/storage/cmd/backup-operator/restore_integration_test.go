@@ -14,10 +14,13 @@ import (
 	"time"
 
 	"aifactory.local/storage/internal/archive"
+	"aifactory.local/storage/internal/backup"
 	"aifactory.local/storage/internal/budget"
 	"aifactory.local/storage/internal/budgetenv"
 	"aifactory.local/storage/internal/config"
 	"aifactory.local/storage/internal/control"
+	"aifactory.local/storage/internal/ingest"
+	"aifactory.local/storage/internal/logical"
 	"aifactory.local/storage/internal/registry"
 	"aifactory.local/storage/internal/workflow"
 	"github.com/jackc/pgx/v5"
@@ -303,6 +306,25 @@ func TestRestorePreflightAndDestinationBinding(t *testing.T) {
 		}
 		return n
 	}
+	claimHeld := func(target, collection, nonce, key string) bool {
+		conn, err := pgx.Connect(ctx, target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close(ctx)
+		var rows int
+		if err = conn.QueryRow(ctx, `SELECT count(*) FROM storage_maintenance_claim WHERE nonce = $1 AND op = $2`, nonce, key).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		docs, err := client.Database(db).Collection("storage_maintenance_claims").CountDocuments(ctx, bson.M{"_id": nonce, "op": key})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (rows == 1) != (docs == 1) {
+			t.Fatal("claim", nonce, "is in one destination only", rows, docs)
+		}
+		return rows == 1
+	}
 	claimDocs := func(key string) int64 {
 		n, err := client.Database(db).Collection("storage_maintenance_claims").CountDocuments(ctx, bson.M{"op": key})
 		if err != nil {
@@ -310,8 +332,10 @@ func TestRestorePreflightAndDestinationBinding(t *testing.T) {
 		}
 		return n
 	}
-	if claimRows(pgA, keyA) != 0 || claimDocs(keyA) != 0 {
-		t.Fatal("the settled restore left claims of its attempts")
+	// T44 review round 6, R6-2: settlement removes the settling attempt's claims only. The claims of
+	// the earlier nonce stay (billed, inert): they could be another state's live proof.
+	if claimRows(pgA, keyA) != 1 || claimDocs(keyA) != 1 || !claimHeld(pgA, "a", stale, keyA) || claimHeld(pgA, "a", nonceN, keyA) {
+		t.Fatal("the settled restore removed other claims than its own, or kept its own")
 	}
 	env, err = budgetenv.OpenOffline(state, &envCfg)
 	if err != nil {
@@ -365,5 +389,220 @@ func TestRestorePreflightAndDestinationBinding(t *testing.T) {
 	defer env.Close()
 	if p := env.Ledger.Snapshot().Pending; len(p) != 0 {
 		t.Fatal("restore intent for C not finished", p)
+	}
+
+	// T44 review round 6, R6-1 and R6-2, through the operator. Each scenario uses its own control state
+	// with the project's authority and its own empty destinations.
+	authorized := func(name string) string {
+		s := filepath.Join(dir, name)
+		d, err := control.InitializeBudgeted(s, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer d.Close()
+		if err = d.MintProject(op, project, "synthetic"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = d.SetConsent(op, project, "synthetic", "capture", true); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	destination := func(stateDir, collection, target string) (config.Config, string) {
+		c := cfg
+		c.MongoEnabled, c.MongoURI, c.MongoDB, c.MongoCollection = true, uri, db, collection
+		c.PostgresEnabled, c.PostgresDSN = true, target
+		store, err := workflow.OpenPostgresForMaintenance(ctx, target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer store.Close()
+		id, err := store.DestinationIdentity(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key, err := restoreKey(digest, uri, db, collection, target, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c, key
+	}
+	inLedger := func(stateDir string, c config.Config, f func(*budget.Ledger) error) []budget.Intent {
+		env, err := budgetenv.OpenOffline(stateDir, &c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer env.Close()
+		if f != nil {
+			if err = f(env.Ledger); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return env.Ledger.Snapshot().Pending
+	}
+	// plan is what a restore of the backup into empty destinations of stateDir plans before claims:
+	// its rows and the schema and journal allowance (as the operator computes them).
+	plan := func(stateDir string) int64 {
+		d, err := control.Open(stateDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer d.Close()
+		f, err := os.Open(filepath.Join(backups, "s.backup"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		var planned int64
+		if err = backup.ForEachRestored(d, f, time.Now(), func(string) {}, func(r archive.Record) { planned += archive.ReservationBytes(r) }); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := workflow.ReservationBytes(project, []workflow.Task{{ID: "task", Version: 1, Fields: map[string]string{"status": "pending"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		growth, leftover, err := ingest.RestoreJournalBytes(filepath.Join(stateDir, "ingest", "wal"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		allowance := backup.RestoreSchemaAllowance + growth - leftover
+		if allowance < 0 {
+			allowance = 0
+		}
+		return planned + rows + allowance
+	}
+	// atExactCap sets the live cap so that the usage measured now plus a fresh restore's plan (rows,
+	// allowance and its two claims) fills it exactly, and reserves that plan, as a fresh attempt
+	// admitted at the exact cap leaves its intent.
+	atExactCap := func(stateDir string, c config.Config, key string) {
+		fresh := plan(stateDir) + 2*logical.ClaimBytes
+		inLedger(stateDir, c, func(l *budget.Ledger) error {
+			if err := l.Refresh(); err != nil {
+				return err
+			}
+			snap := l.Snapshot()
+			var used int64
+			for _, v := range snap.Components {
+				used += v
+			}
+			if err := l.Configure(budget.Policy{LiveCap: used + fresh, Headroom: 0, WALCap: snap.Policy.WALCap}); err != nil {
+				return err
+			}
+			return l.Reserve(budget.Evidence{Kind: "restore", KeyHash: key}, fresh)
+		})
+	}
+	archiveClaim := func(collection, nonce, key string) {
+		s, err := archive.OpenMongoForBudget(ctx, uri, db, collection)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		if err = s.Claim(nonce, key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	workflowClaim := func(target, nonce, key string) {
+		s, err := workflow.OpenPostgresForMaintenance(ctx, target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		if err = s.Claim(ctx, nonce, key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stageIn := func(stateDir string, c config.Config, key string, stages ...string) {
+		inLedger(stateDir, c, func(l *budget.Ledger) error {
+			for _, st := range stages {
+				if err := l.Advance(budget.Evidence{Kind: "restore", KeyHash: key}, st); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	}
+	settled := func(label, stateDir string, c config.Config) {
+		if p := inLedger(stateDir, c, nil); len(p) != 0 {
+			t.Fatal(label, "intent not finished", p)
+		}
+	}
+
+	// R6-1 (a): the attempt claimed both destinations and recorded claimed:N at the exact cap, then
+	// stopped before the marker or any row. Both claims are already counted in usage; the retry writes
+	// no claim, reserves none, and finishes.
+	stateE, pgE := authorized("exact-claimed"), schemaDSN(fmt.Sprintf("t44_e_%d", stamp))
+	cfgE, keyE := destination(stateE, "e", pgE)
+	atExactCap(stateE, cfgE, keyE)
+	nE := nonce()
+	stageIn(stateE, cfgE, keyE, control.ClaimingStage(nE))
+	archiveClaim("e", nE, keyE)
+	workflowClaim(pgE, nE, keyE)
+	stageIn(stateE, cfgE, keyE, control.ClaimedStage(nE))
+	out.Reset()
+	if err = run(args(stateE, secretFile("pg-e", pgE), "e", "restore"), &out); err != nil {
+		t.Fatal("a claimed retry at the exact cap was refused", err, out.String())
+	}
+	settled("claimed retry at the exact cap", stateE, cfgE)
+	if claimHeld(pgE, "e", nE, keyE) {
+		t.Fatal("the settled restore kept its claims")
+	}
+
+	// R6-1 (b): the attempt recorded claiming:N and claimed the archive only, at the exact cap. The retry
+	// keeps N, reserves only the missing PostgreSQL claim, writes it, and finishes.
+	stateF, pgF := authorized("exact-claiming"), schemaDSN(fmt.Sprintf("t44_f_%d", stamp))
+	cfgF, keyF := destination(stateF, "f", pgF)
+	atExactCap(stateF, cfgF, keyF)
+	nF := nonce()
+	stageIn(stateF, cfgF, keyF, control.ClaimingStage(nF))
+	archiveClaim("f", nF, keyF)
+	out.Reset()
+	if err = run(args(stateF, secretFile("pg-f", pgF), "f", "restore"), &out); err != nil {
+		t.Fatal("a claiming retry with one claim present at the exact cap was refused", err, out.String())
+	}
+	settled("claiming retry at the exact cap", stateF, cfgF)
+	if claimRows(pgF, keyF) != 0 || claimDocs(keyF) != 0 {
+		t.Fatal("the settled restore left claims of its attempt")
+	}
+
+	// R6-2: state G1's restore holds claim N in both destinations (claimed:N) and stopped before any
+	// row. A restore of the same backup into the same destinations from state G2 finds them empty and
+	// finishes with its own nonce; its cleanup must leave N. Once the destinations are emptied again,
+	// G1's retry still proves N and finishes.
+	stateG1, stateG2, pgG := authorized("g1"), authorized("g2"), schemaDSN(fmt.Sprintf("t44_g_%d", stamp))
+	cfgG, keyG := destination(stateG1, "g", pgG)
+	inLedger(stateG1, cfgG, func(l *budget.Ledger) error {
+		return l.Reserve(budget.Evidence{Kind: "restore", KeyHash: keyG}, 8<<20)
+	})
+	nG := nonce()
+	stageIn(stateG1, cfgG, keyG, control.ClaimingStage(nG))
+	archiveClaim("g", nG, keyG)
+	workflowClaim(pgG, nG, keyG)
+	stageIn(stateG1, cfgG, keyG, control.ClaimedStage(nG))
+	out.Reset()
+	if err = run(args(stateG2, secretFile("pg-g2", pgG), "g", "restore"), &out); err != nil {
+		t.Fatal("the second state's restore", err, out.String())
+	}
+	settled("second state's restore", stateG2, cfgG)
+	if !claimHeld(pgG, "g", nG, keyG) || claimRows(pgG, keyG) != 1 || claimDocs(keyG) != 1 {
+		t.Fatal("another state's settlement removed this state's live claim, or kept its own")
+	}
+	if err = client.Database(db).Collection("g").Drop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pgx.Connect(ctx, pgG)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = conn.Exec(ctx, `DELETE FROM workflow_tasks`); err != nil {
+		t.Fatal(err)
+	}
+	conn.Close(ctx)
+	out.Reset()
+	if err = run(args(stateG1, secretFile("pg-g1", pgG), "g", "restore"), &out); err != nil {
+		t.Fatal("the first state's claimed retry lost its proof", err, out.String())
+	}
+	settled("first state's retry", stateG1, cfgG)
+	if claimRows(pgG, keyG) != 0 || claimDocs(keyG) != 0 {
+		t.Fatal("the settled restore kept its claims")
 	}
 }

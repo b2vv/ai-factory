@@ -56,7 +56,14 @@ type PGStore struct {
 	pinMu     sync.Mutex
 	pinned    string // maintenance pools only: the identity every connection must resolve to
 	connected bool   // single-connection stores only: the one physical connection was made
+	backend   string // single-connection stores only: the backend session the connection reached
+	proof     *claimProof
 }
+
+// claimProof is the claim every transaction of a single-connection store re-verifies once the
+// operation has proved (or written) it, so the proof and the statements it authorizes share one
+// backend transaction (T44 review round 6, R6-4).
+type claimProof struct{ nonce, op string }
 
 // ErrDestinationMoved is returned when a maintenance pool connection resolves to another
 // destination than its first connection did.
@@ -65,6 +72,17 @@ var ErrDestinationMoved = errors.New("workflow: a connection resolved to another
 // ErrReconnected is returned by a single-connection store when its one physical connection is gone
 // and the pool tries to open another: the new connection could reach another server.
 var ErrReconnected = errors.New("workflow: the maintenance connection was lost; refusing a new connection that could reach another server")
+
+// ErrBackendMoved is returned by a transaction of a single-connection store that reached another
+// backend session than the connection reached when it was made: a transaction-pooling endpoint can
+// hand each transaction of one client connection to another server. Offline maintenance requires a
+// session-pinned endpoint (a direct server connection or session pooling).
+var ErrBackendMoved = errors.New("workflow: the maintenance connection reached another PostgreSQL backend session; a session-pinned endpoint (a direct server or session pooling, not transaction pooling) is required")
+
+// ErrUncheckedStatement is returned when a statement is sent to a single-connection store outside its
+// checked transaction helper (inTx). Every maintenance statement must re-read the backend identity
+// first; a statement that did not would run unverified on whatever backend a proxy chose.
+var ErrUncheckedStatement = errors.New("workflow: statement outside a checked maintenance transaction; refusing")
 
 // OpenPostgres connects, verifies the connection, and applies migrations. It returns an
 // error if the backend is unreachable or migrations fail, so an enabled-but-broken backend
@@ -129,8 +147,15 @@ func openPostgres(ctx context.Context, dsn string, mode openMode) (*PGStore, err
 				if again {
 					return ErrReconnected
 				}
+				backend, e := backendIdentity(ctx, c)
+				if e != nil {
+					return e
+				}
+				s.pinMu.Lock()
+				s.backend = backend
+				s.pinMu.Unlock()
 			}
-			id, e := connIdentity(ctx, c)
+			id, e := connIdentity(ctx, c, c.Config().Host, c.Config().Port)
 			if e != nil {
 				return e
 			}
@@ -144,6 +169,16 @@ func openPostgres(ctx context.Context, dsn string, mode openMode) (*PGStore, err
 				return ErrDestinationMoved
 			}
 			return nil
+		}
+	}
+	if mode == openSingle {
+		// T44 review round 6, R6-4: nothing reaches the one connection except through inTx, whose
+		// transactions first re-read the backend identity recorded at connect.
+		cfg.PrepareConn = func(ctx context.Context, _ *pgx.Conn) (bool, error) {
+			if ctx.Value(checkedKey{}) == nil {
+				return true, ErrUncheckedStatement
+			}
+			return true, nil
 		}
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
@@ -169,13 +204,11 @@ func openPostgres(ctx context.Context, dsn string, mode openMode) (*PGStore, err
 func (s *PGStore) Migrate(ctx context.Context) error { return s.migrate(ctx) }
 
 // migrate applies embedded SQL migrations in lexical order, each once, tracked in a
-// schema_migrations table inside a transaction.
+// schema_migrations table inside a transaction. Every statement runs in a checked transaction (inTx),
+// so on a maintenance store each one reaches the backend session the run checked (R6-4).
 func (s *PGStore) migrate(ctx context.Context) error {
 	mctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if _, err := s.pool.Exec(mctx, `CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`); err != nil {
-		return err
-	}
 	entries, err := migrationFS.ReadDir("migrations")
 	if err != nil {
 		return err
@@ -191,68 +224,58 @@ func (s *PGStore) migrate(ctx context.Context) error {
 	for _, n := range names {
 		known[n] = true
 	}
-	// Binding guard (B5): refuse to run if the DB already carries a migration this binary does
-	// not embed (a newer image advanced the schema). Checked BEFORE applying, so a downgraded
-	// binary never writes against a newer schema it cannot understand.
-	rows, err := s.pool.Query(mctx, `SELECT name FROM schema_migrations`)
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var dbName string
-		if err := rows.Scan(&dbName); err != nil {
-			rows.Close()
+	err = s.inTx(mctx, pgx.TxOptions{}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(mctx, `CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`); err != nil {
 			return err
 		}
-		if !known[dbName] {
-			rows.Close()
-			return fmt.Errorf("%w: DB has migration %q not embedded in this image (embedded through %q)", ErrSchemaNewerThanImage, dbName, lastOf(names))
+		// Binding guard (B5): refuse to run if the DB already carries a migration this binary does
+		// not embed (a newer image advanced the schema). Checked BEFORE applying, so a downgraded
+		// binary never writes against a newer schema it cannot understand.
+		rows, err := tx.Query(mctx, `SELECT name FROM schema_migrations`)
+		if err != nil {
+			return err
 		}
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+		defer rows.Close()
+		for rows.Next() {
+			var dbName string
+			if err := rows.Scan(&dbName); err != nil {
+				return err
+			}
+			if !known[dbName] {
+				return fmt.Errorf("%w: DB has migration %q not embedded in this image (embedded through %q)", ErrSchemaNewerThanImage, dbName, lastOf(names))
+			}
+		}
+		return rows.Err()
+	})
+	if err != nil {
 		return err
 	}
 	for _, name := range names {
 		if name == ArchiveMetadataMigration {
 			continue
 		} // explicit control-witness upgrade only
-		var exists bool
-		if err := s.pool.QueryRow(mctx, `SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE name=$1)`, name).Scan(&exists); err != nil {
-			return err
-		}
-		if exists {
-			continue
-		}
 		sqlBytes, err := migrationFS.ReadFile("migrations/" + name)
 		if err != nil {
 			return err
 		}
-		tx, err := s.pool.Begin(mctx)
+		err = s.inTx(mctx, pgx.TxOptions{}, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(mctx, `SELECT pg_advisory_xact_lock(170113,0)`); err != nil {
+				return err
+			}
+			var exists bool
+			if err := tx.QueryRow(mctx, `SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE name=$1)`, name).Scan(&exists); err != nil {
+				return err
+			}
+			if exists {
+				return nil
+			}
+			if _, err := tx.Exec(mctx, string(sqlBytes)); err != nil {
+				return err
+			}
+			_, err := tx.Exec(mctx, `INSERT INTO schema_migrations(name) VALUES($1)`, name)
+			return err
+		})
 		if err != nil {
-			return err
-		}
-		if _, err = tx.Exec(mctx, `SELECT pg_advisory_xact_lock(170113,0)`); err != nil {
-			_ = tx.Rollback(mctx)
-			return err
-		}
-		if err = tx.QueryRow(mctx, `SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE name=$1)`, name).Scan(&exists); err != nil {
-			_ = tx.Rollback(mctx)
-			return err
-		}
-		if exists {
-			_ = tx.Rollback(mctx)
-			continue
-		}
-		if _, err := tx.Exec(mctx, string(sqlBytes)); err != nil {
-			_ = tx.Rollback(mctx)
-			return err
-		}
-		if _, err := tx.Exec(mctx, `INSERT INTO schema_migrations(name) VALUES($1)`, name); err != nil {
-			_ = tx.Rollback(mctx)
-			return err
-		}
-		if err := tx.Commit(mctx); err != nil {
 			return err
 		}
 	}
@@ -283,9 +306,11 @@ func SchemaVersion() int {
 	return n
 }
 
-// Ping refreshes and returns the real backend availability.
+// Ping refreshes and returns the real backend availability. A ping reads and writes nothing, so a
+// single-connection store admits it outside a checked transaction; on such a store the first ping
+// makes the one connection and records its backend identity.
 func (s *PGStore) Ping(ctx context.Context) error {
-	pctx, cancel := context.WithTimeout(ctx, s.opTimeout)
+	pctx, cancel := context.WithTimeout(context.WithValue(ctx, checkedKey{}, true), s.opTimeout)
 	defer cancel()
 	err := s.pool.Ping(pctx)
 	s.up.Store(err == nil)
@@ -298,7 +323,9 @@ func (s *PGStore) WALPosition(ctx context.Context) (string, error) {
 	pctx, cancel := context.WithTimeout(ctx, s.opTimeout)
 	defer cancel()
 	var lsn string
-	err := s.pool.QueryRow(pctx, `SELECT pg_current_wal_lsn()::text`).Scan(&lsn)
+	err := s.inTx(pctx, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		return tx.QueryRow(pctx, `SELECT pg_current_wal_lsn()::text`).Scan(&lsn)
+	})
 	return lsn, err
 }
 
@@ -374,6 +401,86 @@ func (s *PGStore) StorageBytes(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	return n, nil
+}
+
+// checkedKey marks the context of an acquisition made by inTx; a single-connection store refuses
+// every other acquisition (ErrUncheckedStatement).
+type checkedKey struct{}
+
+// commitError is a failed COMMIT inside inTx: the transaction may or may not have committed.
+type commitError struct{ error }
+
+func (e commitError) Unwrap() error { return e.error }
+
+// backendQuery names the backend session a statement runs in: its process, the server start time and
+// the server address and port. Under a transaction-pooling proxy consecutive transactions of one
+// client connection can reach different sessions, even on different servers; a session-pinned
+// connection keeps one for its lifetime.
+const backendQuery = `SELECT pg_backend_pid()::text || '/' || pg_postmaster_start_time()::text || '/' || coalesce(host(inet_server_addr()), 'local') || '/' || coalesce(inet_server_port()::text, 'local')`
+
+func backendIdentity(ctx context.Context, q querier) (string, error) {
+	var id string
+	e := q.QueryRow(ctx, backendQuery).Scan(&id)
+	return id, e
+}
+
+// RequireClaim makes every later transaction of this store verify claim nonce of operation op in the
+// same transaction, before its own statements: once a restore or rollback holds its claim, each
+// statement it authorizes runs only where the claim is (T44 review round 6, R6-4). An empty nonce
+// clears the requirement.
+func (s *PGStore) RequireClaim(nonce, op string) {
+	s.pinMu.Lock()
+	defer s.pinMu.Unlock()
+	if nonce == "" {
+		s.proof = nil
+		return
+	}
+	s.proof = &claimProof{nonce: nonce, op: op}
+}
+
+// inTx runs fn in one transaction and commits it. It is the only way a single-connection
+// (maintenance) store reaches PostgreSQL: the transaction's first statement re-reads the backend
+// identity the connection recorded when it was made and aborts with ErrBackendMoved if it differs, so
+// a transaction-pooling endpoint that hands a transaction to another backend session fails the run
+// instead of running it unchecked (T44 review round 6, R6-4). When a claim is required
+// (RequireClaim), the transaction verifies it next: a read-write transaction locks it. A failed
+// COMMIT is returned as a commitError. On other stores inTx is a plain transaction.
+func (s *PGStore) inTx(ctx context.Context, opts pgx.TxOptions, fn func(pgx.Tx) error) error {
+	s.pinMu.Lock()
+	backend, proof := s.backend, s.proof
+	s.pinMu.Unlock()
+	ctx = context.WithValue(ctx, checkedKey{}, true)
+	tx, e := s.pool.BeginTx(ctx, opts)
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback(ctx)
+	if backend != "" {
+		now, e := backendIdentity(ctx, tx)
+		if e != nil {
+			return e
+		}
+		if now != backend {
+			return ErrBackendMoved
+		}
+	}
+	if proof != nil {
+		if opts.AccessMode == pgx.ReadOnly {
+			e = readClaimIn(ctx, tx, proof.nonce, proof.op)
+		} else {
+			e = verifyClaimIn(ctx, tx, proof.nonce, proof.op)
+		}
+		if e != nil {
+			return e
+		}
+	}
+	if e = fn(tx); e != nil {
+		return e
+	}
+	if e = tx.Commit(ctx); e != nil {
+		return commitError{e}
+	}
+	return nil
 }
 
 // Close releases the connection pool.

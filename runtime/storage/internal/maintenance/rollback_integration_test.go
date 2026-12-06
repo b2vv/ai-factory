@@ -369,20 +369,36 @@ func TestB5ExecutableRefusesUnsafeThenVerifiedRoundTrip(t *testing.T) {
 		release()
 
 		// (a) Claim N committed, the ledger still at claiming:N: nothing but the claim was written, so
-		// the retry is admitted again from scratch with a new nonce, rolls back and settles, and every
-		// claim of this rollback goes.
+		// the retry is admitted again (pre-down layout, capacity), keeps N, rolls back and settles, and
+		// its claim goes. Round 6, R6-1: the attempt was admitted at exactly the live cap, so the claim
+		// row it committed is the last byte that fits. The retry reserves no second claim (claim N is
+		// already counted in usage) and is not stranded.
 		reset()
+		var policy budget.Policy
+		ledger(func(l *budget.Ledger) error {
+			if e := l.Refresh(); e != nil {
+				return e
+			}
+			snap := l.Snapshot()
+			policy = snap.Policy
+			var used int64
+			for _, v := range snap.Components {
+				used += v
+			}
+			return l.Configure(budget.Policy{LiveCap: used + logical.ClaimBytes, Headroom: policy.Headroom, WALCap: policy.WALCap})
+		})
 		n := nonce()
 		stage(control.ClaimingStage(n))
 		if e = pg2.Claim(ctx, n, key); e != nil {
 			t.Fatal(e)
 		}
 		if out, e := operator(); e != nil {
-			t.Fatalf("retry after a claim without its stage: %v %s", e, out)
+			t.Fatalf("retry after a claim without its stage, at the exact cap: %v %s", e, out)
 		}
 		if p := ledger(nil); len(p) != 0 || !rolledBack() || claims() != 0 {
 			t.Fatal("the claiming-stage retry did not settle", p, rolledBack(), claims())
 		}
+		ledger(func(l *budget.Ledger) error { return l.Configure(policy) })
 
 		// (b) The down migration committed under claim N, but its acknowledgement was lost (the ledger
 		// is at claimed:N): the retry finds claim N and the committed layout, and settles.
@@ -396,11 +412,23 @@ func TestB5ExecutableRefusesUnsafeThenVerifiedRoundTrip(t *testing.T) {
 		if e = pg2.RollbackInitialClaimed(ctx, n, key, accept, acceptIndex); e != nil {
 			t.Fatal("down migration under its claim", e)
 		}
+		// Round 6, R6-2: a claim of another nonce for the same operation (another state's attempt)
+		// is not this attempt's to remove.
+		other := nonce()
+		if e = pg2.Claim(ctx, other, key); e != nil {
+			t.Fatal(e)
+		}
 		if out, e := operator(); e != nil {
 			t.Fatalf("retry after a lost acknowledgement: %v %s", e, out)
 		}
-		if p := ledger(nil); len(p) != 0 || claims() != 0 {
-			t.Fatal("rollback intent not settled by the retry", p, claims())
+		if held, e := pg2.Claimed(ctx, other, key); e != nil || !held {
+			t.Fatal("the settlement removed another attempt's claim", held, e)
+		}
+		if p := ledger(nil); len(p) != 0 || claims() != 1 {
+			t.Fatal("rollback intent not settled by the retry, or its claim kept", p, claims())
+		}
+		if e = pg2.DeleteClaim(ctx, other, key); e != nil {
+			t.Fatal(e)
 		}
 
 		// (c) The ledger is at claimed:N but the destination is a pre-down copy without claim N (as a
@@ -420,6 +448,32 @@ func TestB5ExecutableRefusesUnsafeThenVerifiedRoundTrip(t *testing.T) {
 			t.Fatal("the guard was released, or the layout changed, without the claim", p, rolledBack())
 		}
 		release()
+
+		// Round 6, R6-2: a first attempt refused by the locked verification releases its intent and
+		// removes its own claim only; another attempt's claim for the same operation stays.
+		reset()
+		other = nonce()
+		if e = pg2.Claim(ctx, other, key); e != nil {
+			t.Fatal(e)
+		}
+		if _, e = conn.Exec(ctx, `ALTER TABLE workflow_tasks ADD COLUMN unreviewed text`); e != nil {
+			t.Fatal(e)
+		}
+		if out, e := operator(); e == nil {
+			t.Fatalf("an unreviewed table shape was rolled back: %s", out)
+		}
+		if held, e := pg2.Claimed(ctx, other, key); e != nil || !held {
+			t.Fatal("the refusal cleanup removed another attempt's claim", held, e)
+		}
+		if p := ledger(nil); len(p) != 0 || claims() != 1 || rolledBack() {
+			t.Fatal("the refused first attempt kept its intent or its claim, or changed the layout", p, claims(), rolledBack())
+		}
+		if _, e = conn.Exec(ctx, `ALTER TABLE workflow_tasks DROP COLUMN unreviewed`); e != nil {
+			t.Fatal(e)
+		}
+		if e = pg2.DeleteClaim(ctx, other, key); e != nil {
+			t.Fatal(e)
+		}
 
 		// T44 review round 3, finding 8: when the rollback did not commit, the retry keeps the intent
 		// and runs the fully verified rollback under it. A layout with the reviewed names but another
