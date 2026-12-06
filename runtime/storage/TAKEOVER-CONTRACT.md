@@ -90,7 +90,7 @@ they are not the durable production cutover entry point.
 
 ## Backup and restore
 
-Enabled by T44 (2026-12-03; independent review pending): `cmd/backup-operator` (create, restore,
+Enabled by T44 (2026-12-03; independent review recorded 2026-12-06, final round FIT): `cmd/backup-operator` (create, restore,
 expire) and the migration-operator workflow rollback. A restore or rollback talks to each destination
 over exactly one physical connection for the whole run: a single-host PostgreSQL DSN whose pool holds
 one connection that never expires and refuses every later one, and a Mongo client limited to one
@@ -462,7 +462,8 @@ binding across reconnects, claim reuse, holds, claim billing); round 6 addresses
 single-connection maintenance, per-attempt nonce claims and billed claims; round 7 reserves only the
 claims a run writes, deletes claims by nonce, uses a precreated claim table without DDL and checks the
 PostgreSQL backend session in every maintenance transaction; every admission draws a new nonce, so a
-nonce is never published by two admissions. That work awaits independent review (see `storage_acceptance` in the release manifest).
+nonce is never published by two admissions. The final independent review round (2026-12-06, a clean reviewer after the earlier rounds) found no
+blocking finding (see `storage_acceptance` in the release manifest).
 No total-disk/state-loss recovery guarantee is made. Ordinary process restart,
 WAL durability, authorization, revocation and deletion barriers remain required.
 

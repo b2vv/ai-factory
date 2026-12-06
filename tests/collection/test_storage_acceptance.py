@@ -42,6 +42,10 @@ class StorageAcceptance(unittest.TestCase):
         self.assertTrue('REVIEW_PENDING' in b['backups'] or 'REVIEW_RECORDED' in b['backups'], b['backups'])
         if 'REVIEW_PENDING' in b['backups']:
             self.assertTrue(any('T44' in limit and 'pending' in limit for limit in b['known_limits']))
+        else:
+            # A recorded review must not leave a stale pending claim behind (2026-12-06).
+            self.assertFalse(any('T44' in limit and 'pending' in limit for limit in b['known_limits']))
+            self.assertTrue(any('T44' in limit and 'review recorded' in limit for limit in b['known_limits']))
         manifest = json.loads((ROOT / 'release-manifest.json').read_text())
         self.assertIn('enabled by T44', manifest['components']['storage']['activation'])
 

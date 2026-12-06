@@ -1026,7 +1026,7 @@
     {
       "path": "runtime/storage/TAKEOVER-CONTRACT.md",
       "component": "storage",
-      "sha256": "b46779be77f3748e821db90b9425cfac7a4e6d2fdb7678f07b3ca8f7170cb808"
+      "sha256": "d905edba5d2457e86d2e6b121dead5f19ca3ddf1d42ae969e2d624b7ba624a9a"
     },
     {
       "path": "runtime/storage/THIRD-PARTY/THIRD-PARTY-NOTICES.md",
@@ -4626,7 +4626,7 @@
     {
       "path": "tests/collection/test_storage_acceptance.py",
       "component": "core",
-      "sha256": "338d5dd78b418e0617fb18cafeaa3f901f1ace4b77f90945060c290e9a409d6a"
+      "sha256": "61156b5fca3b56d7fc1aba17f9403e475690ff5906efe60b7167bc84730f3a99"
     },
     {
       "path": "tests/connect-capture/test_connect_capture.py",
@@ -5034,7 +5034,7 @@
     "activation": "DEFAULT_OFF",
     "independent_review": "RECORDED_CODEX_EIGHT_ROUNDS_FINAL_FIT_NO_BLOCKING",
     "automatic_reclaim": "IMPLEMENTED_WORKER_THRESHOLD_WITH_RECEIPT_JOURNAL",
-    "backups": "ENABLED_T44_INDEPENDENT_REVIEW_PENDING",
+    "backups": "ENABLED_T44_INDEPENDENT_REVIEW_RECORDED_FINAL_FIT_NO_BLOCKING",
     "shared_accounting": "SHARED_DURABLE_LEDGER_SERVER_AND_OFFLINE_HELPERS",
     "known_limits": [
       "Synthetic and isolated-database tests only; no live-host, power-loss or replica-set evidence",
@@ -5043,7 +5043,7 @@
       "Logical-v1 live cap is not a MongoDB/PostgreSQL allocated-page quota",
       "No old-version compatibility; upgrades are coordinated cold upgrades",
       "Live upgrade rehearsal with a coordinated recovery set not performed",
-      "Backup, restore and the workflow rollback (T44): independent review pending",
+      "Backup, restore and the workflow rollback (T44): independent review recorded, seven rounds (Codex rounds 1-6 NEEDS CHANGES, round 7 by a clean Claude reviewer FIT with no blocking finding); the reviewers ran offline checks only, the database-backed suites were run by the author on isolated databases",
       "Logical backup restore refuses projects with archive metadata active; they need the coordinated recovery set",
       "Restore and rollback use one physical connection per destination per run and recognize the destination an attempt wrote by that attempt's nonce claim kept in it; a physical copy of a destination taken after it received the attempt's claim carries the claim and counts as that destination",
       "Restore and rollback require a session-pinned PostgreSQL endpoint (direct server or session pooling); every maintenance transaction re-reads the backend session recorded at connect, so a transaction-pooling endpoint is refused at run time when a transaction reaches another session, not when the DSN is read",
