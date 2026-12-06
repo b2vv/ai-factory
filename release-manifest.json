@@ -2931,7 +2931,7 @@
     {
       "path": "runtime/storage/internal/workflow/snapshot.go",
       "component": "storage",
-      "sha256": "fa2cb765187a29fa7a3a13f6e610d618143a4839003221fce0e1e4e930f9e276"
+      "sha256": "09a26c332bfe06491b64e0b0a8d364fda9e680f2ccdef0a5d67f67e1ac46041a"
     },
     {
       "path": "runtime/storage/internal/workflow/single_host_test.go",
