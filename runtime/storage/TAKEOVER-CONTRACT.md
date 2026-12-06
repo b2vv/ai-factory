@@ -559,7 +559,10 @@ WAL, accounting, configuration and authentication. Restore is a full-set operati
 under a frozen writer window, never a control-only rollback or old-image swap.
 If writes resume after rehearsal, take a fresh coordinated set at final cutover.
 Do not restore a stale set over later grants, revocations, deletions or accepted
-writes. These requirements do not claim that a live rehearsal has been performed.
+writes. One upgrade followed these steps on one host on 2026-12-02 (build 62e9dce, before T44):
+coordinated cold set, isolated rehearsal on restored copies with the exact image, then cutover.
+It checked health, one scoped search and resumed intake, not a rollback or a later build; every
+other upgrade needs its own set and rehearsal.
 
 ## Freshness and recent queries
 

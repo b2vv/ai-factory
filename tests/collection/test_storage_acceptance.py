@@ -69,7 +69,8 @@ class StorageAcceptance(unittest.TestCase):
                       'It is not connected to the worker or an automatic threshold', 'refuse activation',
                       'Offline helpers still use default local accounting', 'Legacy backup-dependent destructive modes remain disabled',
                       'D4 and overall acceptance remain open', 'that accounting issue remains open',
-                      'not complete overall D4', 'independent storage review is pending'):
+                      'not complete overall D4', 'independent storage review is pending',
+                      'do not claim that a live rehearsal has been performed'):
             self.assertNotIn(stale, flat)
 
 

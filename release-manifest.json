@@ -160,7 +160,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "518003840786f797b9f8391c37d4dbfee478c18386ac4d059c689e8ed478c8c5",
+      "sha256": "54fc2f84548c9253215a7fe8298a9bcd40a5b7969e45394fc1e83ee262c1eea5",
       "component": "core"
     },
     {
@@ -1026,7 +1026,7 @@
     {
       "path": "runtime/storage/TAKEOVER-CONTRACT.md",
       "component": "storage",
-      "sha256": "d2cda79e02798a2acd09d1b0f586c88e0b7bf75be7765c8c42305cc4e28ac30f"
+      "sha256": "9cdd0ee3ece23ad12616fcd34e91c36cb27000ebff5484d556c77b713c76c85e"
     },
     {
       "path": "runtime/storage/THIRD-PARTY/THIRD-PARTY-NOTICES.md",
@@ -4626,7 +4626,7 @@
     {
       "path": "tests/collection/test_storage_acceptance.py",
       "component": "core",
-      "sha256": "cb0c727cccd0fa54bdaf70be09963d96a05675630dc7e69a3130d171473dbb83"
+      "sha256": "e1dee8dc76a468cb1692eef99eafc32ee2b27704cbdb057ca41d508ee22b0a49"
     },
     {
       "path": "tests/connect-capture/test_connect_capture.py",
@@ -5037,12 +5037,12 @@
     "backups": "ENABLED_T44_INDEPENDENT_REVIEW_RECORDED_FINAL_FIT_NO_BLOCKING",
     "shared_accounting": "SHARED_DURABLE_LEDGER_SERVER_AND_OFFLINE_HELPERS",
     "known_limits": [
-      "Synthetic and isolated-database tests only; no live-host, power-loss or replica-set evidence",
+      "Synthetic and isolated-database tests only; no power-loss or replica-set evidence, and no live-host evidence beyond the one upgrade listed here",
       "Receipts reclaimed by an alpha reclaim before the receipt journal existed keep the archive-only fallback",
       "Receipt journal is append-only, charged to the budget, pruned on project purge and reconciled on restore",
       "Logical-v1 live cap is not a MongoDB/PostgreSQL allocated-page quota",
       "No old-version compatibility; upgrades are coordinated cold upgrades",
-      "Live upgrade rehearsal with a coordinated recovery set not performed",
+      "One live upgrade only (2026-12-02, one host, build 62e9dce, before T44): coordinated cold set, isolated rehearsal on restored copies, then cutover; it checked health, one scoped search and resumed intake, not a live rollback or any later build",
       "Backup, restore and the workflow rollback (T44): independent review recorded, seven rounds (Codex rounds 1-6 NEEDS CHANGES, round 7 by a clean Claude reviewer FIT with no blocking finding); the reviewers ran offline checks only, the database-backed suites were run by the author on isolated databases",
       "Logical backup restore refuses projects with archive metadata active; they need the coordinated recovery set",
       "Restore and rollback use one physical connection per destination per run and recognize the destination an attempt wrote by that attempt's nonce claim kept in it; a physical copy of a destination taken after it received the attempt's claim carries the claim and counts as that destination",
