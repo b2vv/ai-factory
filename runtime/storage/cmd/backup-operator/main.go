@@ -189,10 +189,34 @@ func run(args []string, out io.Writer) error {
 		return e
 	}
 	pending := d.Budget().Snapshot().Pending
-	if len(pending) > 0 && (len(pending) != 1 || pending[0].Evidence != (ledger.Evidence{Kind: "restore", KeyHash: key})) {
+	if len(pending) > 0 && (len(pending) != 1 || pending[0].Evidence.Kind != "restore" || pending[0].Evidence.KeyHash != key) {
 		return fmt.Errorf("restore refused: %w", ledger.ErrBlocked)
 	}
 	resuming := len(pending) == 1
+	claimed := resuming && pending[0].Evidence.PayloadHash == control.RestoreStageClaimed
+	// T44 review round 4: one client per destination, used for inspection, admission, claims and
+	// writes, so the deployment that was checked is the one written. A direct connection to a Mongo
+	// secondary is refused before anything is read from it.
+	a, p := env.Mongo, env.Postgres
+	if e = a.RequireWritablePrimary(step()); e != nil {
+		return e
+	}
+	// A restore that reached its destinations left its claim in both. Its retry must find the claim
+	// in both before anything else, so a routing change to another deployment (even one that looks
+	// the same) can neither resume nor finish it.
+	if claimed {
+		inMongo, e := a.Claimed(key)
+		if e != nil {
+			return fmt.Errorf("archive unavailable")
+		}
+		inPG, e := p.Claimed(step(), key)
+		if e != nil {
+			return fmt.Errorf("workflow unavailable")
+		}
+		if !inMongo || !inPG {
+			return fmt.Errorf("restore refused: a destination does not carry this restore's claim; it is not the deployment the interrupted restore wrote")
+		}
+	}
 	// T43 S7: validate the whole snapshot before any database change. A fresh restore must also be
 	// within the age limit; the exact retry of a pending one is not refused for age (T44 review).
 	verify := backup.VerifyFile
@@ -204,38 +228,59 @@ func run(args []string, out io.Writer) error {
 		return fmt.Errorf("snapshot refused before any database change: %w", e)
 	}
 	d.SetRestoreSnapshot(key)
-	// The input is held before the intent is reserved, so no expiry, from this state or another, can
-	// remove it while the restore is pending. The hold goes once no intent is pending (T44 review 3).
-	if e = repo.Hold(*name); e != nil {
+	// The input is held for this operation before its intent can be reserved, so no expiry, from this
+	// state or another, can remove it while the restore is pending. The hold is this operation's own
+	// and goes only when the ledger shows, certainly, that nothing is pending (T44 review rounds 3, 4).
+	owner := holdOwner(key, *state)
+	if e = repo.Hold(*name, owner); e != nil {
 		return e
 	}
 	defer func() {
-		if len(d.Budget().Snapshot().Pending) == 0 {
-			_ = repo.Release(*name)
+		if l := d.Budget(); l.Certain() && len(l.Snapshot().Pending) == 0 {
+			_ = repo.Release(*name, owner)
 		}
 	}()
 	// T44 S4 (review round 2, finding 1): authority, metadata state, empty destinations and capacity
-	// are checked, and the intent reserved, on inspection-only adapters before the first write of
-	// any kind: the archive-only marker, index creation, migrations or rows.
-	provisioned, e := env.Postgres.Provisioned(step())
+	// are checked, and the intent reserved, before the first destination write of any kind: claims,
+	// the archive-only marker, index creation, migrations or rows.
+	provisioned, e := p.Provisioned(step())
 	if e != nil {
 		return fmt.Errorf("workflow unavailable")
 	}
 	walDir := filepath.Join(*state, "ingest", "wal")
 	// Nothing is removed before admission. Files an earlier attempt left (journal staging, pending
-	// commit, the marker) are already counted as usage and are replaced, not added to, so they are
-	// taken off the allowance; the journal open after admission discards the staging (T44 review 3).
+	// commit, the marker and its staging copy) and migration records already applied are counted as
+	// usage and are replaced or kept, not added to, so they come off the allowance; the journal open
+	// after admission discards the staging (T44 review rounds 3 and 4).
 	journalGrowth, leftover, e := ingest.RestoreJournalBytes(walDir)
 	if e != nil {
 		return e
 	}
-	allowance := backup.RestoreSchemaAllowance + journalGrowth - leftover
+	applied := int64(0)
+	if provisioned {
+		if applied, e = p.SchemaRecordBytes(step()); e != nil {
+			return fmt.Errorf("workflow unavailable")
+		}
+	}
+	allowance := backup.RestoreSchemaAllowance + journalGrowth - leftover - applied
 	if allowance < 0 {
 		allowance = 0
 	}
-	if e = backup.PrepareRestoreFile(d, op, inspectArchive{env.Mongo}, inspectWorkflow{env.Postgres, provisioned}, input, time.Now(), allowance, resuming); e != nil {
-		json.NewEncoder(out).Encode(map[string]any{"status": "refused_before_any_write"})
+	if e = backup.PrepareRestoreFile(d, op, inspectArchive{a}, inspectWorkflow{p, provisioned}, input, time.Now(), allowance, resuming); e != nil {
+		json.NewEncoder(out).Encode(map[string]any{"status": "refused_before_any_database_write"})
 		return fmt.Errorf("restore refused before any database change: %w", e)
+	}
+	// Admitted. The claims come first in each destination, then the stage that says so.
+	if !claimed {
+		if e = p.Claim(step(), key); e != nil {
+			return fmt.Errorf("restore incomplete; keep target offline: workflow claim: %w", e)
+		}
+		if e = a.Claim(key); e != nil {
+			return fmt.Errorf("restore incomplete; keep target offline: archive claim: %w", e)
+		}
+		if e = d.AdvanceRestore(control.RestoreStageClaimed); e != nil {
+			return fmt.Errorf("restore incomplete; keep target offline: %w", e)
+		}
 	}
 	// T43 S7: archive writes outside the intake end receipt-journal absence inference.
 	if e = ingest.MarkArchiveOnlyWrites(walDir); e != nil {
@@ -269,20 +314,8 @@ func run(args []string, out io.Writer) error {
 			}
 		}
 	}
-	a, e := archive.OpenMongo(step(), uri, *db, *collection)
-	if e != nil {
-		return fmt.Errorf("archive unavailable")
-	}
-	defer a.Close()
-	// The writing connection is checked to resolve to the inspected destination before it applies
-	// any migration (T44 review round 2).
-	p, e := workflow.OpenPostgresForMaintenance(step(), dsn)
-	if e != nil {
-		return fmt.Errorf("workflow unavailable")
-	}
-	defer p.Close()
-	if now, e := p.DestinationIdentity(step()); e != nil || now != pgDestination {
-		return fmt.Errorf("restore incomplete; keep target offline: the workflow destination changed during the restore")
+	if e = a.EnsureIndexes(step()); e != nil {
+		return fmt.Errorf("restore incomplete; keep target offline: archive indexes: %w", e)
 	}
 	if e = p.Migrate(step()); e != nil {
 		return fmt.Errorf("restore incomplete; keep target offline: workflow schema: %w", e)
@@ -293,7 +326,16 @@ func run(args []string, out io.Writer) error {
 		json.NewEncoder(out).Encode(map[string]any{"status": "incomplete_keep_offline", "result": result})
 		return fmt.Errorf("restore incomplete; keep target offline: %w", e)
 	}
+	// Settled: the claims are no longer needed (a leftover one is harmless).
+	_ = p.Unclaim(step(), key)
+	_ = a.Unclaim(key)
 	return json.NewEncoder(out).Encode(map[string]any{"status": "restored", "result": result})
+}
+
+// holdOwner names this operation's hold: its intent key and its state directory.
+func holdOwner(key, state string) string {
+	sum := sha256.Sum256([]byte(key + "\x00" + filepath.Clean(state)))
+	return hex.EncodeToString(sum[:16])
 }
 
 // inspectArchive answers the restore preflight from an adapter that never provisions: emptiness is

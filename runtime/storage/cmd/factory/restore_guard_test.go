@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"aifactory.local/storage/internal/budget"
 )
@@ -93,6 +96,42 @@ func TestStartupEntryRefusesPendingMaintenance(t *testing.T) {
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		if err = cmd.Run(); err == nil || !strings.Contains(stderr.String(), kind) || strings.Contains(stdout.String(), "LISTEN") {
 			t.Fatalf("%s: start-up not refused before listening: %v\n%s\n%s", kind, err, stdout.String(), stderr.String())
+		}
+	}
+}
+
+// T44 review round 4: the same refusal with control authority blocked (a state that was never
+// initialized), where the attached-ledger check never runs. Bounded, so a regression that binds the
+// listener fails instead of hanging.
+func TestBlockedStartupEntryRefusesPendingMaintenance(t *testing.T) {
+	if testing.Short() {
+		t.Skip("process-level")
+	}
+	tmp := t.TempDir()
+	bin := buildFactory(t, tmp)
+	tokPath := filepath.Join(tmp, "operator.json")
+	writeFile0600(t, tokPath, `{"id":"operator","secret":"guard-secret"}`)
+	for _, kind := range []string{"restore", "rollback"} {
+		state := filepath.Join(tmp, "blocked-"+kind)
+		if err := os.Mkdir(state, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		l, err := budget.Initialize(filepath.Join(state, "budget.bin"), budget.Policy{LiveCap: 1 << 30}, func() (budget.Sample, error) { return budget.LocalSample(state, 1<<30) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = l.Reserve(budget.Evidence{Kind: kind, KeyHash: "k"}, 0); err != nil {
+			t.Fatal(err)
+		}
+		l.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		cmd := exec.CommandContext(ctx, bin, "-state", state, "-operator-token", tokPath, "-listen", "127.0.0.1:0")
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err = cmd.Run()
+		cancel()
+		if err == nil || !strings.Contains(stderr.String(), kind) || strings.Contains(stdout.String(), "LISTEN") {
+			t.Fatalf("%s: blocked start-up not refused before listening: %v\n%s\n%s", kind, err, stdout.String(), stderr.String())
 		}
 	}
 }

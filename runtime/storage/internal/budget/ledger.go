@@ -153,7 +153,11 @@ func Initialize(path string, policy Policy, sample Sampler) (*Ledger, error) {
 	}
 	return &Ledger{file: f, path: path, state: state, sample: sample}, nil
 }
-func (l *Ledger) Close() error         { l.mu.Lock(); defer l.mu.Unlock(); return l.file.Close() }
+func (l *Ledger) Close() error { l.mu.Lock(); defer l.mu.Unlock(); return l.file.Close() }
+
+// Certain reports whether every accounting write so far is known durable. After an uncertain write
+// the in-memory state may lag the file, so callers must not act on its absence of an intent.
+func (l *Ledger) Certain() bool        { l.mu.Lock(); defer l.mu.Unlock(); return !l.poisoned }
 func (l *Ledger) SetSampler(s Sampler) { l.mu.Lock(); defer l.mu.Unlock(); l.sample = s }
 
 // ReservedTotal is the monotone total of bytes reserved since Open. It is safe
@@ -462,6 +466,28 @@ func syncDir(path string) error {
 	}
 	defer f.Close()
 	return f.Sync()
+}
+
+// Advance records a stage of the one pending intent in its PayloadHash, keeping its kind, key and
+// bytes: a restore marks that it has claimed its destinations, so a retry can tell whether any
+// destination may already have been written (T44 review round 4). The intent must match evidence's
+// kind and key; its current stage may be any.
+func (l *Ledger) Advance(evidence Evidence, stage string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.poisoned || len(l.state.Pending) != 1 {
+		return ErrBlocked
+	}
+	current := l.state.Pending[0].Evidence
+	if current.Kind != evidence.Kind || current.KeyHash != evidence.KeyHash {
+		return ErrBlocked
+	}
+	if current.PayloadHash == stage {
+		return nil
+	}
+	next := l.copyState()
+	next.Pending = []Intent{{Evidence: Evidence{Kind: current.Kind, KeyHash: current.KeyHash, PayloadHash: stage}, Bytes: l.state.Pending[0].Bytes}}
+	return l.persist(next)
 }
 
 // Resume permits only the exact idempotent operation represented by a surviving

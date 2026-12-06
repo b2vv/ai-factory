@@ -101,6 +101,20 @@ func (d *Durable) ReserveIdentifiedExternal(evidence budget.Evidence, cost int64
 	return nil
 }
 
+// RestoreStageClaimed is the stage a restore intent records once both destinations carry its claim.
+const RestoreStageClaimed = "claimed"
+
+// AdvanceRestore records stage in the pending restore intent named by SetRestoreSnapshot.
+func (d *Durable) AdvanceRestore(stage string) error {
+	d.mu.Lock()
+	key := d.restoreSnapshot
+	d.mu.Unlock()
+	if d.budget == nil || key == "" {
+		return fmt.Errorf("%w: no restore intent to advance", ErrCapacity)
+	}
+	return d.budget.Advance(budget.Evidence{Kind: "restore", KeyHash: key}, stage)
+}
+
 // SetRestoreSnapshot names the snapshot a restore is about to write (its digest). ReserveRestoreBytes
 // records it in the restore intent (T43).
 func (d *Durable) SetRestoreSnapshot(digest string) {
@@ -130,6 +144,10 @@ func (d *Durable) ReserveRestoreBytes(cost int64) error {
 	}
 	evidence := budget.Evidence{Kind: "restore", KeyHash: key}
 	if p := d.budget.Snapshot().Pending; len(p) > 0 {
+		// The pending restore keeps the stage it reached (T44 review round 4); kind and key must match.
+		if len(p) == 1 && p[0].Evidence.Kind == evidence.Kind && p[0].Evidence.KeyHash == evidence.KeyHash {
+			evidence = p[0].Evidence
+		}
 		// T44 review N1: a resumed restore restarts into emptied destinations; its whole plan must
 		// still fit the surviving reservation and the current measurement.
 		if e := d.budget.ResumeCovering(evidence, cost); e != nil {

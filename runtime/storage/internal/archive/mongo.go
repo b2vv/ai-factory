@@ -143,20 +143,25 @@ func openMongo(ctx context.Context, uri, db, collection string, ensureIndexes bo
 	if !ensureIndexes {
 		return s, nil
 	}
+	if err := s.EnsureIndexes(ctx); err != nil {
+		_ = client.Disconnect(context.Background())
+		return nil, err
+	}
+	return s, nil
+}
+
+// EnsureIndexes creates the archive's query indexes. OpenMongo calls it; a restore calls it on the
+// client it inspected with, once the restore is admitted, so it writes to the deployment it checked.
+func (s *MongoStore) EnsureIndexes(ctx context.Context) error {
 	ixCtx, cancel := context.WithTimeout(ctx, s.opTimeout)
 	defer cancel()
 	if _, err := s.coll.Indexes().CreateOne(ixCtx, mongo.IndexModel{
 		Keys: bson.D{{Key: "project", Value: 1}, {Key: "session_id", Value: 1}, {Key: "seq", Value: 1}},
 	}); err != nil {
-		_ = client.Disconnect(context.Background())
-		return nil, err
+		return err
 	}
-
-	if _, err := s.coll.Indexes().CreateOne(ixCtx, mongo.IndexModel{Keys: bson.D{{Key: "project", Value: 1}, {Key: "session_id", Value: 1}, {Key: "seq", Value: 1}, {Key: "source_instance", Value: 1}, {Key: "message_id", Value: 1}}, Options: options.Index().SetName("archive_page_v1")}); err != nil {
-		_ = client.Disconnect(context.Background())
-		return nil, err
-	}
-	return s, nil
+	_, err := s.coll.Indexes().CreateOne(ixCtx, mongo.IndexModel{Keys: bson.D{{Key: "project", Value: 1}, {Key: "session_id", Value: 1}, {Key: "seq", Value: 1}, {Key: "source_instance", Value: 1}, {Key: "message_id", Value: 1}}, Options: options.Index().SetName("archive_page_v1")})
+	return err
 }
 
 // Ping refreshes and returns the real backend availability.

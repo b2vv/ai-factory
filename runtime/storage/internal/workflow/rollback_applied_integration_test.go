@@ -84,3 +84,46 @@ func TestMaintenancePoolPinsDestination(t *testing.T) {
 		t.Fatal("a new connection to another destination was accepted", err)
 	}
 }
+
+// T44 review round 4: an application role without EXECUTE on pg_control_system() still opens a
+// maintenance pool (factory start-up uses one for accounting); its fingerprint has an empty
+// system identifier instead of failing.
+func TestMaintenancePoolWithoutControlPrivilege(t *testing.T) {
+	_, dsn := isolatedArchiveSchema(t)
+	ctx := context.Background()
+	admin, err := OpenPostgres(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close()
+	role := "t44_limited_role"
+	for _, q := range []string{
+		`DROP ROLE IF EXISTS ` + role,
+		`CREATE ROLE ` + role + ` LOGIN PASSWORD 'limited'`,
+		`REVOKE EXECUTE ON FUNCTION pg_control_system() FROM PUBLIC`,
+	} {
+		if _, err := admin.pool.Exec(ctx, q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	t.Cleanup(func() {
+		admin.pool.Exec(context.Background(), `GRANT EXECUTE ON FUNCTION pg_control_system() TO PUBLIC`)
+		admin.pool.Exec(context.Background(), `DROP ROLE IF EXISTS `+role)
+	})
+	u, err := url.Parse(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.UserPassword(role, "limited")
+	q := u.Query()
+	q.Set("search_path", "public")
+	u.RawQuery = q.Encode()
+	p, err := OpenPostgresForMaintenance(ctx, u.String())
+	if err != nil {
+		t.Fatal("maintenance pool refused for a role without the control-function privilege", err)
+	}
+	defer p.Close()
+	if id, err := p.DestinationIdentity(ctx); err != nil || id == "" {
+		t.Fatal(id, err)
+	}
+}

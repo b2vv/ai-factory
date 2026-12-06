@@ -14,6 +14,13 @@ func (s *PGStore) RollbackInitial(ctx context.Context, verify func(map[string][]
 	return s.RollbackInitialWithIndex(ctx, verify, nil)
 }
 func (s *PGStore) RollbackInitialWithIndex(ctx context.Context, verify func(map[string][]Task) error, verifyIndex func([]DerivedIndexRecord, []DerivedDocumentRecord) error) error {
+	return s.RollbackInitialClaimed(ctx, "", verify, verifyIndex)
+}
+
+// RollbackInitialClaimed is RollbackInitialWithIndex that also records claim (when not empty) in the
+// same transaction as the down migration: the destination carries the claim exactly when the
+// rollback committed there, so a retry can prove which deployment it settles (T44 review round 4).
+func (s *PGStore) RollbackInitialClaimed(ctx context.Context, claim string, verify func(map[string][]Task) error, verifyIndex func([]DerivedIndexRecord, []DerivedDocumentRecord) error) error {
 	if verify == nil {
 		return fmt.Errorf("workflow: rollback verification required")
 	}
@@ -135,6 +142,11 @@ func (s *PGStore) RollbackInitialWithIndex(ctx context.Context, verify func(map[
 	}
 	if _, e = tx.Exec(ctx, `DELETE FROM schema_migrations WHERE name='0001_workflow.sql'`); e != nil {
 		return e
+	}
+	if claim != "" {
+		if e = claimIn(ctx, tx, claim); e != nil {
+			return e
+		}
 	}
 	return tx.Commit(ctx)
 }

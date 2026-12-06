@@ -160,7 +160,7 @@ func TestRestorePreflightAndDestinationBinding(t *testing.T) {
 	emptyPG := schemaDSN(fmt.Sprintf("t44_empty_%d", stamp))
 	var out bytes.Buffer
 	err = run(args(stranger, secretFile("pg-empty", emptyPG), "unprovisioned", "restore"), &out)
-	if err == nil || !strings.Contains(out.String(), "refused_before_any_write") {
+	if err == nil || !strings.Contains(out.String(), "refused_before_any_database_write") {
 		t.Fatalf("restore without authority: %v %s", err, out.String())
 	}
 	for _, c := range collections() {
@@ -232,10 +232,43 @@ func TestRestorePreflightAndDestinationBinding(t *testing.T) {
 	if n := tables(pgB); n != 0 {
 		t.Fatal("refused rerun migrated target B")
 	}
+	// T44 review round 4: once the restore records that it claimed its destinations, a retry must
+	// find the claim in both. A deployment without it (here A before any claim, as another
+	// deployment behind the same endpoint would be) is refused before anything is written.
+	if env, err = budgetenv.OpenOffline(state, &envCfg); err != nil {
+		t.Fatal(err)
+	}
+	if err = env.Ledger.Advance(budget.Evidence{Kind: "restore", KeyHash: keyA}, control.RestoreStageClaimed); err != nil {
+		t.Fatal(err)
+	}
+	env.Close()
+	out.Reset()
+	if err = run(args(state, secretFile("pg-a-unclaimed", pgA), "a", "restore"), &out); err == nil || !strings.Contains(err.Error(), "claim") {
+		t.Fatal("a claimed restore resumed on a deployment without its claim", err, out.String())
+	}
+	claimA, err := workflow.OpenPostgresForMaintenance(ctx, pgA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = claimA.Claim(ctx, keyA); err != nil {
+		t.Fatal(err)
+	}
+	claimA.Close()
+	archiveA, err := archive.OpenMongoForBudget(ctx, uri, db, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = archiveA.Claim(keyA); err != nil {
+		t.Fatal(err)
+	}
 	out.Reset()
 	if err = run(args(state, secretFile("pg-a", pgA), "a", "restore"), &out); err != nil {
 		t.Fatal("rerun into A", err, out.String())
 	}
+	if claimed, err := archiveA.Claimed(keyA); err != nil || claimed {
+		t.Fatal("the settled restore left its archive claim", claimed, err)
+	}
+	archiveA.Close()
 	if env, err = budgetenv.OpenOffline(state, &envCfg); err != nil {
 		t.Fatal(err)
 	}

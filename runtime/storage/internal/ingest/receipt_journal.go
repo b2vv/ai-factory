@@ -638,7 +638,7 @@ func ReceiptDigest(r archive.Record) (key, payload string) {
 // RestoreJournalBytes returns what a restore's own receipt-journal and marker files need: growth, the
 // rewrite bound (JournalRewriteBytes), and leftover, the bytes an earlier attempt already left on
 // disk that this restore replaces rather than adds to: the staging copies and pending commit the next
-// journal open discards or adopts, and the archive-only marker when it is already published. The
+// journal open discards or adopts, and the archive-only marker or its staging copy. The
 // caller reserves growth less leftover. It measures and removes nothing, so it runs before admission;
 // leftovers are counted once, as existing usage, and an exact retry at the cap still fits the plan
 // the first attempt fitted (T44 review round 3, findings 3 and 7).
@@ -647,7 +647,8 @@ func RestoreJournalBytes(walDir string) (growth, leftover int64, err error) {
 	if err != nil {
 		return 0, 0, err
 	}
-	paths := []string{archiveOnlyPathFor(walDir)}
+	// The marker and its staging copy: MarkArchiveOnlyWrites replaces the copy, never adds a second.
+	paths := []string{archiveOnlyPathFor(walDir), archiveOnlyPathFor(walDir) + ".tmp"}
 	if growth > 0 { // the journal exists, so the restore opens it and staging is discarded then
 		path, commit := journalPathFor(walDir), commitPathFor(walDir)
 		paths = append(paths, path+".tmp", commit+".tmp", commit+".next", commit+".next.tmp", reclaimedMarkerStaging(walDir))

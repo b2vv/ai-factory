@@ -1026,7 +1026,7 @@
     {
       "path": "runtime/storage/TAKEOVER-CONTRACT.md",
       "component": "storage",
-      "sha256": "9c2dadb14c2923d8fa1e42198202dcfe8f58d575dd64550de16e1fddbaded559"
+      "sha256": "d3243eca09f9487b422908c23bbf0c71225dbdb99c9e39b38a229420edea9b07"
     },
     {
       "path": "runtime/storage/THIRD-PARTY/THIRD-PARTY-NOTICES.md",
@@ -1146,7 +1146,7 @@
     {
       "path": "runtime/storage/cmd/backup-operator/main.go",
       "component": "storage",
-      "sha256": "c665d81f2142271881accf7f99fbe66b362c044f0284eff08fee652613c03fa0"
+      "sha256": "9fae7bcbb2c0e5831c4d0f34253707dcbfd9fbdc9e2ba4360dd34062b7c151fd"
     },
     {
       "path": "runtime/storage/cmd/backup-operator/main_test.go",
@@ -1156,7 +1156,7 @@
     {
       "path": "runtime/storage/cmd/backup-operator/restore_integration_test.go",
       "component": "storage",
-      "sha256": "cbc5bcc92fa82dd24582a921c3a10f92f740aff9c79518b745c04ccf75b87d62"
+      "sha256": "43e0784783ee4213e842463842b05137fa74ef15f2fb3d50961c6f71ec6ed9b5"
     },
     {
       "path": "runtime/storage/cmd/document-operator/main.go",
@@ -1201,7 +1201,7 @@
     {
       "path": "runtime/storage/cmd/factory/restore_guard_test.go",
       "component": "storage",
-      "sha256": "b2bcc4a249b7b0dc1dfc428218bffa144d4d2b19bb4cd869585055c0bd8227ea"
+      "sha256": "86437a460911a4c42e0e21930d9832d42b94581b8df43ab653d137461d626c47"
     },
     {
       "path": "runtime/storage/cmd/factory/smoke_test.go",
@@ -1261,7 +1261,7 @@
     {
       "path": "runtime/storage/cmd/migration-operator/main.go",
       "component": "storage",
-      "sha256": "dbead23b57dcaffb6b46de58fdfc8648751c84f21b2256abc24a63c8e316ebb7"
+      "sha256": "09d24dc86d5506db1a09a040b4e3f1d58b30b2a7b3cb9b6553ed7a239682239e"
     },
     {
       "path": "runtime/storage/cmd/workflow-operator/main.go",
@@ -1804,6 +1804,11 @@
       "sha256": "ed74e9e3d90756573ec2ad050bdade2d001c243ce0682d5304dd12b3ff292833"
     },
     {
+      "path": "runtime/storage/internal/archive/claim.go",
+      "component": "storage",
+      "sha256": "f6a3110daa06416dad0057ee8db5f240fb346ad692fac4edb9eb68970d221f3e"
+    },
+    {
       "path": "runtime/storage/internal/archive/cost.go",
       "component": "storage",
       "sha256": "c1688ebd30a255ce08b6cb6155446a08fc4fd0b6cc27c7a072a4eda2f21ddb7a"
@@ -1876,7 +1881,7 @@
     {
       "path": "runtime/storage/internal/archive/mongo.go",
       "component": "storage",
-      "sha256": "ee4ce23581436cc89012c8ae76195085c80355d6686033284c25c3109a644a91"
+      "sha256": "6e73ca44ff60f16e610b597e95cc043219fb74a993c36e4371e0d2f578b86e44"
     },
     {
       "path": "runtime/storage/internal/archive/mongo_readpref_test.go",
@@ -1981,12 +1986,12 @@
     {
       "path": "runtime/storage/internal/backup/hold.go",
       "component": "storage",
-      "sha256": "1c00aed823534a1be784f87a4c27a5ee2c2a951c415851ab853a1e40ef886f9f"
+      "sha256": "3e203c364aae451148c3dcbfeaa284aa7bee6397cafcbe260363079658260078"
     },
     {
       "path": "runtime/storage/internal/backup/hold_test.go",
       "component": "storage",
-      "sha256": "0575309e90aad819e1d3335a5ee125c962f13d7ab0802b0cc67dc51725543940"
+      "sha256": "e91fe8b30ad8b42693fc17d987d57ddaac169b0ac223d9e7534be72ac975dd11"
     },
     {
       "path": "runtime/storage/internal/backup/expiry_test.go",
@@ -2041,7 +2046,7 @@
     {
       "path": "runtime/storage/internal/budget/ledger.go",
       "component": "storage",
-      "sha256": "8631dbe84f161a1dfd230f4bedf5c4f92c6ece85f9fe55017fa4ee2b8edf1260"
+      "sha256": "96eb2c5380feacecee28a3251e3f812a8d80717b8daa4f6b0d33acb34d9a7fda"
     },
     {
       "path": "runtime/storage/internal/budget/ledger_test.go",
@@ -2191,7 +2196,7 @@
     {
       "path": "runtime/storage/internal/control/budget.go",
       "component": "storage",
-      "sha256": "68a477cd698dcc67ca79e0e92352c196d80a23966e6d9ecec87413624c110523"
+      "sha256": "92ebb7c0beb98bad0afd7ec90cd9b83f258c58335928858f8b24caa4ace41449"
     },
     {
       "path": "runtime/storage/internal/control/control.go",
@@ -2411,12 +2416,12 @@
     {
       "path": "runtime/storage/internal/ingest/receipt_journal.go",
       "component": "storage",
-      "sha256": "c1c14211eb56de4e3fb2ab8611caf6c175b78c155a1a6dbaca044317705257d6"
+      "sha256": "3291163bc0ef36ef04dae7a5b02bf3d917d36522d101c47726ea2fe5e8f12e7b"
     },
     {
       "path": "runtime/storage/internal/ingest/receipt_journal_review_test.go",
       "component": "storage",
-      "sha256": "9175dda5347e0e25478b9d77e153ea8f82829ac9a0af6528627a59f1d17edf1e"
+      "sha256": "be6f77748d5da9b3238ed557e5039dac7088182e0e3022263ab56b2e951ae5f5"
     },
     {
       "path": "runtime/storage/internal/ingest/receipt_journal_test.go",
@@ -2531,12 +2536,12 @@
     {
       "path": "runtime/storage/internal/maintenance/rollback.go",
       "component": "storage",
-      "sha256": "6b7ba59a657952441b449dd5f1d1a694bf78da182d4e05424c5fd6bd9f1a79ca"
+      "sha256": "91c012b23b6080165d64813153ffb9718018732c373390bf258c061bca64a054"
     },
     {
       "path": "runtime/storage/internal/maintenance/rollback_integration_test.go",
       "component": "storage",
-      "sha256": "6d9d7d51b31d4377ef5aa0c4faed10b13efa2b014df6a68d3f79c03f8230ccb9"
+      "sha256": "40080c0d7abdda4291ea208576ee165329916942b8c11d6287ea2cbf6dbc58c9"
     },
     {
       "path": "runtime/storage/internal/maintenance/rollback_key_test.go",
@@ -2859,6 +2864,11 @@
       "component": "storage"
     },
     {
+      "path": "runtime/storage/internal/workflow/claim.go",
+      "component": "storage",
+      "sha256": "413658aa4fb72e21fd5b38be20bca6f055f42a1ad5e8d51d7b4b71a8c288dc57"
+    },
+    {
       "path": "runtime/storage/internal/workflow/inventory_integration_test.go",
       "sha256": "1b324363cf83003f2f162eb8b8734b6daa281c09f40c338b1d8e77db74b88799",
       "component": "storage"
@@ -2906,12 +2916,12 @@
     {
       "path": "runtime/storage/internal/workflow/rollback.go",
       "component": "storage",
-      "sha256": "3d4b98a4d4279c32ee5ed5cadd74a79c66cc67d9dd034107913a5aab48ed4209"
+      "sha256": "c6503a6a220f32935d06cd8bb2822c83dcabe754a0d7ef7fec2168290a4d31df"
     },
     {
       "path": "runtime/storage/internal/workflow/rollback_applied_integration_test.go",
       "component": "storage",
-      "sha256": "9406f17ece4f95af8415097d958bfe054b4ac9d8965198bb6bc85ce07b9d1b20"
+      "sha256": "03750e49ba38f19e1c4fcd023d9a38c85f9a95fb19cea5abcb9fa114a8f4beae"
     },
     {
       "path": "runtime/storage/internal/workflow/rollback_index.go",
@@ -2921,7 +2931,7 @@
     {
       "path": "runtime/storage/internal/workflow/snapshot.go",
       "component": "storage",
-      "sha256": "8ef47673741fc39c5f058c79f96752a4b31c824bb62e2fe82e254ab9f3b6bca0"
+      "sha256": "fa2cb765187a29fa7a3a13f6e610d618143a4839003221fce0e1e4e930f9e276"
     },
     {
       "path": "runtime/storage/internal/workflow/single_host_test.go",
@@ -5030,8 +5040,8 @@
       "Live upgrade rehearsal with a coordinated recovery set not performed",
       "Backup, restore and the workflow rollback (T44): independent review pending",
       "Logical backup restore refuses projects with archive metadata active; they need the coordinated recovery set",
-      "A Mongo restore destination is identified by its URI endpoint and options, not by a deployment identifier",
-      "A crash during a restore or rollback leaves a hold that keeps the input backup from expiry until an operator removes it",
+      "Restore and rollback recognize the destination they wrote by a claim kept in it; a physical copy of a destination taken after the claim carries the claim and counts as that destination",
+      "A crash during a restore or rollback leaves its hold, which keeps the input backup from expiry until the same operation runs again or an operator removes it",
       "A restore retiring a receipt whose frame survives an interrupted reclaim compaction can count that traffic twice in the lifetime totals (never fewer)",
       "Every-writer ledger admission is partly met (owner-approved exception, T45): the drain archive intent has no recovery and schema writers apply indexes or migrations before admission",
       "Admission fills the WAL to half of its cap so a full compaction rewrite always fits"

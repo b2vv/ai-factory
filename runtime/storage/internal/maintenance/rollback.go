@@ -59,12 +59,28 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 			if e != nil {
 				return e
 			}
+			// The down migration records this rollback's claim in its own transaction. A committed
+			// layout without the claim is another deployment (or another rollback): refused, so a
+			// routing change cannot settle this intent (T44 review round 4).
+			if done {
+				claimed, e := p.Claimed(ctx, key)
+				if e != nil {
+					return e
+				}
+				if !claimed {
+					return fmt.Errorf("maintenance: the rolled-back destination does not carry this rollback's claim; it is not the deployment the interrupted rollback changed")
+				}
+			}
 			if done {
 				return d.WithStableAuthority(actor, func(*registry.Registry) error {
 					if e := d.ReserveIdentifiedExternal(evidence, 0); e != nil {
 						return e
 					}
-					return d.FinishExternal()
+					if e := d.FinishExternal(); e != nil {
+						return e
+					}
+					_ = p.Unclaim(ctx, key)
+					return nil
 				})
 			}
 			read = backup.ReadRollbackSourcesForResume
@@ -93,7 +109,7 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 				return fmt.Errorf("maintenance: PG-owned project requires completed cutover before rollback")
 			}
 		}
-		if e := p.RollbackInitialWithIndex(ctx, func(rows map[string][]workflow.Task) error {
+		if e := p.RollbackInitialClaimed(ctx, key, func(rows map[string][]workflow.Task) error {
 			// Every saved project must match current authority, not stale backup epochs.
 			for id, item := range saved {
 				owner, epoch, ok := reg.WorkflowAuthority(id)
@@ -171,8 +187,13 @@ func RollbackWorkflowV1(ctx context.Context, d *control.Durable, p *workflow.PGS
 		}); e != nil {
 			return e // an ambiguous commit keeps the rollback intent (fail closed)
 		}
-		// The down migration committed: release the intent (Finish re-measures the inventory).
-		return d.FinishExternal()
+		// The down migration committed: release the intent (Finish re-measures the inventory), then
+		// drop the claim (a leftover one is harmless).
+		if e := d.FinishExternal(); e != nil {
+			return e
+		}
+		_ = p.Unclaim(ctx, key)
+		return nil
 	})
 }
 

@@ -23,6 +23,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -279,6 +280,27 @@ func TestB5ExecutableRefusesUnsafeThenVerifiedRoundTrip(t *testing.T) {
 			t.Fatal("simulated committed rollback", e)
 		}
 		pg2.Close()
+		// T44 review round 4: the simulated commit above carries no claim, as another deployment
+		// behind the same endpoint would not: the retry refuses to settle on it and keeps the guard.
+		if out, e := exec.Command(binary, append(args, "-ack-derived-data-removal")...).CombinedOutput(); e == nil || !strings.Contains(string(out), "claim") {
+			t.Fatalf("a rolled-back layout without this rollback's claim settled the intent: %v %s", e, out)
+		}
+		if env, e = budgetenv.OpenOffline(state, &envCfg); e != nil {
+			t.Fatal(e)
+		}
+		if p := env.Ledger.Snapshot().Pending; len(p) != 1 {
+			t.Fatal("the guard was released on an unclaimed destination", p)
+		}
+		env.Close()
+		// The down migration writes the claim in its own transaction; with it, the retry settles.
+		claimer, e := workflow.OpenPostgresForMaintenance(ctx, dsn)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = claimer.Claim(ctx, key); e != nil {
+			t.Fatal(e)
+		}
+		claimer.Close()
 		if out, e := exec.Command(binary, append(args, "-ack-derived-data-removal")...).CombinedOutput(); e != nil {
 			t.Fatalf("retry after a lost acknowledgement: %v %s", e, out)
 		}

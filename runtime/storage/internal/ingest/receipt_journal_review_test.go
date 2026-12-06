@@ -834,14 +834,15 @@ func TestRestoreJournalBytesCountsLeftoversWithoutRemoving(t *testing.T) {
 	staged := journalPathFor(d) + ".tmp"
 	write(staged, 100)
 	write(archiveOnlyPathFor(d), 3)
+	write(archiveOnlyPathFor(d)+".tmp", 3)
 	growth, leftover, err := RestoreJournalBytes(d)
-	if err != nil || growth != 0 || leftover != 3 {
+	if err != nil || growth != 0 || leftover != 6 {
 		t.Fatal("without a journal only the marker is a leftover", growth, leftover, err)
 	}
 	write(journalPathFor(d), 1000)
 	write(commitPathFor(d)+".next", 50)
 	growth, leftover, err = RestoreJournalBytes(d)
-	if err != nil || growth != 1000+2*journalCommitBytes || leftover != 153 {
+	if err != nil || growth != 1000+2*journalCommitBytes || leftover != 156 {
 		t.Fatal(growth, leftover, err)
 	}
 	if _, err := os.Stat(staged); err != nil {

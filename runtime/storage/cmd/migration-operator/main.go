@@ -11,14 +11,16 @@ import (
 	"aifactory.local/storage/internal/registry"
 	"aifactory.local/storage/internal/workflow"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
-	"time"
 )
 
 func privateFile(path string, max int64) (*os.File, error) {
@@ -121,24 +123,20 @@ func run(args []string, out io.Writer) error {
 		return e
 	}
 	defer inputBackup.Close()
-	// The 15 s bound covers opening the pool only. File work (the whole-file digest, parsing the
-	// archive proof) is not bounded by it, and each database step has its own timeout in the store
-	// (T44 review round 3, finding 6).
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	p, e := workflow.OpenPostgresForMaintenance(ctx, strings.TrimSpace(string(raw)))
-	cancel()
-	if e != nil {
-		return fmt.Errorf("database unavailable or schema incompatible")
-	}
-	defer p.Close()
-	// The input is held before the intent can be reserved, so expiry from any state keeps it while the
-	// rollback is pending; the hold goes once no intent is pending (T44 review round 3, finding 5).
-	if e = backup.HoldFile(*backupPath); e != nil {
+	// T44 review round 4: the accounting pool is the action pool, so the ledger measures the
+	// deployment the rollback checks and changes. It is pinned to its first connection's destination.
+	// Database steps carry their own timeouts; reading the backup is not bounded by them.
+	p := env.Postgres
+	// The input is held for this operation before its intent can be reserved, so expiry from any
+	// state keeps it while the rollback is pending; the hold goes only when the ledger shows,
+	// certainly, that nothing is pending (T44 review rounds 3 and 4).
+	owner := holdOwner(*backupPath, *state)
+	if e = backup.HoldFile(*backupPath, owner); e != nil {
 		return e
 	}
 	defer func() {
-		if len(d.Budget().Snapshot().Pending) == 0 {
-			_ = backup.ReleaseFile(*backupPath)
+		if l := d.Budget(); l.Certain() && len(l.Snapshot().Pending) == 0 {
+			_ = backup.ReleaseFile(*backupPath, owner)
 		}
 	}()
 	if e = maintenance.RollbackWorkflowV1(context.Background(), d, p, registry.Principal{ID: "local-operator", Kind: registry.Operator}, inputBackup, sources, *ack); e != nil {
@@ -151,4 +149,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, e)
 		os.Exit(1)
 	}
+}
+
+// holdOwner names this rollback's hold on its backup: the resolved backup path and the state.
+func holdOwner(backupPath, state string) string {
+	if resolved, e := filepath.EvalSymlinks(backupPath); e == nil {
+		backupPath = resolved
+	}
+	sum := sha256.Sum256([]byte("rollback\x00" + backupPath + "\x00" + filepath.Clean(state)))
+	return hex.EncodeToString(sum[:16])
 }

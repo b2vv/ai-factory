@@ -125,7 +125,10 @@ func (s *PGStore) Provisioned(ctx context.Context) (bool, error) {
 // database, role, the search_path setting and the schemas it resolves to (current_schemas, which
 // decides where unqualified relations are read and created). Read-only. Maintenance intents bind to
 // it so a retry through another endpoint, cluster, role, schema or path cannot resume or finish them
-// (T44 review N2, N3, round 3). A maintenance pool pins every connection to this identity.
+// (T44 review N2, N3, round 3). A maintenance pool pins every connection to this identity. A role
+// without EXECUTE on pg_control_system() gets an empty system identifier rather than a failure, so
+// ordinary start-up keeps working with existing application roles (T44 review round 4); the
+// destination claims, not this fingerprint, decide which deployment an interrupted operation wrote.
 func (s *PGStore) DestinationIdentity(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.opTimeout)
 	defer cancel()
@@ -149,7 +152,7 @@ func (s *PGStore) DestinationIdentity(ctx context.Context) (string, error) {
 
 func connIdentity(ctx context.Context, c *pgx.Conn) (string, error) {
 	var system, db, role, path, schemas, port string
-	if e := c.QueryRow(ctx, `SELECT (SELECT system_identifier::text FROM pg_control_system()), current_database(), current_user, current_setting('search_path'), array_to_string(current_schemas(false), ','), current_setting('port')`).Scan(&system, &db, &role, &path, &schemas, &port); e != nil {
+	if e := c.QueryRow(ctx, `SELECT CASE WHEN has_function_privilege('pg_control_system()', 'execute') THEN (SELECT system_identifier::text FROM pg_control_system()) ELSE '' END, current_database(), current_user, current_setting('search_path'), array_to_string(current_schemas(false), ','), current_setting('port')`).Scan(&system, &db, &role, &path, &schemas, &port); e != nil {
 		return "", e
 	}
 	if schemas == "" {
