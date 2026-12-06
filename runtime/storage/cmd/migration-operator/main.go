@@ -93,7 +93,9 @@ func run(args []string, out io.Writer) error {
 	}
 	cfg := config.Default()
 	cfg.PostgresEnabled, cfg.PostgresDSN = true, strings.TrimSpace(string(raw))
-	env, e := budgetenv.OpenOffline(*state, &cfg)
+	// T44 review round 5 (R5-2, R4-4): accounting, checks, claim and the down migration use one
+	// physical connection; a reconnect fails the run rather than reach another server.
+	env, e := budgetenv.OpenMaintenance(*state, &cfg)
 	if e != nil {
 		return fmt.Errorf("shared budget ledger unavailable: %w", e)
 	}
@@ -123,15 +125,19 @@ func run(args []string, out io.Writer) error {
 		return e
 	}
 	defer inputBackup.Close()
-	// T44 review round 4: the accounting pool is the action pool, so the ledger measures the
-	// deployment the rollback checks and changes. It is pinned to its first connection's destination.
+	// T44 review round 4: the accounting store is the action store, so the ledger measures the
+	// deployment the rollback checks and changes, over its single connection (round 5).
 	// Database steps carry their own timeouts; reading the backup is not bounded by them.
 	p := env.Postgres
 	// The input is held for this operation before its intent can be reserved, so expiry from any
 	// state keeps it while the rollback is pending; the hold goes only when the ledger shows,
-	// certainly, that nothing is pending (T44 review rounds 3 and 4).
-	owner := holdOwner(*backupPath, *state)
-	if e = backup.HoldFile(*backupPath, owner); e != nil {
+	// certainly, that nothing is pending (T44 review rounds 3 and 4). It is taken under the directory
+	// lock for the very file opened above, never for a path expiry already emptied (round 5, R5-7).
+	owner, e := holdOwner(*backupPath, *state)
+	if e != nil {
+		return e
+	}
+	if e = backup.HoldFile(*backupPath, owner, inputBackup); e != nil {
 		return e
 	}
 	defer func() {
@@ -151,11 +157,27 @@ func main() {
 	}
 }
 
-// holdOwner names this rollback's hold on its backup: the resolved backup path and the state.
-func holdOwner(backupPath, state string) string {
-	if resolved, e := filepath.EvalSymlinks(backupPath); e == nil {
-		backupPath = resolved
+// holdOwner names this rollback's hold on its backup: the resolved backup path and the state
+// directory, both absolute and symlink-resolved, so two states given as the same relative path from
+// different directories never share a hold (T44 review round 5, R5-6).
+func holdOwner(backupPath, state string) (string, error) {
+	backupPath, e := resolvedPath(backupPath)
+	if e != nil {
+		return "", e
 	}
-	sum := sha256.Sum256([]byte("rollback\x00" + backupPath + "\x00" + filepath.Clean(state)))
-	return hex.EncodeToString(sum[:16])
+	stateDir, e := resolvedPath(state)
+	if e != nil {
+		return "", e
+	}
+	sum := sha256.Sum256([]byte("rollback\x00" + backupPath + "\x00" + stateDir))
+	return hex.EncodeToString(sum[:16]), nil
+}
+
+// resolvedPath is path as an absolute, symlink-resolved path.
+func resolvedPath(path string) (string, error) {
+	abs, e := filepath.Abs(path)
+	if e != nil {
+		return "", e
+	}
+	return filepath.EvalSymlinks(abs)
 }

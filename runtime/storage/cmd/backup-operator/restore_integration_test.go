@@ -232,16 +232,29 @@ func TestRestorePreflightAndDestinationBinding(t *testing.T) {
 	if n := tables(pgB); n != 0 {
 		t.Fatal("refused rerun migrated target B")
 	}
-	// T44 review round 4: once the restore records that it claimed its destinations, a retry must
-	// find the claim in both. A deployment without it (here A before any claim, as another
-	// deployment behind the same endpoint would be) is refused before anything is written.
-	if env, err = budgetenv.OpenOffline(state, &envCfg); err != nil {
-		t.Fatal(err)
+	// T44 review rounds 4 and 5: once the restore records that attempt N claimed its destinations
+	// (stage claimed:N), a retry must find claim N in both. A deployment without it (here A before any
+	// claim, as another deployment behind the same endpoint would be) is refused before anything is
+	// written.
+	nonce := func() string {
+		n, err := control.NewClaimNonce()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
 	}
-	if err = env.Ledger.Advance(budget.Evidence{Kind: "restore", KeyHash: keyA}, control.RestoreStageClaimed); err != nil {
-		t.Fatal(err)
+	advance := func(key, stage string) {
+		env, err := budgetenv.OpenOffline(state, &envCfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer env.Close()
+		if err = env.Ledger.Advance(budget.Evidence{Kind: "restore", KeyHash: key}, stage); err != nil {
+			t.Fatal(err)
+		}
 	}
-	env.Close()
+	nonceN := nonce()
+	advance(keyA, control.ClaimedStage(nonceN))
 	out.Reset()
 	if err = run(args(state, secretFile("pg-a-unclaimed", pgA), "a", "restore"), &out); err == nil || !strings.Contains(err.Error(), "claim") {
 		t.Fatal("a claimed restore resumed on a deployment without its claim", err, out.String())
@@ -250,30 +263,107 @@ func TestRestorePreflightAndDestinationBinding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = claimA.Claim(ctx, keyA); err != nil {
-		t.Fatal(err)
-	}
-	claimA.Close()
+	defer claimA.Close()
 	archiveA, err := archive.OpenMongoForBudget(ctx, uri, db, "a")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = archiveA.Claim(keyA); err != nil {
+	defer archiveA.Close()
+	// R5-4: claims of an earlier attempt of the same restore (another nonce) prove nothing for this one.
+	stale := nonce()
+	if err = claimA.Claim(ctx, stale, keyA); err != nil {
+		t.Fatal(err)
+	}
+	if err = archiveA.Claim(stale, keyA); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err = run(args(state, secretFile("pg-a-stale", pgA), "a", "restore"), &out); err == nil || !strings.Contains(err.Error(), "claim") {
+		t.Fatal("an earlier attempt's claims satisfied this attempt", err, out.String())
+	}
+	if err = claimA.Claim(ctx, nonceN, keyA); err != nil {
+		t.Fatal(err)
+	}
+	if err = archiveA.Claim(nonceN, keyA); err != nil {
 		t.Fatal(err)
 	}
 	out.Reset()
 	if err = run(args(state, secretFile("pg-a", pgA), "a", "restore"), &out); err != nil {
 		t.Fatal("rerun into A", err, out.String())
 	}
-	if claimed, err := archiveA.Claimed(keyA); err != nil || claimed {
-		t.Fatal("the settled restore left its archive claim", claimed, err)
+	claimRows := func(target, key string) int {
+		conn, err := pgx.Connect(ctx, target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close(ctx)
+		var n int
+		if err = conn.QueryRow(ctx, `SELECT count(*) FROM storage_maintenance_claim WHERE op = $1`, key).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
 	}
-	archiveA.Close()
+	claimDocs := func(key string) int64 {
+		n, err := client.Database(db).Collection("storage_maintenance_claims").CountDocuments(ctx, bson.M{"op": key})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if claimRows(pgA, keyA) != 0 || claimDocs(keyA) != 0 {
+		t.Fatal("the settled restore left claims of its attempts")
+	}
+	env, err = budgetenv.OpenOffline(state, &envCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := env.Ledger.Snapshot().Pending; len(p) != 0 {
+		t.Fatal("restore intent for A not finished", p)
+	}
+	env.Close()
+
+	// R5-3: an attempt interrupted after its first claim and before the claimed stage (stage
+	// claiming:M, claim M left in one destination) wrote nothing but that claim. Its retry is admitted
+	// again from scratch (emptiness and capacity) with a new nonce, settles, and removes every claim.
+	pgC := schemaDSN(fmt.Sprintf("t44_c_%d", stamp))
+	pgCStore, err := workflow.OpenPostgresForMaintenance(ctx, pgC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	destC, err := pgCStore.DestinationIdentity(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyC, err := restoreKey(digest, uri, db, "c", pgC, destC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	envCfg.MongoCollection, envCfg.PostgresDSN = "c", pgC
+	if env, err = budgetenv.OpenOffline(state, &envCfg); err != nil {
+		t.Fatal(err)
+	}
+	if err = env.Ledger.Reserve(budget.Evidence{Kind: "restore", KeyHash: keyC}, 8<<20); err != nil {
+		t.Fatal(err)
+	}
+	env.Close()
+	nonceM := nonce()
+	advance(keyC, control.ClaimingStage(nonceM))
+	if err = pgCStore.Claim(ctx, nonceM, keyC); err != nil {
+		t.Fatal(err)
+	}
+	pgCStore.Close()
+	out.Reset()
+	if err = run(args(state, secretFile("pg-c", pgC), "c", "restore"), &out); err != nil {
+		t.Fatal("a pre-claimed interruption did not restart and settle", err, out.String())
+	}
+	if claimRows(pgC, keyC) != 0 || claimDocs(keyC) != 0 {
+		t.Fatal("the settled restore left claims of its attempts")
+	}
 	if env, err = budgetenv.OpenOffline(state, &envCfg); err != nil {
 		t.Fatal(err)
 	}
 	defer env.Close()
 	if p := env.Ledger.Snapshot().Pending; len(p) != 0 {
-		t.Fatal("restore intent for A not finished", p)
+		t.Fatal("restore intent for C not finished", p)
 	}
 }

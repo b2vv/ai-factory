@@ -55,35 +55,81 @@ type PGStore struct {
 	opTimeout time.Duration
 	pinMu     sync.Mutex
 	pinned    string // maintenance pools only: the identity every connection must resolve to
+	connected bool   // single-connection stores only: the one physical connection was made
 }
 
 // ErrDestinationMoved is returned when a maintenance pool connection resolves to another
 // destination than its first connection did.
 var ErrDestinationMoved = errors.New("workflow: a connection resolved to another PostgreSQL destination; refusing")
 
+// ErrReconnected is returned by a single-connection store when its one physical connection is gone
+// and the pool tries to open another: the new connection could reach another server.
+var ErrReconnected = errors.New("workflow: the maintenance connection was lost; refusing a new connection that could reach another server")
+
 // OpenPostgres connects, verifies the connection, and applies migrations. It returns an
 // error if the backend is unreachable or migrations fail, so an enabled-but-broken backend
 // never starts as if healthy.
 func OpenPostgres(ctx context.Context, dsn string) (*PGStore, error) {
-	return openPostgres(ctx, dsn, true)
+	return openPostgres(ctx, dsn, openMigrate)
 }
 
 // OpenPostgresForMaintenance connects without creating or upgrading schema. A
 // rollback command must never silently migrate up before evaluating a down step.
 func OpenPostgresForMaintenance(ctx context.Context, dsn string) (*PGStore, error) {
-	return openPostgres(ctx, dsn, false)
+	return openPostgres(ctx, dsn, openPinned)
 }
-func openPostgres(ctx context.Context, dsn string, applyMigrations bool) (*PGStore, error) {
+
+// OpenPostgresSingle is OpenPostgresForMaintenance over exactly one physical connection for the
+// store's lifetime: the pool holds at most one, never expires it, and refuses every later one,
+// whatever it resolves to. A connection is bound to one server, so a route change can neither move
+// an offline restore or rollback to another deployment in the middle of a run nor let inspection,
+// claims and writes reach different servers (T44 review round 5, R5-2). Any reconnect fails the run.
+// Callers must never need two connections at once.
+func OpenPostgresSingle(ctx context.Context, dsn string) (*PGStore, error) {
+	return openPostgres(ctx, dsn, openSingle)
+}
+
+type openMode int
+
+const (
+	openMigrate openMode = iota
+	openPinned
+	openSingle
+)
+
+// singleConnection makes cfg hold one physical connection that never expires: no minimum, no idle or
+// lifetime expiry and no background health check that could replace it.
+func singleConnection(cfg *pgxpool.Config) {
+	const forever = 100 * 365 * 24 * time.Hour
+	cfg.MaxConns, cfg.MinConns, cfg.MinIdleConns = 1, 0, 0
+	cfg.MaxConnIdleTime, cfg.MaxConnLifetime, cfg.MaxConnLifetimeJitter = forever, forever, 0
+	cfg.HealthCheckPeriod = forever
+}
+
+func openPostgres(ctx context.Context, dsn string, mode openMode) (*PGStore, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, err
 	}
+	applyMigrations := mode == openMigrate
 	s := &PGStore{opTimeout: 5 * time.Second}
+	if mode == openSingle {
+		singleConnection(cfg)
+	}
 	if !applyMigrations {
 		// A maintenance pool is pinned to the destination its first connection resolves to: a later
 		// connection that DNS or a proxy routes to another cluster, database, role or schema is
 		// refused, so inspection, admission, writes and completion see one destination (T44 review 3).
 		cfg.AfterConnect = func(ctx context.Context, c *pgx.Conn) error {
+			if mode == openSingle {
+				s.pinMu.Lock()
+				again := s.connected
+				s.connected = true
+				s.pinMu.Unlock()
+				if again {
+					return ErrReconnected
+				}
+			}
 			id, e := connIdentity(ctx, c)
 			if e != nil {
 				return e

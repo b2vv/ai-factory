@@ -31,7 +31,9 @@ func SchemaLogicalBytes() int64 {
 }
 
 // managedTables lists every relation the logical inventory bills, in billing order.
-var managedTables = []string{"schema_migrations", "workflow_tasks", "archive_index", "document_index", "archive_checkpoint"}
+// The maintenance claim table is billed too: its rows are durable recovery evidence of a pending
+// restore or rollback (T44 review round 5, R5-10).
+var managedTables = []string{"schema_migrations", "workflow_tasks", "archive_index", "document_index", "archive_checkpoint", claimTable}
 
 // tableColumns is the billed select list of one managed table.
 func tableColumns(table string, metadataSchema bool) string {
@@ -49,6 +51,8 @@ func tableColumns(table string, metadataSchema bool) string {
 		return `project_hash,project,source_generation,projection_generation,policy_revision,ordinal,complete`
 	case "document_index":
 		return `key_hash,project_hash,project,identity,data`
+	case claimTable:
+		return `true`
 	}
 	panic("workflow: unmanaged table " + table)
 }
@@ -118,6 +122,14 @@ func rowCost(table string, metadataSchema bool, scan func(...any) error) (int64,
 			return 0, e
 		}
 		return logical.DocumentIndex(key, ph, project, identity, raw)
+	case claimTable:
+		// A fixed cost per claim, whatever the row holds, so a table left by an earlier build is
+		// billed rather than refused.
+		var present bool
+		if e := scan(&present); e != nil {
+			return 0, e
+		}
+		return logical.ClaimBytes, nil
 	}
 	return 0, fmt.Errorf("workflow: unmanaged table %s", table)
 }

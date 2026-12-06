@@ -29,3 +29,35 @@ func TestRollbackRequiresSharedLedger(t *testing.T) {
 		t.Fatal("rollback must require the shared ledger", err)
 	}
 }
+
+// T44 review round 5, R5-6: a hold names its state directory by absolute, symlink-resolved path. Two
+// operators started from different directories with the same relative "-state state" are two
+// operations, so neither can release the other's hold.
+func TestHoldOwnerResolvesRelativeState(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	backup := filepath.Join(root, "input.backup")
+	if err = os.WriteFile(backup, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	owner := func(dir string) string {
+		if err := os.MkdirAll(filepath.Join(dir, "state"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(dir)
+		o, err := holdOwner(backup, "state")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	a, b := owner(filepath.Join(root, "a")), owner(filepath.Join(root, "b"))
+	if a == b {
+		t.Fatal("two state directories given as the same relative path share one hold owner")
+	}
+	if again := owner(filepath.Join(root, "a")); again != a {
+		t.Fatal("the same state directory gave another owner")
+	}
+}

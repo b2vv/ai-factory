@@ -121,14 +121,13 @@ func (s *PGStore) Provisioned(ctx context.Context) (bool, error) {
 }
 
 // DestinationIdentity names the destination this store resolves to: the configured endpoint (host or
-// Unix socket directory, and port), the cluster's system identifier, the server port setting,
-// database, role, the search_path setting and the schemas it resolves to (current_schemas, which
-// decides where unqualified relations are read and created). Read-only. Maintenance intents bind to
-// it so a retry through another endpoint, cluster, role, schema or path cannot resume or finish them
-// (T44 review N2, N3, round 3). A maintenance pool pins every connection to this identity. A role
-// without EXECUTE on pg_control_system() gets an empty system identifier rather than a failure, so
-// ordinary start-up keeps working with existing application roles (T44 review round 4); the
-// destination claims, not this fingerprint, decide which deployment an interrupted operation wrote.
+// Unix socket directory, and port), the server port setting, database, role, the search_path setting
+// and the schemas it resolves to (current_schemas, which decides where unqualified relations are read
+// and created). Read-only. Maintenance intents bind to it so a retry through another endpoint, role,
+// schema or path cannot resume or finish them (T44 review N2, N3, round 3). It reads nothing whose
+// visibility depends on a privilege, so granting or revoking one never changes it (T44 review round 5,
+// R5-9). Which deployment an operation reached is decided by its single connection and its nonce claim,
+// not by this fingerprint.
 func (s *PGStore) DestinationIdentity(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.opTimeout)
 	defer cancel()
@@ -151,18 +150,7 @@ func (s *PGStore) DestinationIdentity(ctx context.Context) (string, error) {
 }
 
 func connIdentity(ctx context.Context, c *pgx.Conn) (string, error) {
-	var system, db, role, path, schemas, port string
-	// Permission is checked when a statement is planned, so the privilege test and the call must be
-	// separate statements (T44 review round 4).
-	var mayRead bool
-	if e := c.QueryRow(ctx, `SELECT has_function_privilege('pg_control_system()', 'execute')`).Scan(&mayRead); e != nil {
-		return "", e
-	}
-	if mayRead {
-		if e := c.QueryRow(ctx, `SELECT system_identifier::text FROM pg_control_system()`).Scan(&system); e != nil {
-			return "", e
-		}
-	}
+	var db, role, path, schemas, port string
 	if e := c.QueryRow(ctx, `SELECT current_database(), current_user, current_setting('search_path'), array_to_string(current_schemas(false), ','), current_setting('port')`).Scan(&db, &role, &path, &schemas, &port); e != nil {
 		return "", e
 	}
@@ -170,7 +158,7 @@ func connIdentity(ctx context.Context, c *pgx.Conn) (string, error) {
 		return "", fmt.Errorf("workflow: no schema in the search path exists; refusing an unresolved destination")
 	}
 	conn := c.Config()
-	raw, e := json.Marshal([]any{conn.Host, conn.Port, system, port, db, role, path, schemas})
+	raw, e := json.Marshal([]any{conn.Host, conn.Port, port, db, role, path, schemas})
 	return string(raw), e
 }
 

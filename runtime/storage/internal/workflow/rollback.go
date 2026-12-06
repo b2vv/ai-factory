@@ -3,6 +3,7 @@ package workflow
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
 )
@@ -14,13 +15,19 @@ func (s *PGStore) RollbackInitial(ctx context.Context, verify func(map[string][]
 	return s.RollbackInitialWithIndex(ctx, verify, nil)
 }
 func (s *PGStore) RollbackInitialWithIndex(ctx context.Context, verify func(map[string][]Task) error, verifyIndex func([]DerivedIndexRecord, []DerivedDocumentRecord) error) error {
-	return s.RollbackInitialClaimed(ctx, "", verify, verifyIndex)
+	return s.RollbackInitialClaimed(ctx, "", "", verify, verifyIndex)
 }
 
-// RollbackInitialClaimed is RollbackInitialWithIndex that also records claim (when not empty) in the
-// same transaction as the down migration: the destination carries the claim exactly when the
-// rollback committed there, so a retry can prove which deployment it settles (T44 review round 4).
-func (s *PGStore) RollbackInitialClaimed(ctx context.Context, claim string, verify func(map[string][]Task) error, verifyIndex func([]DerivedIndexRecord, []DerivedDocumentRecord) error) error {
+// ErrCommitUncertain wraps a failed COMMIT of the down migration: it may or may not have committed.
+// Every other error of RollbackInitialClaimed means the transaction did not commit.
+var ErrCommitUncertain = errors.New("workflow: the rollback commit was not acknowledged; it may have committed")
+
+// RollbackInitialClaimed is RollbackInitialWithIndex that, when nonce is not empty, first locks claim
+// nonce of operation op inside the down transaction and aborts without it (ErrClaimMissing): the down
+// migration runs only on the destination that carries the claim its attempt committed before it, so a
+// routing change to another deployment, even a copy with the same layout, cannot take it (T44 review
+// round 5, R5-3).
+func (s *PGStore) RollbackInitialClaimed(ctx context.Context, nonce, op string, verify func(map[string][]Task) error, verifyIndex func([]DerivedIndexRecord, []DerivedDocumentRecord) error) error {
 	if verify == nil {
 		return fmt.Errorf("workflow: rollback verification required")
 	}
@@ -31,6 +38,11 @@ func (s *PGStore) RollbackInitialClaimed(ctx context.Context, claim string, veri
 		return e
 	}
 	defer tx.Rollback(ctx)
+	if nonce != "" {
+		if e = verifyClaimIn(ctx, tx, nonce, op); e != nil {
+			return e
+		}
+	}
 	if _, e = tx.Exec(ctx, `LOCK TABLE schema_migrations IN ACCESS EXCLUSIVE MODE`); e != nil {
 		return e
 	}
@@ -143,12 +155,10 @@ func (s *PGStore) RollbackInitialClaimed(ctx context.Context, claim string, veri
 	if _, e = tx.Exec(ctx, `DELETE FROM schema_migrations WHERE name='0001_workflow.sql'`); e != nil {
 		return e
 	}
-	if claim != "" {
-		if e = claimIn(ctx, tx, claim); e != nil {
-			return e
-		}
+	if e = tx.Commit(ctx); e != nil {
+		return fmt.Errorf("%w: %v", ErrCommitUncertain, e)
 	}
-	return tx.Commit(ctx)
+	return nil
 }
 
 // RollbackApplied reports whether the reviewed rollback has already committed (true) or the reviewed

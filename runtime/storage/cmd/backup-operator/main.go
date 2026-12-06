@@ -13,6 +13,7 @@ import (
 	"aifactory.local/storage/internal/config"
 	"aifactory.local/storage/internal/control"
 	"aifactory.local/storage/internal/ingest"
+	"aifactory.local/storage/internal/logical"
 	"aifactory.local/storage/internal/registry"
 	"aifactory.local/storage/internal/workflow"
 	"context"
@@ -68,6 +69,12 @@ func run(args []string, out io.Writer) error {
 	}
 	if fs.NArg() != 0 || !*exclusive || *state == "" || (*mode != "expire" && (*db == "" || *collection == "")) || (*mode != "create" && *mode != "restore" && *mode != "expire") {
 		return fmt.Errorf("explicit mode, state, database, collection and exclusive window required")
+	}
+	// T44 review round 5, R5-8: the archive collection is never the maintenance claim collection.
+	if *mode != "expire" {
+		if e := archive.ValidCollectionName(*collection); e != nil {
+			return e
+		}
 	}
 	// T43 S5: control.Open creates a missing directory (and then reports it BLOCKED). Refuse a
 	// mistyped path before that, so an enabled operator never leaves an empty state behind.
@@ -159,7 +166,9 @@ func run(args []string, out io.Writer) error {
 	cfg := config.Default()
 	cfg.MongoEnabled, cfg.MongoURI, cfg.MongoDB, cfg.MongoCollection = true, uri, *db, *collection
 	cfg.PostgresEnabled, cfg.PostgresDSN = true, dsn
-	env, e := budgetenv.OpenOffline(*state, &cfg)
+	// T44 review round 5 (R5-1, R5-2): one physical connection per destination for the whole run, so
+	// inspection, admission, claims and writes reach the servers this run checked; a reconnect fails it.
+	env, e := budgetenv.OpenMaintenance(*state, &cfg)
 	if e != nil {
 		return fmt.Errorf("shared budget ledger unavailable: %w", e)
 	}
@@ -193,23 +202,28 @@ func run(args []string, out io.Writer) error {
 		return fmt.Errorf("restore refused: %w", ledger.ErrBlocked)
 	}
 	resuming := len(pending) == 1
-	claimed := resuming && pending[0].Evidence.PayloadHash == control.RestoreStageClaimed
-	// T44 review round 4: one client per destination, used for inspection, admission, claims and
-	// writes, so the deployment that was checked is the one written. A direct connection to a Mongo
-	// secondary is refused before anything is read from it.
+	// T44 review round 5 (R5-3, R5-4): the stage records the nonce of the attempt that claims the
+	// destinations. Without "claimed:N" nothing but claims was written, so the retry is admitted again
+	// from scratch with a new nonce; with it, both destinations must carry claim N.
+	stage, nonce := control.StageUnclaimed, ""
+	if resuming {
+		if stage, nonce, e = control.ParseClaimStage(pending[0].Evidence.PayloadHash); e != nil {
+			return fmt.Errorf("restore refused: %w", e)
+		}
+	}
+	claimed := stage == control.StageClaimed
+	// One client per destination, used for inspection, admission, claims and writes (T44 review rounds
+	// 4 and 5). A direct connection to a Mongo secondary is refused before anything is read from it.
 	a, p := env.Mongo, env.Postgres
 	if e = a.RequireWritablePrimary(step()); e != nil {
 		return e
 	}
-	// A restore that reached its destinations left its claim in both. Its retry must find the claim
-	// in both before anything else, so a routing change to another deployment (even one that looks
-	// the same) can neither resume nor finish it.
 	if claimed {
-		inMongo, e := a.Claimed(key)
+		inMongo, e := a.Claimed(nonce, key)
 		if e != nil {
 			return fmt.Errorf("archive unavailable")
 		}
-		inPG, e := p.Claimed(step(), key)
+		inPG, e := p.Claimed(step(), nonce, key)
 		if e != nil {
 			return fmt.Errorf("workflow unavailable")
 		}
@@ -231,8 +245,12 @@ func run(args []string, out io.Writer) error {
 	// The input is held for this operation before its intent can be reserved, so no expiry, from this
 	// state or another, can remove it while the restore is pending. The hold is this operation's own
 	// and goes only when the ledger shows, certainly, that nothing is pending (T44 review rounds 3, 4).
-	owner := holdOwner(key, *state)
-	if e = repo.Hold(*name, owner); e != nil {
+	// The hold is written under the repository lock for the very file opened above (round 5, R5-7).
+	owner, e := holdOwner(key, *state)
+	if e != nil {
+		return e
+	}
+	if e = repo.Hold(*name, owner, input); e != nil {
 		return e
 	}
 	defer func() {
@@ -247,38 +265,53 @@ func run(args []string, out io.Writer) error {
 	if e != nil {
 		return fmt.Errorf("workflow unavailable")
 	}
+	// T44 review round 5 (R5-8, R5-9): both users must be able to keep the claims before anything is
+	// reserved.
+	if !claimed {
+		if e = p.CheckClaimAccess(step()); e != nil {
+			return fmt.Errorf("restore refused before any database change: %w", e)
+		}
+		if e = a.CheckClaimAccess(step()); e != nil {
+			return fmt.Errorf("restore refused before any database change: %w", e)
+		}
+	}
 	walDir := filepath.Join(*state, "ingest", "wal")
 	// Nothing is removed before admission. Files an earlier attempt left (journal staging, pending
-	// commit, the marker and its staging copy) and migration records already applied are counted as
-	// usage and are replaced or kept, not added to, so they come off the allowance; the journal open
-	// after admission discards the staging (T44 review rounds 3 and 4).
+	// commit, the marker and its staging copy) are counted as usage and are replaced or kept, not added
+	// to, so they come off the allowance; the journal open after admission discards the staging (T44
+	// review rounds 3 and 4). Applied migration records cost nothing in the logical inventory, so they
+	// need no credit (round 5, R5-11). The allowance covers this attempt's two claims, one per
+	// destination (R5-10).
 	journalGrowth, leftover, e := ingest.RestoreJournalBytes(walDir)
 	if e != nil {
 		return e
 	}
-	applied := int64(0)
-	if provisioned {
-		if applied, e = p.SchemaRecordBytes(step()); e != nil {
-			return fmt.Errorf("workflow unavailable")
-		}
-	}
-	allowance := backup.RestoreSchemaAllowance + journalGrowth - leftover - applied
+	allowance := backup.RestoreSchemaAllowance + journalGrowth - leftover
 	if allowance < 0 {
 		allowance = 0
 	}
+	allowance += 2 * logical.ClaimBytes
 	if e = backup.PrepareRestoreFile(d, op, inspectArchive{a}, inspectWorkflow{p, provisioned}, input, time.Now(), allowance, resuming); e != nil {
 		json.NewEncoder(out).Encode(map[string]any{"status": "refused_before_any_database_write"})
 		return fmt.Errorf("restore refused before any database change: %w", e)
 	}
-	// Admitted. The claims come first in each destination, then the stage that says so.
+	// Admitted. A new attempt records its nonce, claims the archive (majority-acknowledged: a stale or
+	// stepped-down Mongo node fails here, before any PostgreSQL write) and then PostgreSQL, and records
+	// that both carry the claim before any other destination write.
 	if !claimed {
-		if e = p.Claim(step(), key); e != nil {
-			return fmt.Errorf("restore incomplete; keep target offline: workflow claim: %w", e)
+		if nonce, e = control.NewClaimNonce(); e != nil {
+			return e
 		}
-		if e = a.Claim(key); e != nil {
+		if e = d.AdvanceRestore(control.ClaimingStage(nonce)); e != nil {
+			return fmt.Errorf("restore incomplete; keep target offline: %w", e)
+		}
+		if e = a.Claim(nonce, key); e != nil {
 			return fmt.Errorf("restore incomplete; keep target offline: archive claim: %w", e)
 		}
-		if e = d.AdvanceRestore(control.RestoreStageClaimed); e != nil {
+		if e = p.Claim(step(), nonce, key); e != nil {
+			return fmt.Errorf("restore incomplete; keep target offline: workflow claim: %w", e)
+		}
+		if e = d.AdvanceRestore(control.ClaimedStage(nonce)); e != nil {
 			return fmt.Errorf("restore incomplete; keep target offline: %w", e)
 		}
 	}
@@ -326,16 +359,26 @@ func run(args []string, out io.Writer) error {
 		json.NewEncoder(out).Encode(map[string]any{"status": "incomplete_keep_offline", "result": result})
 		return fmt.Errorf("restore incomplete; keep target offline: %w", e)
 	}
-	// Settled: the claims are no longer needed (a leftover one is harmless).
-	_ = p.Unclaim(step(), key)
-	_ = a.Unclaim(key)
+	// Settled: every claim of this restore (all attempts) goes. A leftover one is billed and its nonce
+	// never satisfies another attempt.
+	_ = p.DeleteClaims(step(), key)
+	_ = a.DeleteClaims(key)
 	return json.NewEncoder(out).Encode(map[string]any{"status": "restored", "result": result})
 }
 
-// holdOwner names this operation's hold: its intent key and its state directory.
-func holdOwner(key, state string) string {
-	sum := sha256.Sum256([]byte(key + "\x00" + filepath.Clean(state)))
-	return hex.EncodeToString(sum[:16])
+// holdOwner names this operation's hold: its intent key and its state directory, absolute and
+// symlink-resolved, so two states given as the same relative path from different directories never
+// share a hold (T44 review round 5, R5-6).
+func holdOwner(key, state string) (string, error) {
+	abs, e := filepath.Abs(state)
+	if e != nil {
+		return "", e
+	}
+	if abs, e = filepath.EvalSymlinks(abs); e != nil {
+		return "", e
+	}
+	sum := sha256.Sum256([]byte(key + "\x00" + abs))
+	return hex.EncodeToString(sum[:16]), nil
 }
 
 // inspectArchive answers the restore preflight from an adapter that never provisions: emptiness is

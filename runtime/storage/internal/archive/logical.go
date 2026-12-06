@@ -25,6 +25,13 @@ func (s *MongoStore) LogicalBytes(ctx context.Context, limit int64) (int64, erro
 	if total > limit {
 		return 0, fmt.Errorf("archive: logical inventory exceeds cap")
 	}
+	claims, e := s.claimCount(ctx)
+	if e != nil {
+		return 0, e
+	}
+	if total, e = addClaims(total, claims, limit); e != nil {
+		return 0, e
+	}
 	cursor, e := s.coll.Find(ctx, bson.D{}, options.Find().SetBatchSize(100))
 	if e != nil {
 		return 0, e

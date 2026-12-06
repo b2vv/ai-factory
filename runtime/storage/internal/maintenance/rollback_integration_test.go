@@ -11,12 +11,14 @@ import (
 	"aifactory.local/storage/internal/config"
 	"aifactory.local/storage/internal/control"
 	"aifactory.local/storage/internal/documents"
+	"aifactory.local/storage/internal/logical"
 	"aifactory.local/storage/internal/registry"
 	"aifactory.local/storage/internal/search"
 	"aifactory.local/storage/internal/workflow"
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
 	"net/url"
@@ -214,6 +216,11 @@ func TestB5ExecutableRefusesUnsafeThenVerifiedRoundTrip(t *testing.T) {
 	if _, e = conn.Exec(ctx, `ALTER TABLE workflow_tasks DROP COLUMN unreviewed`); e != nil {
 		t.Fatal(e)
 	}
+	// The verified rows, to put back before each recovery window below.
+	verified, e := pg.Snapshot("a")
+	if e != nil || len(verified) == 0 {
+		t.Fatal("verified rows", verified, e)
+	}
 	binary := filepath.Join(dir, "migration-operator")
 	if out, e := exec.Command("go", "build", "-o", binary, "../../cmd/migration-operator").CombinedOutput(); e != nil {
 		t.Fatalf("build %v %s", e, out)
@@ -247,12 +254,27 @@ func TestB5ExecutableRefusesUnsafeThenVerifiedRoundTrip(t *testing.T) {
 	if e = exec.Command(binary, append(args, "-ack-derived-data-removal")...).Run(); e == nil {
 		t.Fatal("repeated down implicitly migrated")
 	}
-	// T44 S2, review N5/N3: separately from the fresh rollback above, the down migration commits but
-	// its acknowledgement is lost, so the rollback intent stays pending. The same rollback retried
-	// settles it; the intent is bound to the whole backup file, the sources and the destination.
-	if pg2, e := workflow.OpenPostgres(ctx, dsn); e != nil { // the server's up-migrations, back to schema 2
-		t.Fatal(e)
-	} else {
+	// T44 S2, review N5/N3 and rounds 4 and 5 (R5-3, R5-12): the windows of the claim protocol, each
+	// arranged on the reviewed pre-rollback layout with the verified rows. The intent is bound to the
+	// whole backup file, the sources and the destination; its stage carries the attempt's nonce.
+	{
+		reset := func() {
+			t.Helper()
+			s, e := workflow.OpenPostgres(ctx, dsn) // the server's up-migrations, back to schema 2
+			if e != nil {
+				t.Fatal(e)
+			}
+			defer s.Close()
+			if e = s.Replace("a", verified); e != nil {
+				t.Fatal(e)
+			}
+		}
+		reset()
+		pg2, e := workflow.OpenPostgresForMaintenance(ctx, dsn)
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer pg2.Close()
 		destination, e := pg2.DestinationIdentity(ctx)
 		if e != nil {
 			t.Fatal(e)
@@ -268,87 +290,161 @@ func TestB5ExecutableRefusesUnsafeThenVerifiedRoundTrip(t *testing.T) {
 		envCfg := config.Default()
 		envCfg.FreeHeadroom = 0
 		envCfg.PostgresEnabled, envCfg.PostgresDSN = true, dsn
-		env, e := budgetenv.OpenOffline(state, &envCfg)
-		if e != nil {
-			t.Fatal(e)
+		ledger := func(f func(*budget.Ledger) error) []budget.Intent {
+			t.Helper()
+			env, e := budgetenv.OpenOffline(state, &envCfg)
+			if e != nil {
+				t.Fatal(e)
+			}
+			defer env.Close()
+			if f != nil {
+				if e = f(env.Ledger); e != nil {
+					t.Fatal(e)
+				}
+			}
+			return env.Ledger.Snapshot().Pending
 		}
-		if e = env.Ledger.Reserve(budget.Evidence{Kind: "rollback", KeyHash: key}, 0); e != nil {
-			t.Fatal(e)
+		evidence := budget.Evidence{Kind: "rollback", KeyHash: key}
+		stage := func(stages ...string) {
+			ledger(func(l *budget.Ledger) error {
+				if e := l.Reserve(evidence, logical.ClaimBytes); e != nil {
+					return e
+				}
+				for _, s := range stages {
+					if e := l.Advance(evidence, s); e != nil {
+						return e
+					}
+				}
+				return nil
+			})
 		}
-		env.Close()
-		if e = pg2.RollbackInitialWithIndex(ctx, func(map[string][]workflow.Task) error { return nil }, func([]workflow.DerivedIndexRecord, []workflow.DerivedDocumentRecord) error { return nil }); e != nil {
-			t.Fatal("simulated committed rollback", e)
+		release := func() {
+			ledger(func(l *budget.Ledger) error {
+				if e := l.Resume(l.Snapshot().Pending[0].Evidence); e != nil {
+					return e
+				}
+				return l.Finish()
+			})
 		}
-		pg2.Close()
-		// T44 review round 4: the simulated commit above carries no claim, as another deployment
-		// behind the same endpoint would not: the retry refuses to settle on it and keeps the guard.
-		if out, e := exec.Command(binary, append(args, "-ack-derived-data-removal")...).CombinedOutput(); e == nil || !strings.Contains(string(out), "claim") {
+		nonce := func() string {
+			n, e := control.NewClaimNonce()
+			if e != nil {
+				t.Fatal(e)
+			}
+			return n
+		}
+		claims := func() int {
+			var n int
+			if e := conn.QueryRow(ctx, `SELECT count(*) FROM storage_maintenance_claim WHERE op = $1`, key).Scan(&n); e != nil {
+				t.Fatal(e)
+			}
+			return n
+		}
+		rolledBack := func() bool {
+			var relation *string
+			if e := conn.QueryRow(ctx, `SELECT to_regclass('workflow_tasks')::text`).Scan(&relation); e != nil {
+				t.Fatal(e)
+			}
+			return relation == nil
+		}
+		accept := func(map[string][]workflow.Task) error { return nil }
+		acceptIndex := func([]workflow.DerivedIndexRecord, []workflow.DerivedDocumentRecord) error { return nil }
+		operator := func() ([]byte, error) {
+			return exec.Command(binary, append(args, "-ack-derived-data-removal")...).CombinedOutput()
+		}
+
+		// Round 4: a pending intent that never recorded the claimed stage, on a rolled-back layout. No
+		// attempt of this rollback ran the down migration there, so the layout is another deployment's
+		// or another rollback's: refused, and the guard stays.
+		stage()
+		if e = pg2.RollbackInitialWithIndex(ctx, accept, acceptIndex); e != nil {
+			t.Fatal("simulated foreign rollback", e)
+		}
+		if out, e := operator(); e == nil || !strings.Contains(string(out), "claim") {
 			t.Fatalf("a rolled-back layout without this rollback's claim settled the intent: %v %s", e, out)
 		}
-		if env, e = budgetenv.OpenOffline(state, &envCfg); e != nil {
-			t.Fatal(e)
-		}
-		if p := env.Ledger.Snapshot().Pending; len(p) != 1 {
+		if p := ledger(nil); len(p) != 1 {
 			t.Fatal("the guard was released on an unclaimed destination", p)
 		}
-		env.Close()
-		// The down migration writes the claim in its own transaction; with it, the retry settles.
-		claimer, e := workflow.OpenPostgresForMaintenance(ctx, dsn)
-		if e != nil {
+		release()
+
+		// (a) Claim N committed, the ledger still at claiming:N: nothing but the claim was written, so
+		// the retry is admitted again from scratch with a new nonce, rolls back and settles, and every
+		// claim of this rollback goes.
+		reset()
+		n := nonce()
+		stage(control.ClaimingStage(n))
+		if e = pg2.Claim(ctx, n, key); e != nil {
 			t.Fatal(e)
 		}
-		if e = claimer.Claim(ctx, key); e != nil {
+		if out, e := operator(); e != nil {
+			t.Fatalf("retry after a claim without its stage: %v %s", e, out)
+		}
+		if p := ledger(nil); len(p) != 0 || !rolledBack() || claims() != 0 {
+			t.Fatal("the claiming-stage retry did not settle", p, rolledBack(), claims())
+		}
+
+		// (b) The down migration committed under claim N, but its acknowledgement was lost (the ledger
+		// is at claimed:N): the retry finds claim N and the committed layout, and settles.
+		reset()
+		n = nonce()
+		stage(control.ClaimingStage(n))
+		if e = pg2.Claim(ctx, n, key); e != nil {
 			t.Fatal(e)
 		}
-		claimer.Close()
-		if out, e := exec.Command(binary, append(args, "-ack-derived-data-removal")...).CombinedOutput(); e != nil {
+		ledger(func(l *budget.Ledger) error { return l.Advance(evidence, control.ClaimedStage(n)) })
+		if e = pg2.RollbackInitialClaimed(ctx, n, key, accept, acceptIndex); e != nil {
+			t.Fatal("down migration under its claim", e)
+		}
+		if out, e := operator(); e != nil {
 			t.Fatalf("retry after a lost acknowledgement: %v %s", e, out)
 		}
-		if env, e = budgetenv.OpenOffline(state, &envCfg); e != nil {
-			t.Fatal(e)
+		if p := ledger(nil); len(p) != 0 || claims() != 0 {
+			t.Fatal("rollback intent not settled by the retry", p, claims())
 		}
-		if p := env.Ledger.Snapshot().Pending; len(p) != 0 {
-			t.Fatal("rollback intent not settled by the retry", p)
+
+		// (c) The ledger is at claimed:N but the destination is a pre-down copy without claim N (as a
+		// copy taken before the claim, or another deployment with the same layout and fingerprint,
+		// would be): the retry refuses before the down migration, the down transaction itself refuses
+		// without the claim, and the intent stays pending.
+		reset()
+		n = nonce()
+		stage(control.ClaimingStage(n), control.ClaimedStage(n))
+		if out, e := operator(); e == nil || !strings.Contains(string(out), "claim") {
+			t.Fatalf("a pre-down copy without the claim was rolled back: %v %s", e, out)
 		}
-		env.Close()
+		if e = pg2.RollbackInitialClaimed(ctx, n, key, accept, acceptIndex); !errors.Is(e, workflow.ErrClaimMissing) {
+			t.Fatal("the down transaction ran without its claim", e)
+		}
+		if p := ledger(nil); len(p) != 1 || p[0].Evidence.PayloadHash != control.ClaimedStage(n) || rolledBack() {
+			t.Fatal("the guard was released, or the layout changed, without the claim", p, rolledBack())
+		}
+		release()
+
 		// T44 review round 3, finding 8: when the rollback did not commit, the retry keeps the intent
 		// and runs the fully verified rollback under it. A layout with the reviewed names but another
 		// column type is refused by the locked verifier and the intent stays pending.
-		pg3, e := workflow.OpenPostgres(ctx, dsn)
-		if e != nil {
+		reset()
+		if _, e = conn.Exec(ctx, `DELETE FROM workflow_tasks`); e != nil {
 			t.Fatal(e)
 		}
-		pg3.Close()
 		if _, e = conn.Exec(ctx, `ALTER TABLE workflow_tasks ALTER COLUMN fields TYPE text`); e != nil {
 			t.Fatal(e)
 		}
-		if env, e = budgetenv.OpenOffline(state, &envCfg); e != nil {
-			t.Fatal(e)
-		}
-		evidence := budget.Evidence{Kind: "rollback", KeyHash: key}
-		if e = env.Ledger.Reserve(evidence, 0); e != nil {
-			t.Fatal(e)
-		}
-		env.Close()
-		if out, e := exec.Command(binary, append(args, "-ack-derived-data-removal")...).CombinedOutput(); e == nil {
+		stage()
+		if out, e := operator(); e == nil {
 			t.Fatalf("retry on a changed column type succeeded: %s", out)
 		}
-		if env, e = budgetenv.OpenOffline(state, &envCfg); e != nil {
-			t.Fatal(e)
-		}
-		if p := env.Ledger.Snapshot().Pending; len(p) != 1 || p[0].Evidence != evidence {
+		if p := ledger(nil); len(p) != 1 || p[0].Evidence.Kind != evidence.Kind || p[0].Evidence.KeyHash != evidence.KeyHash || rolledBack() {
 			t.Fatal("the guard was released on an unreviewed layout", p)
 		}
 		if _, e = conn.Exec(ctx, `ALTER TABLE workflow_tasks ALTER COLUMN fields TYPE jsonb USING fields::jsonb`); e != nil {
 			t.Fatal(e)
 		}
-		if e = env.Ledger.Resume(evidence); e != nil {
+		release()
+		if _, e = conn.Exec(ctx, `DELETE FROM storage_maintenance_claim`); e != nil {
 			t.Fatal(e)
 		}
-		if e = env.Ledger.Finish(); e != nil {
-			t.Fatal(e)
-		}
-		env.Close()
 	}
 	pg.Close()
 	pg, e = workflow.OpenPostgres(ctx, dsn)

@@ -91,48 +91,81 @@ they are not the durable production cutover entry point.
 ## Backup and restore
 
 Enabled by T44 (2026-12-03; independent review pending): `cmd/backup-operator` (create, restore,
-expire) and the migration-operator workflow rollback. A restore uses one client per destination
-for inspection, admission and writes: a single-host PostgreSQL DSN whose maintenance pool pins every
-connection to the destination its first connection resolved to, and a Mongo client that reads from
-the primary and refuses a server that is not a writable primary (a direct connection to a
-secondary). Restore order, all before the first database write of any kind: whole-snapshot
-verification; inspection-only use of the clients (no index creation, no migrations; an
-unprovisioned database is an empty destination); current authority; refusal of any project with
-archive metadata active (the logical format holds plain records only; use the coordinated recovery
-set below); empty destinations; then one shared-ledger `restore` intent for the planned rows plus a
-fixed schema allowance and the receipt-journal rewrite. Before admission the restore writes only in
-its own state (a ledger refresh) and its own hold beside the input backup (below); a refusal removes
-the hold and reports `refused_before_any_database_write`. Once admitted, the restore first writes
-its claim (a row in `storage_maintenance_claim`, a document in `storage_maintenance_claims`, both
-naming the intent key) into each destination and records the `claimed` stage in its intent; only
-then the archive-only marker, the receipt-journal reconciliation (entries of restored projects the
-restore does not write back unchanged are retired, their traffic kept in the lifetime totals), the
-indexes, the migrations and the rows. The intent is named by the snapshot digest and both
+expire) and the migration-operator workflow rollback. A restore or rollback talks to each destination
+over exactly one physical connection for the whole run: a single-host PostgreSQL DSN whose pool holds
+one connection that never expires and refuses every later one, and a Mongo client limited to one
+application connection whose dialer refuses every dial once a second connection is created or the
+first is lost. A reconnect therefore fails the run instead of reaching another server behind the same
+name. The Mongo client reads from the primary, writes with majority write concern and journaling,
+and refuses a server that is not a writable primary (a direct connection to a secondary); a node that
+stepped down after that check fails at the first claim write, before any PostgreSQL write. An archive
+collection named `storage_maintenance*` is refused. Restore order, all before the first database write
+of any kind: whole-snapshot verification; inspection-only use of the clients (no index creation, no
+migrations; an unprovisioned database is an empty destination); current authority; refusal of any
+project with archive metadata active (the logical format holds plain records only; use the coordinated
+recovery set below); empty destinations; a check that both users can keep claims (PostgreSQL: the claim
+table exists in the reviewed shape with SELECT, INSERT, UPDATE and DELETE, or the role may create it in
+its schema; a table of an earlier shape must be dropped first; Mongo: `find`, `insert` and `remove` on
+`storage_maintenance_claims`); then one shared-ledger `restore` intent for the planned rows plus a fixed
+schema allowance, the receipt-journal rewrite and two claims. Before admission the restore writes only
+in its own state (a ledger refresh) and its own hold beside the input backup (below); a refusal removes
+the hold and reports `refused_before_any_database_write`.
+
+Claims and stages. Each attempt draws a random 16-byte nonce N. A claim is a row in
+`storage_maintenance_claim (nonce, op)` or a document `{_id: nonce, op: key}` in
+`storage_maintenance_claims`, where op is the intent key. A restore records the stage `claiming:N` in
+its intent, writes claim N to Mongo and then to PostgreSQL, records `claimed:N`, and only then writes
+the archive-only marker, reconciles the receipt journal (entries of restored projects the restore does
+not write back unchanged are retired, their traffic kept in the lifetime totals), creates the indexes,
+applies the migrations and writes the rows. A retry whose stage is empty or `claiming:N` wrote nothing
+but claims: it is admitted again from scratch (empty destinations, capacity) with a new nonce, and a
+claim N left behind stays inert. A retry at `claimed:N` continues only when both destinations carry
+claim N; a claim of an earlier attempt (another nonce) does not count, so neither a routing change nor
+a leftover claim lets another deployment resume or finish the intent. A settled operation deletes every
+claim of its intent key; a claim that is left (a failed delete) is billed and never matches another
+attempt. Claims are billed at a fixed logical cost each (`logical.ClaimBytes`) by both inventories,
+including rows of a claim table an earlier build left, so the server's and operators' users need read
+access to the claim table and collection. The intent is named by the snapshot digest and both
 destinations: Mongo by scheme, hosts, all non-secret URI options (a repeated option is refused as
 ambiguous routing), database and collection; PostgreSQL by the DSN endpoint and what the connection
-resolves to (endpoint, cluster system identifier when the role may read it, server port, database,
-role, search_path and the schemas it resolves to). Only a rerun of the same snapshot into the same
-emptied destinations resumes or finishes the intent; after the `claimed` stage both destinations
-must carry its claim, so a routing change to another deployment, even one with the same name and
-fingerprint, can neither resume nor finish it. The resume re-checks the whole plan against the held
-bytes and the current capacity, and is not refused for the snapshot's age. Files an earlier attempt
-left (receipt-journal staging, pending commit, the marker or its staging copy) and migration records
-already applied are counted once as usage and taken off the allowance; nothing is removed before
-admission. A settled restore removes its claims (a leftover claim is harmless). Each restore or
-rollback holds its input (an empty `<name>.hold.<owner>` beside the backup, owned by that operation
-and its state), written before its intent can be reserved and removed only when its ledger shows,
-with no uncertain write, that nothing is pending; expiry retains a backup while any hold remains,
-whichever state runs it, and a crash leaves the hold for the same operation's next run to remove.
-The server refuses to start while a restore or rollback intent is pending, in every configuration
-and before any adapter opens or the listener binds. Create refuses an existing name first and reads
-through inspection-only adapters. A workflow rollback holds a `rollback` intent named by the whole
-backup file, the verified sources and the resolved PostgreSQL destination, measured and changed
-through one pinned pool, and writes its claim in the same transaction as the down migration. Only
-the same operation settles it, before the backup's age is checked: finished when PostgreSQL shows
-the rollback committed and carries its claim; refused when the committed layout lacks the claim;
-otherwise the intent stays pending and the fully verified rollback (locked migration rows, table
-shape, rows, sources and index proofs) runs under it, so a refused retry keeps the guard. The
-rollback's database steps carry their own timeouts; reading the backup is not bounded by them.
+resolves to (endpoint, server port, database, role, search_path and the schemas it resolves to). The
+fingerprint reads nothing whose visibility depends on a privilege, so granting or revoking one does not
+change it; which deployment an operation reached is decided by its single connection and its claim,
+not by the fingerprint. Only a rerun of the same snapshot into the same emptied destinations resumes or
+finishes the intent. The resume re-checks the whole plan against the held bytes and the current
+capacity, and is not refused for the snapshot's age. Files an earlier attempt left (receipt-journal
+staging, pending commit, the marker or its staging copy) are counted once as usage and taken off the
+allowance; applied migration records cost nothing in the inventory and get no credit; nothing is
+removed before admission.
+
+Holds. Each restore or rollback holds its input (an empty `<name>.hold.<owner>` beside the backup,
+owned by that operation and its state directory, named by its absolute, symlink-resolved path). The
+hold is written under the backup directory's lock, and only when the path still names the very file
+the operation opened, so a backup that expiry removed or replaced after it was opened gets no hold. It
+is written before the intent can be reserved and removed only when the ledger shows, with no uncertain
+write, that nothing is pending; expiry retains a backup while any hold remains, whichever state runs
+it, and a crash leaves the hold for the same operation's next run to remove. The server refuses to
+start while a restore or rollback intent is pending, in every configuration and before any adapter
+opens or the listener binds. Create refuses an existing name first and reads through inspection-only
+adapters.
+
+A workflow rollback holds a `rollback` intent named by the whole backup file, the verified sources and
+the resolved PostgreSQL destination, measured, claimed and changed over the one connection. A first
+attempt requires the reviewed pre-rollback layout; it reserves the claim, records `claiming:N`, commits
+claim N in its own transaction, records `claimed:N`, and runs the down migration in one transaction
+that first locks claim N and aborts without it, then verifies the locked migration rows, table shape,
+rows, sources and index proofs. A first attempt whose down transaction certainly did not commit (any
+refusal before COMMIT) releases its intent and deletes its claims; an unacknowledged COMMIT keeps the
+intent. A retry at an empty or `claiming:N` stage runs as a fresh attempt with a new nonce and needs the
+pre-rollback layout (a rolled-back layout without the claimed stage is refused). A retry at `claimed:N`
+requires claim N first: with the committed layout it settles (before the backup's age is checked);
+with the pre-rollback layout the down transaction runs under it again; a retry that fails keeps the
+intent. A pre-rollback copy taken before the claim lacks claim N and is refused with the intent kept.
+The rollback's database steps carry their own timeouts; reading the backup is not bounded by them.
+
+Remaining limits: a physical copy of a destination taken after it received an attempt's claim carries
+that claim and is, for this protocol, the same destination; a crash leaves the hold (and an unfinished
+intent) for the same operation's next run; restore is not a cross-database transaction.
 
 `internal/backup` implements logical snapshot/restore with complete-payload SHA-256,
 version, timestamp and project authority epochs. The default CLI writes v2 framed
@@ -155,8 +188,8 @@ counts; the destination must stay offline until reconciled. The operator validat
 snapshot before any index creation or migration, and reserves the restore under a "restore" ledger
 intent named by the snapshot digest and both destinations (above). While that intent is pending
 the server refuses to start; only a rerun of the same snapshot into the same emptied destinations,
-carrying its claims once it reached them, resumes and finishes it. The workflow rollback holds a "rollback" intent from verification until its schema
-change commits. This implementation
+carrying its attempt's claims once it recorded them, resumes and finishes it. The workflow rollback
+holds a "rollback" intent from its reservation until its schema change commits and is read back. This implementation
 provides an explicit expiry command that verifies every named backup before deleting
 only snapshots older than 30 days that no pending restore or rollback holds. Unknown files remain
 counted against the budget;
@@ -377,7 +410,9 @@ exclusive control-state fence. The server and the offline helpers (workflow, doc
 identity, archive migration and, since T43, backup restore) attach that same ledger and
 measure the same backends, so a reservation left unfinished by any writer (a crash or an
 unverifiable outcome) blocks every other writer until it is reconciled; liability is never
-refunded on an unknown outcome. Backend startup schema/index creation, PG full-text/index
+refunded on an unknown outcome. Maintenance claims of a restore or rollback are durable recovery
+evidence and are billed like managed data (`logical.ClaimBytes` each); those operations reserve them.
+Backend startup schema/index creation, PG full-text/index
 representation and watermark staging are known minima, not exact encodings.
 
 Metric decision (owner, see the next section): (A) a versioned logical live-byte inventory of every managed
@@ -400,9 +435,11 @@ exclusive control-state ownership fence; unknown outcomes retain liability.
 
 Backup/restore delivery was deferred by the owner's 2026-10-31 scope decision. T43 enabled it
 on 2026-12-01, but the independent review (round 2) found open defects in restore and rollback;
-the owner then split them off (2026-12-01) to T44, which fixed those findings and enabled both
-operators again (2026-12-03); T44's own independent review is still pending (see
-`storage_acceptance` in the release manifest).
+the owner then split them off (2026-12-01) to T44, which addressed those findings and enabled both
+operators again (2026-12-03). T44's own independent review rounds found further defects (destination
+binding across reconnects, claim reuse, holds, claim billing); round 6 addresses them with
+single-connection maintenance, per-attempt nonce claims and billed claims. That work awaits
+independent review (see `storage_acceptance` in the release manifest).
 No total-disk/state-loss recovery guarantee is made. Ordinary process restart,
 WAL durability, authorization, revocation and deletion barriers remain required.
 

@@ -20,8 +20,9 @@ type docState struct {
 // Documents change in no other way through this code (Put, PutEnvelope,
 // AttachMetadata, Purge); a full LogicalBytes read remains the periodic check.
 type Inventory struct {
-	Total int64
-	docs  map[string]docState
+	Total  int64
+	docs   map[string]docState
+	claims int64 // maintenance claim documents beside the collection, billed at logical.ClaimBytes
 }
 
 // inventoryRead validates one full document exactly as LogicalBytes does and bills it.
@@ -56,6 +57,13 @@ func (s *MongoStore) Inventory(ctx context.Context, limit int64, prev *Inventory
 	ctx, cancel := context.WithTimeout(ctx, InventoryTimeout)
 	defer cancel()
 	next := &Inventory{docs: map[string]docState{}}
+	// Claims are durable recovery evidence of a pending maintenance intent: billed on every pass
+	// (T44 review round 5, R5-10).
+	claims, e := s.claimCount(ctx)
+	if e != nil {
+		return nil, e
+	}
+	next.claims = claims
 	if prev == nil {
 		cursor, e := s.coll.Find(ctx, bson.D{}, options.Find().SetBatchSize(100))
 		if e != nil {
@@ -139,7 +147,10 @@ func (inv *Inventory) total(limit int64) error {
 	if total > limit {
 		return fmt.Errorf("archive: logical inventory exceeds cap")
 	}
-	var e error
+	total, e := addClaims(total, inv.claims, limit)
+	if e != nil {
+		return e
+	}
 	for _, d := range inv.docs {
 		if d.cost < 0 {
 			return fmt.Errorf("archive: negative logical cost")
@@ -150,4 +161,12 @@ func (inv *Inventory) total(limit int64) error {
 	}
 	inv.Total = total
 	return nil
+}
+
+// addClaims bills n maintenance claims onto total, bounded by limit.
+func addClaims(total, n, limit int64) (int64, error) {
+	if n < 0 || n > limit/logical.ClaimBytes {
+		return 0, fmt.Errorf("archive: logical inventory exceeds cap")
+	}
+	return logical.Add(total, n*logical.ClaimBytes, limit)
 }

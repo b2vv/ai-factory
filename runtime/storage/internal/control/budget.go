@@ -1,10 +1,12 @@
 package control
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"aifactory.local/storage/internal/budget"
 	"aifactory.local/storage/internal/wal"
@@ -101,8 +103,101 @@ func (d *Durable) ReserveIdentifiedExternal(evidence budget.Evidence, cost int64
 	return nil
 }
 
-// RestoreStageClaimed is the stage a restore intent records once both destinations carry its claim.
-const RestoreStageClaimed = "claimed"
+// A maintenance intent (restore or rollback) records how far it reached its destinations in its stage
+// (T44 review round 5, R5-3 and R5-4). Each attempt draws a random nonce N and names its claims by
+// it: "claiming:N" is recorded before the first claim is written, "claimed:N" once every destination
+// carries claim N. An empty stage or "claiming:N" means nothing but claims was written, so a retry
+// admits itself again from scratch with a new nonce; "claimed:N" means destination writes may have
+// happened, so a retry proceeds only on destinations that carry claim N. A nonce is never reused, so a
+// claim left by an earlier attempt cannot satisfy a later one.
+const (
+	stageClaiming = "claiming:"
+	stageClaimed  = "claimed:"
+)
+
+// ClaimStage is the parsed stage of a maintenance intent.
+type ClaimStage int
+
+const (
+	StageUnclaimed ClaimStage = iota // empty stage: no claim was started
+	StageClaiming                    // claims may have been written, nothing else
+	StageClaimed                     // every destination carries the claim; writes may have happened
+)
+
+// NewClaimNonce returns a fresh random claim nonce (16 bytes, hex).
+func NewClaimNonce() (string, error) {
+	var b [16]byte
+	if _, e := rand.Read(b[:]); e != nil {
+		return "", e
+	}
+	return hex.EncodeToString(b[:]), nil
+}
+
+// ClaimingStage and ClaimedStage are the stage strings of an attempt with nonce.
+func ClaimingStage(nonce string) string { return stageClaiming + nonce }
+func ClaimedStage(nonce string) string  { return stageClaimed + nonce }
+
+// ParseClaimStage reads a maintenance intent's stage. Anything but the three forms (an empty stage,
+// or a stage prefix with a 32-hex-digit nonce) is refused, so an unknown stage never resumes.
+func ParseClaimStage(stage string) (ClaimStage, string, error) {
+	if stage == "" {
+		return StageUnclaimed, "", nil
+	}
+	kind, nonce := StageUnclaimed, ""
+	switch {
+	case strings.HasPrefix(stage, stageClaiming):
+		kind, nonce = StageClaiming, strings.TrimPrefix(stage, stageClaiming)
+	case strings.HasPrefix(stage, stageClaimed):
+		kind, nonce = StageClaimed, strings.TrimPrefix(stage, stageClaimed)
+	default:
+		return 0, "", fmt.Errorf("%w: unknown maintenance stage", ErrCapacity)
+	}
+	if raw, e := hex.DecodeString(nonce); e != nil || len(raw) != 16 || hex.EncodeToString(raw) != nonce {
+		return 0, "", fmt.Errorf("%w: malformed maintenance claim nonce", ErrCapacity)
+	}
+	return kind, nonce, nil
+}
+
+// ReserveMaintenance reserves cost for the maintenance intent kind/key, or, when that same intent is
+// already pending, admits its retry again: the surviving reservation must cover cost and the current
+// measurement must still admit it, as a fresh reservation would (T44 review N1). The pending intent
+// keeps its stage. Any other pending intent refuses.
+func (d *Durable) ReserveMaintenance(kind, key string, cost int64) error {
+	if d.budget == nil {
+		return fmt.Errorf("%w: maintenance requires the shared ledger", ErrCapacity)
+	}
+	if cost < 0 || kind == "" || key == "" {
+		return fmt.Errorf("%w: invalid maintenance plan", ErrCapacity)
+	}
+	if p := d.budget.Snapshot().Pending; len(p) > 0 {
+		if len(p) != 1 || p[0].Evidence.Kind != kind || p[0].Evidence.KeyHash != key {
+			return budget.ErrBlocked
+		}
+		if e := d.budget.ResumeCovering(p[0].Evidence, cost); e != nil {
+			return fmt.Errorf("%w: %v", ErrCapacity, e)
+		}
+		d.externalActive = true
+		return nil
+	}
+	if e := d.admitGrowth(cost, 0); e != nil {
+		return fmt.Errorf("%w: %v", ErrCapacity, e)
+	}
+	if e := d.budget.Reserve(budget.Evidence{Kind: kind, KeyHash: key}, cost); e != nil {
+		return fmt.Errorf("%w: %v", ErrCapacity, e)
+	}
+	d.externalActive = true
+	d.externalReserved.Add(cost)
+	d.reserved.Add(cost)
+	return nil
+}
+
+// AdvanceMaintenance records stage in the pending maintenance intent kind/key.
+func (d *Durable) AdvanceMaintenance(kind, key, stage string) error {
+	if d.budget == nil {
+		return fmt.Errorf("%w: no maintenance intent to advance", ErrCapacity)
+	}
+	return d.budget.Advance(budget.Evidence{Kind: kind, KeyHash: key}, stage)
+}
 
 // AdvanceRestore records stage in the pending restore intent named by SetRestoreSnapshot.
 func (d *Durable) AdvanceRestore(stage string) error {

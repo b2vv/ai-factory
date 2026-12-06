@@ -5,6 +5,8 @@ package workflow
 import (
 	"context"
 	"testing"
+
+	"aifactory.local/storage/internal/logical"
 )
 
 // The per-row inventory must equal a full LogicalBytes read after every kind of change,
@@ -46,6 +48,25 @@ func TestInventoryEqualsFullReadThroughEveryChange(t *testing.T) {
 	check("delete")
 	exec(`INSERT INTO document_index VALUES('d1','ph','p','di','{"x":[1,2,3]}')`)
 	check("document")
+	// T44 review round 5, R5-10: maintenance claims are billed at a fixed cost per claim, including
+	// rows of a claim table an earlier build left.
+	before := inv.Total
+	if err := s.Claim(ctx, "0123456789abcdef0123456789abcdef", "op"); err != nil {
+		t.Fatal(err)
+	}
+	check("claim")
+	if inv.Total != before+logical.ClaimBytes {
+		t.Fatal("a maintenance claim is not billed", before, inv.Total)
+	}
+	exec(`DROP TABLE ` + claimTable)
+	exec(`CREATE TABLE ` + claimTable + ` (key text PRIMARY KEY)`)
+	exec(`INSERT INTO ` + claimTable + ` VALUES ('k1'), ('k2')`)
+	check("claim table of an earlier shape")
+	if inv.Total != before+2*logical.ClaimBytes {
+		t.Fatal("claims of an earlier shape are not billed", before, inv.Total)
+	}
+	exec(`DROP TABLE ` + claimTable)
+	check("claims removed")
 	if err := s.UpgradeArchiveMetadata(ctx); err != nil {
 		t.Fatal(err)
 	}

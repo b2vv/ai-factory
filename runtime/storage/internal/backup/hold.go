@@ -35,10 +35,12 @@ func globEscape(path string) string {
 	return regexp.MustCompile(`[\\*?\[]`).ReplaceAllString(path, `\$0`)
 }
 
-// HoldFile durably holds the backup at path for owner. The directory's repository lock (created if
-// absent) is taken while the hold is written, so a concurrent expiry either sees the hold or
-// finishes before it.
-func HoldFile(path, owner string) error {
+// HoldFile durably holds the backup at path, which the caller has open as opened, for owner. The
+// directory's repository lock (created if absent) is taken first; under it the path must still name
+// the very file opened, so an expiry that won the lock and unlinked or replaced it is detected and no
+// hold is written for a missing or another backup (T44 review round 5, R5-7). A concurrent expiry
+// either sees the hold or finished before it.
+func HoldFile(path, owner string, opened *os.File) error {
 	if !holdOwner.MatchString(owner) {
 		return fmt.Errorf("backup: invalid hold owner")
 	}
@@ -51,7 +53,32 @@ func HoldFile(path, owner string) error {
 		return e
 	}
 	defer unlock()
+	if e = sameBackup(path, opened); e != nil {
+		return e
+	}
 	return writeHold(path, owner)
+}
+
+// sameBackup refuses unless path, now, is a regular file and the file opened.
+func sameBackup(path string, opened *os.File) error {
+	if opened == nil {
+		return fmt.Errorf("backup: hold requires the opened backup")
+	}
+	want, e := opened.Stat()
+	if e != nil {
+		return e
+	}
+	have, e := os.Lstat(path)
+	if errors.Is(e, os.ErrNotExist) {
+		return fmt.Errorf("backup: the backup to hold no longer exists; it was removed after it was opened")
+	}
+	if e != nil {
+		return e
+	}
+	if !have.Mode().IsRegular() || !os.SameFile(want, have) {
+		return fmt.Errorf("backup: the backup to hold was replaced after it was opened")
+	}
+	return nil
 }
 
 // ReleaseFile removes owner's hold on the backup at path, if any.
@@ -72,12 +99,17 @@ func ReleaseFile(path, owner string) error {
 	return syncDir(filepath.Dir(path))
 }
 
-// Hold holds the named backup of this repository for owner; the caller owns the repository lock.
-func (r *Repository) Hold(name, owner string) error {
+// Hold holds the named backup of this repository, which the caller has open as opened, for owner.
+// The repository already holds the directory lock; the name must still be the file opened.
+func (r *Repository) Hold(name, owner string, opened *os.File) error {
 	if !backupName.MatchString(name) || !holdOwner.MatchString(owner) {
 		return fmt.Errorf("backup: invalid hold")
 	}
-	return writeHold(filepath.Join(r.dir, name), owner)
+	path := filepath.Join(r.dir, name)
+	if e := sameBackup(path, opened); e != nil {
+		return e
+	}
+	return writeHold(path, owner)
 }
 
 // Release removes owner's hold on the named backup of this repository, if any.

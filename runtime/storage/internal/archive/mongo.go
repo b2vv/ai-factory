@@ -16,6 +16,8 @@ package archive
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -120,7 +122,43 @@ func OpenMongo(ctx context.Context, uri, db, collection string) (*MongoStore, er
 func OpenMongoForBudget(ctx context.Context, uri, db, collection string) (*MongoStore, error) {
 	return openMongo(ctx, uri, db, collection, false)
 }
+
+// OpenMongoSingle is OpenMongoForBudget over exactly one application connection for the store's
+// lifetime: the pool holds at most one, never expires it, and once a second one is created (or the
+// first is closed) the client is poisoned and its dialer refuses every dial, so the second connection
+// never reaches a server and every later operation fails. A connection is bound to one server, so a
+// route change can neither move an offline restore to another deployment in the middle of a run nor
+// let inspection, claims and writes reach different servers (T44 review round 5, R5-1). Callers must
+// never need two connections at once.
+func OpenMongoSingle(ctx context.Context, uri, db, collection string) (*MongoStore, error) {
+	if err := ValidCollectionName(collection); err != nil {
+		return nil, err
+	}
+	guard := &connectionGuard{}
+	opts := singleConnectionOptions(mongoClientOptions(uri), guard)
+	return connectMongo(ctx, opts, db, collection, false)
+}
+
+// ValidCollectionName refuses an archive collection name in the maintenance namespace: the claim
+// collection (or any other storage_maintenance* name) beside the archive must never be the archive
+// itself (T44 review round 5, R5-8).
+func ValidCollectionName(collection string) error {
+	if strings.HasPrefix(collection, maintenancePrefix) {
+		return fmt.Errorf("archive: the collection name %q is reserved for maintenance claims", collection)
+	}
+	return nil
+}
+
+const maintenancePrefix = "storage_maintenance"
+
 func openMongo(ctx context.Context, uri, db, collection string, ensureIndexes bool) (*MongoStore, error) {
+	if err := ValidCollectionName(collection); err != nil {
+		return nil, err
+	}
+	return connectMongo(ctx, mongoClientOptions(uri), db, collection, ensureIndexes)
+}
+
+func connectMongo(ctx context.Context, clientOpts *options.ClientOptions, db, collection string, ensureIndexes bool) (*MongoStore, error) {
 	// "Durable archive commit" is bounded EXACTLY by this write concern: a Put returns
 	// success only after the write is acknowledged by a MAJORITY of the deployment AND
 	// journaled to disk (Journal is set explicitly to true rather than left to the server
@@ -128,7 +166,6 @@ func openMongo(ctx context.Context, uri, db, collection string, ensureIndexes bo
 	// NOTE ON TOPOLOGY: on a SINGLE-NODE standalone (the test deployment) "majority" == w:1,
 	// so what is proven there is single-node journaled durability; a true multi-node majority
 	// guarantee requires a replica set and is NOT exercised by the single-node tests.
-	clientOpts := mongoClientOptions(uri)
 	client, err := mongo.Connect(ctx, clientOpts)
 	if err != nil {
 		return nil, err

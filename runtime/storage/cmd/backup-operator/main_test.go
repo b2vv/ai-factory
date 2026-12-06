@@ -144,3 +144,47 @@ func TestExpireRefusesWhilePendingMaintenance(t *testing.T) {
 		t.Fatal("expiry allowed during a pending restore", err)
 	}
 }
+
+// T44 review round 5, R5-6: the restore hold names its state directory by absolute, symlink-resolved
+// path, so two operators started from different directories with the same relative "-state state"
+// own different holds.
+func TestHoldOwnerResolvesRelativeState(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := func(dir string) string {
+		if err := os.MkdirAll(filepath.Join(dir, "state"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(dir)
+		o, err := holdOwner("same-key", "state")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	a, b := owner(filepath.Join(root, "a")), owner(filepath.Join(root, "b"))
+	if a == b {
+		t.Fatal("two state directories given as the same relative path share one hold owner")
+	}
+	if again := owner(filepath.Join(root, "a")); again != a {
+		t.Fatal("the same state directory gave another owner")
+	}
+}
+
+// T44 review round 5, R5-8: an archive collection in the maintenance namespace is refused before any
+// file or database is read.
+func TestRefusesMaintenanceCollectionName(t *testing.T) {
+	state := t.TempDir()
+	for _, name := range []string{"storage_maintenance_claims", "storage_maintenance_other"} {
+		for _, mode := range []string{"create", "restore"} {
+			err := run([]string{"-mode", mode, "-state", state, "-directory", filepath.Join(t.TempDir(), "absent"), "-name", "s.backup",
+				"-exclusive-window", "-mongo-db", "db", "-mongo-collection", name, "-projects", "p",
+				"-mongo-uri-file", "absent", "-pg-dsn-file", "absent"}, io.Discard)
+			if err == nil || !strings.Contains(err.Error(), "reserved for maintenance claims") {
+				t.Fatal("maintenance collection name accepted", mode, name, err)
+			}
+		}
+	}
+}

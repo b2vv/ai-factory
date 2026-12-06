@@ -96,3 +96,10 @@ func ArchiveCheckpoint(projectHash, project, sourceGeneration, projectionGenerat
 	}{projectHash, project, sourceGeneration, projectionGeneration, policy, ordinal, complete}
 	return size(row) + size(projectHash)
 }
+
+// ClaimBytes is the logical cost of one maintenance claim (a PostgreSQL claim row with its primary
+// key entry, or a Mongo claim document with its _id index entry). A claim is durable recovery
+// evidence that a pending restore or rollback needs, so the inventories bill it like managed data and
+// the reservations of those operations include it (T44 review round 5, R5-10). It bounds a 32-character
+// nonce, a 64-character operation key and their index entries.
+const ClaimBytes int64 = 256

@@ -19,6 +19,9 @@ func tableKey(table string) string {
 		return `key_hash`
 	case "archive_checkpoint":
 		return `project_hash`
+	case claimTable:
+		// The whole row: unique under either claim table shape.
+		return `to_jsonb(` + claimTable + `)::text`
 	}
 	panic("workflow: unmanaged table " + table)
 }

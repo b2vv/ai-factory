@@ -6,6 +6,7 @@ import (
 	"context"
 	"testing"
 
+	"aifactory.local/storage/internal/logical"
 	"go.mongodb.org/mongo-driver/bson"
 )
 
@@ -51,6 +52,22 @@ func TestInventoryEqualsFullReadThroughEveryWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("purge session")
+	// T44 review round 5, R5-10: maintenance claims beside the collection are billed per claim.
+	before := inv.Total
+	if err := s.Claim("0123456789abcdef0123456789abcdef", "op"); err != nil {
+		t.Fatal(err)
+	}
+	check("claim")
+	if inv.Total != before+logical.ClaimBytes {
+		t.Fatal("a maintenance claim is not billed", before, inv.Total)
+	}
+	if err := s.DeleteClaims("op"); err != nil {
+		t.Fatal(err)
+	}
+	check("claims removed")
+	if inv.Total != before {
+		t.Fatal("a removed claim is still billed", before, inv.Total)
+	}
 	bad := toDoc(rec("p", "s3", "m1", "x"))
 	raw, _ := bson.Marshal(bad)
 	var extra bson.D

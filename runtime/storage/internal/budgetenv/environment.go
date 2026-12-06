@@ -134,11 +134,21 @@ func Initialize(state string, cfg config.Config) error {
 // Missing ledgers refuse; explicit first initialization creates them separately.
 // cfg=nil is the offline identity/local-document path: bound backend liabilities
 // remain durably charged and the persisted policy is not replaced by defaults.
-func Open(state string, cfg *config.Config) (*Environment, error) { return open(state, cfg, true) }
-func OpenOffline(state string, cfg *config.Config) (*Environment, error) {
-	return open(state, cfg, false)
+func Open(state string, cfg *config.Config) (*Environment, error) {
+	return open(state, cfg, true, false)
 }
-func open(state string, cfg *config.Config, configure bool) (*Environment, error) {
+func OpenOffline(state string, cfg *config.Config) (*Environment, error) {
+	return open(state, cfg, false, false)
+}
+
+// OpenMaintenance is OpenOffline whose adapters each use exactly one physical connection for the
+// environment's lifetime (archive.OpenMongoSingle, workflow.OpenPostgresSingle): the offline restore
+// and rollback inspect, measure, claim and write through them, and any reconnect fails the run
+// (T44 review round 5, R5-1 and R5-2). The long-running server keeps its pooled Open.
+func OpenMaintenance(state string, cfg *config.Config) (*Environment, error) {
+	return open(state, cfg, false, true)
+}
+func open(state string, cfg *config.Config, configure, single bool) (*Environment, error) {
 	env := &Environment{State: state, walLimit: config.DefaultWALBytes}
 	l, e := budget.Open(filepath.Join(state, "budget.bin"), nil)
 	if e != nil {
@@ -162,14 +172,22 @@ func open(state string, cfg *config.Config, configure bool) (*Environment, error
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if cfg.MongoEnabled {
-			env.Mongo, e = archive.OpenMongoForBudget(ctx, cfg.MongoURI, cfg.MongoDB, cfg.MongoCollection)
+			openArchive := archive.OpenMongoForBudget
+			if single {
+				openArchive = archive.OpenMongoSingle
+			}
+			env.Mongo, e = openArchive(ctx, cfg.MongoURI, cfg.MongoDB, cfg.MongoCollection)
 			if e != nil {
 				return fail(fmt.Errorf("budget: archive inventory unavailable"))
 			}
 			env.mongoKey = binding("archive", cfg.MongoURI+"\x00"+cfg.MongoDB+"\x00"+cfg.MongoCollection)
 		}
 		if cfg.PostgresEnabled {
-			env.Postgres, e = workflow.OpenPostgresForMaintenance(ctx, cfg.PostgresDSN)
+			openWorkflow := workflow.OpenPostgresForMaintenance
+			if single {
+				openWorkflow = workflow.OpenPostgresSingle
+			}
+			env.Postgres, e = openWorkflow(ctx, cfg.PostgresDSN)
 			if e != nil {
 				return fail(fmt.Errorf("budget: PostgreSQL inventory unavailable"))
 			}
