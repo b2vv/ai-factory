@@ -132,8 +132,9 @@ See [runtime helpers](runtime/README.md) for exact entry points and limits.
 ## Scope and requirements
 
 Factory is experimental. The optional storage archive is a default-off beta, with its
-independent review recorded and known limits (tests on synthetic databases only; one rehearsed
-live upgrade on one host, before the T44 changes); see its [contract](runtime/storage/TAKEOVER-CONTRACT.md). Tests and reviews of a particular
+independent review recorded and known limits (tests on synthetic databases only; two rehearsed
+live upgrades on one host, no live rollback or restore); see its
+[contract](runtime/storage/TAKEOVER-CONTRACT.md). Tests and reviews of a particular
 feature do not certify every component or every consumer project.
 
 Offline kit helpers require Python 3.9+ and a POSIX filesystem; some helpers also

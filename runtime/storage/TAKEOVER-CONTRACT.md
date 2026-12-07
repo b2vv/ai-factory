@@ -559,10 +559,15 @@ WAL, accounting, configuration and authentication. Restore is a full-set operati
 under a frozen writer window, never a control-only rollback or old-image swap.
 If writes resume after rehearsal, take a fresh coordinated set at final cutover.
 Do not restore a stale set over later grants, revocations, deletions or accepted
-writes. One upgrade followed these steps on one host on 2026-12-02 (build 62e9dce, before T44):
-coordinated cold set, isolated rehearsal on restored copies with the exact image, then cutover.
-It checked health, one scoped search and resumed intake, not a rollback or a later build; every
-other upgrade needs its own set and rehearsal.
+writes. Two upgrades followed these steps on one host: 2026-12-02 (build 62e9dce, before T44) and
+2026-12-07 (build 35f40f3, with T44). Each took a coordinated cold set, rehearsed the exact server
+image on restored copies, then cut over. They checked health, one scoped search and resumed intake
+(on 2026-12-07, one real capture accepted and committed). They did not check a live rollback, a
+live run of the backup, restore or workflow rollback operators, or a later build. On 2026-12-07 a
+first attempt stopped after the freeze because the host no longer had the PostgreSQL image its
+configuration named; the old server was started again with its data unchanged. The rehearsal then
+ran PostgreSQL from a local copy of the running container's files. Before the freeze, check that
+every image the configuration names is present. Every other upgrade needs its own set and rehearsal.
 
 ## Freshness and recent queries
 
