@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
@@ -149,8 +150,41 @@ func TestRestorePreflightAndDestinationBinding(t *testing.T) {
 		return []string{"-mode", mode, "-state", stateDir, "-directory", backups, "-name", "s.backup", "-exclusive-window", "-free-headroom", "0",
 			"-mongo-uri-file", mongoFile, "-pg-dsn-file", pgFile, "-mongo-db", db, "-mongo-collection", collection, "-projects", project}
 	}
-	if err = run(args(state, secretFile("pg-source", sourcePG), "source", "create"), &bytes.Buffer{}); err != nil {
+	var created bytes.Buffer
+	if err = run(args(state, secretFile("pg-source", sourcePG), "source", "create"), &created); err != nil {
 		t.Fatal("create", err)
+	}
+	if strings.Contains(created.String(), "warning") || strings.Contains(created.String(), "not_restorable_projects") {
+		t.Fatal("create warned about a restorable backup", created.String())
+	}
+
+	// Create names the projects that make a restore refuse the backup (archive metadata active), and
+	// only them; the backup is still published.
+	metaState, metaProject := filepath.Join(dir, "metadata"), project+"-metadata"
+	md, err := control.InitializeBudgeted(metaState, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{project, metaProject} {
+		if err = md.MintProject(op, id, "synthetic"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = md.BeginArchiveMigration(op, metaProject, "0123456789abcdef0123456789abcdef"); err != nil {
+		t.Fatal(err)
+	}
+	md.Close()
+	created.Reset()
+	// The flag package keeps the last value of a repeated flag.
+	if err = run(append(args(metaState, secretFile("pg-metadata", sourcePG), "source", "create"), "-name", "metadata.backup", "-projects", project+","+metaProject), &created); err != nil {
+		t.Fatal("create with archive metadata active", err)
+	}
+	var report struct {
+		Status, Warning string
+		Refused         []string `json:"not_restorable_projects"`
+	}
+	if err = json.Unmarshal(created.Bytes(), &report); err != nil || report.Status != "published" || report.Warning == "" || len(report.Refused) != 1 || report.Refused[0] != metaProject {
+		t.Fatalf("create did not name the project a restore refuses: %s (%v)", created.String(), err)
 	}
 
 	// Finding 1: refused preflight on unprovisioned targets writes nothing at all.

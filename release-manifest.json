@@ -1026,7 +1026,7 @@
     {
       "path": "runtime/storage/TAKEOVER-CONTRACT.md",
       "component": "storage",
-      "sha256": "fcc8996f2212c5cd5657b51783180568d56cfa70a82ab6370319c5e40cd0046a"
+      "sha256": "cd56cbe25559819d8f345788665bcb1008bfcd239606abf532228eb5faec085e"
     },
     {
       "path": "runtime/storage/THIRD-PARTY/THIRD-PARTY-NOTICES.md",
@@ -1146,7 +1146,7 @@
     {
       "path": "runtime/storage/cmd/backup-operator/main.go",
       "component": "storage",
-      "sha256": "28a7e2a66ee423781721ab6db50eb3e8187ed29f918218953a1e81915589ba9c"
+      "sha256": "8191a765da9681824dac3e29c7d5595b12e6926c0b9e2eaaf86f328b9a5ef176"
     },
     {
       "path": "runtime/storage/cmd/backup-operator/main_test.go",
@@ -1156,7 +1156,7 @@
     {
       "path": "runtime/storage/cmd/backup-operator/restore_integration_test.go",
       "component": "storage",
-      "sha256": "4b1b54510cfbe8fdeb0e09390761bb021d139ee84addbc125094a0bc39006360"
+      "sha256": "03c594ef8af1520ad3f64d1e41b30fb1653dba0140b00fc916b49d34bc5a2037"
     },
     {
       "path": "runtime/storage/cmd/document-operator/main.go",
@@ -5044,7 +5044,7 @@
       "No old-version compatibility; upgrades are coordinated cold upgrades",
       "Two live upgrades only, on one host (2026-12-02, build 62e9dce, before T44; 2026-12-07, build 35f40f3, with T44): coordinated cold set, isolated rehearsal on restored copies, then cutover; they checked health, one scoped search and resumed intake, not a live rollback, a live run of the T44 operators or any later build",
       "Backup, restore and the workflow rollback (T44): independent review recorded, seven rounds (Codex rounds 1-6 NEEDS CHANGES, round 7 by a clean Claude reviewer FIT with no blocking finding); the reviewers ran offline checks only, the database-backed suites were run by the author on isolated databases",
-      "Logical backup restore refuses projects with archive metadata active; they need the coordinated recovery set",
+      "Logical backup restore refuses a backup that contains any project with archive metadata active; they need the coordinated recovery set, and create names them in its report",
       "Restore and rollback use one physical connection per destination per run and recognize the destination an attempt wrote by that attempt's nonce claim kept in it; a physical copy of a destination taken after it received the attempt's claim carries the claim and counts as that destination",
       "Restore and rollback require a session-pinned PostgreSQL endpoint (direct server or session pooling); every maintenance transaction re-reads the backend session recorded at connect, so a transaction-pooling endpoint is refused at run time when a transaction reaches another session, not when the DSN is read",
       "A settled restore or rollback deletes only its own attempt's claims; claims of earlier nonces stay, billed and inert, until an operator removes them",

@@ -141,6 +141,11 @@ func run(args []string, out io.Writer) error {
 		if e = repo.Available(*name); e != nil {
 			return e
 		}
+		ids := strings.Split(*projects, ",")
+		refused, e := notRestorable(d, ids)
+		if e != nil {
+			return e
+		}
 		a, e := archive.OpenMongoForBudget(step(), uri, *db, *collection)
 		if e != nil {
 			return fmt.Errorf("archive unavailable")
@@ -151,10 +156,15 @@ func run(args []string, out io.Writer) error {
 			return fmt.Errorf("workflow unavailable")
 		}
 		defer p.Close()
-		if e = repo.Save(*name, func(w io.Writer) error { return backup.CreateStream(d, op, a, p, strings.Split(*projects, ","), w) }); e != nil {
+		if e = repo.Save(*name, func(w io.Writer) error { return backup.CreateStream(d, op, a, p, ids, w) }); e != nil {
 			return e
 		}
-		return json.NewEncoder(out).Encode(map[string]string{"status": "published", "name": *name})
+		report := map[string]any{"status": "published", "name": *name}
+		if len(refused) > 0 {
+			report["warning"] = "restore will refuse this whole backup: it contains projects with archive metadata active; keep a coordinated recovery set for them and back up the other projects separately"
+			report["not_restorable_projects"] = refused
+		}
+		return json.NewEncoder(out).Encode(report)
 	}
 
 	// Restore. A single-host DSN: preflight, measurement and writes must reach the same server.
@@ -406,6 +416,23 @@ func run(args []string, out io.Writer) error {
 	p.RequireClaim("", "")
 	_ = a.DeleteClaim(nonce, key)
 	return json.NewEncoder(out).Encode(map[string]any{"status": "restored", "result": result})
+}
+
+// notRestorable lists the projects whose archive metadata is active. A restore refuses a snapshot that
+// contains any of them (T44 S3), so create says so when the backup is made, not when it is needed. The
+// backup is still published: the workflow rollback reads it as evidence.
+func notRestorable(d *control.Durable, projects []string) ([]string, error) {
+	var refused []string
+	for _, id := range projects {
+		_, active, e := d.ArchiveState(id)
+		if e != nil {
+			return nil, e
+		}
+		if active {
+			refused = append(refused, id)
+		}
+	}
+	return refused, nil
 }
 
 // holdOwner names this operation's hold: its intent key and its state directory, absolute and

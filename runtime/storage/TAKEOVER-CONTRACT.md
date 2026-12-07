@@ -163,7 +163,9 @@ write, that nothing is pending; expiry retains a backup while any hold remains, 
 it, and a crash leaves the hold for the same operation's next run to remove. The server refuses to
 start while a restore or rollback intent is pending, in every configuration and before any adapter
 opens or the listener binds. Create refuses an existing name first and reads through inspection-only
-adapters.
+adapters. When the list contains projects with archive metadata active, create still publishes the
+backup (the workflow rollback reads it as evidence), but its report carries a `warning` and names them
+in `not_restorable_projects`: a restore refuses that whole backup, so back up the other projects separately.
 
 A workflow rollback holds a `rollback` intent named by the whole backup file, the verified sources and
 the resolved PostgreSQL destination, measured, claimed and changed over the one connection. A first
