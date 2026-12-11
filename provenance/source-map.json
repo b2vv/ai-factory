@@ -1940,7 +1940,7 @@
       "source": "~/.agents/skills/plan/plan-critique/SKILL.md",
       "destination": "skills/plan/plan-critique/SKILL.md",
       "source_sha256": "f8e4ba1ef80aca0f05dd7500cd6057fdd8e6fbb9c87ae559722a43e9cb5c1777",
-      "sha256": "c1b14134ee07911ebf0de1f2f53cc8af3377de9159e446a12d9c7ca2bfa9c0bc",
+      "sha256": "fb15e93aac64f899eef60a757de48c0fc8af0269726e56467d29a05d4421d4a6",
       "source_mode": "0o644",
       "transformations": [
         "0.7.0 selective authorized constraint/browser/critic adaptation; see authorized-additions provenance",
@@ -1950,7 +1950,8 @@
         "Inherited WIP adaptation reviewed under current user-authorized takeover; historical date/authorship unverified. Portable anti-pattern/process guidance; immutable source identity preserved.",
         "Inherited historical attribution remains unverified; reviewed current takeover qualifies the portable adaptation.",
         "Owner-authorized independence through clean context and adequate capability; same-model review allowed, mandatory tier inequality and guessed author tier removed; historical source digests preserved.",
-        "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained."
+        "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
+        "Owner-authorized (T48, 2026-12-12): section 5 'Rounds and stop' (stop when no blocking finding is open or a round brings no new cited evidence; record rounds and rejections; written end state; read findings raw) and a pricing clause in the complexity lens; inserted before the appended 'Clean critic input' block, which is unchanged."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/plan-critique/SKILL.md"
@@ -2132,10 +2133,11 @@
       "source": "~/.agents/skills/ship/handoff/SKILL.md",
       "destination": "skills/ship/handoff/SKILL.md",
       "source_sha256": "84c997d9036483928ab0af669b3837b3effcd6c33bdd27354baf5bb6c1571eb0",
-      "sha256": "ab8d02d9ec5ec6287b428e151f63a730b63c4715765d694859e55bbfef304c4e",
+      "sha256": "fc22b106f5da5ad36c083722f7c31baa3694b48a188e78ec6ad77633219e11e2",
       "source_mode": "0o644",
       "transformations": [
-        "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes."
+        "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
+        "Owner-authorized (T48, 2026-12-12): body rewritten in own words: the handoff updates the primary task record's pending-action block when one exists (temporary directory only without a record), fixed contents with an exact stop point and one next action, update in place; suggested skills, reference-not-copy and redaction kept."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/ship/handoff/SKILL.md"
@@ -4328,7 +4330,7 @@
       "source": "~/.agents/ai-factory/workflow.md",
       "destination": "ai-factory/workflow.md",
       "source_sha256": "486bedd21354d25a766a1e7b8577d0ab5d055621e7ad0ce62ae8f7238be961b7",
-      "sha256": "75fc94d2290f64c781a22bb42f07fd3b732076b7e440c9e0294b744eefdd8924",
+      "sha256": "3c1ee42b3addd3ab76d925448ffbd78d29bde93043b4754ccf4fabed971ea671",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4344,7 +4346,8 @@
         "Owner-authorized complete English adaptation: current historical documents, aliases, protocol labels and examples use English; immutable source identities and prior transformation history are retained in authenticated external evidence. See residual-english.json and english-translations.json schema 2.",
         "Owner-authorized explicit primary task/index continuation navigation; no tracker, hook registration or automatic dispatch; historical source identity retained.",
         "Owner-authorized optional local dashboard projection after explicit workflow transitions; adds no hook, dispatch, gate verdict or project config.",
-        "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained."
+        "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained.",
+        "Owner-authorized (T48, 2026-12-12): writer sorts contract gaps before coding (one batch of questions, contradiction stops, small choices journaled); journal records decisions the contract did not ask for, below the ADR threshold included, checked by the reviewer; hard-to-find notes become doc fixes or deferred items."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/workflow.md"

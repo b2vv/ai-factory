@@ -31,7 +31,7 @@ the other lenses' conclusions. (When the user enabled orchestration, use the sam
 |---|---|
 | **AI-slop** | plausible filler: invented abstractions for one call, ceremony without a user, steps restating the obvious, “for the future” without anyone requesting that future |
 | **Logical gaps** | steps that do not follow from earlier ones: unstated prerequisites, state nobody establishes, wrong ordering, a gap between “we did X” and “therefore Y works” |
-| **Unnecessary complexity** | the same result with fewer moves: a new mechanism where one exists (reuse-first), a layer without a second client, configuration for a single case |
+| **Unnecessary complexity** | the same result with fewer moves: a new mechanism where one exists (reuse-first), a layer without a second client, configuration for a single case; also price what the plan could drop and what each cut would lose (a cut that weakens an owner requirement goes back to the owner as an option with its price, never straight into the plan) |
 | **Edge cases** | empty / boundary / duplicate data, repeated and concurrent invocation, dependency failure, partial application midway through a step |
 
 Each finding returns in a fixed format:
@@ -79,6 +79,26 @@ The skill is complete when **all** of the following hold:
 - [ ] Every finding has a weight.
 - [ ] Every blocking finding is either incorporated into the plan or recorded as deliberately accepted — with a reason.
 - [ ] State the final count of open blocking findings (zero → plan ready for `plan-defense`).
+- [ ] The round and the loop's end state are recorded (§5).
+
+
+## 5. Rounds and stop
+
+A plan edit that changes a decision (a material change in the
+[pre-code checkpoint](../../../ai-factory/pre-code-checkpoint.md) sense) owes a fresh critique of the affected scope.
+A wording or completeness fix made after a round does not.
+
+- **Stop** when no blocking finding is open, or when a round brings no new cited evidence
+  ([adversarial core](../../../ai-factory/adversarial-core.md) rule 7). A finding that only appears at the seam of the
+  previous round's fix earns another round when that fix is actually broken; otherwise fix it in place or reject it.
+- **Record every round** in the plan's existing record: `launched / returned`, blocking and non-blocking counts, and
+  each rejected finding with its reason. A recorded rejection is not raised again without new evidence. A finding the
+  author disputes goes to [court](../../court/SKILL.md), not to another round.
+- **Write the end state**, never let the loop lapse: `critiqued ×K, 0 blocking open`, or
+  `critique overridden by <owner>: <reason>`.
+- **Read raw.** The authoring session gives the owner the findings file by path and reports counts and finding IDs;
+  it does not paraphrase, soften or merge the findings. The critic's task names the artifact, its contract and the
+  lens, and nothing about what to find or skip.
 
 During the critique, consult the shared [reference anti-patterns](../../../ai-factory/reference-anti-patterns.md) for the 4-field template and the cross-cutting rules (no invented exceptions). The four-lens catalog above (AI-slop, logical gaps, unnecessary complexity, edge cases) is this skill's domain anti-pattern set.
 

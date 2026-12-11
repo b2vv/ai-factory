@@ -68,6 +68,17 @@ relevant delivery or dependencies changed later. Recheck the affected candidate 
 recommendation/resume/handoff boundaries; do not restart unrelated accepted work.
 Source interpretation and scope completeness remain the agent/operator's job.
 
+## Parking an idea
+
+An idea that will not be worked on now is parked as a task in the project's existing
+task index, with the index's own status word for a proposal (for example PROPOSED),
+pointing to a short record. The record holds the owner's words, each source digested
+in your own words with its link (so the record outlives the link), why the idea
+matters to this project, a short sketch and the open questions. Parking authorizes
+nothing: work starts only on the owner's go-ahead, after the usual checkpoint. If the
+project has no mapped task index, ask the owner where ideas go; do not start a second
+tracker.
+
 ## Optional read-only pending-action check
 
 When machine checking helps, place exactly one `ai-factory-pending-action` fenced

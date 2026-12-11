@@ -260,10 +260,10 @@
     },
     {
       "destination": "skills/plan/plan-critique/SKILL.md",
-      "before_sha256": "1ce7629dbb45edbe150b866f27b495c0ff81a72c128b3057265e919a4e788159",
+      "before_sha256": "adef7814048a6e1574ca13ea91248d43ec73bd23e63e78f85e676ebdddc342cb",
       "append": "\n## Clean critic input\n\nGive the selected independent critic the exact artifact, accepted contract, scoped snapshot and raw supporting evidence. Keep the author's proposed verdict, persuasive summary and private reasoning out of the initial packet; preserve relevant factual constraints and raw prior findings. Classify findings as actionable, contract misunderstanding, accepted tradeoff or unsupported, with evidence for each disposition. This refines the existing four-lens/local reviewer route; it does not authorize duplicate reviewers, a different model, paid API fallback or an automatic review loop. Missing authorized execution remains BLOCKED.\n\nAdaptation source: [doubt-driven-development](https://github.com/addyosmani/agent-skills/blob/aeac41d4d005999432bb7312f7ff06383a91d59d/skills/doubt-driven-development/SKILL.md), MIT; [license](LICENSE.addyosmani).\n",
       "append_sha256": "7676726786e091c623a32c41ab4b0b5c8fbed16ebab3a3836513d70a5cd35ff0",
-      "after_sha256": "c1b14134ee07911ebf0de1f2f53cc8af3377de9159e446a12d9c7ca2bfa9c0bc",
+      "after_sha256": "fb15e93aac64f899eef60a757de48c0fc8af0269726e56467d29a05d4421d4a6",
       "prior_adaptation_hashes": [
         {
           "before_sha256": "581a781ca37d0439d8dc949df3151a80567d1e01b22893694bfed47835b1db7c",
@@ -272,6 +272,10 @@
         {
           "before_sha256": "bcd9010240b9bfc4b42cac957fa60ac519aeb1504c5c00acd84cd7be015a8725",
           "after_sha256": "af1c255da4f6a4cacabd2f561235a367fe5e5df9a53379c61ca287f7d495f97d"
+        },
+        {
+          "before_sha256": "1ce7629dbb45edbe150b866f27b495c0ff81a72c128b3057265e919a4e788159",
+          "after_sha256": "c1b14134ee07911ebf0de1f2f53cc8af3377de9159e446a12d9c7ca2bfa9c0bc"
         }
       ]
     }

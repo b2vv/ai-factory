@@ -5,12 +5,38 @@ argument-hint: "What will the next session be used for?"
 disable-model-invocation: true
 ---
 
-Write a handoff document summarising the current conversation so a fresh agent can continue the work. Save to the temporary directory of the user's OS (`$TMPDIR`, else `/tmp`; `%TEMP%` on Windows) - not the current workspace.
+Write a handoff so a fresh agent can resume this work cold, from the exact stop point, without rediscovering state.
 
-Include a "suggested skills" section in the document, naming which skills the next agent should call the Skill tool for.
+## Where it goes
 
-Do not duplicate content already captured in other artifacts (specs, plans, ADRs, issues, commits, diffs). Reference them by path or URL instead.
+- **The work has a primary task record** ([task continuation](../../../ai-factory/task-continuation.md)): update that
+  record. Put the next action in its [pending next action](../../../ai-factory/review-handoff.md#pending-next-action)
+  block and the rest in a short `Handoff` section. Do not start a second file.
+- **No task record:** write one file to the OS temporary directory (`$TMPDIR`, else `/tmp`; `%TEMP%` on Windows), not
+  the workspace, and tell the user that it does not survive a reboot.
+- **A handoff for the same work already exists:** update it in place. Keep what is still true; replace what changed.
 
-Redact any sensitive information, such as API keys, passwords, or personally identifiable information.
+## What it holds
 
-If the user passed arguments, treat them as a description of what the next session will focus on and tailor the doc accordingly.
+Each item is a few lines. Name files, commands, branches and identifiers; never "the relevant files".
+
+1. **State**: one line, e.g. "plan approved, step 3 of 5 half done", "waiting for the owner's answer to Q2".
+2. **Goal**: what the work is for and why, so the next agent can make judgment calls.
+3. **What the files do not show**: decisions and their reasons, constraints found, approaches tried and dropped.
+   Leave out what the code, diff or records already say.
+4. **Stop point**: the last finished unit, precise enough to find it.
+5. **Next action**: exactly one, imperative, with its owner, and whether it needs the user's confirmation before it
+   runs.
+6. **Open questions and blockers**, or `none`.
+7. **Read first**: the files to open and commands to run, in order, before acting.
+8. **Suggested skills**: which skills the next agent should call the Skill tool for.
+
+## Rules
+
+- Record outcomes, not the conversation.
+- Point at existing artifacts (specs, plans, ADRs, issues, commits, diffs) by path or URL; do not copy them.
+- A handoff never marks work done. Completion is checked in the session that did the work.
+- One piece of work per handoff. Two threads, two handoffs.
+- Redact secrets and personal data: API keys, passwords, tokens, personally identifiable information.
+- If the user passed arguments, treat them as the next session's focus and tailor the handoff to it.
+- Finish by telling the user where the handoff is, its stop point and its next action, one line each.

@@ -260,12 +260,12 @@
     },
     {
       "path": "ai-factory/task-continuation.md",
-      "sha256": "5ec93a81736c1e274248269462d6590dedbc17dcd920caa6ebeac6a69e21271d",
+      "sha256": "6c6370ffc78f25cb462f335bd3609ccec91ec1a4105427996001bfc12f9e53d4",
       "component": "core"
     },
     {
       "path": "ai-factory/workflow.md",
-      "sha256": "75fc94d2290f64c781a22bb42f07fd3b732076b7e440c9e0294b744eefdd8924",
+      "sha256": "3c1ee42b3addd3ab76d925448ffbd78d29bde93043b4754ccf4fabed971ea671",
       "component": "core"
     },
     {
@@ -520,7 +520,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "a583e6235047dce6d239ba65288dfb8f599fdc066eaca865b97707139a02d352",
+      "sha256": "7b3b10e8af221a1a57ff11e5061834f73d0b52fed4383b0b6fb42de4448aeba7",
       "component": "core"
     },
     {
@@ -590,7 +590,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "96244e5d49552cd7e9ebc6e052e6919372bc5fc97e5a30aa73fdf79a9fe6b375",
+      "sha256": "895c4a364ec059a7de342a4c19d7e6c0636c688c3143c1213c4cd585782279e5",
       "component": "core"
     },
     {
@@ -3510,7 +3510,7 @@
     },
     {
       "path": "skills/plan/plan-critique/SKILL.md",
-      "sha256": "c1b14134ee07911ebf0de1f2f53cc8af3377de9159e446a12d9c7ca2bfa9c0bc",
+      "sha256": "fb15e93aac64f899eef60a757de48c0fc8af0269726e56467d29a05d4421d4a6",
       "component": "skills"
     },
     {
@@ -3580,7 +3580,7 @@
     },
     {
       "path": "skills/ship/handoff/SKILL.md",
-      "sha256": "ab8d02d9ec5ec6287b428e151f63a730b63c4715765d694859e55bbfef304c4e",
+      "sha256": "fc22b106f5da5ad36c083722f7c31baa3694b48a188e78ec6ad77633219e11e2",
       "component": "skills"
     },
     {
@@ -5027,6 +5027,11 @@
       "path": "work/CTO-RESEARCH.md",
       "component": "core",
       "sha256": "5c1333f78fcb6dfe5a81f2c5a3f35a74e4584ad66a14a89d4ca7c50a74756c8e"
+    },
+    {
+      "path": "tests/collection/test_review_loop_and_handoff.py",
+      "component": "core",
+      "sha256": "fe87fca2ba011f6addaf7de4ce3d295e28749b039373221d5c70325c61759adc"
     }
   ],
   "storage_acceptance": {
