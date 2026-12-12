@@ -31,18 +31,33 @@ the other lenses' conclusions. (When the user enabled orchestration, use the sam
 |---|---|
 | **AI-slop** | plausible filler: invented abstractions for one call, ceremony without a user, steps restating the obvious, “for the future” without anyone requesting that future |
 | **Logical gaps** | steps that do not follow from earlier ones: unstated prerequisites, state nobody establishes, wrong ordering, a gap between “we did X” and “therefore Y works” |
-| **Unnecessary complexity** | the same result with fewer moves: a new mechanism where one exists (reuse-first), a layer without a second client, configuration for a single case; also price what the plan could drop and what each cut would lose (a cut that weakens an owner requirement goes back to the owner as an option with its price, never straight into the plan) |
+| **Unnecessary complexity** | the same result with fewer moves: a new mechanism where one exists (reuse-first), a layer without a second client, configuration for a single case |
 | **Edge cases** | empty / boundary / duplicate data, repeated and concurrent invocation, dependency failure, partial application midway through a step |
+
+Before the first round, one more fresh agent prices what the plan could drop and what each cut would lose, as
+[easier routes](references/easier-routes.md) describes. It prices and decides nothing; its routes are not findings and
+are not merged with them. Count it apart from the lenses (`routes: 1 launched / N returned`); a pass that does not
+return gets the same single retry, and if it is still empty the round record says the routes pass did not run. That
+leaves the plan unpriced, not the lens gate red.
 
 Each finding returns in a fixed format:
 
 ```
 [lens] <title>
-where:   <plan section or line>
-why:     <what specifically will break or cost extra>
-action:  <change to the plan — not the code>
-weight:  blocking | non-blocking
+where:      <plan section or line>
+scenario:   <inputs or steps → the wrong outcome or the extra cost>
+why:        <which decision in the plan it indicts>
+action:     <change to the plan — not the code>
+weight:     blocking | non-blocking
+class:      decision | completeness | wording
+provenance: plan | seam
 ```
+
+`decision` changes what gets built; `completeness` is a case the plan does not cover; `wording` is the plan saying it
+badly. `plan` means the flaw is in the plan's original argument; `seam` means it lives in text a previous round's fix
+added. Weight says whether the result is wrong; class and provenance say whether the finding earns another round (§5).
+They are separate from the disposition the author records under "Clean critic input" below (actionable, contract
+misunderstanding, accepted tradeoff, unsupported).
 
 **Blocking** = this point in the plan leads to an incorrect result or rework.
 **Non-blocking** = costs extra, but the result will be correct.
@@ -88,9 +103,22 @@ A plan edit that changes a decision (a material change in the
 [pre-code checkpoint](../../../ai-factory/pre-code-checkpoint.md) sense) owes a fresh critique of the affected scope.
 A wording or completeness fix made after a round does not.
 
+- **No scenario, no finding.** A finding that cannot name inputs or steps leading to a wrong outcome or an extra cost is dropped, not
+  softened into a non-blocking one.
+- **What earns a round.** `decision` findings do. A `decision` finding with provenance `seam` earns one only when the
+  previous fix is actually broken; otherwise fix it in place or reject it with a reason. `completeness` and `wording`
+  findings are fixed in one batch, or deferred to the task, without another round. A blocking finding still has to be
+  resolved before the stop: batch-fixed, accepted by the owner with a reason, or taken to court.
+- **Diagnose the loop.** From round 2 on, the consolidated result opens with one line:
+  `Convergence: r<N>, yield <decision findings per round, e.g. 5→3→1>, seam share <seam findings>/<all findings>`.
+  The loop is **churning** when the seam share is at least half and the yield has stopped falling: the critique is
+  attacking its own fixes, not the plan. Churning or a round with zero `decision` findings is the signal to stop
+  after the batch fix; an open blocking finding still has to be resolved first, as above.
 - **Stop** when no blocking finding is open, or when a round brings no new cited evidence
-  ([adversarial core](../../../ai-factory/adversarial-core.md) rule 7). A finding that only appears at the seam of the
-  previous round's fix earns another round when that fix is actually broken; otherwise fix it in place or reject it.
+  ([adversarial core](../../../ai-factory/adversarial-core.md) rule 7).
+- **Replacement text** for the plan is written in the target section's own register: a decision section states the
+  decision and its reason timelessly, never as a narration of what changed in which round. The correction trail
+  belongs in the round record.
 - **Record every round** in the plan's existing record: `launched / returned`, blocking and non-blocking counts, and
   each rejected finding with its reason. A recorded rejection is not raised again without new evidence. A finding the
   author disputes goes to [court](../../court/SKILL.md), not to another round.

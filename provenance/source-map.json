@@ -1940,7 +1940,7 @@
       "source": "~/.agents/skills/plan/plan-critique/SKILL.md",
       "destination": "skills/plan/plan-critique/SKILL.md",
       "source_sha256": "f8e4ba1ef80aca0f05dd7500cd6057fdd8e6fbb9c87ae559722a43e9cb5c1777",
-      "sha256": "fb15e93aac64f899eef60a757de48c0fc8af0269726e56467d29a05d4421d4a6",
+      "sha256": "eec817791393b7f41b4acff68a69810a46738b2fde86bc166188a500965d4a29",
       "source_mode": "0o644",
       "transformations": [
         "0.7.0 selective authorized constraint/browser/critic adaptation; see authorized-additions provenance",
@@ -1951,7 +1951,8 @@
         "Inherited historical attribution remains unverified; reviewed current takeover qualifies the portable adaptation.",
         "Owner-authorized independence through clean context and adequate capability; same-model review allowed, mandatory tier inequality and guessed author tier removed; historical source digests preserved.",
         "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
-        "Owner-authorized (T48, 2026-12-12): section 5 'Rounds and stop' (stop when no blocking finding is open or a round brings no new cited evidence; record rounds and rejections; written end state; read findings raw) and a pricing clause in the complexity lens; inserted before the appended 'Clean critic input' block, which is unchanged."
+        "Owner-authorized (T48, 2026-12-12): section 5 'Rounds and stop' (stop when no blocking finding is open or a round brings no new cited evidence; record rounds and rejections; written end state; read findings raw) and a pricing clause in the complexity lens; inserted before the appended 'Clean critic input' block, which is unchanged.",
+        "Owner-authorized (T48 B1, 2026-12-12): the complexity-lens pricing clause replaced by a separate easier-routes pass (references/easier-routes.md); findings gain scenario, class and provenance fields; section 5 gains 'no scenario, no finding', round triage by class and provenance, a convergence line with a churning definition, and replacement text in the target section's register; appended 'Clean critic input' block unchanged."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/plan-critique/SKILL.md"

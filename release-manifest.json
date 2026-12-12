@@ -520,7 +520,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "7b3b10e8af221a1a57ff11e5061834f73d0b52fed4383b0b6fb42de4448aeba7",
+      "sha256": "3366b544035126c41a681f449309626432ea3c8f36460e11cf2ebe104eabf5e7",
       "component": "core"
     },
     {
@@ -590,7 +590,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "895c4a364ec059a7de342a4c19d7e6c0636c688c3143c1213c4cd585782279e5",
+      "sha256": "9885669e7107648eb69db81a04c637af13e24fcded5c057ccf986912da2123f7",
       "component": "core"
     },
     {
@@ -3510,7 +3510,7 @@
     },
     {
       "path": "skills/plan/plan-critique/SKILL.md",
-      "sha256": "fb15e93aac64f899eef60a757de48c0fc8af0269726e56467d29a05d4421d4a6",
+      "sha256": "eec817791393b7f41b4acff68a69810a46738b2fde86bc166188a500965d4a29",
       "component": "skills"
     },
     {
@@ -5032,6 +5032,16 @@
       "path": "tests/collection/test_review_loop_and_handoff.py",
       "component": "core",
       "sha256": "fe87fca2ba011f6addaf7de4ce3d295e28749b039373221d5c70325c61759adc"
+    },
+    {
+      "path": "skills/plan/plan-critique/references/easier-routes.md",
+      "sha256": "16d4bca40923665a1530faef0cc262bbe349b839d217ba156710ba6c657dcbe2",
+      "component": "skills"
+    },
+    {
+      "path": "tests/collection/test_critique_convergence_and_routes.py",
+      "sha256": "ffd9be989e071a11102a03444db477817ec9108d00bb6b7b20b04fad4769d233",
+      "component": "core"
     }
   ],
   "storage_acceptance": {
