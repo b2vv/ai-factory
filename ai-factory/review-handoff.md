@@ -97,9 +97,13 @@ report with evidence or explicit N/A and a reason. An omitted question is not N/
 | Test value | Changed tests discriminate required behavior, use valid oracles and justified seams, and add coverage rather than redundant assertions. Apply existing behavior-coverage requirements. |
 | Lean implementation | Reuse existing seams when appropriate; identify unnecessary duplication or speculative abstraction with concrete impact, not an automatic refactor mandate. Use existing pattern-review applicability. |
 
+If the diff touches the mapped `rules` or `adr` directories, or the kit's `rules/` or `ai-factory/`, scan the
+changed documents against their neighbours for contradictions and duplication without a clear owner, and record
+the scan in the existing review report.
+
 The reviewer explicitly records **both** ADR checks on the final snapshot:
 
-1. **Existing decisions:** find the repository's decision index/rules and inspect
+1. **Existing decisions:** use the list in the pre-code checkpoint to find and inspect
    the relevant accepted ADRs (including applicable superseding decisions). Cite
    paths/status and assess compliance plus factual freshness against the changed
    behavior. If none apply, record N/A with the searched locations and why this

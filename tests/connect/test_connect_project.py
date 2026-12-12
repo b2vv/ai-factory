@@ -8,9 +8,10 @@ writes nothing, and hooks/credentials are never touched.
 import io
 import json
 import re
+import subprocess
 import sys
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 import tempfile
 
@@ -745,6 +746,10 @@ class ConnectProject(unittest.TestCase):
 class TaskIndexConnection(unittest.TestCase):
     setUp = ConnectProject.setUp
     base_args = ConnectProject.base_args
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.proj), *args], capture_output=True, text=True)
+
     def make_index(self):
         p=self.proj/'work/tasks.md';p.parent.mkdir(exist_ok=True);p.write_text('# Existing task index\n')
         return p
@@ -786,7 +791,8 @@ class TaskIndexConnection(unittest.TestCase):
         self.assertIn("Work layout: tasks `work/tasks/`; in progress `work/in-progress/`; "
                       "archive `work/archive/`; tech debt `work/tech-debt/`.", self.block())
         self.assertIn("moves to the archive as a pointer", self.block())
-        self.assertNotIn("not mapped", self.block())
+        work_line = next(line for line in self.block().splitlines() if line.startswith("Work layout:"))
+        self.assertNotIn("not mapped", work_line)
         before = {p: p.read_bytes() for p in self.proj.rglob("*") if p.is_file()}
         rc, again = run(self.base_args() + ["--apply"])           # reconnect is NOOP
         self.assertEqual(rc, 0)
@@ -831,6 +837,199 @@ class TaskIndexConnection(unittest.TestCase):
         rc, rep = run(self.base_args())
         self.assertEqual("tasks", rep["work_layout"]["roles"]["tasks"])
         self.assertEqual("done", rep["work_layout"]["roles"]["archive"])
+
+    def test_rule_directories_are_recorded_and_retained(self):
+        self.assertEqual(0, self.git("init", "-q").returncode)
+        (self.proj / "docs" / "project" / "rules").mkdir(parents=True)
+        args = ["--rules-path", "adr=docs/decisions", "--rules-path", "rules=docs/project/rules"]
+        rc, _ = run(self.base_args() + args + ["--apply"])
+        self.assertEqual(0, rc)
+        before = self.block()
+        self.assertIn('`adr`: `docs/decisions/`', before)
+        self.assertIn('`rules`: `docs/project/rules/`', before)
+        self.assertFalse((self.proj / "docs/decisions").exists())
+        rc, report = run(self.base_args() + ["--apply"])
+        self.assertEqual(0, rc)
+        self.assertEqual(before, self.block())
+        self.assertIn({"file": "AGENTS.local.md", "action": "noop"}, report["actions"])
+        (self.proj / "docs/project/rules").rmdir()
+        rc, report = run(self.base_args() + ["--apply"])
+        self.assertNotEqual(0, rc)
+        self.assertEqual("BLOCKED", report["status"])
+        self.assertEqual(before, self.block())
+
+    def test_rule_mapping_uses_directory_paths_without_git_ignore_checks(self):
+        self.assertEqual(0, self.git("init", "-q").returncode)
+        (self.proj / "docs/rules").mkdir(parents=True)
+        (self.proj / ".gitignore").write_text("/docs/\n")
+        args = self.base_args() + ["--rules-path", "rules=docs/rules", "--rules-path", "adr=docs/decisions"]
+        rc, report = run(args + ["--apply"])
+        self.assertEqual(0, rc, report)
+        self.assertIn('`rules`: `docs/rules/`', self.block())
+        self.assertIn('`adr`: `docs/decisions/`', self.block())
+        rc, report = run(self.base_args() + ["--apply"])
+        self.assertEqual(0, rc, report)
+        self.assertTrue(all(a["action"] in ("noop", "present") for a in report["actions"]))
+
+    def test_rule_directory_cannot_use_a_file_created_by_the_plan(self):
+        destinations = ("work/tasks/README.md", "work/tasks/README.md/decisions",
+                        "work/tasks/readme.md", "work/tasks/readme.md/decisions",
+                        "work/tasks/README.MD", "work/tasks/README.MD/decisions",
+                        "AGENTS.local.md/decisions", ".gitignore/decisions")
+        for index, destination in enumerate(destinations):
+            for role in ("adr", "rules"):
+                with self.subTest(destination=destination, role=role):
+                    self.proj = self.tmp / f"collision-{index}-{role}"
+                    self.proj.mkdir()
+                    args = self.base_args() + ["--rules-path", f"{role}={destination}"]
+                    planned = run(args)
+                    self.assertEqual(planned, run(args + ["--apply"]))
+                    rc, report = planned
+                    self.assertEqual(1, rc, report)
+                    self.assertEqual("BLOCKED", report["status"])
+                    self.assertIn("planned file", " ".join(report["conflicts"]))
+                    self.assertEqual([], list(self.proj.iterdir()))
+
+    def test_reserved_rule_directory_roots_are_case_insensitive(self):
+        (self.proj / ".scratch").mkdir()
+        # Keep the mixed-case rules destination valid on case-sensitive volumes too.
+        (self.proj / ".ScRaTcH").mkdir(exist_ok=True)
+        (self.proj / ".GiT").mkdir()
+        (self.proj / "scratch-link").symlink_to(".ScRaTcH", target_is_directory=True)
+        before = set(self.proj.rglob("*"))
+        for mapping in ("adr=.SCRATCH/decisions", "rules=.ScRaTcH",
+                        "adr=.GiT/decisions", "rules=scratch-link"):
+            for mode in ([], ["--apply"]):
+                with self.subTest(mapping=mapping, mode=mode):
+                    rc, report = run(self.base_args() + ["--rules-path", mapping] + mode)
+                    self.assertEqual((1, "BLOCKED"), (rc, report["status"]), report)
+                    self.assertIn("directory for tracked documents", " ".join(report["conflicts"]))
+                    self.assertEqual(before, set(self.proj.rglob("*")))
+
+    def test_invalid_rule_directories_block_before_writes(self):
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        (self.proj / "escape").symlink_to(outside, target_is_directory=True)
+        (self.proj / "file").write_text("not a directory")
+        for value in ("rules=missing", "adr=file/missing", f"adr={outside}",
+                      "adr=../outside", "adr=escape/missing", "rules=escape", "other=docs"):
+            with self.subTest(value=value):
+                with redirect_stderr(io.StringIO()):
+                    rc, report = run(self.base_args() + ["--rules-path", value, "--apply"])
+                self.assertNotEqual(0, rc)
+                self.assertEqual("BLOCKED", report["status"])
+                self.assertFalse((self.proj / "AGENTS.local.md").exists())
+                self.assertFalse((self.proj / ".scratch").exists())
+
+    def test_rule_path_symlink_can_point_to_an_in_project_directory(self):
+        docs = self.proj / "docs"
+        docs.mkdir()
+        link = self.proj / "project-rules"
+        link.symlink_to(docs, target_is_directory=True)
+        rc, _ = run(self.base_args() + ["--rules-path", "rules=project-rules", "--apply"])
+        self.assertEqual(0, rc)
+        before = self.block()
+        self.assertIn('`rules`: `project-rules/`', before)
+        link.unlink()
+        link.symlink_to(self.tmp, target_is_directory=True)
+        rc, report = run(self.base_args() + ["--apply"])
+        self.assertNotEqual(0, rc)
+        self.assertEqual("BLOCKED", report["status"])
+        self.assertEqual(before, self.block())
+
+    def test_conventional_adr_directory_detected_and_unmapped_roles_ask_owner(self):
+        rc, _ = run(self.base_args() + ["--apply"])
+        self.assertEqual(0, rc)
+        for role in ("adr", "rules"):
+            self.assertIn(f'`{role}`: not mapped: ask the owner', self.block())
+        (self.proj / "docs/adr").mkdir(parents=True)
+        rc, _ = run(self.base_args() + ["--apply"])
+        self.assertEqual(0, rc)
+        self.assertIn('`adr`: `docs/adr/` (detected)', self.block())
+        self.assertIn('`rules`: not mapped: ask the owner', self.block())
+
+    def test_scratch_is_planned_then_created_and_kept(self):
+        self.assertEqual(0, self.git("init", "-q").returncode)
+        ignore = self.proj / ".gitignore"
+        original = b"# Owner ignores \xff\r\n/.scratch/*\r\n/output/"
+        ignore.write_bytes(original)
+        rc, plan = run(self.base_args())
+        self.assertEqual(0, rc)
+        self.assertIn({"file": ".scratch/", "action": "create"}, plan["actions"])
+        self.assertIn("/.scratch/", next(a["action"] for a in plan["actions"] if a["file"] == ".gitignore"))
+        self.assertFalse((self.proj / ".scratch").exists())
+        self.assertFalse((self.proj / "AGENTS.local.md").exists())
+        self.assertEqual(original, ignore.read_bytes())
+        rc, _ = run(self.base_args() + ["--apply"])
+        self.assertEqual(0, rc)
+        scratch = self.proj / ".scratch"
+        self.assertTrue(scratch.is_dir())
+        self.assertIn("Temporary files go in subfolders of `.scratch/`", self.block())
+        before = ignore.read_bytes()
+        self.assertTrue(before.startswith(original + b"\r\n"))
+        self.assertEqual(1, before.splitlines().count(b"/.scratch/"))
+        keep = scratch / "keep.txt"
+        keep.write_text("existing scratch data")
+        rc, again = run(self.base_args() + ["--apply"])
+        self.assertEqual(0, rc)
+        self.assertTrue(all(a["action"] in ("noop", "present") for a in again["actions"]))
+        self.assertEqual(before, ignore.read_bytes())
+        self.assertEqual("existing scratch data", keep.read_text())
+
+    def test_scratch_accepts_each_exact_trimmed_line(self):
+        self.assertEqual(0, self.git("init", "-q").returncode)
+        ignore = self.proj / ".gitignore"
+        rc, report = run(self.base_args() + ["--apply"])
+        self.assertEqual(0, rc, report)
+        for line in (b".scratch", b".scratch/", b"/.scratch", b"/.scratch/"):
+            with self.subTest(line=line):
+                original = b"AGENTS.local.md\r\nCLAUDE.local.md\r\n \t" + line + b" \r\n"
+                ignore.write_bytes(original)
+                for flags in ([], ["--apply"]):
+                    rc, report = run(self.base_args() + flags)
+                    self.assertEqual(0, rc, report)
+                    self.assertIn({"file": ".gitignore", "action": "noop"}, report["actions"])
+                    self.assertEqual(original, ignore.read_bytes())
+
+    def test_owner_scratch_negation_is_preserved(self):
+        self.assertEqual(0, self.git("init", "-q").returncode)
+        ignore = self.proj / ".gitignore"
+        original = b"AGENTS.local.md\nCLAUDE.local.md\n/.scratch/\n!/.scratch/\n"
+        ignore.write_bytes(original)
+        for flags in ([], ["--apply"]):
+            rc, report = run(self.base_args() + flags)
+            self.assertEqual(0, rc, report)
+            self.assertIn({"file": ".gitignore", "action": "noop"}, report["actions"])
+            self.assertEqual(original, ignore.read_bytes())
+        self.assertTrue((self.proj / ".scratch").is_dir())
+
+    def test_scratch_creates_gitignore_when_absent(self):
+        ignore = self.proj / ".gitignore"
+        rc, _ = run(self.base_args())
+        self.assertEqual(0, rc)
+        self.assertFalse(ignore.exists())
+        rc, _ = run(self.base_args() + ["--apply"])
+        self.assertEqual(0, rc)
+        self.assertTrue((self.proj / ".scratch").is_dir())
+        self.assertEqual(1, ignore.read_bytes().splitlines().count(b"/.scratch/"))
+
+    def test_scratch_collisions_block_before_writes(self):
+        scratch = self.proj / ".scratch"
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        scratch.write_text("owner file")
+        rc, report = run(self.base_args() + ["--apply"])
+        self.assertNotEqual(0, rc)
+        self.assertEqual("BLOCKED", report["status"])
+        self.assertEqual("owner file", scratch.read_text())
+        scratch.unlink()
+        scratch.symlink_to(outside, target_is_directory=True)
+        rc, report = run(self.base_args() + ["--apply"])
+        self.assertNotEqual(0, rc)
+        self.assertEqual("BLOCKED", report["status"])
+        self.assertEqual([], list(outside.iterdir()))
+        self.assertFalse((self.proj / "AGENTS.local.md").exists())
+        self.assertFalse((self.proj / ".gitignore").exists())
 
     def test_explicit_work_dir_retained_cleared_and_checked(self):
         for name in ("queue", "backlog"):

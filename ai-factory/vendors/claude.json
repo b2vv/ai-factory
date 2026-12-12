@@ -1,0 +1,29 @@
+{
+  "host": "claude-code",
+  "tiers": {
+    "fast": "haiku",
+    "balanced": "sonnet",
+    "deep": "opus",
+    "frontier": "fable"
+  },
+  "efforts": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "effort_map": {
+    "low": "low",
+    "medium": "medium",
+    "high": "high",
+    "xhigh": "xhigh",
+    "max": "max"
+  },
+  "application": "Set model and effort in subagent frontmatter or on the subagent call.",
+  "verified_date": "2026-12-12",
+  "sources": [
+    "https://platform.claude.com/docs/en/models/overview",
+    "https://code.claude.com/docs/en/sub-agents"
+  ]
+}

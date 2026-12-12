@@ -48,13 +48,15 @@ def relative(name):
     return p
 
 
-def regular(p):
+def regular(p, *, mode=None):
     p = absolute(p)
     if not p.exists():
         return None
     s = p.stat()
     if not stat.S_ISREG(s.st_mode) or s.st_nlink != 1 or s.st_size > MAX:
         raise ValueError('nonregular/hardlinked/oversized file refused')
+    if mode is not None and stat.S_IMODE(s.st_mode) != mode:
+        raise ValueError(f'{p.name} must have mode {mode:04o}')
     return p.read_bytes()
 
 
@@ -199,12 +201,12 @@ def atomic(p, data, mode=0o600):
 
 
 @contextmanager
-def lock(root):
+def lock(root, *, name='lock'):
     root=safe_root(root);root.mkdir(parents=True,exist_ok=True)
     d=absolute(root/STATE); d.mkdir(mode=0o700,exist_ok=True)
     s=d.stat()
     if s.st_uid != os.getuid() or stat.S_IMODE(s.st_mode)&0o077: raise ValueError('state directory must be private and owned')
-    p=absolute(d/'lock');fd=os.open(p,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    p=absolute(d/name);fd=os.open(p,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
     try:
         fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         yield
@@ -427,6 +429,8 @@ def main():
         ps=importlib.util.spec_from_file_location('_factory_projects',Path(__file__).absolute().parent/'projects.py')
         projects=importlib.util.module_from_spec(ps);ps.loader.exec_module(projects)
         return projects.main(sys.argv[2:])
+    if sys.argv[1:2]==['vendor']:
+        return _sibling('vendors').main(sys.argv[2:], sys.modules[__name__])
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('action',nargs='?',default='plan',choices=['plan','install','update','rollback'])
     ap.add_argument('--package',type=Path);ap.add_argument('--root',type=Path,required=True)

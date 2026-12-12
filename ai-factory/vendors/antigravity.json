@@ -1,0 +1,30 @@
+{
+  "host": "antigravity",
+  "tiers": {
+    "fast": "Gemini 4 Hydrogen",
+    "balanced": "Gemini 4 Carbon",
+    "deep": "Gemini 4 Neon",
+    "frontier": "Gemini 4 Neon"
+  },
+  "efforts": [
+    "Low",
+    "Medium",
+    "High",
+    "Extra"
+  ],
+  "effort_map": {
+    "low": "Low",
+    "medium": "Medium",
+    "high": "High",
+    "xhigh": "Extra",
+    "max": "Extra"
+  },
+  "application": "Set model and thinking level in the session selector or supported SDK.",
+  "verified_date": "2026-12-12",
+  "sources": [
+    "https://antigravity.google/docs/models/"
+  ],
+  "recommended_efforts": {
+    "frontier": "Extra"
+  }
+}

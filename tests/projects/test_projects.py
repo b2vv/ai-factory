@@ -87,6 +87,21 @@ class CleanMachine(Base):
     """No capture registered: a project is listed with the default wiring only (A1, A2, A10)."""
     capture = False
 
+    def test_install_maps_and_retains_both_rule_directories(self):
+        project = git_init(self.cf.base / 'alpha')
+        (project / 'docs/rules').mkdir(parents=True)
+        install = ('install', '--project', str(project))
+        mappings = ('--rules-path', 'rules=docs/rules', '--rules-path', 'adr=docs/decisions')
+        plan = self.ok(*install, *mappings)
+        self.assertTrue(plan['status'].startswith('PLANNED'), plan)
+        agents = project / 'AGENTS.local.md'
+        self.assertFalse(agents.exists())
+        self.assertEqual('APPLIED', self.ok(*install, *mappings, '--apply')['status'])
+        self.assertIn('`rules`: `docs/rules/`', agents.read_text())
+        self.assertIn('`adr`: `docs/decisions/`', agents.read_text())
+        self.assertFalse((project / 'docs/decisions').exists())
+        self.assertEqual('NOOP', self.ok(*install, '--apply')['status'])
+
     def test_install_list_rerun_noop(self):
         project = git_init(self.cf.base / 'alpha')
         plan = self.ok('install', '--project', str(project))
@@ -262,6 +277,32 @@ class UpdateReport(Base):
         self.assertIn('project install', beta['fix']); self.assertIn(str(roots[1]), beta['fix'])
         self.assertEqual(before, self.snapshot(self.list_path, *(p / n for p in roots for n in ('AGENTS.local.md', 'CLAUDE.local.md'))))
         self.assertEqual('OK', {r['project']: r for r in self.update()['projects']}['alpha']['status'])
+
+    def test_update_reports_missing_gitignore_or_scratch_line(self):
+        project = git_init(self.cf.base / 'alpha')
+        install = ('install', '--project', str(project), '--apply')
+        self.ok(*install)
+        ignore = project / '.gitignore'
+        entries = b'AGENTS.local.md\r\nCLAUDE.local.md\r\n'
+
+        for original in (None, entries + b'/.scratch/*'):
+            with self.subTest(original=original):
+                if original is None:
+                    ignore.unlink()
+                else:
+                    ignore.write_bytes(original)
+                before = self.snapshot(self.list_path, ignore)
+                row = self.update()['projects'][0]
+                self.assertEqual('NEEDS_REPAIR', row['status'], row)
+                changes = [change['action'] for change in row['changes'] if change['file'] == '.gitignore']
+                self.assertEqual(1, len(changes), row)
+                self.assertIn('/.scratch/', changes[0])
+                self.assertEqual(before, self.snapshot(self.list_path, ignore))
+                self.assertEqual('APPLIED', self.ok(*install)['status'])
+                self.assertEqual('OK', self.update()['projects'][0]['status'])
+
+        ignore.write_bytes(entries + b' \t.scratch/ \r\n')
+        self.assertEqual('OK', self.update()['projects'][0]['status'])
 
     def test_missing_root_is_a_problem_and_no_list_means_no_report(self):
         self.assertNotIn('projects', self.update())

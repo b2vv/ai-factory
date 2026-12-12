@@ -152,9 +152,9 @@ Use the project's existing plan/journal/ledger. No new mandatory file is needed.
 
 The recipient first reads these artifacts and checks tree currency, rather than repeating all reconnaissance. A new reviewer receives the contract and evidence without the author's chat history; raw findings remain accessible. Parallel executors have separate journals and write boundaries. After a failure, read the journal first; no response is not success. When scope/decisions change, update the contract through its owner; when code changes after PASS, repeat affected checks.
 
-### Three roles and CRG
+### Model roles and CRG
 
-For the current manual route, use [Helper / Coder / Escalation-reviewer](models.md): one role per necessary step, an explicit binding, bounded retries and independent review context. This is not an automatic router or permission for new paid access; local gates remain in effect.
+For the current manual route, use the [model roles](models.md) (`orchestrator`, `author`, `reviewer`, `coder`, `helper`, `mechanical`). Assign one role per necessary step, confirm the binding, bound retries and give each reviewer an independent context. This is not an automatic router or permission for new paid access; local gates remain in effect.
 
 CRG provides context candidates, not a verdict. Before trusting the graph, check [root/branch/revision, hashes and coverage](crg.md), including untracked files; after unsuccessful bounded recovery, work through files and deterministic checks. Build/test/browser QA is not replaced by a graph score or a model's opinion.
 

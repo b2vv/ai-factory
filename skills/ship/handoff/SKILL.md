@@ -12,8 +12,9 @@ Write a handoff so a fresh agent can resume this work cold, from the exact stop 
 - **The work has a primary task record** ([task continuation](../../../ai-factory/task-continuation.md)): update that
   record. Put the next action in its [pending next action](../../../ai-factory/review-handoff.md#pending-next-action)
   block and the rest in a short `Handoff` section. Do not start a second file.
-- **No task record:** write one file to the OS temporary directory (`$TMPDIR`, else `/tmp`; `%TEMP%` on Windows), not
-  the workspace, and tell the user that it does not survive a reboot.
+- **No task record.** Write one file under `.scratch/handoff/` at the project root. If there is no project root,
+  use the OS temporary directory (`$TMPDIR`, else `/tmp` on POSIX, `%TEMP%` on Windows) and tell the user to assume
+  the fallback file does not survive a reboot.
 - **A handoff for the same work already exists:** update it in place. Keep what is still true; replace what changed.
 
 ## What it holds

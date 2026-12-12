@@ -38,6 +38,7 @@ a `NEXT:` line stating what you intend to check. Then use the labels FACT / DECI
 Final answer = a concise summary of the file.
 ```
 
+Put working files under `.scratch/agents/<run>/` in the project root. Keep them out of Git.
 Parallel agents — **different files**. An agent crashed → first **read the file**, then decide:
 empty = did not run (retry once with an adequate reviewer in a clean context (same model allowed)); partial findings = retry with “continue, do not repeat”.
 
@@ -47,6 +48,18 @@ Does not apply to trivial one-step agents.
 applied**, because its only channel was skills, while agents were launched directly. The full rule,
 with evidence from two series of agent deaths: [`rules/agent-stream-to-file.md`](agent-stream-to-file.md).
 
+
+### 1.1 Bind the role before launch
+
+Before a subagent launch or handoff, name the role and read `kit.py vendor show --role <role>`
+for the canonical kit (pass its absolute path with `--root`). Confirm the pair for
+the destination session, record the binding in the task record, apply it on the target host,
+and give the child its role and write limits. Use Claude Code frontmatter or per-call
+model and effort, Codex agent TOML or `-m` and `-c model_reasoning_effort`, or the
+Antigravity selector or supported SDK. Follow the [binding rules](../ai-factory/models.md)
+for route selection, owner fallback policy and **UNBOUND**. Include an UNBOUND reason
+in the brief and record the actual model and effort when known. For a trivial one-step
+agent, apply the binding and skip the task-record entry.
 
 ### 2. A silent agent is not a clean agent
 

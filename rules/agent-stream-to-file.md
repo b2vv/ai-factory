@@ -72,11 +72,12 @@ line turns an interruption from “start over” into “continue here”.
 
 | Context | Path |
 |---|---|
-| Pipeline step (`spec-flow`, waves) | `<artifact home>/_agent-<role>-<n>.md` |
-| Ad-hoc subagent | session scratchpad, `agent-<role>.md` |
+| Pipeline step (`spec-flow`, waves) | `.scratch/agents/<run>/agent-<role>-<n>.md` under the project root |
+| Ad-hoc subagent | `.scratch/agents/<run>/agent-<role>.md` under the project root |
 | Multiple lenses for one step | a separate file per lens — a shared file will collide in a race |
 
-The path placeholders above identify the artifact home and the agent role.
+The path placeholders above identify the run, agent role and agent number. For ad-hoc work with no project
+root, use an OS temporary directory. Store durable results in the task artifact directory and link them from the task record.
 
 **Parallel agents write to different files.** One file for two agents = a corrupted file; this is not
 a recommendation but a consequence of having no locking.
@@ -94,8 +95,7 @@ a recommendation but a consequence of having no locking.
 3. **Does not confuse this with the ledger.** The ledger ([[subagent-orchestration-ledger]]) answers
    “which task is complete”; the working file answers “what the agent had time to think through”.
    Different questions, different files.
-4. **Cleans up afterward**: ad-hoc agents' working files are disposable after successful completion;
-   pipeline-step files stay beside the artifacts as a trail.
+4. **Cleans up afterward**: working files are disposable after successful completion and after recording durable results.
 
 ---
 

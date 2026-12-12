@@ -393,12 +393,13 @@ def cmd_list(root, dashboard_config=False):
     return out
 
 
-def connect(root, project, apply, contract=None, dashboard=None, work_dirs=(), obsidian=()):
+def connect(root, project, apply, contract=None, dashboard=None, work_dirs=(), obsidian=(), *, rules_paths=()):
     """Run the existing connect-project step in-process; returns its report."""
     argv = (['--managed-root', str(root), '--project', str(project)] + (['--apply'] if apply else []) + list(obsidian)
             + (['--search-contract', str(contract)] if contract else [])
             + (['--dashboard-project', dashboard] if dashboard else [])
-            + [x for w in work_dirs for x in ('--work-dir', w)])
+            + [x for w in work_dirs for x in ('--work-dir', w)]
+            + [x for path in rules_paths for x in ('--rules-path', path)])
     buf = io.StringIO()
     with redirect_stdout(buf):
         code = connection().main(argv)
@@ -549,7 +550,9 @@ def install(root, args):
         dash_id = DB.dashboard_id(dash_cfg, project) if dash_cfg else None
     check_dashboard(root, before)
     new_dash = dashboard_bytes(doc)
-    report = connect(root, project, False, contract, dash_id, getattr(args, 'work_dir', ()), obsidian_args(entry))
+    rules_paths = getattr(args, 'rules_path', ())
+    report = connect(root, project, False, contract, dash_id, getattr(args, 'work_dir', ()),
+                     obsidian_args(entry), rules_paths=rules_paths)
     files = [project / n for n in ('AGENTS.local.md', 'CLAUDE.local.md', '.gitignore')]
     new_list = encode(doc)
     dash_changed = k.regular(dashboard_path(root)) != new_dash
@@ -586,7 +589,8 @@ def install(root, args):
         check_mapping(root, ctx, before)
         steps = [('surface', lambda: [guarded(p, data) for p, data in surface.items()]),
                  ('connect', lambda: connect(root, project, True, rec['files']['search_contract'] if rec else None, dash_id,
-                                             getattr(args, 'work_dir', ()), obsidian_args(entry)))]
+                                             getattr(args, 'work_dir', ()), obsidian_args(entry),
+                                             rules_paths=rules_paths))]
         if ctx: steps.append(('mapping', lambda: guarded(ctx['mapping'], mapping_bytes(doc))))
         check_dashboard(root, before)
         steps.append(('dashboard', lambda: guarded(dashboard_path(root), new_dash)))
@@ -1225,6 +1229,8 @@ def parser():
             p.add_argument('--capture-queue'); p.add_argument('--capture-status'); p.add_argument('--source-instance')
             p.add_argument('--work-dir', action='append', default=[], metavar='ROLE=DIR',
                            help='map a work/ role to an existing work/ directory (retained; ROLE= clears)')
+            p.add_argument('--rules-path', action='append', default=[], metavar='ROLE=PATH',
+                           help='map adr or rules to a project-relative directory (retained; rules must exist)')
         if name == 'group':
             p.add_argument('--project', required=True, help='listed root of the project')
             g = p.add_mutually_exclusive_group(required=True)

@@ -2,6 +2,10 @@
 
 Before the first product mutation, the operator/coder checks this block in the existing task/plan/phase record. Batch or sprint approval approves the intended scope; it does not mark every task READY. A brief points to the checkpoint. The coder verifies it against current inputs before implementation. Record owner, route (small/full/resume), root/HEAD and a fingerprint or explicit inventory of relevant dirty/untracked files. READY means these prerequisites are met for this scope; it does not authorize commits, deployments or other effects.
 
+Before work, use the mapped `adr` and `rules` directories in the managed project block. Read the applicable tracked
+ADRs and rule documents and list their paths in the existing task record. Local-only notes stay in their local
+locations, outside the rule roles and repository.
+
 | Required content | Evidence in the existing record |
 |---|---|
 | Scope and acceptance | Source/acceptance IDs, observable outcome, non-goals; unknown requirements are not inferred from existing code |

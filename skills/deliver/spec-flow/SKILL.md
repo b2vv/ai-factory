@@ -93,8 +93,10 @@ If there are more than a few tasks or they run in parallel, maintain a durable l
 
 ## 7. implement → delegate `tdd`
 
-Task by task, red-green-refactor. Update checkboxes in `tasks.md`. Decisions → live note;
-each subagent writes its own separate working file following [agent-stream-to-file](../../../rules/agent-stream-to-file.md) §2 (pipeline step: `<artifact home>/_agent-<role>-<n>.md`); the coordinator consolidates results and links into the live note. Parallel subagents do not write to a shared file.
+Task by task, red-green-refactor. Update checkboxes in `tasks.md`. Record decisions in the live note.
+Assign each subagent a separate working file under `.scratch/agents/<run>/` in the project root
+following [agent-stream-to-file](../../../rules/agent-stream-to-file.md) §2.
+Store durable results in the task artifact directory and link them from the task record.
 
 
 ## 8. verify → delegate `code-review`

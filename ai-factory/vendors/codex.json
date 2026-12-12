@@ -1,0 +1,42 @@
+{
+  "host": "codex-cli",
+  "tiers": {
+    "fast": "gpt-6-luna",
+    "balanced": "gpt-6.2-sol",
+    "deep": "gpt-6.3-astra",
+    "frontier": "gpt-6.3-astra"
+  },
+  "efforts": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max",
+    "ultra"
+  ],
+  "effort_map": {
+    "low": "low",
+    "medium": "medium",
+    "high": "high",
+    "xhigh": "xhigh",
+    "max": "max"
+  },
+  "application": "Set model and model_reasoning_effort in agent TOML or on the CLI invocation. Account access and supported effort depend on the selected model.",
+  "verified_date": "2026-12-12",
+  "sources": [
+    "https://learn.chatgpt.com/docs/models",
+    "https://learn.chatgpt.com/docs/developer-commands?surface=cli",
+    "https://developers.openai.com/codex/subagents"
+  ],
+  "recommended_efforts": {
+    "frontier": "xhigh"
+  },
+  "launch_template": [
+    "codex",
+    "exec",
+    "-m",
+    "<model>",
+    "-c",
+    "model_reasoning_effort=<effort>"
+  ]
+}

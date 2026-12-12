@@ -1,40 +1,116 @@
 ---
-title: "Three model roles in the current workflow"
-reviewed: 2026-10-16
+title: "Model roles and vendor bindings"
+reviewed: 2026-12-12
 ---
 
 [Entry](../docs/legacy/ai-factory-plan-entry.md) · [Workflow](workflow.md) · [CRG](crg.md)
 
-# Helper / Coder / Escalation-reviewer
+# Model roles
 
-This is a manual division of roles in the existing workflow, not an installed router or a new pipeline. Small tasks do not need three agents. The local contract defines acceptance, gates, commit ownership and the need for independent review. Preserve the current stack and user changes.
-
-| Role | Boundaries and result | Escalation |
+| Role | May do | Default tier, effort |
 |---|---|---|
-| Helper | Fast, cheaper read-only search, file map, short summary with file:line; no source edits, final verdict or heavy checks | Ambiguous requirements/architecture, conflicting sources or missing evidence → Coder |
-| Coder | Implement the agreed scope, acceptance, appropriate deterministic checks; journal of decisions/changes/results | High risk or two failed justified fixes → Escalation |
-| Escalation / reviewer | Complex causes, cross-module contracts, auth/access/data/migrations/irreversibility; review in a new independent context | No independent executor or missing access/decision → BLOCKED + specific handoff |
+| orchestrator | Dispatch, integrate results and maintain task records. Code, commits, moves, audits and reviews are outside this role's write scope. | deep, medium |
+| author | Write briefs and specs. | deep, high |
+| reviewer | Critique, run review lenses, review code or inspect. Write only the review report. | deep, high (frontier for the hardest architecture) |
+| coder | Implement and check the authorized file set. Parallel coders use disjoint file sets. | balanced, medium (deep by risk) |
+| helper | Search, map files and extract log facts read-only. | fast, low |
+| mechanical | Perform authorized commits, pushes, moves, renames and record maintenance. | fast, medium |
 
-High risk goes directly to Escalation, without requiring a failed cheap pass first. If Escalation authored the solution/code, another reviewer is needed for the verdict; self-review does not become independent through a new role name. A model does not replace compiler/lint/tests, browser interaction or human acceptance.
-
-A reviewer may use the same model/tier as the author in a fresh independent context. Never select a weaker reviewer solely to differ from the author. Cross-model review is optional; preserve local capability floors and the [independence contract](../rules/multi-model-roles.md#3-independence-rule).
+Split mixed work along these rights. Task authorization governs changes and commits.
+Preserve project capability floors and the [independence contract](../rules/multi-model-roles.md#3-independence-rule).
+The same model can author and review in independent contexts. Cross-model review is optional.
 
 ## Bindings and level of confirmation
 
-Determine bindings anew for the particular host/session, regardless of provider. A role name does not specify a model ID. Old cache snapshots and configured defaults are historical candidates, not a current catalog or entitlement. A Codex app/dot/other executor catalog does not carry over to local Codex CLI or Claude Code.
+Read `kit.py vendor show --role <role> --root <kit>` before dispatch. Without
+`--role`, `show` reports all six roles. `CONFIGURED` means the file supplies a
+valid candidate. Confirm the model and mapped effort against the exact host and
+session catalog and separately account for entitlement and budget. An unavailable
+or unconfirmed combination on the target host is **UNBOUND**. Record the actual
+host, model and effort when confirmed. The [preflight schema](../docs/onboarding-helper.md)
+validates supplied declarations. Runtime confirmation requires evidence from the host.
+The command makes no model API calls.
 
-| Session inventory field | Required evidence / action if absent |
+### Global setup
+
+Use the absolute path of the managed kit as `<kit>`.
+
+```text
+kit.py vendor add --root <kit> --name claude --host claude-code --from-example claude --apply
+kit.py vendor add --root <kit> --name codex --host codex-cli --from-example codex --apply
+kit.py vendor add --root <kit> --name antigravity --host antigravity --from-example antigravity --apply
+kit.py vendor add --root <kit> --name custom --host other --tier fast=custom-model --apply
+kit.py vendor update --root <kit> --name claude --tier balanced=sonnet --apply
+kit.py vendor assign --root <kit> --role coder=codex:balanced,claude:deep:medium --fallback ask --apply
+kit.py vendor assign --root <kit> --role reviewer=antigravity:frontier:xhigh --apply
+kit.py vendor show --root <kit> --role coder
+```
+
+Writes are dry runs by default. `--apply` writes the private file
+`<kit>/.ai-factory-state/model-routing.json` at mode 0600, replacing
+`model-routing.json.bak` with the previous bytes when a file exists. Both files
+remain outside the release inventory and install, update and rollback leave them alone.
+A concurrent kit writer returns `busy, retry`. Routing is global to the kit.
+Project capability floors belong to the project's rules.
+
+An example fills its profile's tiers on add. Repeat `--tier TIER=MODEL` to
+override selected tiers, or to supply models for a new vendor. To change the
+host with `update --host`, supply a model for the new host with `--tier TIER=MODEL`
+for each existing tier. The switch resets host-specific effort, launch and source
+metadata. Each mutation validates all profiles and assignments before writing.
+To retire a vendor, reassign its roles before removing its profile from the
+private file.
+
+### Profile format
+
+Each [example profile](vendors/) is a JSON object. The private file has
+`schema_version: 1` and two objects, `vendors` and `roles`. The CLI uses
+`--name` as the key for the vendor profile. A role entry contains `fallback`
+and a `candidates` array in preference order, each with `vendor`, `tier`
+and optional `effort`.
+
+| Profile field | Meaning |
 |---|---|
-| Host, session, date, role | Name the particular CLI/app and session; do not infer it from the repository name |
-| Available catalog and provenance | An already available catalog for this exact host/session with a reference; if absent, obtain a read-only inventory by a supported method or leave UNBOUND |
-| Candidate + effort | The candidate must be in this catalog; effort only from confirmed host capabilities, otherwise unresolved |
-| Entitlement | Separately unknown / available / unavailable with evidence; catalog presence does not guarantee account access |
-| Budget | Separately unknown / approved / denied; account for the current request, do not enable paid access |
-| Actual binding | Only an already confirmed actual run/session state; a configured candidate is not runtime proof |
+| `host` | `claude-code`, `codex-cli`, `antigravity` or `other`. |
+| `tiers` | Map any of `fast`, `balanced`, `deep` and `frontier` to model names. Supply at least one. Use stable family aliases where supported and dated model IDs or names elsewhere. |
+| `efforts` | List of effort values accepted by the vendor. An explicit `other` profile starts with the neutral values. |
+| `effort_map` | Map supported neutral values (`low`, `medium`, `high`, `xhigh`, `max`) to vendor values. For example, the Antigravity profile maps `xhigh` and `max` to `Extra`. |
+| `launch_template` | Optional argument array containing `<model>` and `<effort>` placeholders. |
+| `application`, `verified_date`, `sources`, `recommended_efforts` | Optional descriptive metadata. The dated examples describe the setup surfaces and cite vendor sources. Recommendations are advisory. |
 
-For Helper, Coder, Escalation/reviewer record candidate status (catalog unknown / unselected / missing / listed), entitlement, budget and a specific next step. Missing candidate → choose from the available same-host catalog; unknown entitlement → verify access without a paid probe; unknown budget → owner decision before a costly run. An unconfirmed combination is **UNBOUND**. If the current model is already known, it may be recorded as the actual binding without assuming a cheaper tier; the Helper role alone does not reduce cost.
+A tier selects a model. The effort comes from the assignment when supplied, or
+from the role default. `show` maps neutral efforts and prints the vendor value.
+A vendor-native effort such as Codex `ultra` can be given directly. Validate
+support for the specific model on the target host.
 
-The [preflight schema](../docs/onboarding-helper.md) checks only the supplied inventory and session identity, not evidence authenticity or entitlement. `VALIDATED_DECLARATION` does not mean an executed model binding. No model API probes, automatic switching, config writes or permission bypass to fill the table. An existing independent reviewer may perform authorized work; if the required tier/reviewer is unavailable, BLOCKED applies to that specific gate, not self-review PASS. There is no need to assign all three roles to a small task.
+### Route and fallback at launch
+
+Derive the route from the target host and current host. For a same-host candidate,
+use the native subagent surface and explicitly set model and effort. Use Claude
+Code frontmatter or per-call fields, Codex agent TOML or the supported per-call
+settings, and the Antigravity selector or supported SDK. A host resolves its own
+family aliases.
+
+For a different host with a launch template, substitute the validated model
+and effort as arguments and use a self-contained brief and working file.
+The Codex example is `codex exec -m <model> -c model_reasoning_effort=<effort>`
+with stdin closed. When the target profile has no template, prepare the brief
+and ask the owner to start the session. The file stores candidates and fallback
+policy. Launching is the job of the dispatching executor.
+
+`show` reports each candidate's validation status in assignment order and the
+first candidate's status at role level. Missing or corrupt state, a routing file
+whose mode differs from 0600, a role without an assignment, an unknown vendor,
+an unavailable tier or an invalid effort yields **UNBOUND** with a reason.
+With `next`, the owner has authorized trying
+the next candidate in the stored order. Record the fallback taken. With `ask`
+(the default), propose the fallback and get the owner's decision first.
+
+If the role remains UNBOUND at launch, state the reason in the task record and
+brief. Use the role's default tier on the current host if the host can select it,
+or use the current model. Record the actual binding and the unresolved owner
+binding separately. Preserve the capability floor and review gate. An unavailable
+adequate reviewer leaves the affected gate BLOCKED.
 
 ## Work limits
 
@@ -52,4 +128,4 @@ In the existing plan/journal record: role + actual model/effort/host; goal/accep
 
 ## Evidence of availability
 
-Keep a secret-free catalog/session reference and date in the current task record. Config/cache may be considered only as the corresponding source type, without reading credentials or calling an old cache the current catalog. Discovery, entitlement, budget and invocation require separate evidence. This documentation update ran no model API or CLI probes and changed no defaults.
+Keep a secret-free catalog/session reference and date in the current task record. Config/cache may be considered only as the corresponding source type, without reading credentials or calling an old cache the current catalog. Discovery, entitlement, budget and invocation require separate evidence.

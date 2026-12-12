@@ -39,7 +39,7 @@ The detailed [skill and ADR map](workflow.md#skill-map) names triggers, owners a
 |---|---|
 | [workflow.md](workflow.md#routing) | Process selection, ADR/skill routes, sources of truth, handoff, UI and checks |
 | [feature-lifecycle.md](feature-lifecycle.md) | Practical small/full lifecycle: skills, owners, gates, resume and adaptation to existing repositories |
-| [models.md](models.md) | Helper / Coder / Escalation-reviewer: bindings, escalation, context budget and manual fallback |
+| [models.md](models.md) | `orchestrator`, `author`, `reviewer`, `coder`, `helper`, `mechanical` roles, bindings, context budget and manual fallback |
 | [crg.md](crg.md) | CRG: schema, freshness, coverage, local recovery and verification limits |
 | [repo-evidence.md](repo-evidence.md#repo-evidence) | Generic lessons from local repository work protocols: ADR gates, role layouts, discrepancies |
 

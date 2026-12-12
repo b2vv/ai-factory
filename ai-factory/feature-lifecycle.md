@@ -77,13 +77,13 @@ Package and verdict follow [review handoff](review-handoff.md): task/session IDs
 - **Full:** uncertain behavior, cross-module change, data/migration, authorization, external contract or complex UI → research → spec/acceptance/plan → required ADR and independent planning gate → implementation → checks → independent review → fixes → report/QA. Local process first; spec-flow only if selected and compatible with it.
 - **Partly configured project:** [repo-bootstrap](../skills/utils/repo-bootstrap/SKILL.md), Codex `$repo-bootstrap`, Claude `/repo-bootstrap`, check-only. Result: gaps and a minimal proposal. Bootstrap commands being present does not authorize installation or configuration rewriting.
 
-Roles: [Helper, Coder, Escalation/reviewer](models.md). Helper gathers evidence read-only; Coder owns authorized changes and artifacts; the reviewer works in an independent fresh context. Model candidates do not mean verified runtime access; Claude binding remains **UNBOUND** until separately checked. The human owner makes product decisions and designated local QA/landing decisions.
+Choose from the [model roles](models.md) (`orchestrator`, `author`, `reviewer`, `coder`, `helper`, `mechanical`). The `helper` gathers evidence read-only, the `coder` implements and checks the authorized file set, and the `reviewer` works in a fresh, independent context. Verify runtime access separately from candidate selection. The human owner makes product decisions and designated local QA/landing decisions.
 
 ## How to invoke
 
 Pairs below are **Codex CLI / Claude Code**. First check discovery and the exact linked SKILL.md; Codex also has `/skills`. A symlink or file on disk does not prove discovery. If local and global names collide, explicitly state the path and read the needed file; this is an instruction fallback, not proof of a successful slash command. Do not invent MCP/Agent APIs; the actual schema and authorized mechanisms determine execution.
 
-Run the selected skill with its own gates, not just its name in the journal. `cto-research` may write a briefing, `spec-flow` may create workflow artifacts, `ship-report` may duplicate a report to available Obsidian; these are not Helper read-only actions or automatic authorization for external writing. If only local action is needed, use the current local contract and honestly call it a local report, not full execution of another skill.
+Run the selected skill with its own gates, not just its name in the journal. `cto-research` may write a briefing, `spec-flow` may create workflow artifacts, `ship-report` may duplicate a report to available Obsidian; these are not `helper` read-only actions or automatic authorization for external writing. If only local action is needed, use the current local contract and honestly call it a local report, not full execution of another skill.
 
 ## Stages
 

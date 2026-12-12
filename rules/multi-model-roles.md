@@ -33,13 +33,20 @@ isolation from an API method name alone.
 
 ## 2. Role allocation
 
-| Role | Selection requirement |
+Use the [six model roles and their write boundaries](../ai-factory/models.md#model-roles).
+Adjust the tier for task risk and project floors.
+
+| Role | Default tier, effort |
 |---|---|
-| Planning / architecture | Capability sufficient for the decision risk, dependencies and alternatives. |
-| Research | Capability sufficient for source interpretation and uncertainty; read-only unless separately authorized. |
-| Implementation | Capability sufficient for the authorized slice and checks. |
-| Mechanics | A less costly available executor may handle truly deterministic work. A fixed answer format does not make a verdict mechanical. |
-| Plan critique / defense / code review | Independent executor/context with capability sufficient for the artifact's complexity and risk; preserve local minimum model/effort requirements. |
+| orchestrator | deep, medium |
+| author | deep, high |
+| reviewer | deep, high (frontier for the hardest architecture) |
+| coder | balanced, medium (deep by risk) |
+| helper | fast, low |
+| mechanical | fast, medium |
+
+A fixed answer format does not make a judgment mechanical. Record and confirm
+the selected binding before launch under the [entry rule](agent-entry.md#11-bind-the-role-before-launch).
 
 ### 2.1 When the preferred reviewer is unavailable
 

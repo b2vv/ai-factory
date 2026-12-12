@@ -2,6 +2,8 @@
 
 Disposable fixtures only: temporary Git repos, a temporary kit state and a temporary home. No host settings.
 """
+from concurrent.futures import ThreadPoolExecutor
+import fcntl
 import importlib.util
 import json
 import os
@@ -10,7 +12,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from threading import Event
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / 'tools/dashboard_reminder.py'
@@ -70,10 +74,20 @@ class Hook(unittest.TestCase):
         (self.feed / 'alpha.json').write_text(json.dumps({'schema': 'factory-dashboard/status/1', 'project': 'alpha',
                                                           'revision': revision, 'title': 'Private record title'}))
 
-    def hook(self, event, host='claude', raw=None):
+    def merge_commit(self):
+        other = commit(self.alpha)
+        tree = subprocess.check_output(['/usr/bin/git', '-C', str(self.alpha), 'rev-parse', 'HEAD^{tree}'],
+                                       env=GIT_ENV, text=True).strip()
+        merged = subprocess.check_output(
+            ['/usr/bin/git', '-C', str(self.alpha), 'commit-tree', tree, '-p', other, '-p', self.head, '-m', 'merge'],
+            env=GIT_ENV, text=True).strip()
+        subprocess.run(['/usr/bin/git', '-C', str(self.alpha), 'update-ref', 'HEAD', merged], env=GIT_ENV, check=True)
+        return merged
+
+    def hook(self, event, host='claude', raw=None, timeout=30):
         data = raw if raw is not None else json.dumps(event).encode()
         r = subprocess.run([sys.executable, '-I', '-B', str(SCRIPT), '--kit', str(self.kit), '--host', host],
-                           input=data, capture_output=True, timeout=30)
+                           input=data, capture_output=True, timeout=timeout)
         self.assertEqual(0, r.returncode, r.stderr)
         self.assertEqual(b'', r.stderr)
         return r.stdout.decode()
@@ -92,11 +106,142 @@ class Hook(unittest.TestCase):
         self.assertEqual('', self.hook(claude_event(self.alpha)))           # no dashboard on this host
         self.assertFalse((self.state / 'dashboard-reminded.json').exists())
 
-    def test_2_silent_when_head_is_published(self):
+    def test_codify_when_head_is_already_published(self):
         self.publish(self.head)
-        self.assertEqual('', self.hook(claude_event(self.alpha)))
+        reason = self.blocks(self.hook(claude_event(self.alpha)))
+        self.assertIn('codify', reason)
+        self.assertIn('task record', reason)
+        self.assertIn('ADR draft <path>', reason)
+        self.assertIn('no ADR candidates: <reason>', reason)
+        self.assertIn('no ADR candidates: integration commit', reason)
+        self.assertNotIn('kit.py project status', reason)
+        self.assertFalse((self.state / 'dashboard-reminded.json').exists())
         sub = self.alpha / 'sub'; sub.mkdir()
         self.assertEqual('', self.hook(claude_event(sub)))                  # a subdirectory resolves to the Git root
+        new = commit(self.alpha)
+        self.publish(new)
+        self.assertIn(new[:12], self.blocks(self.hook(claude_event(sub))))
+        self.assertEqual('', self.hook(claude_event(sub)))
+
+    def test_publish_record_does_not_silence_codify(self):
+        (self.state / 'dashboard-reminded.json').write_text(json.dumps({'schema': 1, 'heads': {'alpha': self.head}}))
+        reason = self.blocks(self.hook(claude_event(self.alpha)))
+        self.assertIn('codify', reason)
+        self.assertNotIn('kit.py project status', reason)
+        self.assertEqual('', self.hook(claude_event(self.alpha)))
+
+    def test_concurrent_stops_share_one_combined_response(self):
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            attempts = [executor.submit(self.hook, claude_event(self.alpha)) for _ in range(2)]
+        outputs = [attempt.result() for attempt in attempts]
+        self.assertEqual(1, outputs.count(''))
+        reason = self.blocks(next(output for output in outputs if output))
+        self.assertIn('kit.py project status', reason)
+        self.assertIn('codify', reason)
+
+    def test_contended_stop_returns_silently_and_leaves_both_channels_due(self):
+        fd = os.open(self.state, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.assertEqual('', self.hook(claude_event(self.alpha), timeout=3))
+            self.assertFalse((self.state / 'dashboard-reminded.json').exists())
+            self.assertFalse((self.state / 'codify-reminded.json').exists())
+        finally:
+            os.close(fd)
+        reason = self.blocks(self.hook(claude_event(self.alpha)))
+        self.assertIn('kit.py project status', reason)
+        self.assertIn('codify', reason)
+
+    def test_delayed_stop_cannot_replace_a_newer_reminded_head(self):
+        event = claude_event(self.alpha)
+        initial = self.blocks(self.hook(event))
+        self.assertIn('kit.py project status', initial)
+        self.assertIn('codify', initial)
+        module = load('dashboard_reminder_delayed', SCRIPT)
+        before_lock, resume = Event(), Event()
+        flock = fcntl.flock
+
+        def pause_before_lock(fd, operation):
+            before_lock.set()
+            if not resume.wait(timeout=5):
+                raise TimeoutError('test did not release the delayed Stop')
+            return flock(fd, operation)
+
+        with ThreadPoolExecutor(max_workers=1) as executor, patch.object(fcntl, 'flock', side_effect=pause_before_lock):
+            delayed = executor.submit(module.decide, self.kit, event)
+            try:
+                self.assertTrue(before_lock.wait(timeout=3))
+                newer = commit(self.alpha)
+                self.publish(newer)
+                reason = self.blocks(self.hook(event, timeout=3))
+                self.assertIn(f'codify run for commit {newer[:12]}', reason)
+                self.assertNotIn('kit.py project status', reason)
+            finally:
+                resume.set()
+            delayed_response = delayed.result(timeout=3)
+
+        publish_head = json.loads((self.state / module.REMINDED).read_bytes())['heads']['alpha']
+        codify_head = json.loads((self.state / module.CODIFY_REMINDED).read_bytes())['heads']['alpha']
+        final_response = self.hook(event)
+        self.assertEqual(self.head, publish_head)
+        self.assertEqual((None, newer, ''), (delayed_response, codify_head, final_response))
+
+    def test_merge_gets_only_the_publish_reminder(self):
+        merged = self.merge_commit()
+        reason = self.blocks(self.hook(claude_event(self.alpha)))
+        self.assertIn(merged[:12], reason)
+        self.assertIn('kit.py project status', reason)
+        self.assertNotIn('codify', reason)
+        self.assertFalse((self.state / 'codify-reminded.json').exists())
+        self.publish(merged)
+        self.assertEqual('', self.hook(claude_event(self.alpha)))
+
+    def test_shallow_merge_leaves_codify_unmarked_and_publishing_independent(self):
+        merged = self.merge_commit()
+        shallow = self.base / 'shallow'
+        subprocess.run(['/usr/bin/git', 'clone', '-q', '--depth=1', self.alpha.as_uri(), str(shallow)],
+                       env=GIT_ENV, check=True)
+        self.projects.write_text(json.dumps([{'id': 'alpha', 'root': str(shallow)}]))
+        event = claude_event(shallow)
+        self.publish(merged)
+        self.assertEqual('', self.hook(event))
+        self.assertFalse((self.state / 'codify-reminded.json').exists())
+
+        self.publish(self.head)
+        reason = self.blocks(self.hook(event))
+        self.assertIn(merged[:12], reason)
+        self.assertIn('kit.py project status', reason)
+        self.assertNotIn('codify', reason)
+        self.assertFalse((self.state / 'codify-reminded.json').exists())
+
+        # The parent of a new ordinary commit in the same shallow clone is known.
+        new = commit(shallow)
+        self.publish(new)
+        self.assertIn('codify', self.blocks(self.hook(event)))
+
+    def test_codify_checks_the_resolved_head_and_has_its_own_record(self):
+        self.publish(self.head)
+        module = load('dashboard_reminder_reads', SCRIPT)
+        with patch.object(module, 'read_json', wraps=module.read_json) as reads, \
+             patch.object(module, 'write_private', wraps=module.write_private) as writes, \
+             patch.object(module.subprocess, 'run', wraps=module.subprocess.run) as git:
+            first = module.decide(self.kit, claude_event(self.alpha))
+            self.assertIsNotNone(first)
+            self.assertIn(f'codify run for commit {self.head[:12]}', first['reason'])
+            record = Path(writes.call_args.args[0])
+            self.assertEqual(self.state, record.parent)
+            self.assertNotEqual('dashboard-reminded.json', record.name)
+            self.assertEqual(0o600, record.stat().st_mode & 0o777)
+            self.assertEqual({'alpha': self.head}, json.loads(record.read_bytes())['heads'])
+            self.assertIsNone(module.decide(self.kit, claude_event(self.alpha)))
+        self.assertEqual({self.state / 'dashboard.json', self.projects, self.feed / 'alpha.json', record},
+                         {Path(call.args[0]) for call in reads.call_args_list})
+        self.assertEqual(1, writes.call_count)
+        commands = [call.args[0][3:] for call in git.call_args_list]
+        self.assertEqual({'rev-parse'}, {command[0] for command in commands})
+        observed = {'HEAD', f'{self.head}^2', '--is-shallow-repository'}
+        self.assertTrue(all(observed.intersection(command) for command in commands), commands)
+        self.assertTrue(observed.issubset(arg for command in commands for arg in command), commands)
 
     def test_3_once_per_head(self):
         self.publish(self.head)
@@ -105,6 +250,7 @@ class Hook(unittest.TestCase):
         self.assertIn(new[:12], reason); self.assertIn(self.head[:12], reason)
         self.assertNotIn(new, reason)                                       # short hashes only
         self.assertIn('kit.py project status', reason); self.assertIn('why no publish is needed', reason)
+        self.assertIn('codify', reason)                                     # both due share one Stop response
         self.assertNotIn('Private record title', reason); self.assertNotIn(str(self.base), reason)
         self.assertEqual(0o600, (self.state / 'dashboard-reminded.json').stat().st_mode & 0o777)
         self.assertEqual('', self.hook(claude_event(self.alpha)))           # same HEAD: silent
@@ -127,12 +273,14 @@ class Hook(unittest.TestCase):
         self.assertEqual('', self.hook(claude_event(self.alpha)))
         self.assertFalse((self.state / 'dashboard-reminded.json').exists())
 
-    def test_4_unreadable_state_is_silent(self):
+    def test_4_unreadable_publish_state_leaves_codify_due(self):
         self.publish('b' * 40)
         (self.state / 'dashboard-reminded.json').write_text('{}'); (self.state / 'dashboard-reminded.json').chmod(0)
         self.addCleanup((self.state / 'dashboard-reminded.json').chmod, 0o600)
         if os.access(self.state / 'dashboard-reminded.json', os.R_OK): self.skipTest('running with read access to mode 000')
-        self.assertEqual('', self.hook(claude_event(self.alpha)))
+        reason = self.blocks(self.hook(claude_event(self.alpha)))
+        self.assertIn('codify', reason)
+        self.assertNotIn('kit.py project status', reason)
 
     def test_codex_shape(self):
         """Codex Stop input carries turn_id/last_assistant_message; Stop output must be JSON only (no plain text)."""
