@@ -1118,9 +1118,11 @@
       "source": "~/.agents/skills/arch/domain-modeling/ADR-FORMAT.md",
       "destination": "skills/arch/domain-modeling/ADR-FORMAT.md",
       "source_sha256": "944c92aa790e8fbdc9199640b170979abb8a34ba8d0fe18c2a01a63bce140ca0",
-      "sha256": "944c92aa790e8fbdc9199640b170979abb8a34ba8d0fe18c2a01a63bce140ca0",
+      "sha256": "3390ac541316069d61e9e514d40c05ebbb3e508b096aa9638085f9801fb4a94a",
       "source_mode": "0o644",
-      "transformations": [],
+      "transformations": [
+        "Owner-authorized (T48 B2 release A, 2026-12-12): ADR location and numbering follow the selected ADR directory; Status required for agent drafts; Proposed never committed"
+      ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/arch/domain-modeling/ADR-FORMAT.md"
     },
@@ -1138,14 +1140,15 @@
       "source": "~/.agents/skills/arch/domain-modeling/SKILL.md",
       "destination": "skills/arch/domain-modeling/SKILL.md",
       "source_sha256": "59fe6a51fe1abb4dfaab72bb7ef13f7a4b32689e28ddb8e52cf8f9b9451f987c",
-      "sha256": "d0ffb27dc0c9c4fe77ad87e3baa052f58ede46d8c61296cc74d1670100029f10",
+      "sha256": "7f28da2a2146e5a253aafd760d981eba1824a9abfda54ad2a6a0d43807d73a3d",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
         "Inherited WIP adaptation reviewed under current user-authorized takeover; historical date/authorship unverified. Portable anti-pattern/process guidance; immutable source identity preserved.",
         "Inherited historical attribution remains unverified; reviewed current takeover qualifies the portable adaptation.",
-        "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained."
+        "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
+        "Owner-authorized (T48 B2 release A, 2026-12-12): ADR location, creation and numbering delegated to ADR-FORMAT"
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/arch/domain-modeling/SKILL.md"
@@ -1816,14 +1819,15 @@
       "source": "~/.agents/skills/plan/ask-matt/SKILL.md",
       "destination": "skills/plan/ask-factory/SKILL.md",
       "source_sha256": "3322c8a6efca04a193a933093c7d7d0c2a802b1b87edd73b2a70212846aa48c0",
-      "sha256": "1d7a246ae7ccb27ed66f52629ef6ac9ae98c004753542b9f5db571a4b6fdf142",
+      "sha256": "b28be1762f8385a2108de12a2ba7204ccc34d248c61b50ea28b3a94d5e8628d5",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
         "Inherited WIP adaptation reviewed under current user-authorized takeover; historical date/authorship unverified. Portable anti-pattern/process guidance; immutable source identity preserved.",
         "Inherited historical attribution remains unverified; reviewed current takeover qualifies the portable adaptation.",
         "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
-        "Owner-authorized rename (T40, 2026-11-29): ask-matt -> ask-factory; router names every non-synced kit skill (adversarial review, repository setup and git, ponytail companions, CRG skills by name, utilities); upstream author title and external glossary link replaced by a plain definition; routing paths unchanged; upstream source identity retained."
+        "Owner-authorized rename (T40, 2026-11-29): ask-matt -> ask-factory; router names every non-synced kit skill (adversarial review, repository setup and git, ponytail companions, CRG skills by name, utilities); upstream author title and external glossary link replaced by a plain definition; routing paths unchanged; upstream source identity retained.",
+        "Owner-authorized (T48 B2 release A, 2026-12-12): lens count updated to five (Claims lens)"
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/ask-matt/SKILL.md"
@@ -1940,7 +1944,7 @@
       "source": "~/.agents/skills/plan/plan-critique/SKILL.md",
       "destination": "skills/plan/plan-critique/SKILL.md",
       "source_sha256": "f8e4ba1ef80aca0f05dd7500cd6057fdd8e6fbb9c87ae559722a43e9cb5c1777",
-      "sha256": "eec817791393b7f41b4acff68a69810a46738b2fde86bc166188a500965d4a29",
+      "sha256": "180fa9b06fce0c093c4a8569249f9a428ffb526d054a92faffd17dfafb952624",
       "source_mode": "0o644",
       "transformations": [
         "0.7.0 selective authorized constraint/browser/critic adaptation; see authorized-additions provenance",
@@ -1952,7 +1956,8 @@
         "Owner-authorized independence through clean context and adequate capability; same-model review allowed, mandatory tier inequality and guessed author tier removed; historical source digests preserved.",
         "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
         "Owner-authorized (T48, 2026-12-12): section 5 'Rounds and stop' (stop when no blocking finding is open or a round brings no new cited evidence; record rounds and rejections; written end state; read findings raw) and a pricing clause in the complexity lens; inserted before the appended 'Clean critic input' block, which is unchanged.",
-        "Owner-authorized (T48 B1, 2026-12-12): the complexity-lens pricing clause replaced by a separate easier-routes pass (references/easier-routes.md); findings gain scenario, class and provenance fields; section 5 gains 'no scenario, no finding', round triage by class and provenance, a convergence line with a churning definition, and replacement text in the target section's register; appended 'Clean critic input' block unchanged."
+        "Owner-authorized (T48 B1, 2026-12-12): the complexity-lens pricing clause replaced by a separate easier-routes pass (references/easier-routes.md); findings gain scenario, class and provenance fields; section 5 gains 'no scenario, no finding', round triage by class and provenance, a convergence line with a churning definition, and replacement text in the target section's register; appended 'Clean critic input' block unchanged.",
+        "Owner-authorized (T48 B2 release A, 2026-12-12): fifth lens Claims (claim ledger TRUE/FALSE/UNVERIFIABLE with file:line; relied-upon FALSE blocks, relied-upon UNVERIFIABLE blocks until verified or owner-accepted) and the five-lens count; appended 'Clean critic input' block unchanged"
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/plan-critique/SKILL.md"
@@ -4062,7 +4067,7 @@
       "source": "~/.agents/ai-factory/feature-lifecycle.md",
       "destination": "ai-factory/feature-lifecycle.md",
       "source_sha256": "c01ea920e05f3eb03357d024f3499ec728b4866ba11ddafb0cc8cdaeec3bfd06",
-      "sha256": "a61043b47935fad67178aa8c568300b631c59c636d83963fe1e339de348c35b8",
+      "sha256": "3ea6d84f4a17ad72c82584f32a9247170cefdf625e58864bd924f429154fbb19",
       "source_mode": "0o644",
       "transformations": [
         "home path and machine identifiers normalized",
@@ -4080,7 +4085,8 @@
         "Owner-authorized English section-anchor migration: redundant Cyrillic compatibility anchors removed and actual internal fragments migrated to existing English heading IDs; immutable original identities and prior adaptation history retained. See english-translations.json anchor_migration for exact source-bound mappings and removed historical literal records.",
         "Owner-authorized authored whole-design-to-slice lifecycle and integrated acceptance clarification; existing record, independent lens contracts and historical source digests preserved; no copied project content or runtime adoption.",
         "Owner-authorized authored final-review coverage mapping and explicit existing-ADR/material-decision assessments; local thresholds and independent axes preserved; no runtime enforcement claimed.",
-        "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained."
+        "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained.",
+        "Owner-authorized (T48 B2 release A, 2026-12-12): lens count updated to five (Claims lens)"
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/feature-lifecycle.md"
@@ -4089,14 +4095,15 @@
       "source": "~/.agents/ai-factory/models.md",
       "destination": "ai-factory/models.md",
       "source_sha256": "c6be2aecf00624d04155b0ecc3fff34501518faa1e771da7850ecee462fc5878",
-      "sha256": "f1b15fa71354d92a7e2a17be9c53e621480deaa50a568f264698a5c6c0762f2a",
+      "sha256": "b29ef86238fbd25d827d1b83cfa81023081861e425b5a09111f1cb27241e4b26",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
         "0.4 layout relocation: package links/test imports updated; see layout migration map",
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
         "Owner-authorized English section-anchor migration: redundant Cyrillic compatibility anchors removed and actual internal fragments migrated to existing English heading IDs; immutable original identities and prior adaptation history retained. See english-translations.json anchor_migration for exact source-bound mappings and removed historical literal records.",
-        "Owner-authorized independence through clean context and adequate capability; same-model review allowed, mandatory tier inequality and guessed author tier removed; historical source digests preserved."
+        "Owner-authorized independence through clean context and adequate capability; same-model review allowed, mandatory tier inequality and guessed author tier removed; historical source digests preserved.",
+        "Owner-authorized (T48 B2 release A, 2026-12-12): work limits point to the review fix round"
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/models.md"
@@ -4274,7 +4281,7 @@
       "source": "~/.agents/ai-factory/review-handoff.md",
       "destination": "ai-factory/review-handoff.md",
       "source_sha256": "d8dd6d8fbabac2e80f02a4525af328a6711b448ad756eee318af1b12fc5d8a6c",
-      "sha256": "29f69cfd61d83f42e82c45d069eef0b5c8673cab13ca3de43d6d5b7e2935b037",
+      "sha256": "a9ee72970e93f4017c461581aef4a313b37f269b690fa28fabf7364f11a82cd3",
       "source_mode": "0o644",
       "transformations": [
         "0.4 layout relocation: package links/test imports updated; see layout migration map",
@@ -4284,7 +4291,8 @@
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
         "Owner-authorized English section-anchor migration: redundant Cyrillic compatibility anchors removed and actual internal fragments migrated to existing English heading IDs; immutable original identities and prior adaptation history retained. See english-translations.json anchor_migration for exact source-bound mappings and removed historical literal records.",
         "Owner-authorized authored whole-design-to-slice lifecycle and integrated acceptance clarification; existing record, independent lens contracts and historical source digests preserved; no copied project content or runtime adoption.",
-        "Owner-authorized authored final-review coverage mapping and explicit existing-ADR/material-decision assessments; local thresholds and independent axes preserved; no runtime enforcement claimed."
+        "Owner-authorized authored final-review coverage mapping and explicit existing-ADR/material-decision assessments; local thresholds and independent axes preserved; no runtime enforcement claimed.",
+        "Owner-authorized (T48 B2 release A, 2026-12-12): reviewer contract: fix round by a fresh writer from a fix brief, one automatic round then owner arbitration, success-criteria commands rerun verbatim, accepted journaled deviations carried forward, model and effort in the verdict; ADR drafts checked in final review; lens count five"
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/review-handoff.md"
@@ -4331,7 +4339,7 @@
       "source": "~/.agents/ai-factory/workflow.md",
       "destination": "ai-factory/workflow.md",
       "source_sha256": "486bedd21354d25a766a1e7b8577d0ab5d055621e7ad0ce62ae8f7238be961b7",
-      "sha256": "3c1ee42b3addd3ab76d925448ffbd78d29bde93043b4754ccf4fabed971ea671",
+      "sha256": "81d3e19594dbfb0d7511ee7d313c4efa3c5b6bdc466b3f376f0410c8d5fdd0a4",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4348,7 +4356,8 @@
         "Owner-authorized explicit primary task/index continuation navigation; no tracker, hook registration or automatic dispatch; historical source identity retained.",
         "Owner-authorized optional local dashboard projection after explicit workflow transitions; adds no hook, dispatch, gate verdict or project config.",
         "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained.",
-        "Owner-authorized (T48, 2026-12-12): writer sorts contract gaps before coding (one batch of questions, contradiction stops, small choices journaled); journal records decisions the contract did not ask for, below the ADR threshold included, checked by the reviewer; hard-to-find notes become doc fixes or deferred items."
+        "Owner-authorized (T48, 2026-12-12): writer sorts contract gaps before coding (one batch of questions, contradiction stops, small choices journaled); journal records decisions the contract did not ask for, below the ADR threshold included, checked by the reviewer; hard-to-find notes become doc fixes or deferred items.",
+        "Owner-authorized (T48 B2 release A, 2026-12-12): codify order implementation → codify → final review → owner decision → commit; agent drafts ADRs as Proposed; owner accepts, tightens or rejects; commit held while drafts are open"
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/workflow.md"
@@ -4388,12 +4397,13 @@
       "source": "~/.agents/rules/multi-model-roles.md",
       "destination": "rules/multi-model-roles.md",
       "source_sha256": "908d20088fcc0c49a1316ee43e92d671448f2c9336ef287103b2df3cdc2a371f",
-      "sha256": "3ab99c7b2defc73640f0b848451a703589886abf38c1ff41cc400d7ca2ce4447",
+      "sha256": "610f9d570d7c6797ad39d87cc30ae0ec1b7a2f0bec5829de42f204f3176fb772",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized complete English adaptation: current historical documents, aliases, protocol labels and examples use English; immutable source identities and prior transformation history are retained in authenticated external evidence. See residual-english.json and english-translations.json schema 2.",
         "Owner-authorized independence through clean context and adequate capability; same-model review allowed, mandatory tier inequality and guessed author tier removed; historical source digests preserved.",
-        "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained."
+        "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained.",
+        "Owner-authorized (T48 B2 release A, 2026-12-12): lens count updated to five (Claims lens)"
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/rules/multi-model-roles.md"

@@ -40,7 +40,7 @@ The [preflight schema](../docs/onboarding-helper.md) checks only the supplied in
 
 - Helper: one narrow task; up to 5 targeted search/tool steps and roughly 800 tokens of summary. After one refined retry, hand off findings and the blocker. These limits are a starting budget, not a criterion of truth.
 - Coder: no more than two fixes of one failing check without new evidence/a hypothesis. Next, provide a short Escalation package; do not repeat the same expensive full gate without a reason.
-- Reviewer: one initial pass and one pass over fixes; update the contract after a scope/decision change. Empty/null/timeout ≠ clean: one justified retry, then BLOCKED.
+- Reviewer: follow the [review fix round](review-handoff.md#fix-round). Update the contract after a scope/decision change. Empty/null/timeout ≠ clean: one justified retry, then BLOCKED.
 - Context: pass the contract, exact files/lines, diff and results; not the entire chat, repository archive or full graph dump. Handoff guideline ≤1500 tokens plus links; split a large scope before dispatch. Do not shorten evidence merely to fit the limit.
 - After two cycles without progress or before compaction, record the journal and a specific next step. Do not guess money/quotas; there is no automatic cost routing.
 

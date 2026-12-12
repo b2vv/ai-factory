@@ -22,7 +22,7 @@ shape, caller behavior and permitted tests from those references. An unanswered
 shape question blocks B and dependent C, not independent wording task A.
 
 In each task's existing record, retain the current stage, applicable planning
-lenses and raw verdict pointers. If the full plan-critique skill is selected, four
+lenses and raw verdict pointers. If the full plan-critique skill is selected, five
 independent lenses must return; one missing response leaves that gate blocked.
 Separate implementation-review axes remain separate. Even if producer and consumer
 unit checks pass, combined acceptance is NOT_TESTED until an authorized check

@@ -1,8 +1,11 @@
 # ADR Format
 
-ADRs live in `docs/adr/` and use sequential numbering: `0001-slug.md`, `0002-slug.md`, etc.
+Use the project's mapped `adr` directory or the ADR directory established by local convention. If neither is set
+and the project has no ADRs yet, `docs/adr/` is the conventional default.
 
-Create the `docs/adr/` directory lazily: only when the first ADR is needed.
+For an agent draft with an unmapped `adr` role, follow [workflow step 5](../../../ai-factory/workflow.md#integrating-adr-checks-into-subsequent-tasks).
+Put the draft in the task record and ask the owner to map the role. Otherwise, create the selected ADR directory
+only when the first ADR is needed.
 
 ## Template
 
@@ -18,13 +21,14 @@ That's it. An ADR can be a single paragraph. The value is in recording *that* a 
 
 Only include these when they add genuine value. Most ADRs won't need them.
 
-- **Status** frontmatter (`proposed | accepted | deprecated | superseded by ADR-NNNN`): useful when decisions are revisited
+- **Status** frontmatter (`Proposed | Accepted | Deprecated | Superseded by ADR-NNNN`): useful when decisions are revisited. `Status` is required for agent drafts. `Proposed` ADRs are never committed. If the local format has no proposed status, keep the draft in the task record until the owner's acceptance.
 - **Considered Options**: only when the rejected alternatives are worth remembering
 - **Consequences**: only when non-obvious downstream effects need to be called out
 
 ## Numbering
 
-Scan `docs/adr/` for the highest existing number and increment by one.
+Scan the selected ADR directory for the highest existing number, including `Proposed` files, and increment by one.
+Use sequential filenames such as `0001-slug.md` and `0002-slug.md`.
 
 ## When to offer an ADR
 

@@ -217,7 +217,7 @@
     },
     {
       "destination": "skills/plan/plan-critique/references/easier-routes.md",
-      "sha256": "16d4bca40923665a1530faef0cc262bbe349b839d217ba156710ba6c657dcbe2",
+      "sha256": "c90aec962a96ba5e8798fdf8054a9c8de897498b579074e634307a9d97347566",
       "kind": "Owner-authorized authored plan-critique reference (T48 B1, 2026-12-12): easier-routes pricing pass in own words; see PROVENANCE.md"
     }
   ],
@@ -265,10 +265,10 @@
     },
     {
       "destination": "skills/plan/plan-critique/SKILL.md",
-      "before_sha256": "e31f66541d07a6ea683f2bb454046888bb0ab90413c38171a761dfe303fc0418",
+      "before_sha256": "de569ef9febd61308212513857600e278064b488693dc29a4b700cae59987a59",
       "append": "\n## Clean critic input\n\nGive the selected independent critic the exact artifact, accepted contract, scoped snapshot and raw supporting evidence. Keep the author's proposed verdict, persuasive summary and private reasoning out of the initial packet; preserve relevant factual constraints and raw prior findings. Classify findings as actionable, contract misunderstanding, accepted tradeoff or unsupported, with evidence for each disposition. This refines the existing four-lens/local reviewer route; it does not authorize duplicate reviewers, a different model, paid API fallback or an automatic review loop. Missing authorized execution remains BLOCKED.\n\nAdaptation source: [doubt-driven-development](https://github.com/addyosmani/agent-skills/blob/aeac41d4d005999432bb7312f7ff06383a91d59d/skills/doubt-driven-development/SKILL.md), MIT; [license](LICENSE.addyosmani).\n",
       "append_sha256": "7676726786e091c623a32c41ab4b0b5c8fbed16ebab3a3836513d70a5cd35ff0",
-      "after_sha256": "eec817791393b7f41b4acff68a69810a46738b2fde86bc166188a500965d4a29",
+      "after_sha256": "180fa9b06fce0c093c4a8569249f9a428ffb526d054a92faffd17dfafb952624",
       "prior_adaptation_hashes": [
         {
           "before_sha256": "581a781ca37d0439d8dc949df3151a80567d1e01b22893694bfed47835b1db7c",
@@ -285,6 +285,10 @@
         {
           "before_sha256": "adef7814048a6e1574ca13ea91248d43ec73bd23e63e78f85e676ebdddc342cb",
           "after_sha256": "fb15e93aac64f899eef60a757de48c0fc8af0269726e56467d29a05d4421d4a6"
+        },
+        {
+          "before_sha256": "e31f66541d07a6ea683f2bb454046888bb0ab90413c38171a761dfe303fc0418",
+          "after_sha256": "eec817791393b7f41b4acff68a69810a46738b2fde86bc166188a500965d4a29"
         }
       ]
     }

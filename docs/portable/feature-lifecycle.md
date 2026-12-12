@@ -28,7 +28,7 @@ Use [workflow](workflow.md), [roles](models.md), [review contract](review-handof
 
 ## Planning lenses
 
-Use bundled acceptance-spec for happy/boundary/failure observable scenarios; plan-defense for invalid input, dependency failure, race/repeat, boundaries and rollback with exact plan references. plan-critique means four independent lenses (filler, logic gaps, excess complexity, edge cases), not four headings written by the author. Record launched/returned counts. Use the user-selected existing session(s) or authorized new contexts; a missing required lens keeps that gate BLOCKED. Do not run this full process on every small change.
+Use bundled acceptance-spec for happy/boundary/failure observable scenarios; plan-defense for invalid input, dependency failure, race/repeat, boundaries and rollback with exact plan references. plan-critique means five independent lenses (filler, logic gaps, excess complexity, edge cases, factual claims). Record launched/returned counts. Use the user-selected existing session(s) or authorized new contexts; a missing required lens keeps that gate BLOCKED. Do not run this full process on every small change.
 
 ## Evidence and risk
 

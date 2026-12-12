@@ -31,7 +31,7 @@ Follow the existing stages below as a connected route, not an extra pipeline:
 2. **Cold-plan check:** can a fresh implementer deliver the selected slice from the
    pinned plan and referenced evidence without guessing? Resolve material contract
    gaps before dependent work; keep independent work within its own readiness.
-   Full `plan-critique` retains four independent parallel lenses and consolidation
+   Full `plan-critique` retains five independent parallel lenses and consolidation
    before the dependent implementation; the cold-reader question is not a substitute.
 3. **Implementation:** execute the agreed phases and their checks, recording actual
    outcomes and deviations in the current task record.
@@ -109,7 +109,7 @@ Run the selected skill with its own gates, not just its name in the journal. `ct
 - **Skills:** [spec-flow](../skills/deliver/spec-flow/SKILL.md) — `$spec-flow` / `/spec-flow`, only as the selected orchestrator. It delegates acceptance-spec, [plan-critique](../skills/plan/plan-critique/SKILL.md) — `$plan-critique` / `/plan-critique`, [plan-defense](../skills/plan/plan-defense/SKILL.md) — `$plan-defense` / `/plan-defense`. Add individual lenses to the local process as needed.
 - **Owner:** Coder/local plan owner; independent reviewer gives the gate verdict.
 - **Result:** what/why, tasks with files, dependencies and acceptance IDs, checks, side effects, migration/rollback or justified N/A.
-- **Gate → next:** local planning requirements; for spec-flow, GATE 1 and GATE 2 (critique + defense + constitution) are mandatory. plan-critique means all four independent lenses; one self-check is not its PASS. plan-defense covers invalid input, dependency failure, race/repeat, boundaries and rollback with evidence in the plan. Missing reviewer/mandatory manifest → BLOCKED for that process, not hidden bootstrap. Next 4/5/6 as applicable.
+- **Gate → next:** local planning requirements; for spec-flow, GATE 1 and GATE 2 (critique + defense + constitution) are mandatory. plan-critique means all five independent lenses; one self-check is not its PASS. plan-defense covers invalid input, dependency failure, race/repeat, boundaries and rollback with evidence in the plan. Missing reviewer/mandatory manifest → BLOCKED for that process, not hidden bootstrap. Next 4/5/6 as applicable.
 
 ### 4. Conditional ADR
 

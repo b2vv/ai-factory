@@ -1,17 +1,16 @@
 ---
 name: plan-critique
-description: Critiques a completed plan through four independent lenses — AI-slop, logical gaps, unnecessary complexity, uncovered edge cases — and consolidates findings into blocking / non-blocking. Use as a gate after writing a plan or spec, before splitting into tasks, or on triggers "critique the plan", "stress-test the plan", "plan critique".
+description: Critiques a completed plan through five independent lenses — AI-slop, logical gaps, unnecessary complexity, uncovered edge cases, factual claims — and consolidates findings into blocking / non-blocking. Use as a gate after writing a plan or spec, before splitting into tasks, or on triggers "critique the plan", "stress-test the plan", "plan critique".
 ---
 
 
-# plan-critique — four lenses on a plan
+# plan-critique — five lenses on a plan
 
 The gate between “plan written” and “execute the plan”. It differs from `grilling`: `grilling` asks
 **you**, while this skill reads **the plan** and returns findings.
 
-**Lens** is the central concept: four independent readings of the same text, each blind to
-the rest. One reading “for everything bad” yields one finding and a feeling of completion; four narrow
-readings yield four different ones.
+**Lens** is the central concept: five independent readings of the same text, each blind to
+the rest. Each reading checks one kind of defect.
 
 
 ## 1. Prepare the material
@@ -20,7 +19,7 @@ Input: the plan file (`plan.md`, `spec.md`, task). Add the context without which
 repository briefing (`cto-research`), repository standards, existing mechanisms the plan could reuse.
 
 
-## 2. Run four lenses in parallel
+## 2. Run five lenses in parallel
 
 Each lens is **a separate subagent with clean context**, seeing the plan and context but not
 the other lenses' conclusions. (When the user enabled orchestration, use the same fan-out through
@@ -33,6 +32,9 @@ the other lenses' conclusions. (When the user enabled orchestration, use the sam
 | **Logical gaps** | steps that do not follow from earlier ones: unstated prerequisites, state nobody establishes, wrong ordering, a gap between “we did X” and “therefore Y works” |
 | **Unnecessary complexity** | the same result with fewer moves: a new mechanism where one exists (reuse-first), a layer without a second client, configuration for a single case |
 | **Edge cases** | empty / boundary / duplicate data, repeated and concurrent invocation, dependency failure, partial application midway through a step |
+| **Claims** | every factual claim the plan makes about code, files, behavior or existing mechanisms. Read across the repository as needed and return a claim ledger with `TRUE`, `FALSE` or `UNVERIFIABLE` and `file:line` evidence per claim. For `UNVERIFIABLE`, cite the closest checked source or the plan line and name the missing evidence. |
+
+A relied-upon `FALSE` claim is blocking. A relied-upon `UNVERIFIABLE` claim is blocking until verified or accepted by the owner.
 
 Before the first round, one more fresh agent prices what the plan could drop and what each cut would lose, as
 [easier routes](references/easier-routes.md) describes. It prices and decides nothing; its routes are not findings and
@@ -68,7 +70,7 @@ misunderstanding, accepted tradeoff, unsupported).
 A subagent may fail due to infrastructure, be skipped, or return `null`. This is **not** “clean” —
 it is a lens that did not run, and silence makes it look exactly like a clean result.
 
-1. Count returned verdicts against launched lenses **numerically**: `4 launched / N returned`.
+1. Count returned verdicts against launched lenses **numerically**: `5 launched / N returned`.
    State the discrepancy before consolidating findings.
 2. Read the missing lens's working file first. One bounded authorized retry with a fresh clean context and an adequate reviewer; the model may stay the same. If the file holds partial findings, the retry continues from it instead of repeating them.
 3. Empty again → **gate red**, and the summary names the missing lens.
@@ -88,9 +90,10 @@ Reviewer capability and lens independence: [model roles](../../../rules/multi-mo
 
 The skill is complete when **all** of the following hold:
 
-- [ ] State the `launched / returned` count. Handle discrepancies using “a lens that did not
+- [ ] State the count for all five lenses (`5 launched / N returned`). Handle discrepancies using “a lens that did not
       return”: either retry produced a verdict, or the gate is red with the lens named.
 - [ ] Every returned lens supplied ≥1 finding or an explicit “clean, because <what exactly was checked>”.
+- [ ] The Claims ledger covers every factual claim, and all relied-upon `FALSE` claims are corrected or no longer needed.
 - [ ] Every finding has a weight.
 - [ ] Every blocking finding is either incorporated into the plan or recorded as deliberately accepted — with a reason.
 - [ ] State the final count of open blocking findings (zero → plan ready for `plan-defense`).
@@ -128,7 +131,7 @@ A wording or completeness fix made after a round does not.
   it does not paraphrase, soften or merge the findings. The critic's task names the artifact, its contract and the
   lens, and nothing about what to find or skip.
 
-During the critique, consult the shared [reference anti-patterns](../../../ai-factory/reference-anti-patterns.md) for the 4-field template and the cross-cutting rules (no invented exceptions). The four-lens catalog above (AI-slop, logical gaps, unnecessary complexity, edge cases) is this skill's domain anti-pattern set.
+During the critique, consult the shared [reference anti-patterns](../../../ai-factory/reference-anti-patterns.md) for the 4-field template and the cross-cutting rules (no invented exceptions). The five-lens catalog above is this skill's domain anti-pattern set.
 
 ## Clean critic input
 

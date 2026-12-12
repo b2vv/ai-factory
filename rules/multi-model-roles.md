@@ -53,7 +53,7 @@ selection and its limits; model price or name alone is not proof of adequacy.
 ### 2.2 Multiple lenses and cost
 
 Keep the independent lenses required by the selected skill: plan-critique still
-requires four separate clean-context lenses. They may use the same sufficiently
+requires five separate clean-context lenses. They may use the same sufficiently
 capable model. Do not merge them to save cost or send them each other's conclusions.
 Cross-model/cross-vendor review is an optional additional perspective when useful,
 available and authorized, not a prerequisite for independence or a replacement

@@ -8,7 +8,7 @@ Core lifecycle and review operate from bundled documents; no skill runner, graph
 |---|---|---|
 | Unknown or stale implementation context | [cto-research](../../adapters/legacy-planning/cto-research-portable.md) | Existing briefing with primary evidence; writing only in authorized scope |
 | Behavioral feature acceptance | [acceptance-spec](../../adapters/legacy-planning/acceptance-spec-portable.md) | Observable happy/boundary/failure scenarios in existing plan |
-| Selected independent plan critique | [plan-critique](../../adapters/legacy-planning/plan-critique-portable.md) | Four independent lenses under approved reviewer route |
+| Selected independent plan critique | [plan-critique](../../adapters/legacy-planning/plan-critique-portable.md) | Five independent lenses under approved reviewer route |
 | Plan failure/recovery completeness | [plan-defense](../../adapters/legacy-planning/plan-defense-portable.md) | Five questions answered by plan lines or justified N/A |
 | Explicit local graph question | [graphify-local](../../skills/graphify-local/SKILL.md) | Optional local Graphify evidence; fresh output and source validation |
 

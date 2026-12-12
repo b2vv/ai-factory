@@ -46,7 +46,7 @@ After each stage, update the block and perform only the applicable next action a
 | `prepared` | The file is ready, but that is not delivery; send belongs to the delivery owner |
 | `sent` | Preserve the actual transport result; await ACK/response, do not resend because of compaction |
 | `acknowledged` | The reviewer confirmed the specific package; await verdict, ACK is not PASS |
-| `verdict_received` | Verify reviewer, package/snapshot, scope, findings and required evidence; FAIL → authorized fix and affected re-review; valid final verdict → next local stage |
+| `verdict_received` | Verify reviewer, package/snapshot, scope, findings and required evidence. Changes needed → [fix round](#fix-round). Valid final verdict → next local stage. |
 | Delivery unknown, held/refused, no response or stale evidence | WAITING/BLOCKED with reason and next check/owner; do not treat timeout as PASS or duplicate delivery |
 
 `sent` requires an actual sending result; `acknowledged` requires the assigned reviewer's response to this exact package. An author-written result file, the words DONE/PASS or a successful hook do not replace an independent verdict. A complete valid reviewer response may both confirm receipt and contain the verdict — no separate ACK ping is needed. For manual transfer, owner confirmation is evidence of send, not reviewer ACK or verdict.
@@ -66,12 +66,20 @@ DONE is blocked by any unresolved applicable required check or required independ
 
 The reviewer works independently: reads pinned acceptance/contracts, diff and source snapshots, verifies the live root/snapshot before and after review, assesses scope sufficiency and relevant untracked files. The author's summary is navigation only. Read-only by default: no source/config/index changes. A locally authorized review artifact may be written only in the designated evidence location. A need for a test does not authorize reset/seed/install or shared-environment access; first agree the operation, owner, slot and side effects. Distinguish the reviewer's own checks from accepted pinned raw author evidence.
 
-Each finding: `file:line`, specific consequence, evidence/reproduction or verification method, blocking/nonblocking, confidence. Verdict: reviewer reference, package/snapshot ID, checked scope/axes, findings, checks/evidence and limitation. An absent/empty/incomplete response means **review NOT_TESTED, required gate BLOCKED**. The author does not present self-review as an independent PASS. Helper structural validation does not prove human/agent independence or the truth of its declarations.
+The reviewer reruns the plan's success-criteria commands verbatim. Record any command that cannot run as BLOCKED with the reason. Carry forward an accepted, journaled deviation at delivery.
+
+Each finding: `file:line`, specific consequence, evidence/reproduction or verification method, blocking/nonblocking, confidence. Verdict: reviewer reference, package/snapshot ID, checked scope/axes, findings, checks/evidence and limitation. The verdict message names the model and effort that produced it. An absent/empty/incomplete response means **review NOT_TESTED, required gate BLOCKED**. The author does not present self-review as an independent PASS. Helper structural validation does not prove human/agent independence or the truth of its declarations.
+
+### Fix round
+
+A changes-needed verdict ends with a self-contained fix brief. Give the location, expected result and proving check for every blocking finding. A fresh writer in a separate context applies the brief and records a fix or rejection with a reason for each non-blocking finding. Use the authorized independent route for a fresh review of the complete delta.
+
+Run one automatic fix round under current authorization. The owner arbitrates remaining findings after that round. A writer who fails to return or leaves the brief partly applied does not consume the round. Allow one bounded retry in a fresh context using the writer's working file. If the delta is still incomplete, record the block for the owner. Re-review starts only once the delta is complete.
 
 ## Final-review coverage and ADR decisions
 
 These eight coverage questions belong in the existing independent review, not
-in eight new agents or a second tracker. The four pre-code planning lenses remain
+in eight new agents or a second tracker. The five pre-code planning lenses remain
 separate. With `code-review`, Standards owns rules/documentation/decision hygiene
 and Spec owns acceptance/plan behavior; both may flag evidence crossing that
 boundary. Keep their verdicts separate and reuse executed evidence, not duplicate
@@ -106,10 +114,10 @@ The reviewer explicitly records **both** ADR checks on the final snapshot:
    for every edit, recap or TODO. If no threshold exists, propose the
    [four-gate criteria](repo-evidence.md#adr-gates) for owner agreement rather than
    silently imposing them; an unresolved material decision has an owner and is
-   not reported as a completed decision gate. Validate any ADR draft against the
-   applicable threshold. If local rules defer drafting to codification, preserve
-   the promote list and owner: absence of a draft is not itself a finding, but
-   required codification/acceptance must close at its local stage before DONE.
+   not reported as a completed decision gate. In final review, check codification
+   drafts against the applicable threshold and existing ADRs for contradictions
+   and number collisions. Promote each missed candidate as a finding to draft
+   in the fix round.
 
 Put results in the same review/task record: `existing ADRs: paths/status + verdict
 or N/A(reason); decision material: candidates/disposition + evidence or N/A(reason);

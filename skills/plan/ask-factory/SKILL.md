@@ -64,7 +64,7 @@ A starting situation that generates work, then merges onto the main flow.
 
 Each answers a different question; pick by the question, not by the word "review".
 
-- **Is the plan sound before tasks?** **`/plan-critique`** (four independent lenses), then **`/plan-defense`** (five fixed questions). **What should the user observe?** **`/acceptance-spec`**.
+- **Is the plan sound before tasks?** **`/plan-critique`** (five independent lenses), then **`/plan-defense`** (five fixed questions). **What should the user observe?** **`/acceptance-spec`**.
 - **Does the diff meet standards and the spec?** **`/code-review`**. **Does a locally correct change still fit the parent plan and the right owner?** **`/step-back-review`**. **Did "done" work actually land, integrated and installed?** **`/inspector-review`**. **Is it over-engineered?** **`/ponytail-review`** (diff) or **`/ponytail-audit`** (whole tree).
 - **Acting on review feedback** → **`/receiving-code-review`**. **A check fails or a change seems to weaken tests or thresholds** → **`/constraint-driven-development`**.
 - **Feature done** → **`/ship-report`**; **after rollout** → **`/post-deploy-check`**.

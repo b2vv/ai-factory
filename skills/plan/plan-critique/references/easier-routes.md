@@ -4,7 +4,7 @@ A plan gains weight on the way to approval. A requirement is fixed before its co
 rare failure, and a review finding adds a case and a test. Every one of those steps asks what could break. This pass
 asks what could go, and what each removal would cost.
 
-It is not a defect hunt. It does not judge whether the plan is sound; the four lenses do that. It prices and never
+It is not a defect hunt. It does not judge whether the plan is sound; the five lenses do that. It prices and never
 decides.
 
 ## When it runs
