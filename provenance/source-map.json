@@ -1373,7 +1373,7 @@
       "source": "~/.agents/skills/deliver/spec-flow/SKILL.md",
       "destination": "skills/deliver/spec-flow/SKILL.md",
       "source_sha256": "5809c7a8c53b13d2bbcca2788c641c3dc56ebe670ed376059f323d8118675e57",
-      "sha256": "26095e8c71dd0ccdd46681fe058af8a20d75b2997b8e529a4608602b929f74dd",
+      "sha256": "a39a237003bb86f17c3e09242b61c9176b0426b7fe36c5dccc4582b658b90b0d",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -1383,7 +1383,8 @@
         "Inherited historical attribution remains unverified; reviewed current takeover qualifies the portable adaptation.",
         "Owner-authorized narrow portable rule/document references and selected-skill script paths; historical source identities, operational home examples and existing policy boundaries preserved.",
         "Owner-authorized (T48 B2 release B, 2026-12-12): pipeline progress files under .scratch/agents/<run>/, durable results in the task artifact directory",
-        "Owner-authorized (T48 C17, 2026-12-13): feature close archives journal/plan/review into the tracked task archive after code is merged into main and tests pass; temporary tickets and working files stay in .scratch/ until verified publication."
+        "Owner-authorized (T48 C17, 2026-12-13): feature close archives journal/plan/review into the tracked task archive after code is merged into main and tests pass; temporary tickets and working files stay in .scratch/ until verified publication.",
+        "Owner-authorized owner request and promises: Add request capture at direct entry and sourced settlement before dependent slicing."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/deliver/spec-flow/SKILL.md"
@@ -1824,7 +1825,7 @@
       "source": "~/.agents/skills/plan/ask-matt/SKILL.md",
       "destination": "skills/plan/ask-factory/SKILL.md",
       "source_sha256": "3322c8a6efca04a193a933093c7d7d0c2a802b1b87edd73b2a70212846aa48c0",
-      "sha256": "bd641028911e34a3e880bcd6115f81f88c4cd8cb8951c69e6f05be307dc0f555",
+      "sha256": "1b4ac5e72b89e9e89415d9e18bf793bc41c79f4939529bf181fd67a0e08d6404",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -1834,7 +1835,8 @@
         "Owner-authorized rename (T40, 2026-11-29): ask-matt -> ask-factory; router names every non-synced kit skill (adversarial review, repository setup and git, ponytail companions, CRG skills by name, utilities); upstream author title and external glossary link replaced by a plain definition; routing paths unchanged; upstream source identity retained.",
         "Owner-authorized (T48 B2 release A, 2026-12-12): lens count updated to five (Claims lens)",
         "Owner-authorized (T48 B3, 2026-12-13): grilling asks one highest-leverage frontier question per turn with a frontier tail line; look-ups for the whole frontier at once; dependents reworded.",
-        "Owner-authorized documentation validation: route document and corpus validation to the new skill."
+        "Owner-authorized documentation validation: route document and corpus validation to the new skill.",
+        "Owner-authorized owner request and promises: Route planning to the owner request in the existing record."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/ask-matt/SKILL.md"
@@ -1954,7 +1956,7 @@
       "source": "~/.agents/skills/plan/plan-critique/SKILL.md",
       "destination": "skills/plan/plan-critique/SKILL.md",
       "source_sha256": "f8e4ba1ef80aca0f05dd7500cd6057fdd8e6fbb9c87ae559722a43e9cb5c1777",
-      "sha256": "180fa9b06fce0c093c4a8569249f9a428ffb526d054a92faffd17dfafb952624",
+      "sha256": "297ed044cbba703248e1eeed52e8678a6d87c94f38e5b88900c373dc003c1fb3",
       "source_mode": "0o644",
       "transformations": [
         "0.7.0 selective authorized constraint/browser/critic adaptation; see authorized-additions provenance",
@@ -1967,7 +1969,8 @@
         "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
         "Owner-authorized (T48, 2026-12-12): section 5 'Rounds and stop' (stop when no blocking finding is open or a round brings no new cited evidence; record rounds and rejections; written end state; read findings raw) and a pricing clause in the complexity lens; inserted before the appended 'Clean critic input' block, which is unchanged.",
         "Owner-authorized (T48 B1, 2026-12-12): the complexity-lens pricing clause replaced by a separate easier-routes pass (references/easier-routes.md); findings gain scenario, class and provenance fields; section 5 gains 'no scenario, no finding', round triage by class and provenance, a convergence line with a churning definition, and replacement text in the target section's register; appended 'Clean critic input' block unchanged.",
-        "Owner-authorized (T48 B2 release A, 2026-12-12): fifth lens Claims (claim ledger TRUE/FALSE/UNVERIFIABLE with file:line; relied-upon FALSE blocks, relied-upon UNVERIFIABLE blocks until verified or owner-accepted) and the five-lens count; appended 'Clean critic input' block unchanged"
+        "Owner-authorized (T48 B2 release A, 2026-12-12): fifth lens Claims (claim ledger TRUE/FALSE/UNVERIFIABLE with file:line; relied-upon FALSE blocks, relied-upon UNVERIFIABLE blocks until verified or owner-accepted) and the five-lens count; appended 'Clean critic input' block unchanged",
+        "Owner-authorized owner request and promises: Stress-test promise routes and recheck every completed batch; preserve the appended critic-input block."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/plan-critique/SKILL.md"
@@ -4083,7 +4086,7 @@
       "source": "~/.agents/ai-factory/feature-lifecycle.md",
       "destination": "ai-factory/feature-lifecycle.md",
       "source_sha256": "c01ea920e05f3eb03357d024f3499ec728b4866ba11ddafb0cc8cdaeec3bfd06",
-      "sha256": "f94cd7b2c8a827565fdaa6428b9800729d0a1169486ff0ceb789adc99c919222",
+      "sha256": "594f12dc0c89e0b3e313e361f88ecc06376602174441cf7bea46a055a11af739",
       "source_mode": "0o644",
       "transformations": [
         "home path and machine identifiers normalized",
@@ -4104,7 +4107,8 @@
         "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained.",
         "Owner-authorized (T48 B2 release A, 2026-12-12): lens count updated to five (Claims lens)",
         "Owner-authorized (T48 B2 release B, 2026-12-12): six role ids (orchestrator, author, reviewer, coder, helper, mechanical) replace the three-role names",
-        "Owner-authorized documentation validation: link to the canonical task readiness rules."
+        "Owner-authorized documentation validation: link to the canonical task readiness rules.",
+        "Owner-authorized owner request and promises: Link the owner request from the planning entry."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/feature-lifecycle.md"
@@ -4300,7 +4304,7 @@
       "source": "~/.agents/ai-factory/review-handoff.md",
       "destination": "ai-factory/review-handoff.md",
       "source_sha256": "d8dd6d8fbabac2e80f02a4525af328a6711b448ad756eee318af1b12fc5d8a6c",
-      "sha256": "a9c6a8a12104ddaa173cc1e1423d37a446a2f1a5e585058753d784721ab19484",
+      "sha256": "acc0bb44cfdd26cd96960c6d48c8a6096839f78c1c249b116c6383c386992acb",
       "source_mode": "0o644",
       "transformations": [
         "0.4 layout relocation: package links/test imports updated; see layout migration map",
@@ -4314,7 +4318,8 @@
         "Owner-authorized (T48 B2 release A, 2026-12-12): reviewer contract: fix round by a fresh writer from a fix brief, one automatic round then owner arbitration, success-criteria commands rerun verbatim, accepted journaled deviations carried forward, model and effort in the verdict; ADR drafts checked in final review; lens count five",
         "Owner-authorized (T48 B2 release B, 2026-12-12): scan of changed rule and ADR documents against neighbours; existing-ADR list from mapped paths",
         "Owner-authorized documentation validation: require a report-only corpus scan for applicable rule-document changes.",
-        "Owner-authorized T48 B4 follow-up: enable the orphan check only when a reviewer supplies an explicit index."
+        "Owner-authorized T48 B4 follow-up: enable the orphan check only when a reviewer supplies an explicit index.",
+        "Owner-authorized owner request and promises: Pin request and agreed promise routes and check each pair on initial review and completed fixes."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/review-handoff.md"

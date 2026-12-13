@@ -17,6 +17,7 @@ Ask this before the main flow:
 - **Repository not wired for the pipeline yet** → **`/repo-bootstrap`** (standards manifest, briefing, artifacts home, gates). Tracker and labels for the flow below → **`/setup-matt-pocock-skills`** (see Precondition).
 - **Unfamiliar repository, or a substantial feature is about to be planned** → **`/cto-research`** builds the sourced briefing first. **Nothing queued, or several directions compete** → **`/cto-agenda`** picks the next move.
 - **Above the manifest's pipeline threshold** (new subsystem, new slice, public API or cross-cutting change) → **`/spec-flow`**. It runs spec → gate → plan → gate → tasks → implement → verify, delegating to `/grilling`, `/acceptance-spec`, `/plan-critique`, `/plan-defense`, `/tdd`, `/code-review` and `/ship-report`. Do not run the main flow alongside it.
+- At planning entry, capture the [owner request and promises](../../../ai-factory/owner-request.md) in the current task record or spec.
 - **Below the threshold, or no manifest** → the main flow below.
 
 ## The main flow: idea → ship

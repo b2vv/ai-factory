@@ -27,6 +27,8 @@ Below the threshold the cycle does not activate: use a lightweight inline plan; 
 
 ## 1. Setup
 
+Record the request section before writing the spec. Follow [owner request and promises](../../../ai-factory/owner-request.md), including the full-route request reader, and link the section’s revision from the plan and slices.
+
 1. Branch and PR target follow the manifest's `## Branches and PRs` (manifest section heading).
 2. Artifacts home follows `## Artifacts` (manifest section heading): `spec.md`, `plan.md`, `tasks.md` go here.
 3. **Live note** — plan immediately, decisions incrementally (flush early and often). The persistence channel
@@ -74,6 +76,8 @@ The plan verdict comes from **someone other than its author** — a fresh subage
 ([model roles](../../../rules/multi-model-roles.md) §3). A red gate blocks progression to tasks.
 
 ## 6. tasks → `tasks.md` + `work/`
+
+Dependent slicing waits for the sourced settlement of every applicable owner’s call.
 
 Each task: **atomic**, with explicit files, **verifiable** (a “done” criterion exists),
 in dependency order, referencing the acceptance-table rows it covers.

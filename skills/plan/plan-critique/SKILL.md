@@ -17,6 +17,8 @@ the rest. Each reading checks one kind of defect.
 
 Input: the plan file (`plan.md`, `spec.md`, task). Add the context without which the lenses are blind:
 repository briefing (`cto-research`), repository standards, existing mechanisms the plan could reuse.
+Add the pinned [owner request](../../../ai-factory/owner-request.md) and agreed promise × route table,
+with entry-point evidence and realistic examples.
 
 
 ## 2. Run five lenses in parallel
@@ -33,6 +35,8 @@ the other lenses' conclusions. (When the user enabled orchestration, use the sam
 | **Unnecessary complexity** | the same result with fewer moves: a new mechanism where one exists (reuse-first), a layer without a second client, configuration for a single case |
 | **Edge cases** | empty / boundary / duplicate data, repeated and concurrent invocation, dependency failure, partial application midway through a step |
 | **Claims** | every factual claim the plan makes about code, files, behavior or existing mechanisms. Read across the repository as needed and return a claim ledger with `TRUE`, `FALSE` or `UNVERIFIABLE` and `file:line` evidence per claim. For `UNVERIFIABLE`, cite the closest checked source or the plan line and name the missing evidence. |
+
+The Logical gaps and Edge cases lenses apply this check. Compare the pinned request and the plan with actual entry points and the author’s route evidence. Try to break every promise on each applicable route using the supplied examples. An omitted route or a broken or unshown promise is a `decision` finding.
 
 A relied-upon `FALSE` claim is blocking. A relied-upon `UNVERIFIABLE` claim is blocking until verified or accepted by the owner.
 
@@ -105,6 +109,10 @@ The skill is complete when **all** of the following hold:
 A plan edit that changes a decision (a material change in the
 [pre-code checkpoint](../../../ai-factory/pre-code-checkpoint.md) sense) owes a fresh critique of the affected scope.
 A wording or completeness fix made after a round does not.
+
+Re-check every agreed promise × route pair after each completed fix batch, including the terminal batch. Use the assigned independent checker or a recorded author check when independent review is justifiably N/A. Give each pair a result and record the results before stopping or rebinding. Keep the gate unresolved: a required check without a checker stays open. This check does not start a fresh full critique or change which edits earn one.
+
+For an unfinished batch, all pairs stay pending on a partial return. Use the working file for one bounded retry in a fresh context. If it finishes, re-check the completed batch; if still incomplete, block for the owner. Independent rechecks use completed deltas.
 
 - **No scenario, no finding.** A finding that cannot name inputs or steps leading to a wrong outcome or an extra cost is dropped, not
   softened into a non-blocking one.

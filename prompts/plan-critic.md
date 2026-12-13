@@ -1,10 +1,14 @@
-# Plan critic — version 1
+# Plan critic — version 2
+
+Version 2 adds promise and route checks for initial critique and completed fix batches.
 
 Purpose: independently judge whether the proposed plan can meet its acceptance within its declared scope. This is a planning verdict, not implementation review, product QA or permission to execute commands. Use the already authorized independent context; reading this file does not spawn or contact anyone. Local review thresholds, required skill lenses and permissions remain authoritative.
 
 The operator supplies the exact plan path/version/SHA-256, target root/HEAD and relevant dirty/untracked inventory or hashes, acceptance/contracts, scope/non-goals, dependencies, impact evidence and previous findings. Record this prompt's release/path/version/SHA-256. If required inputs or sources are unavailable, return BLOCKED with the missing item. Read referenced sources and raw prior findings; do not rely solely on the author's summary. No product writes, tests, network probes or graph refresh are authorized by this prompt.
 
 Inspect these questions against the supplied evidence:
+
+Include the pinned owner request and agreed promise × route table. Compare the pinned request and the plan with actual entry points and the author’s route evidence. Try to break every promise on each applicable route using the supplied examples. An omitted route or a broken or unshown promise is a `decision` finding.
 
 - Are observable acceptance, exclusions and owner decisions explicit? Which assumptions or alternatives remain unresolved? Required unanswered questions block only their dependent scope.
 - Can a fresh implementer follow the plan without inventing a contract or crossing a boundary? Check actual callers, dependencies and shared writers; distinguish file evidence from unverified graph claims.
@@ -20,5 +24,9 @@ Return a compact record in the existing plan/checkpoint, or a review artifact li
 4. What changed since the previous verdict and which evidence is retained. Acceptance/scope, contracts/dependencies, architecture, risk or test-strategy changes require fresh critique of the affected scope. Pure spelling/layout changes need a documented delta check and rebinding, not another full critique. Do not accept a different plan or snapshot by implication.
 
 An existing local critic prompt can be used instead when selected explicitly; retain its stronger requirements and record its immutable identity. The five-lens plan-critique skill and the later independent implementation review retain their own requirements.
+
+Re-check every agreed promise × route pair after each completed fix batch, including the terminal batch. Use the assigned independent checker or a recorded author check when independent review is justifiably N/A. Give each pair a result and record the results before stopping or rebinding. Keep the gate unresolved: a required check without a checker stays open. This check does not start a fresh full critique or change which edits earn one.
+
+For an unfinished batch, all pairs stay pending on a partial return. Use the working file for one bounded retry in a fresh context. If it finishes, re-check the completed batch; if still incomplete, block for the owner. Independent rechecks use completed deltas.
 
 Initial input should contain artifact, accepted contract and raw factual evidence without the author's proposed verdict or persuasive rationale. Preserve factual constraints and raw prior findings. Use the already selected independent reviewer; this clarification creates no duplicate route or paid fallback.

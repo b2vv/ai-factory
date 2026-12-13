@@ -3,9 +3,21 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+PLAN_CRITIC_VERSION = '2'
+
+
+def prompt_heading_version(path):
+    heading = path.read_text(encoding='utf-8').splitlines()[0]
+    match = re.fullmatch(r'# Plan critic — version ([0-9]+)', heading)
+    if match is None:
+        raise AssertionError(f'Invalid plan critic heading: {heading!r}')
+    return match[1]
+
+
 spec = importlib.util.spec_from_file_location('precode', ROOT/'runtime/checkpoint/precode.py')
 p = importlib.util.module_from_spec(spec); spec.loader.exec_module(p)
 
@@ -13,7 +25,7 @@ class CritiqueTests(unittest.TestCase):
     def setUp(self):
         self.r = json.loads((ROOT/'examples/checkpoint/record.json').read_text())
         self.c = json.loads((ROOT/'examples/checkpoint/snapshot.json').read_text())
-        self.prompt = {'path':'prompts/plan-critic.md','version':'1','sha256':hashlib.sha256((ROOT/'prompts/plan-critic.md').read_bytes()).hexdigest()}
+        self.prompt = {'path':'prompts/plan-critic.md','version':PLAN_CRITIC_VERSION,'sha256':hashlib.sha256((ROOT/'prompts/plan-critic.md').read_bytes()).hexdigest()}
         self.c['review_prompt'] = copy.deepcopy(self.prompt)
         self.r.update(mode='full', plan_review={'required':True,'status':'ACCEPTED','stage':'plan','author':'author-session','route':'existing-session','reference':'critic-session','evidence':'synthetic verdict fixture','defense':['synthetic defense fixture'],'plan':copy.deepcopy(self.r['plan']),'snapshot':copy.deepcopy(self.r['snapshot']),'prompt':self.prompt,'findings':[]})
     def status(self):
@@ -25,7 +37,18 @@ class CritiqueTests(unittest.TestCase):
     def carry(self,before):
         self.r['plan_review']['carry_forward']={'before':before,'target_plan':copy.deepcopy(self.r['plan']),'target_snapshot':copy.deepcopy(self.r['snapshot']),'owner':'operator','reason':'Compared exact delta, unchanged decisions','evidence':['synthetic before-after delta, not actual acceptance']}
     def test_exact_plan_snapshot_prompt_binding(self):
+        self.assertEqual(self.prompt['version'], prompt_heading_version(ROOT / self.prompt['path']))
         self.assertEqual(self.status(),'READY')
+    def test_prompt_version_matches_heading_and_records_reason(self):
+        prompt = (ROOT / self.prompt['path']).read_text().splitlines()
+        self.assertEqual(prompt_heading_version(ROOT / self.prompt['path']), PLAN_CRITIC_VERSION)
+        self.assertIn(
+            'Version 2 adds promise and route checks for initial critique and completed fix batches.',
+            prompt,
+        )
+    def test_changed_prompt_version_alone_blocks(self):
+        self.c['review_prompt']['version'] = str(int(PLAN_CRITIC_VERSION) + 1)
+        self.assertEqual(self.status(), 'BLOCKED')
     def test_missing_or_stale_plan_identity_blocks(self):
         for value in (None,{}, {'version':'v2','sha256':'b'*64}):
             self.c['plan']=value;self.assertEqual(self.status(),'BLOCKED')

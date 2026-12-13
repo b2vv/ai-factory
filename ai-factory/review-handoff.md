@@ -17,6 +17,7 @@ Minimal self-contained package in the existing evidence location:
 - task ID, author session ID, selected route/owner/reviewer reference and transfer status `prepared/sent/acknowledged/verdict_received` in the primary record;
 - exact repo/root, branch, resolved base commit, HEAD; explicit file scope with tracked dirty and relevant untracked files, SHA-256 of current and baseline bytes, exact diff;
 - acceptance and relevant contracts: exact path + SHA-256 + snapshot copy of the required document (or a self-contained excerpt with provenance), not just the author's paraphrase;
+- the pinned request section and its revision plus the agreed promise × route table, linked from the existing acceptance package; carry over acceptance IDs and evidence references;
 - evidence: command/scenario, exit code, PASS/FAIL/BLOCKED/NOT_TESTED/N/A, scope/revision, raw artifact/hash, limitation; an unrun check does not become PASS;
 - constraints, non-goals, permissions, resource limits, unresolved decisions, next owner.
 
@@ -64,6 +65,10 @@ DONE is blocked by any unresolved applicable required check or required independ
 
 ## Reviewer contract
 
+Apply the [owner request](owner-request.md) and [checkpoint](pre-code-checkpoint.md) contract with any critic, including a selected local prompt. Reconcile the requested surfaces and promises with actual entry points and the author’s search evidence. Each applicable pair has a concrete input, observable result and break attempt or existing check ID. Try to break each applicable promise × route pair using its supplied example. An omitted route is a `decision` finding. A broken or unshown promise is also a `decision` finding.
+
+Compare the current table with the agreed table on initial review and after each completed fix batch. A dropped or narrowed pair requires a sourced owner scope change. Record a result for each pair and cite any reused evidence against the current snapshot. Any missing evidence keeps the verdict open.
+
 The reviewer works independently: reads pinned acceptance/contracts, diff and source snapshots, verifies the live root/snapshot before and after review, assesses scope sufficiency and relevant untracked files. The author's summary is navigation only. Read-only by default: no source/config/index changes. A locally authorized review artifact may be written only in the designated evidence location. A need for a test does not authorize reset/seed/install or shared-environment access; first agree the operation, owner, slot and side effects. Distinguish the reviewer's own checks from accepted pinned raw author evidence.
 
 The reviewer reruns the plan's success-criteria commands verbatim. Record any command that cannot run as BLOCKED with the reason. Carry forward an accepted, journaled deviation at delivery.
@@ -75,6 +80,10 @@ Each finding: `file:line`, specific consequence, evidence/reproduction or verifi
 A changes-needed verdict ends with a self-contained fix brief. Give the location, expected result and proving check for every blocking finding. A fresh writer in a separate context applies the brief and records a fix or rejection with a reason for each non-blocking finding. Use the authorized independent route for a fresh review of the complete delta.
 
 Run one automatic fix round under current authorization. The owner arbitrates remaining findings after that round. A writer who fails to return or leaves the brief partly applied does not consume the round. Allow one bounded retry in a fresh context using the writer's working file. If the delta is still incomplete, record the block for the owner. Re-review starts only once the delta is complete.
+
+For an unfinished batch, all pairs stay pending on a partial return. Use the working file for one bounded retry in a fresh context. If it finishes, re-check the completed batch; if still incomplete, block for the owner. Independent rechecks use completed deltas.
+
+Re-check every agreed promise × route pair after each completed fix batch, including the terminal batch. Use the assigned independent checker or a recorded author check when independent review is justifiably N/A. Give each pair a result and record the results before stopping or rebinding. Keep the gate unresolved: a required check without a checker stays open. This check does not start a fresh full critique or change which edits earn one.
 
 ## Final-review coverage and ADR decisions
 
@@ -162,6 +171,8 @@ without creating a parallel review ledger. Required unresolved checks block DONE
 optional out-of-scope boundaries remain named exclusions, not fabricated failures.
 
 ## Changes after review
+
+Apply the [fix-round promise check](#fix-round) to each completed batch before rebinding the verdict.
 
 PASS applies only to the reviewed snapshot/scope. After fixes, prepare a final delta against the reviewed snapshot; the reviewer determines affected criteria/checks and gives a verdict on the final package ID. Unchanged evidence may be explicitly accepted if inputs have not changed. Do not repeat the entire gate for an irrelevant edit unless the local contract requires it. Do not carry an old PASS over to changed acceptance/diff/untracked files. A base/HEAD change requires provenance verification, not automatically repeating all tests. The reviewer separately confirms expanded/narrowed scope; new relevant files must be included.
 

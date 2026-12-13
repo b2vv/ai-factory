@@ -106,6 +106,7 @@ Run the selected skill with its own gates, not just its name in the journal. `ct
 ### 3. Spec and plan
 
 - **Input / when:** acceptance and evidence; full route or a local requirement. Small uses a compact plan in the current artifact.
+- Start with the [owner request and promises](owner-request.md) in the primary record and link its revision from the plan.
 - **Skills:** [spec-flow](../skills/deliver/spec-flow/SKILL.md) — `$spec-flow` / `/spec-flow`, only as the selected orchestrator. It delegates acceptance-spec, [plan-critique](../skills/plan/plan-critique/SKILL.md) — `$plan-critique` / `/plan-critique`, [plan-defense](../skills/plan/plan-defense/SKILL.md) — `$plan-defense` / `/plan-defense`. Add individual lenses to the local process as needed.
 - **Owner:** Coder/local plan owner; independent reviewer gives the gate verdict.
 - **Result:** what/why, tasks with files, dependencies and acceptance IDs, checks, side effects, migration/rollback or justified N/A.

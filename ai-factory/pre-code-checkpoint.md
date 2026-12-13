@@ -8,7 +8,7 @@ locations, outside the rule roles and repository.
 
 | Required content | Evidence in the existing record |
 |---|---|
-| Scope and acceptance | Source/acceptance IDs, observable outcome, non-goals; unknown requirements are not inferred from existing code |
+| Scope and acceptance | [Owner request](owner-request.md) revision, existing acceptance row IDs and checkpoint evidence, observable outcome and non-goals. List use routes from actual entry points with search evidence and reconcile them with the requested surfaces and promises. For each applicable promise × route pair in a full or compact plan, explain how the promise holds and give a realistic example outside the kit's own happy path with concrete input, observable result and break attempt or an existing check ID. Unknown requirements are not inferred from existing code. |
 | Proportional grilling | Gaps, assumptions, alternatives, questions and answers/decisions with their source; explicitly distinguish owner decisions from author inference. For an obvious small fix, explain briefly why no further question is needed |
 | Dependencies and writers | [Task branch ownership](workflow.md#task-branches): main repository root, branch/base, one active writer; stop on foreign/unknown WIP, no implicit worktree/clone. Required predecessor outputs and current readiness; shared files/resources, owner and order/slot when needed. A batch's approval is not evidence that a predecessor is done |
 | Scoped impact | Checked entrypoints/callers/contracts and tests, concrete file:line or search/query evidence, coverage limits; root/HEAD and relevant dirty/untracked fingerprint |
@@ -17,11 +17,19 @@ locations, outside the rule roles and repository.
 
 **Tools are conditional; impact evidence is not.** Use a suitable available tool (CRG, ttsc or another authorized source) when it helps. Graphify is optional; never run all graph tools ritually. Before relying on graph results, verify root/revision, scope hashes, coverage and relevant untracked inputs; stale, unknown or null impact is not proof of safety. If unavailable, stale, disproportionate or unauthorized, use direct file/search analysis and state the reason, concrete checked callers/contracts and search limits. An empty caller result needs bounded search evidence, not just “none.” No implicit graph refresh, derived database migration or paid probe.
 
-**Small:** the same content may fit a few sentences in one record. A sound local scope reason can make additional grilling/plan lenses N/A; existing stronger gates remain. Do not add four documents or invent questions to fill a template. **Resume:** cite the existing checkpoint, compare current scope/HEAD/dirty inputs, and revalidate affected questions/dependencies/impact/gates; preserve explicitly unaffected evidence. An unchanged finished handoff does not reopen work. Do not invent historical grilling or backfill PASS into old tasks.
+**Small:** the same content may fit a few sentences in one record. For small work, keep the request in a few lines in this record and record `reader: N/A` with the reason. A compact plan can keep its pairs inline. A sound local scope reason can make additional grilling/plan lenses N/A; existing stronger gates remain. Do not add four documents or invent questions to fill a template. **Resume:** cite the existing checkpoint, compare current scope/HEAD/dirty inputs, and revalidate affected questions/dependencies/impact/gates; preserve explicitly unaffected evidence. An unchanged finished handoff does not reopen work. Do not invent historical grilling or backfill PASS into old tasks.
 
 The selected skill retains its contract: [grilling](../skills/plan/grilling/SKILL.md), [plan-critique](../skills/plan/plan-critique/SKILL.md), [plan-defense](../skills/plan/plan-defense/SKILL.md). A claim of `plan-critique` completion requires its five independent lenses; one author self-check is not that PASS. Use the currently authorized independent route; no implicit new reviewer, duplicate session or contact. Exact-file reading is an instruction fallback, not proof of native invocation. If a required independent gate is unavailable, mark that dependent scope BLOCKED. Local contracts can be stronger; this checkpoint does not waive queue grilling, human QA or product gates.
 
 ## Bind critique to the plan, not to the conversation
+
+Give the selected critic the pinned request, agreed pairs and route evidence. For every applicable
+promise × route pair, the selected critic, including one using a local prompt, tries to break the
+promise using its supplied example. An omitted route or a broken or unshown promise is a `decision` finding.
+Apply the [review handoff](review-handoff.md#fix-round) completion rule to plan fixes, including
+the final batch. A recorded author check when independent review is justifiably N/A still covers all pairs.
+During writing, all pairs stay pending on a partial return. Resume once from the working file
+with one bounded retry; if still incomplete, block for the owner.
 
 The [whole-design-to-slice route](feature-lifecycle.md#whole-design-bounded-slices-one-acceptance) binds the current design/roadmap pointer, selected slice, predecessor outputs and exclusions to this checkpoint. A cold-plan check reads the pinned plan and referenced evidence, not hidden author conversation. It supplements the selected independent planning gate; it does not replace its required lenses.
 

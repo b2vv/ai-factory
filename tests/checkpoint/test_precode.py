@@ -5,6 +5,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from test_critique import PLAN_CRITIC_VERSION, prompt_heading_version
+
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('precode', ROOT / 'runtime/checkpoint/precode.py')
 p = importlib.util.module_from_spec(spec)
@@ -60,7 +62,8 @@ class CheckpointTests(unittest.TestCase):
         self.record.update(mode='full',plan_review={'required':True,'status':'ACCEPTED','evidence':'plan.md#verdict','route':'existing-session','reference':'author','author':'author','defense':['plan.md#defense']})
         self.assertEqual(self.status(), 'BLOCKED')
         self.record['plan_review']['reference'] = 'independent-session'
-        prompt = {'path':'prompts/plan-critic.md','version':'1','sha256':__import__('hashlib').sha256((ROOT/'prompts/plan-critic.md').read_bytes()).hexdigest()}
+        prompt = {'path':'prompts/plan-critic.md','version':PLAN_CRITIC_VERSION,'sha256':__import__('hashlib').sha256((ROOT/'prompts/plan-critic.md').read_bytes()).hexdigest()}
+        self.assertEqual(prompt['version'], prompt_heading_version(ROOT / prompt['path']))
         self.current['review_prompt'] = prompt
         self.record['plan_review'].update(stage='plan', plan=copy.deepcopy(self.record['plan']), snapshot=copy.deepcopy(self.record['snapshot']), prompt=prompt, findings=[])
         self.assertEqual(self.status(), 'READY')
