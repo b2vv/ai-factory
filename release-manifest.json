@@ -610,7 +610,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "9328aab9f21d3a6e6dada4535d74b9f675b1d204eb809fcd28d6192142a23ad8",
+      "sha256": "0d291e4b6329fb6599dd9c0ab05ff480f82cdef0ac516684144fd5e738f84688",
       "component": "core"
     },
     {
@@ -3310,7 +3310,7 @@
     },
     {
       "path": "skills/deliver/triage/SKILL.md",
-      "sha256": "cad353ba7050f8a0a3a5a915a0f56362a8caacbedc7b3601c34ab6f029c9a29a",
+      "sha256": "af6e51e99de1c62c7311f4d169793839b3b26ef9d0a243e437e41d241097086d",
       "component": "skills"
     },
     {
@@ -3475,7 +3475,7 @@
     },
     {
       "path": "skills/plan/ask-factory/SKILL.md",
-      "sha256": "b28be1762f8385a2108de12a2ba7204ccc34d248c61b50ea28b3a94d5e8628d5",
+      "sha256": "5f9816507840c72ef8132c6183a09e428d7ce65812f5e04386a003b2f1cfafe3",
       "component": "skills"
     },
     {
@@ -3515,12 +3515,12 @@
     },
     {
       "path": "skills/plan/grilling/SKILL.md",
-      "sha256": "f4e662f1042b586b8896032ead7ff8a60d17d9a809df4ff598d41ae2efe4597f",
+      "sha256": "00f1688dd29d94a5a4f4194a50f2dcf5b79c85b39e6df60f6d55a00894911ae8",
       "component": "skills"
     },
     {
       "path": "skills/plan/grilling/agents/openai.yaml",
-      "sha256": "1411d7df7d99b7e621a1ff8283c8133cc2464be63d064e52d8ce169c6800ee9b",
+      "sha256": "cf29b9a8dbf35a58a908a6ca4f64dcd86c2b2130291eee0a78b9f706b138825b",
       "component": "skills"
     },
     {
@@ -4651,6 +4651,11 @@
     {
       "path": "tests/collection/test_task_archive_workflow.py",
       "sha256": "3e50962cf1aea1c07deefcf88ea2669ad7775dcc022e7d77e4c6e299756caadc",
+      "component": "core"
+    },
+    {
+      "path": "tests/collection/test_grilling_one_question.py",
+      "sha256": "1278d0443b2566b834b18724061117584bd2abfadd04dc9e794ac0c47b1dd929",
       "component": "core"
     },
     {

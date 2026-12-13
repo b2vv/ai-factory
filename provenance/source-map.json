@@ -1459,13 +1459,14 @@
       "source": "~/.agents/skills/deliver/triage/SKILL.md",
       "destination": "skills/deliver/triage/SKILL.md",
       "source_sha256": "8b4069926b2895ebda1065b4174dbbc605338ad627fc99da31ba1b2f3c67a06e",
-      "sha256": "cad353ba7050f8a0a3a5a915a0f56362a8caacbedc7b3601c34ab6f029c9a29a",
+      "sha256": "af6e51e99de1c62c7311f4d169793839b3b26ef9d0a243e437e41d241097086d",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
         "Inherited WIP adaptation reviewed under current user-authorized takeover; historical date/authorship unverified. Portable anti-pattern/process guidance; immutable source identity preserved.",
         "Inherited historical attribution remains unverified; reviewed current takeover qualifies the portable adaptation.",
-        "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained."
+        "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
+        "Owner-authorized (T48 B3, 2026-12-13): grilling asks one highest-leverage frontier question per turn with a frontier tail line; look-ups for the whole frontier at once; dependents reworded."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/deliver/triage/SKILL.md"
@@ -1823,7 +1824,7 @@
       "source": "~/.agents/skills/plan/ask-matt/SKILL.md",
       "destination": "skills/plan/ask-factory/SKILL.md",
       "source_sha256": "3322c8a6efca04a193a933093c7d7d0c2a802b1b87edd73b2a70212846aa48c0",
-      "sha256": "b28be1762f8385a2108de12a2ba7204ccc34d248c61b50ea28b3a94d5e8628d5",
+      "sha256": "5f9816507840c72ef8132c6183a09e428d7ce65812f5e04386a003b2f1cfafe3",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -1831,7 +1832,8 @@
         "Inherited historical attribution remains unverified; reviewed current takeover qualifies the portable adaptation.",
         "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
         "Owner-authorized rename (T40, 2026-11-29): ask-matt -> ask-factory; router names every non-synced kit skill (adversarial review, repository setup and git, ponytail companions, CRG skills by name, utilities); upstream author title and external glossary link replaced by a plain definition; routing paths unchanged; upstream source identity retained.",
-        "Owner-authorized (T48 B2 release A, 2026-12-12): lens count updated to five (Claims lens)"
+        "Owner-authorized (T48 B2 release A, 2026-12-12): lens count updated to five (Claims lens)",
+        "Owner-authorized (T48 B3, 2026-12-13): grilling asks one highest-leverage frontier question per turn with a frontier tail line; look-ups for the whole frontier at once; dependents reworded."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/ask-matt/SKILL.md"
@@ -1926,10 +1928,11 @@
       "source": "~/.agents/skills/plan/grilling/SKILL.md",
       "destination": "skills/plan/grilling/SKILL.md",
       "source_sha256": "d5e2b6efa11cb7fabc5e170ff70a0f6052a29b29f25e4550ba2f4a905b375ed5",
-      "sha256": "f4e662f1042b586b8896032ead7ff8a60d17d9a809df4ff598d41ae2efe4597f",
+      "sha256": "00f1688dd29d94a5a4f4194a50f2dcf5b79c85b39e6df60f6d55a00894911ae8",
       "source_mode": "0o644",
       "transformations": [
-        "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes."
+        "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
+        "Owner-authorized (T48 B3, 2026-12-13): grilling asks one highest-leverage frontier question per turn with a frontier tail line; look-ups for the whole frontier at once; dependents reworded."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/grilling/SKILL.md"
@@ -1938,9 +1941,11 @@
       "source": "~/.agents/skills/plan/grilling/agents/openai.yaml",
       "destination": "skills/plan/grilling/agents/openai.yaml",
       "source_sha256": "1411d7df7d99b7e621a1ff8283c8133cc2464be63d064e52d8ce169c6800ee9b",
-      "sha256": "1411d7df7d99b7e621a1ff8283c8133cc2464be63d064e52d8ce169c6800ee9b",
+      "sha256": "cf29b9a8dbf35a58a908a6ca4f64dcd86c2b2130291eee0a78b9f706b138825b",
       "source_mode": "0o644",
-      "transformations": [],
+      "transformations": [
+        "Owner-authorized (T48 B3, 2026-12-13): grilling asks one highest-leverage frontier question per turn with a frontier tail line; look-ups for the whole frontier at once; dependents reworded."
+      ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/grilling/agents/openai.yaml"
     },
