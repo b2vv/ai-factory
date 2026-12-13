@@ -265,7 +265,22 @@
     },
     {
       "path": "ai-factory/workflow.md",
-      "sha256": "2ac63c8a4a1c9e48f6edb04c8b10bd97b1627f522db44a8ad50822301c9f78a5",
+      "sha256": "658409860495266775e1e92d96e0a601a848ba05e68e0b9134d010ec70ec838b",
+      "component": "core"
+    },
+    {
+      "path": "docs/adr/0001-scratch-for-temporary-files.md",
+      "sha256": "35a15d6078b90d6ef566803ed23369d7e060f1c91486038896582a29d6959447",
+      "component": "core"
+    },
+    {
+      "path": "docs/adr/0002-model-routing-by-role.md",
+      "sha256": "961fce5cd860f57c0733cc746c379a939773d8510962628a63be5a518c0a0315",
+      "component": "core"
+    },
+    {
+      "path": "docs/adr/0003-project-rule-roles.md",
+      "sha256": "6105a708f0cddd2e98193d21b1b03fc6dd06baac3e4b496d88bcf8e8fce22c30",
       "component": "core"
     },
     {
@@ -306,7 +321,7 @@
     {
       "path": "docs/managed-kit-connections.md",
       "component": "core",
-      "sha256": "e1a847b5b553bf7c465f3af5335fcbf958d4e8b663f5b6b7c6ceeb11d886af2f"
+      "sha256": "89af58166b61fc32f8c1743cd6c0b2212c9ff2919771404f2af1988e99cde057"
     },
     {
       "path": "docs/managed-native-handoff.md",
@@ -590,7 +605,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "3765e532c20e432010d2d9db19052fbf007c68924eaa2ae9a44bddd2a1be609b",
+      "sha256": "601251bd8ebf7e3bd9fb1dbb215a78bc534154eaaf35e21347a597533629bb85",
       "component": "core"
     },
     {
@@ -625,7 +640,7 @@
     },
     {
       "path": "rules/repo-standards-manifest.md",
-      "sha256": "e621f559373b5575840c96999b9c58ad55de4a7ad7e8285d2214269133c6ef12",
+      "sha256": "d785bb74006a4c7ed3e8852e6a09a95f3f8e0156ed3af7000143bbc6f3d43236",
       "component": "core"
     },
     {
@@ -3255,7 +3270,7 @@
     },
     {
       "path": "skills/deliver/spec-flow/SKILL.md",
-      "sha256": "15ce5b06fd1ec07f3a8ef7b384c04db3f5e2c14ddcf1c83bba058bf6d4ee3442",
+      "sha256": "26095e8c71dd0ccdd46681fe058af8a20d75b2997b8e529a4608602b929f74dd",
       "component": "skills"
     },
     {
@@ -3270,7 +3285,7 @@
     },
     {
       "path": "skills/deliver/to-tickets/SKILL.md",
-      "sha256": "a7564b4c3fc0347d810b9be601625ed26febf20e95613159d0a3300fedb1faeb",
+      "sha256": "c48851fab1b7fc97e5d130364a2d8110e593daa2a36af25c7fc4f7a4e31badee",
       "component": "skills"
     },
     {
@@ -4410,7 +4425,7 @@
     },
     {
       "path": "skills/utils/repo-bootstrap/SKILL.md",
-      "sha256": "0d3c736108f045df9c3c13eeadd7f6a4d2a5dcb8e45d836dd934dd4f4268c47d",
+      "sha256": "929a79965438f8bf1c6a8ec961c44f2d9491b7d40d66b02c4954a879e1ab2470",
       "component": "skills"
     },
     {
@@ -4450,7 +4465,7 @@
     },
     {
       "path": "skills/utils/setup-matt-pocock-skills/issue-tracker-local.md",
-      "sha256": "5c7dfc9829221214b15430895387b1e4a5ad2bca8942c645c00f944f3603c5e0",
+      "sha256": "08b3b933707af0b2d51d149445421ae96a82504dfc24f4cdc1892e2991711893",
       "component": "skills"
     },
     {
@@ -4629,6 +4644,11 @@
       "sha256": "e1dee8dc76a468cb1692eef99eafc32ee2b27704cbdb057ca41d508ee22b0a49"
     },
     {
+      "path": "tests/collection/test_task_archive_workflow.py",
+      "sha256": "3e50962cf1aea1c07deefcf88ea2669ad7775dcc022e7d77e4c6e299756caadc",
+      "component": "core"
+    },
+    {
       "path": "tests/connect-capture/test_connect_capture.py",
       "component": "core",
       "sha256": "b0b1894f6e6548a679d4fb591b4843921a4883fd99aa0e03ca9e5a51677c0c84"
@@ -4650,7 +4670,7 @@
     },
     {
       "path": "tests/connect/test_connect_project.py",
-      "sha256": "7958ca609e6d46615097023d852852df95b1fb24c60af4a50d3e395772ee46d9",
+      "sha256": "de519a0c43dc702e85aa663929d379816bed897c527b115a7b1464fa7365a901",
       "component": "core"
     },
     {
@@ -4771,6 +4791,11 @@
     {
       "path": "tests/projects/test_projects_obsidian.py",
       "sha256": "4a96cc13edcc1d7a5d71825608ab61b0a6e7e2b5eebfedc59648014d2aa7cd83",
+      "component": "core"
+    },
+    {
+      "path": "tests/projects/test_task_archive.py",
+      "sha256": "2ef54045dd92061972420fd61c70d83a8dd35df893664d0ff77cf92655847dcc",
       "component": "core"
     },
     {
@@ -4950,7 +4975,7 @@
     },
     {
       "path": "tools/connect-project.py",
-      "sha256": "fb52377d39c7f6449bb7e530bab36d692e58e80fbecc3c9e0bc631ecf5224485",
+      "sha256": "bd8bcbf1efc2146b824c749f2487d9303eae9ec666be2cc75962759245ccc41a",
       "component": "core"
     },
     {
@@ -5006,6 +5031,11 @@
     {
       "path": "tools/run_tests.py",
       "sha256": "42752cbbff3e01066ae3d5e248a160a922f86d22df1cab0c8d339290302a4fc1",
+      "component": "core"
+    },
+    {
+      "path": "tools/task_archive.py",
+      "sha256": "73021321948f7b8624716d5915dca08cbecd780032d97ac3f78de55cfb7f7df1",
       "component": "core"
     },
     {

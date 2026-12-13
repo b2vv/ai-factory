@@ -790,7 +790,10 @@ class TaskIndexConnection(unittest.TestCase):
             self.assertTrue(readme.read_text().startswith("# "))
         self.assertIn("Work layout: tasks `work/tasks/`; in progress `work/in-progress/`; "
                       "archive `work/archive/`; tech debt `work/tech-debt/`.", self.block())
-        self.assertIn("moves to the archive as a pointer", self.block())
+        self.assertIn("archive entry holds the outcome, journal, plan and review", self.block())
+        self.assertIn("links that resolve from a fresh clone", self.block())
+        self.assertIn("archived journal, plan and review",
+                      (self.proj / "work/archive/README.md").read_text())
         work_line = next(line for line in self.block().splitlines() if line.startswith("Work layout:"))
         self.assertNotIn("not mapped", work_line)
         before = {p: p.read_bytes() for p in self.proj.rglob("*") if p.is_file()}

@@ -147,7 +147,10 @@ or hook registration. See [task continuation](../ai-factory/task-continuation.md
 
 The connector also records the project's `work/` layout in the managed block: tasks,
 in progress, archive and tech debt, plus the rule that a started task moves to in
-progress and a closed one moves to the archive as a pointer. A project with no `work/`
+progress. A closed task's archive entry holds the outcome, journal, plan and review,
+with links that resolve from a fresh clone. Reconcile old seeded pointer wording with the
+[close step](../ai-factory/workflow.md#close-a-feature-and-archive-its-task-records) when reviewing local instructions.
+Existing archive READMEs are preserved by reconnect. A project with no `work/`
 subdirectories (or only empty ones named after the roles, as a rolled-back connect leaves) gets `work/tasks/`, `work/in-progress/`, `work/archive/` and
 `work/tech-debt/`, each with a short README (project files, mode 0644). A project
 with its own layout is kept: nothing is moved or created beside it, its directories are

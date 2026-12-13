@@ -1,6 +1,7 @@
 # Issue tracker: Local Markdown
 
-Issues and specs for this repo live as markdown files in `.scratch/`.
+Temporary issues and specs for this repo live as Markdown files in `.scratch/`. The
+[close step](../../../ai-factory/workflow.md#close-a-feature-and-archive-its-task-records) owns the durable record.
 
 ## Conventions
 

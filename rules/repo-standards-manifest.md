@@ -102,11 +102,11 @@ not by topic:
 
 Exact directory names differ by repository — the manifest names them explicitly, because the agent must not guess.
 
-Three rules keep this layout working:
+Two rules keep this layout working:
 
-- **Completed work moves to the archive rather than being deleted.** Otherwise the decision trail disappears.
-- **The archive keeps pointers, not copies.** A copy diverges from its original, while a dead pointer is visible
-  to the freshness gate.
+- **Completed work moves to the archive.** Each tracked entry holds the outcome, journal, plan and review,
+  with links to maintained decisions that resolve from a fresh clone. Follow the
+  [close step](../ai-factory/workflow.md#close-a-feature-and-archive-its-task-records).
 - **Debt is not a violation.** The debt directory stays in `## Not a yardstick`: review does not report it
   as a finding.
 

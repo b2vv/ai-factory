@@ -464,8 +464,8 @@ WORK_ROLES = (  # role, label, recognised existing names (the role name itself w
 WORK_README = {
     'tasks': 'Open task records, one Markdown file per task.',
     'in-progress': 'Tasks being worked on. A task that starts moves here from tasks/.',
-    'archive': ('Closed tasks, kept as pointers: what was done, which commit or PR, where the result is. '
-                'A closed task moves here; it is not deleted.'),
+    'archive': ('Closed tasks with the outcome, archived journal, plan and review, '
+                'and links that resolve from a fresh clone.'),
     'tech-debt': 'Known debt and deliberate shortcuts, each with the trigger for revisiting it.',
 }
 WORK_DIR_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,62}')
@@ -609,9 +609,9 @@ def work_lines(layout):
         name = layout['roles'][role]
         parts.append(f"{label} `work/{name}/`" if name else f"{label}: not mapped")
     yield "Work layout: " + "; ".join(parts) + "."
-    yield ("A task that starts moves to in progress; a task that closes moves to the archive as a pointer "
-           "(what was done, which commit or PR, where the result is), never deleted. Other work/ directories "
-           "are the project's own.")
+    yield ("A task that starts moves to in progress. A closed task's archive entry holds the outcome, "
+           "journal, plan and review, with links that resolve from a fresh clone. Follow the kit workflow's "
+           "close step. Other work/ directories are the project's own.")
     if layout['unmapped']:
         yield ("A role that is not mapped has no agreed directory: ask the owner, do not guess "
                "(record the choice with `--work-dir ROLE=DIR`).")

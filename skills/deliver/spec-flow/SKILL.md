@@ -84,8 +84,8 @@ comes from the manifest's `## Artifacts` (manifest section heading). Do two thin
 
 - A task that **starts** changes state explicitly: either moves to an “in progress” directory or gets a status
   in its file if no separate directory exists. Otherwise “started” and “not started” are indistinguishable.
-- A task that **closes** moves to the archive **as a pointer** (what was done, which PR/commit,
-  where the result is) — not a copy or deletion. Deleting a task removes the decision trail.
+- When a feature **closes**, use the mapped archive for the outcome and tracked journal, plan and review.
+  Follow the [close step](../../../ai-factory/workflow.md#close-a-feature-and-archive-its-task-records) before removing scratch files.
 
 If there are more than a few tasks or they run in parallel, maintain a durable ledger
 ([orchestration ledger](../../../rules/subagent-orchestration-ledger.md)).
