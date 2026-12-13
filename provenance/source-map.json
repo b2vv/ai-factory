@@ -1815,7 +1815,7 @@
       "source": "~/.agents/skills/plan/ask-matt/PHASE-BOUNDARIES.md",
       "destination": "skills/plan/ask-factory/PHASE-BOUNDARIES.md",
       "source_sha256": "a8aa20158609ef39e2b308b6ba0660c91066838d07a867202e63a7744a88a3ed",
-      "sha256": "5f919ea14b9d7d9dfb8c7c3fc6abe456f5dfe7c2903076e145a2ff9b784b05b5",
+      "sha256": "957f9f8cd5861e33b696e3bc9c67aa532ed2cd7fc43671fcd17fc5bd3c1586f5",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized rename (T40, 2026-11-29): ask-matt -> ask-factory; router names every non-synced kit skill (adversarial review, repository setup and git, ponytail companions, CRG skills by name, utilities); upstream author title and external glossary link replaced by a plain definition; routing paths unchanged; upstream source identity retained."
@@ -1827,7 +1827,7 @@
       "source": "~/.agents/skills/plan/ask-matt/SKILL.md",
       "destination": "skills/plan/ask-factory/SKILL.md",
       "source_sha256": "3322c8a6efca04a193a933093c7d7d0c2a802b1b87edd73b2a70212846aa48c0",
-      "sha256": "1b4ac5e72b89e9e89415d9e18bf793bc41c79f4939529bf181fd67a0e08d6404",
+      "sha256": "9ed7c91fccc989e4d7e3f0775621ea2a6353dd57fd3ce8c1de4926b3ef5b0596",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -4122,7 +4122,7 @@
       "source": "~/.agents/ai-factory/models.md",
       "destination": "ai-factory/models.md",
       "source_sha256": "c6be2aecf00624d04155b0ecc3fff34501518faa1e771da7850ecee462fc5878",
-      "sha256": "af09db169c4f039f5a7f744b02202a676de2e5e8603f22f23f984ae868ff3290",
+      "sha256": "2a28665787f2da693ecddbf81e473a2ea272c15c71c46fa7709d01dc2ffdbdf1",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4309,7 +4309,7 @@
       "source": "~/.agents/ai-factory/review-handoff.md",
       "destination": "ai-factory/review-handoff.md",
       "source_sha256": "d8dd6d8fbabac2e80f02a4525af328a6711b448ad756eee318af1b12fc5d8a6c",
-      "sha256": "acc0bb44cfdd26cd96960c6d48c8a6096839f78c1c249b116c6383c386992acb",
+      "sha256": "94d3d882929ea780a7231270341cb5387fd91588ab0cdabea5d0df8acee54a50",
       "source_mode": "0o644",
       "transformations": [
         "0.4 layout relocation: package links/test imports updated; see layout migration map",
@@ -4493,7 +4493,7 @@
       "source": "~/.agents/AGENTS.md",
       "destination": "rules/agent-entry.md",
       "source_sha256": "b7dffab20ba9d6cc341173912fe192e4df217023a922299f338b3407b915b4fa",
-      "sha256": "73038724c661207cfdeb283a61c29b032eac96dcc17af43ca2984a6a7e4fbe4b",
+      "sha256": "bde58041f3bdcc0d4cfd2057ae0d5f4c836c01ea671b3f979d19620c1f8c51e0",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",

@@ -30,6 +30,54 @@ choice, not recency. Saved records are context, never new authorization. A fresh
 session still follows [continuation confirmation](review-handoff.md#pending-next-action).
 Compaction of an already active task does not require restarting its lifecycle.
 
+## Checkpoint and reset offer
+
+Only the task coordinator who owns the primary record saves the checkpoint and offers a
+reset. Workers and reviewers report in their assigned files. They leave the primary record
+and the offer to the coordinator.
+
+For an active multi-step task, checkpoint after a stage or commit and before waiting on an
+owner question, confirmation, agent or background run. Update the existing pending-action
+block in place before reporting or waiting. Record the task and stage, what is done, the
+exact next action and its owner, and open questions. Preserve the snapshot, review and
+transfer state, evidence and next check, including the original package identity for
+historical evidence. When waiting on agents or background runs,
+name each pending run in the block and record what to do with its result when it returns.
+If the primary record is missing, stale, conflicting or unwritable, report the gap and
+withhold the offer until the record is reconciled and saved. Use the same primary record
+for recovery.
+
+A reset is optional and initiated by the owner. On a multi-stage task, consider an offer
+when the host reports compaction or summarization, or when a long task reaches a stage
+boundary with substantial work in the next stage. The stage trigger applies without a host
+notice. Make no offer for small or one-step work, or while a step is in progress.
+
+Offer at the first eligible boundary. Work must remain and the next stage or action must
+be able to start from the record alone. Defer while an owner question or confirmation is
+pending, or any agent or run bound to this session is unresolved. A timeout or a partial
+return leaves the wait in place. Record the resolution of each wait before offering.
+Keep the context through ticket creation when the spec or tickets need the reasoning
+from grilling.
+
+After compaction, read the record and verify the current scope. Continue the already
+authorized action without restarting the lifecycle or asking again. If the task was
+waiting, restore that exact wait without asking again, resending or treating silence as
+approval.
+
+Save successfully before offering. Give one short line with the record path and the
+resume phrase. For example, “Saved work/import.md. You can start a fresh session and say
+‘continue work/import.md’.” If both triggers apply at a boundary, give one offer.
+A decline or silence adds no wait or authority. Continue authorized runnable work in
+place. A new stage or a new compaction can make another offer eligible. A commit within
+the same stage alone does not.
+
+After a reset, follow the existing [pending-action confirmation](review-handoff.md#pending-next-action).
+At a fresh startup with no new instruction, stay quiet if unbound. If bound to a valid
+pending action, show the checkpoint and ask “Continue?” once, then wait before executing,
+reviewing or sending. If the owner gives a clear unrelated request, work on it without
+reviving the prior task. If the owner asks only to continue and no pointer is loaded,
+say the task is unidentified and clarify.
+
 ## Reconcile each candidate with the current direction
 
 When recommending or resuming a task, first compare its actual scope with the

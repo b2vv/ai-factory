@@ -56,6 +56,8 @@ Before send, record intent/attempt for the action ID; afterward, record the actu
 
 Resume starts with the specific pending action and verification of the relevant snapshot. Unchanged accepted stages are not repeated; a material delta reopens only affected gates under the local contract. Before compaction/ending the current turn, save the current block. WAITING/BLOCKED permits ending a turn with an honest status and next check, but not declaring the task DONE. DONE is possible only after all applicable local gates and the required final verdict on the final snapshot; if review is N/A, a local rationale is required, not a new waiver.
 
+See [checkpoint and reset offer](task-continuation.md#checkpoint-and-reset-offer).
+
 <a id="delivery-state"></a>
 ## Delivery state and security completion
 

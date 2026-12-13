@@ -225,7 +225,7 @@
     },
     {
       "path": "ai-factory/models.md",
-      "sha256": "af09db169c4f039f5a7f744b02202a676de2e5e8603f22f23f984ae868ff3290",
+      "sha256": "2a28665787f2da693ecddbf81e473a2ea272c15c71c46fa7709d01dc2ffdbdf1",
       "component": "core"
     },
     {
@@ -260,12 +260,12 @@
     },
     {
       "path": "ai-factory/review-handoff.md",
-      "sha256": "acc0bb44cfdd26cd96960c6d48c8a6096839f78c1c249b116c6383c386992acb",
+      "sha256": "94d3d882929ea780a7231270341cb5387fd91588ab0cdabea5d0df8acee54a50",
       "component": "core"
     },
     {
       "path": "ai-factory/task-continuation.md",
-      "sha256": "6c6370ffc78f25cb462f335bd3609ccec91ec1a4105427996001bfc12f9e53d4",
+      "sha256": "18a96690b0645b403ee77a3895b155614e6e116c830b06c7d961f122198f035e",
       "component": "core"
     },
     {
@@ -625,7 +625,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "6742711fc8183f5406ed82763c1ee8837cc37001106460d567700ec401c062b6",
+      "sha256": "12e9fed2f518d4afada609f0181f08456684fc22ec9ea288cb85228c34be1d26",
       "component": "core"
     },
     {
@@ -640,7 +640,7 @@
     },
     {
       "path": "rules/agent-entry.md",
-      "sha256": "73038724c661207cfdeb283a61c29b032eac96dcc17af43ca2984a6a7e4fbe4b",
+      "sha256": "bde58041f3bdcc0d4cfd2057ae0d5f4c836c01ea671b3f979d19620c1f8c51e0",
       "component": "core"
     },
     {
@@ -3485,12 +3485,12 @@
     },
     {
       "path": "skills/plan/ask-factory/PHASE-BOUNDARIES.md",
-      "sha256": "5f919ea14b9d7d9dfb8c7c3fc6abe456f5dfe7c2903076e145a2ff9b784b05b5",
+      "sha256": "957f9f8cd5861e33b696e3bc9c67aa532ed2cd7fc43671fcd17fc5bd3c1586f5",
       "component": "skills"
     },
     {
       "path": "skills/plan/ask-factory/SKILL.md",
-      "sha256": "1b4ac5e72b89e9e89415d9e18bf793bc41c79f4939529bf181fd67a0e08d6404",
+      "sha256": "9ed7c91fccc989e4d7e3f0775621ea2a6353dd57fd3ce8c1de4926b3ef5b0596",
       "component": "skills"
     },
     {
@@ -5171,6 +5171,11 @@
     {
       "path": "tests/collection/test_b6_small_items.py",
       "sha256": "d77b3e8e7f8a35a194df9eb40a0f83586034c3795311fbb3044c56595c3d5043",
+      "component": "core"
+    },
+    {
+      "path": "tests/collection/test_reset_offer.py",
+      "sha256": "5b897f017465f69da62c8a1ba2439b6b3e0301ac0ad8ef7f901bc1d96828a55e",
       "component": "core"
     }
   ],

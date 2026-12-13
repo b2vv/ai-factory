@@ -98,6 +98,11 @@ permissions take precedence. Check the relevant current state before acting — 
 restart paused or completed work. **DONE** means do not resume *that* task; it does not mean stop other
 work the user has asked for. **PAUSED** is not resumed without an explicit choice.
 
+**Checkpoint and reset offer.** The task coordinator saves the active task's primary record at safe
+boundaries and before waits. After a reported compaction or at a substantial long-task stage
+transition, offer an optional reset only after a successful save at an eligible boundary.
+See [checkpoint and reset offer](../ai-factory/task-continuation.md#checkpoint-and-reset-offer).
+
 **Storage.** Keep technical recovery state **outside consumer-project Git history**. Link to existing
 `work/`, ADR, or Obsidian records rather than duplicating them, and require no record at all for trivial
 one-step work (the §1 exemption).

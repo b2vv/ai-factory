@@ -120,6 +120,8 @@ adequate reviewer leaves the affected gate BLOCKED.
 - Context: pass the contract, exact files/lines, diff and results; not the entire chat, repository archive or full graph dump. Handoff guideline ≤1500 tokens plus links; split a large scope before dispatch. Do not shorten evidence merely to fit the limit.
 - After two cycles without progress or before compaction, record the journal and a specific next step. Do not guess money/quotas; there is no automatic cost routing.
 
+See [checkpoint and reset offer](task-continuation.md#checkpoint-and-reset-offer).
+
 ## CRG and minimal handoff
 
 Before graph-assisted work: [CRG freshness/coverage](crg.md). For stale/missing/untracked scope, do not conclude “no callers”, “dead code”, “zero impact”; switch to `rg`, current files, language tools and tests. Model size/cost does not fix stale context.
