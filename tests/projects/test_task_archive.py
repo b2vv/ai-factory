@@ -79,11 +79,6 @@ class TaskArchive(unittest.TestCase):
             "check", "--entry", ENTRY, "--remote", "upstream", *args, code=code, cwd=cwd, timeout=timeout,
         )
 
-    def archive_snapshots(self):
-        self.git("add", "-A")
-        yield ("--staged",)
-        yield ("--ref", self.commit("Archive citation"))
-
     def test_f1_intent_to_add_is_missing_from_commit(self):
         self.entry()
         self.commit("Existing archive")
@@ -151,21 +146,6 @@ class TaskArchive(unittest.TestCase):
                 self.assertIn(f"{ENTRY}/README.md:5: absolute host path", output)
                 self.assertIn(f"{ENTRY}/README.md:6: absolute host path", output)
 
-    def test_f5_commit_urls_use_sha_ancestry_and_same_line_pr(self):
-        self.write("unpublished.md", "# Change\n")
-        unpushed = self.commit("Local only")[:12]
-        base = "https://example.invalid/group/repo"
-        link = f"[Commit]({base}/commit/{unpushed})"
-        bare = f"{base}/commit/{unpushed}."
-        self.entry(f"{link}\n{bare}\n")
-        self.git("add", "-A")
-        output = self.check("--staged", code=1)
-        for line in (5, 6):
-            self.assertIn(f"{ENTRY}/README.md:{line}: cited SHA {unpushed}", output)
-        self.entry(f"[Commit]({base}/commit/{self.initial})\n{link} [PR]({base}/pull/42)\n")
-        self.git("add", "-A")
-        self.check("--staged")
-
     def test_f6_link_entities_resolve_to_rendered_filename(self):
         self.entry("[Proof](a&amp;b.md)\n")
         literal = f"{ENTRY}/a&amp;b.md"
@@ -197,21 +177,13 @@ class TaskArchive(unittest.TestCase):
         self.assertNotIn("attachments/plan.md", output)
         self.assertNotIn(f"{undated}/journal.md", output)
 
-    def test_f8_receipt_blob_is_not_a_commit_citation(self):
+    def test_f8_receipt_blob_passes(self):
         self.entry()
         self.git("add", "-A")
         blob = self.git("rev-parse", f":{JOURNAL}")
-        self.write("unpublished.md", "# Change\n")
-        unpushed = self.commit("Local only")
-        receipt = f"Privacy reviewed. Journal blob:{blob}.\n"
-        self.entry(receipt)
+        self.entry(f"Privacy reviewed. Journal blob:{blob}.\n")
         self.git("add", "-A")
-        self.check("--staged")
-        self.entry(f"{receipt.rstrip()} Code {unpushed}.\n")
-        self.git("add", "-A")
-        output = self.check("--staged", code=1)
-        self.assertIn(f"cited SHA {unpushed}", output)
-        self.assertNotIn(f"cited SHA {blob}", output)
+        self.check("--staged", *RECORDS)
 
     def test_f9_markdown_at_size_limit_finishes_in_both_line_shapes(self):
         self.entry()
@@ -258,35 +230,6 @@ class TaskArchive(unittest.TestCase):
         self.check("--staged", *RECORDS, "--old-path", old)
         self.check("--ref", tip, *RECORDS, "--old-path", old)
 
-    def test_n3_revision_links_use_sha_ancestry_and_same_line_pr(self):
-        self.git("switch", "-qc", "topic")
-        self.write("impl.txt", "Topic change\n")
-        unlanded = self.commit("Topic only")[:12]
-        self.git("switch", "-q", "trunk")
-        base = "https://example.invalid/group/repo"
-        forms = (
-            f"{base}/commits/{{sha}}",
-            f"{base}/blob/{{sha}}/impl.txt",
-            f"{base}/-/raw/{{sha}}/impl.txt",
-            "https://raw.githubusercontent.com/group/repo/{sha}/impl.txt",
-        )
-        pr = f"[PR]({base}/pull/42)"
-        for form in forms:
-            with self.subTest(form=form):
-                link = f"[Implementation]({form.format(sha=unlanded)})"
-                self.entry(f"{link}\n{pr}\n")
-                tip = self.commit("Cite unlanded implementation")
-                for snapshot in (("--staged",), ("--ref", tip)):
-                    with self.subTest(snapshot=snapshot):
-                        output = self.check(*snapshot, *RECORDS, code=1)
-                        self.assertIn(f"{ENTRY}/README.md:5: cited SHA {unlanded}", output)
-
-                landed = form.format(sha=self.initial)
-                self.entry(f"[Landed]({landed})\n{link} {pr}\n")
-                tip = self.commit("Cite landed implementation and provisional PR")
-                self.check("--staged", *RECORDS)
-                self.check("--ref", tip, *RECORDS)
-
     def test_n4_optional_unreferenced_deletion_passes_both_snapshots(self):
         self.entry()
         attachment = f"{ENTRY}/obsolete.txt"
@@ -307,84 +250,6 @@ class TaskArchive(unittest.TestCase):
             output = self.check(*snapshot, *RECORDS, code=1)
             self.assertIn(f"no exact-case regular file or directory for {attachment}", output)
 
-    def test_round3_url_revision_matrix(self):
-        self.git("switch", "-qc", "topic")
-        self.write("impl.txt", "Topic change\n")
-        topic = self.commit("Topic only")[:12]
-        self.git("switch", "-q", "trunk")
-        hosts = {
-            "https://github.com/example/repo": (
-                "/pull/17", ("commit/{sha}", "commits/{sha}", "tree/{sha}/src",
-                              "blob/{sha}/impl.txt", "raw/{sha}/impl.txt", "commit/{sha}.patch"),
-            ),
-            "https://gitlab.com/example/nested/repo": (
-                "/-/merge_requests/17", ("-/commit/{sha}", "-/tree/{sha}/src",
-                                          "-/blob/{sha}/impl.txt", "-/raw/{sha}/impl.txt",
-                                          "-/commit/{sha}.diff"),
-            ),
-            "https://bitbucket.org/example/repo": (
-                "/pull-requests/17", ("commits/{sha}", "src/{sha}/impl.txt"),
-            ),
-            "https://code.example.com/example/repo": (
-                "/pull/17", ("revision/{sha}.patch/impl.txt",),
-            ),
-        }
-        for base, (pr_route, routes) in hosts.items():
-            for route in routes:
-                for sha, pr, code in ((topic, "", 1), (self.initial, "", 0), (topic, pr_route, 0)):
-                    url = f"{base}/{route.format(sha=sha)}"
-                    suffix = f" [PR]({base}{pr})" if pr else ""
-                    self.entry(f"[Implementation]({url}){suffix}\n{url}.{suffix}\n")
-                    for snapshot in self.archive_snapshots():
-                        with self.subTest(url=url, pr=pr, snapshot=snapshot[0]):
-                            output = self.check(*snapshot, *RECORDS, code=code)
-                            if code:
-                                for line in (5, 6):
-                                    self.assertIn(f"{ENTRY}/README.md:{line}: cited SHA {sha}", output)
-
-    def test_round3_source_paths_do_not_exempt_or_invent_revisions(self):
-        pr_fixture = "tests/fixtures/pull/17/files.json"
-        dated_data = "data/raw/20261212/events.csv"
-        self.write(pr_fixture, "{}\n")
-        self.write(dated_data, "date\n")
-        landed = self.commit("Land source fixtures")
-        self.publish()
-        self.git("switch", "-qc", "topic")
-        self.write(pr_fixture, '{"open": true}\n')
-        topic = self.commit("Topic only")[:12]
-        self.git("switch", "-q", "trunk")
-        base = "https://github.com/example/repo"
-        for sha, path, suffix, code in (
-            (topic, pr_fixture, "", 1),
-            (landed, pr_fixture, "", 0),
-            (topic, pr_fixture, f" [PR]({base}/pull/17)", 0),
-            (landed, dated_data, "", 0),
-            (topic, dated_data, "", 1),
-        ):
-            self.entry(f"[Source]({base}/blob/{sha}/{path}){suffix}\n")
-            for snapshot in self.archive_snapshots():
-                with self.subTest(sha=sha, path=path, suffix=suffix, snapshot=snapshot[0]):
-                    output = self.check(*snapshot, *RECORDS, code=code)
-                    if code:
-                        self.assertIn(f"{ENTRY}/README.md:5: cited SHA {sha}", output)
-                        self.assertNotIn("cited SHA 20261212", output)
-
-    def test_round3_unavailable_full_url_revision_is_incomplete(self):
-        missing = "f" * 40
-        blob = self.git("rev-parse", f"{self.initial}:docs/Some File.md")
-        base = "https://code.example.com/example/repo"
-        for revision, suffix, code in (
-            (missing, "", 3),
-            (missing, f" [PR]({base}/pull/17)", 0),
-            (blob, "", 0),
-        ):
-            self.entry(f"[Source]({base}/source/{revision}.diff){suffix}\n")
-            for snapshot in self.archive_snapshots():
-                with self.subTest(revision=revision, suffix=suffix, snapshot=snapshot[0]):
-                    output = self.check(*snapshot, *RECORDS, code=code)
-                    if code:
-                        self.assertIn(f"{ENTRY}/README.md:5: INCOMPLETE: cannot verify URL SHA {missing}", output)
-
     def test_staged_uses_index_and_cached_default(self):
         self.entry(f"Landed {self.initial[:7]}.\n[Decision](Three.md)\n")
         self.write(f"{ENTRY}/Three.md", "# Staged only\n")
@@ -392,7 +257,7 @@ class TaskArchive(unittest.TestCase):
         (self.repo / ENTRY / "Three.md").unlink()
         self.write(f"{ENTRY}/README.md", "[Dirty](missing.md)\n")
         output = self.check("--staged", *RECORDS)
-        for value in (REF, self.initial, "as of last fetch", "provisional", "Fragments"):
+        for value in (REF, self.initial, "as of last fetch", "Checking index.", "Fragments"):
             self.assertIn(value, output)
 
     def test_staged_deletion_and_omitted_unreferenced_review(self):
@@ -475,17 +340,24 @@ class TaskArchive(unittest.TestCase):
         self.git("clone", "-q", "--depth=1", "-o", "upstream", self.remote.as_uri(), clone, cwd=self.base)
         self.assertIn("shallow", self.check("--ref", REF, cwd=clone, code=3))
 
-    def test_unpushed_sha_and_same_line_pr_exemption(self):
-        self.write("unpublished.md", "# Change\n")
-        unpushed = self.commit("Local only")
-        pr = "https://example.invalid/group/repo/pull/42"
-        self.entry(f"Change {unpushed[:12]}.\n[PR]({pr})\n")
-        self.git("add", "-A")
-        self.assertIn(unpushed[:12], self.check("--staged", *RECORDS, code=1))
-        # A same-line PR exempts its citation. A landing check still needs the landed SHA.
-        self.entry(f"Change {unpushed[:12]} [PR]({pr}).\n")
+    def test_commit_citations_pass_in_both_snapshots(self):
+        self.git("switch", "-qc", "topic")
+        self.write("impl.txt", "Topic change\n")
+        unlanded = self.commit("Topic only")
+        self.git("switch", "-q", "trunk")
+        base = "https://example.invalid/group/repo"
+        missing = "f" * 40
+        self.entry(
+            f"Change {unlanded}.\n"
+            f"[Commit]({base}/commit/{unlanded})\n"
+            f"{base}/commits/{unlanded[:12]}\n"
+            f"[External commit]({base}/commit/{missing})\n"
+            f"[PR]({base}/pull/42)\n"
+        )
         self.git("add", "-A")
         self.check("--staged", *RECORDS)
+        tip = self.commit("Archive entry with commit citations")
+        self.check("--ref", tip, *RECORDS)
 
     def test_close_after_squash_and_check_from_fresh_clone(self):
         self.git("switch", "-qc", "feature")
@@ -496,10 +368,6 @@ class TaskArchive(unittest.TestCase):
         landed = self.commit("Squashed code")
         self.publish()
         self.assertNotEqual(feature, landed)
-        self.entry(f"Change {feature}.\n")
-        self.git("add", "-A")
-        self.check("--staged", *RECORDS, code=1)
-
         self.entry(f"Change {landed}. [Decision](../../../docs/result.md)\n")
         self.write("docs/index.md", "[Closed task](../work/archive/task/README.md)\n")
         (self.repo / "work/in-progress/old.md").unlink()

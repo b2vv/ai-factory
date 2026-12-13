@@ -2,7 +2,6 @@
 import argparse
 from bisect import bisect_right
 from calendar import monthrange
-from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 from html import unescape
@@ -19,7 +18,6 @@ REGULAR = {"100644", "100755"}
 DIRECTORY = "040000"
 SYMLINK = "120000"
 RECORD_NAMES = {"journal.md", "plan.md", "review.md"}
-SHA = re.compile(r"(?<!\w)(?:blob:(?:[0-9a-f]{64}|[0-9a-f]{40})|(?P<oid>[0-9a-f]{7,40}))(?!\w)", re.I)
 HEX = re.compile(rb"[0-9a-f]{40}|[0-9a-f]{64}")
 # Try a scheme only at the start of a scheme token, even on a long line.
 URL = re.compile(
@@ -34,10 +32,6 @@ HOST_PATH = re.compile(
     re.I,
 )
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
-PR_PATH = re.compile(r"^/[^/]+/[^/]+/(pull|pull-requests)/[0-9]+(?:/|$)")
-MERGE_REQUEST_PATH = re.compile(r"^/[^/]+/[^/]+/(?:(?!-/)[^/]+/)*-/merge_requests/[0-9]+(?:/|$)")
-PR_ROUTES = {"github.com": "pull", "bitbucket.org": "pull-requests", "gitlab.com": "merge_requests"}
-REVISION_SEGMENT = re.compile(r"([0-9a-f]{7,40})(?:\.[a-z0-9][a-z0-9._-]*)?", re.I)
 QUOTE = re.compile(r"(?: {0,3}>[ \t]?)+")
 FENCE = re.compile(r"^ {0,3}(?P<mark>`{3,}|~{3,})(?P<rest>.*)$")
 TICKS = re.compile(r"`+")
@@ -64,20 +58,19 @@ class Object:
     oid: str
 
 
-def git(*args, discard=False, data=None):
+def git(*args, discard=False):
     # Avoid optional index writes, local replacement objects and promisor fetches.
     env = dict(os.environ, GIT_OPTIONAL_LOCKS="0", GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="")
     return subprocess.run(
         ["git", "--no-replace-objects", "-c", "core.fsmonitor=false", *args],
         stdout=subprocess.DEVNULL if discard else subprocess.PIPE,
         stderr=subprocess.PIPE,
-        input=data,
         env=env,
     )
 
 
-def read_git(*args, reason, discard=False, data=None):
-    result = git(*args, discard=discard, data=data)
+def read_git(*args, reason, discard=False):
+    result = git(*args, discard=discard)
     if result.returncode:
         raise Incomplete(reason)
     return result.stdout
@@ -315,16 +308,6 @@ def loopback(url):
     return url and url.hostname and url.hostname.lower().rstrip(".") in LOCAL_HOSTS
 
 
-def pull_request(url, path):
-    if url.scheme not in ("http", "https", "") or not url.hostname:
-        return False
-    route = PR_ROUTES.get(url.hostname.rstrip("."))
-    match = PR_PATH.match(path)
-    if match and route in (None, match[1]):
-        return True
-    return route in (None, "merge_requests") and bool(MERGE_REQUEST_PATH.match(path))
-
-
 def decode_destination(match):
     escaped, entity = match.groups()
     if escaped is not None:
@@ -390,73 +373,15 @@ def contains(directory, path):
 
 
 class ArchiveCheck:
-    def __init__(self, objects, oid):
+    def __init__(self, objects):
         self.objects = objects
-        self.oid = oid
-        self.ancestry = {}
-        self.bare_citations = {}
-        self.url_citations = defaultdict(list)
         self.findings = set()
         self.incomplete = set()
 
     def problem(self, path, line, message):
         self.findings.add((path, line, message))
 
-    def citation(self, sha):
-        if sha not in self.bare_citations:
-            result = git("rev-parse", f"--disambiguate={sha}")
-            if result.returncode:
-                raise Incomplete(f"cannot resolve SHA {sha}")
-            candidates = result.stdout.splitlines()
-            landed = False
-            if len(candidates) == 1 and HEX.fullmatch(candidates[0]):
-                commit = candidates[0].decode("ascii")
-                object_type = git("cat-file", "-t", commit)
-                if object_type.returncode:
-                    raise Incomplete(f"missing object for {sha}")
-                if object_type.stdout.strip() == b"commit":
-                    landed = self.is_ancestor(commit)
-            self.bare_citations[sha] = landed
-        return self.bare_citations[sha]
-
-    def is_ancestor(self, commit):
-        if commit not in self.ancestry:
-            relation = git("merge-base", "--is-ancestor", commit, self.oid)
-            if relation.returncode not in (0, 1):
-                raise Incomplete(f"ancestry unavailable for {commit}")
-            self.ancestry[commit] = relation.returncode == 0
-        return self.ancestry[commit]
-
-    def check_url_citations(self):
-        if not self.url_citations:
-            return
-        shas = list(self.url_citations)
-        full = [sha for sha in shas if len(sha) == 40]
-        # Peel candidates to commits. A second query for full IDs distinguishes
-        # objects of another type from IDs unavailable in the local repository.
-        queries = [f"{sha}^{{commit}}" for sha in shas] + full
-        rows = read_git(
-            "cat-file", "--batch-check=%(objectname) %(objecttype)",
-            data=("\n".join(queries) + "\n").encode("ascii"),
-            reason="cannot resolve URL revisions",
-        ).splitlines()
-        if len(rows) != len(queries):
-            raise Incomplete("incomplete URL revision lookup")
-        unavailable = {sha for sha, row in zip(full, rows[len(shas):]) if row.endswith(b" missing")}
-        for sha, row in zip(shas, rows):
-            oid, _, kind = row.partition(b" ")
-            locations = self.url_citations[sha]
-            try:
-                if kind == b"commit" and HEX.fullmatch(oid):
-                    if not self.is_ancestor(oid.decode("ascii")):
-                        for path, line, spelling in locations:
-                            self.problem(path, line, f"cited SHA {spelling} is not an ancestor")
-                elif sha in unavailable:
-                    raise Incomplete(f"cannot verify URL SHA {sha}")
-            except Incomplete as exc:
-                self.incomplete.update((path, line, str(exc)) for path, line, _ in locations)
-
-    def inspect_url(self, path, line, target, citations, pr_lines):
+    def inspect_url(self, path, line, target):
         url = url_parts(target)
         if not url:
             return
@@ -464,14 +389,6 @@ class ArchiveCheck:
             self.problem(path, line, "absolute host path")
         if loopback(url):
             self.problem(path, line, "localhost URL")
-        url_path = url.path.rstrip(".,;)")
-        if pull_request(url, url_path):
-            pr_lines.add(line)
-        if url.hostname:
-            for segment in url_path.split("/"):
-                match = REVISION_SEGMENT.fullmatch(unquote(segment, errors="surrogateescape"))
-                if match:
-                    citations[line].add(match[1])
 
     def inspect(self, path, obj, in_entry, old_path):
         try:
@@ -480,10 +397,8 @@ class ArchiveCheck:
             self.incomplete.add((path, 1, str(exc)))
             return
 
-        # Remove link destinations from prose before looking for bare paths and SHAs.
+        # Remove link destinations from prose before looking for bare host paths.
         prose = list(text) if in_entry else None
-        pr_lines = set()
-        citations = defaultdict(set)
         for line, raw, start, end in links(text):
             kind, target, visited = relative_target(raw, path)
             if old_path and kind in ("relative", "scratch") and target == old_path:
@@ -504,29 +419,18 @@ class ArchiveCheck:
             elif kind == "escape":
                 self.problem(path, line, f"link escapes the repository: {target}")
             elif kind == "external":
-                self.inspect_url(path, line, target, citations, pr_lines)
+                self.inspect_url(path, line, target)
 
         if not in_entry:
             return
         for line, content in enumerate("".join(prose).split("\n"), 1):
             def mask_url(match):
-                self.inspect_url(path, line, match[0], citations, pr_lines)
+                self.inspect_url(path, line, match[0])
                 return " " * len(match[0])
 
             plain = URL.sub(mask_url, content)
             if HOST_PATH.search(plain):
                 self.problem(path, line, "absolute host path")
-            if line in pr_lines:
-                continue
-            for sha in citations.get(line, ()):
-                self.url_citations[sha.lower()].append((path, line, sha))
-            shas = {match["oid"] for match in SHA.finditer(plain) if match["oid"]}
-            for sha in shas:
-                try:
-                    if not self.citation(sha.lower()):
-                        self.problem(path, line, f"cited SHA {sha} is not an ancestor")
-                except Incomplete as exc:
-                    self.incomplete.add((path, line, str(exc)))
 
     def mode(self, path):
         obj = self.objects.get(path)
@@ -559,7 +463,6 @@ class ArchiveCheck:
             if (in_entry or old_path) and path.endswith(".md") and obj.mode in REGULAR:
                 self.inspect(path, obj, in_entry, old_path)
 
-        self.check_url_citations()
         for path, line, message in sorted(self.findings):
             print(f"{path}:{line}: {message}")
         for path, line, message in sorted(self.incomplete):
@@ -676,7 +579,7 @@ def main():
         if args.command == "check":
             print("Fragments are not verified. Confirm publication independently before cleanup.")
             if args.staged:
-                print("Checking index. SHA ancestry against the cached default ref is provisional.")
+                print("Checking index.")
         shallow = read_git("rev-parse", "--is-shallow-repository", reason="cannot inspect history")
         if shallow.strip() == b"true":
             raise Incomplete("shallow history")
@@ -684,7 +587,7 @@ def main():
         staged = getattr(args, "staged", False)
         objects, intent_only = snapshot(oid, staged)
         if args.command == "check":
-            return ArchiveCheck(objects, oid).run(args.entry, args.records, args.old_path, intent_only, args.expect)
+            return ArchiveCheck(objects).run(args.entry, args.records, args.old_path, intent_only, args.expect)
         return propose(objects, oid, args.archive, args.today)
     except (Incomplete, OSError) as exc:
         print(f"INCOMPLETE: {exc}")

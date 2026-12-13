@@ -4351,7 +4351,7 @@
       "source": "~/.agents/ai-factory/workflow.md",
       "destination": "ai-factory/workflow.md",
       "source_sha256": "486bedd21354d25a766a1e7b8577d0ab5d055621e7ad0ce62ae8f7238be961b7",
-      "sha256": "658409860495266775e1e92d96e0a601a848ba05e68e0b9134d010ec70ec838b",
+      "sha256": "c9338f5710aa5a0436247e686ba943b42ec7d132f90a7fadb63e4f2d189dd90b",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4371,7 +4371,8 @@
         "Owner-authorized (T48, 2026-12-12): writer sorts contract gaps before coding (one batch of questions, contradiction stops, small choices journaled); journal records decisions the contract did not ask for, below the ADR threshold included, checked by the reviewer; hard-to-find notes become doc fixes or deferred items.",
         "Owner-authorized (T48 B2 release A, 2026-12-12): codify order implementation → codify → final review → owner decision → commit; agent drafts ADRs as Proposed; owner accepts, tightens or rejects; commit held while drafts are open",
         "Owner-authorized (T48 B2 release B, 2026-12-12): six role ids (orchestrator, author, reviewer, coder, helper, mechanical) replace the three-role names",
-        "Owner-authorized (T48 C17, 2026-12-13): feature close archives journal/plan/review into the tracked task archive after code is merged into main and tests pass; temporary tickets and working files stay in .scratch/ until verified publication."
+        "Owner-authorized (T48 C17, 2026-12-13): feature close archives journal/plan/review into the tracked task archive after code is merged into main and tests pass; temporary tickets and working files stay in .scratch/ until verified publication.",
+        "Owner-authorized (T48 C17 follow-up, 2026-12-13): commit SHAs come from git (recorded at landing), the archive helper no longer parses SHAs from text; tests run before merging into main."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/workflow.md"

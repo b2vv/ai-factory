@@ -265,7 +265,7 @@
     },
     {
       "path": "ai-factory/workflow.md",
-      "sha256": "658409860495266775e1e92d96e0a601a848ba05e68e0b9134d010ec70ec838b",
+      "sha256": "c9338f5710aa5a0436247e686ba943b42ec7d132f90a7fadb63e4f2d189dd90b",
       "component": "core"
     },
     {
@@ -281,6 +281,11 @@
     {
       "path": "docs/adr/0003-project-rule-roles.md",
       "sha256": "6105a708f0cddd2e98193d21b1b03fc6dd06baac3e4b496d88bcf8e8fce22c30",
+      "component": "core"
+    },
+    {
+      "path": "docs/adr/0004-test-before-merge-landing-gate.md",
+      "sha256": "70f586f0feb2e800987688efca2f36d34f39af122cb4284381aaf21caa885b51",
       "component": "core"
     },
     {
@@ -605,7 +610,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "601251bd8ebf7e3bd9fb1dbb215a78bc534154eaaf35e21347a597533629bb85",
+      "sha256": "9328aab9f21d3a6e6dada4535d74b9f675b1d204eb809fcd28d6192142a23ad8",
       "component": "core"
     },
     {
@@ -4795,7 +4800,7 @@
     },
     {
       "path": "tests/projects/test_task_archive.py",
-      "sha256": "2ef54045dd92061972420fd61c70d83a8dd35df893664d0ff77cf92655847dcc",
+      "sha256": "20fcd9ebb0d1bf367370a8209b2ebceeeb4b49da26a86c2364689b6db6899341",
       "component": "core"
     },
     {
@@ -5035,7 +5040,7 @@
     },
     {
       "path": "tools/task_archive.py",
-      "sha256": "73021321948f7b8624716d5915dca08cbecd780032d97ac3f78de55cfb7f7df1",
+      "sha256": "184aa03b1f1a2d5dbc0023120554b8506fc24af7ab68e0a42e125c170193a6ba",
       "component": "core"
     },
     {
