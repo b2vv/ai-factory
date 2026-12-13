@@ -78,6 +78,8 @@ by this feature is named here, not left in someone's head.
 Read the review findings from the task record's review-handoff package (where `code-review` wrote them). Name any unresolved findings here. Per `ai-factory/review-handoff.md`, completion is blocked by unresolved BLOCKERS; non-blocking recommendations are recorded, not gating. Do not present the report as a completion verdict while a BLOCKER is unresolved.
 
 
+Include the result of the [base comparison](../../../ai-factory/workflow.md#compare-the-candidate-with-its-base) when it applies.
+
 ## Completion
 
 The skill is complete when **all** of the following hold:

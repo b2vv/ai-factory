@@ -13,6 +13,11 @@ When exploring the codebase, read `GLOSSARY.md` (if it exists) so test names and
 
 Tests verify behavior through public interfaces, not implementation details. Code can change entirely; tests shouldn't. A good test reads like a specification: "user can checkout with valid cart" tells you exactly what capability exists, and it survives refactors because it doesn't care about internal structure.
 
+Name the behavior each test protects in its name or assertion. Assert outcomes this repository owns
+and use dependencies to exercise those outcomes. Use a visual snapshot only when its appearance is a
+chosen contract, and keep any required screenshots as review evidence. Wait for the relevant
+condition instead of using a fixed sleep.
+
 See [tests.md](tests.md) for examples and [mocking.md](mocking.md) for mocking guidelines.
 
 ## Required coverage reference
@@ -31,6 +36,10 @@ missing evidence remains BLOCKED/NOT_TESTED. This does not authorize live mutati
 A **seam** is the public boundary you test at: the interface where you observe behavior without reaching inside. Tests live at seams, never against internals.
 
 **Test only at pre-agreed seams.** Before writing any test, write down the seams under test and confirm them with the user. No test is written at an unconfirmed seam. You can't test everything, so agreeing the seams up front is how testing effort lands on the critical paths and complex logic instead of every edge case.
+
+For each behavior, honor required gates and agreed public seams, then choose the lightest layer that
+can observe the behavior. Among equally sufficient choices, prefer existing seams and fewer seams.
+Extend an existing slow journey when the behavior needs that layer.
 
 Ask: "What's the public interface, and which seams should we test?"
 

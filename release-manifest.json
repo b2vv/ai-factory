@@ -220,7 +220,7 @@
     },
     {
       "path": "ai-factory/feature-lifecycle.md",
-      "sha256": "594f12dc0c89e0b3e313e361f88ecc06376602174441cf7bea46a055a11af739",
+      "sha256": "ca063ad62c087270a3e4c30932694f8472ddb7f3e7542ab24729e060b3740910",
       "component": "core"
     },
     {
@@ -270,7 +270,7 @@
     },
     {
       "path": "ai-factory/workflow.md",
-      "sha256": "c9338f5710aa5a0436247e686ba943b42ec7d132f90a7fadb63e4f2d189dd90b",
+      "sha256": "296d84b5e8e019ec62e6394b0e28af03197c74f63927d6e45495bf55c3e10d8d",
       "component": "core"
     },
     {
@@ -625,7 +625,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "19c71752a9384ffb3e24b5d290ad2ca0bf04c91d4571c153a01f78f8f9031572",
+      "sha256": "6742711fc8183f5406ed82763c1ee8837cc37001106460d567700ec401c062b6",
       "component": "core"
     },
     {
@@ -3195,7 +3195,7 @@
     },
     {
       "path": "skills/arch/tdd/SKILL.md",
-      "sha256": "c21262c73e53df2a8c8d63f7c731fb69c087de783da6f1f20ae8d928b8efdbd4",
+      "sha256": "bf0e0eb6ef7fb885cd062acbacd88e6ee82332a310ae31b6dd16a68c83e113d6",
       "component": "skills"
     },
     {
@@ -3295,7 +3295,7 @@
     },
     {
       "path": "skills/deliver/to-spec/SKILL.md",
-      "sha256": "55752d3beaa2d9eeaf5261c147553bcc9fcef72356a5d4185cc008da05331893",
+      "sha256": "cc4d853df4dc8965814e4bd37447bafebeaa778d6ffb5f9c85a69b3d61d1d1a8",
       "component": "skills"
     },
     {
@@ -3670,7 +3670,7 @@
     },
     {
       "path": "skills/ship/ship-report/SKILL.md",
-      "sha256": "cb3bfc59ad467022c51e03ce4f3d57cf58058fd9b2631dc548ee78e6c15cf3a2",
+      "sha256": "dc1351af85e95664f0579943ef3be79fe1284d5bf3ac556cc321fdeb79082c8f",
       "component": "skills"
     },
     {
@@ -4535,7 +4535,7 @@
     },
     {
       "path": "skills/utils/writing-for-agents/SKILL.md",
-      "sha256": "129747b3df0001561795cb6d93d3b24f53592c73d89a308697e866d350999e9c",
+      "sha256": "fc0d6dee4374313f1da4be1eb9267746724672b5f4de9cf7785d23d15fe00612",
       "component": "skills"
     },
     {
@@ -5166,6 +5166,11 @@
     {
       "path": "tools/vendors.py",
       "sha256": "6f2e1fee31b1235c63537fd0218fe9a6c8390f32e969716e71a50c2fafc60093",
+      "component": "core"
+    },
+    {
+      "path": "tests/collection/test_b6_small_items.py",
+      "sha256": "d77b3e8e7f8a35a194df9eb40a0f83586034c3795311fbb3044c56595c3d5043",
       "component": "core"
     }
   ],

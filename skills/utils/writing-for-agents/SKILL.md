@@ -17,6 +17,17 @@ A pointer does two jobs: state what the material is, and list the **branches** t
 - **One trigger per branch.** Synonyms that rename a single branch are one branch written twice; collapse them and keep only genuinely distinct branches.
 - **Cut identity the body already carries.**
 
+In durable docs such as skills, rules, guides, ADRs and agent briefs, anchor references to stable
+names such as functions, types, headings or tests instead of line numbers. Task records, reviews,
+findings and verification reports can cite `file:line` as evidence and retain required source
+snapshots or excerpts. Point to the source when a durable doc needs file contents, including when
+you would copy only part of a file. Follow the stricter [agent-brief
+rules](../../deliver/triage/AGENT-BRIEF.md) when writing triage briefs.
+
+An optional routing index can use a short table mapping each task type to two to four files. If
+three to five reads leave the question unresolved, return to the index if one exists. Use an
+existing document for the index when helpful.
+
 ## The two loads
 
 Every document and pointer you add spends one of two budgets:

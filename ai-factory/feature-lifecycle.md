@@ -167,7 +167,7 @@ Run the selected skill with its own gates, not just its name in the journal. `ct
 - **Skills:** local report; when scope fits, [ship-report](../skills/ship/ship-report/SKILL.md) — `$ship-report` / `/ship-report`. Additional [handoff](../skills/ship/handoff/SKILL.md) — `$handoff` / `/handoff` only on explicit request: it creates a temporary file outside the repo, not a replacement for the durable journal; Claude has `disable-model-invocation: true`.
 - **Owner:** Coder maintains the report; local owner/operator/QA accepts the next state.
 - **Result:** what changed, acceptance verdicts, actual checks, open risks/blockers, decisions/ADRs, root/branch/SHA/dirty, next action and owner under the [handoff contract](workflow.md#handoff). Do not invent an acceptance table afterward as though it had been agreed beforehand.
-- **Gate → next:** name ready for review/QA/landing precisely. This is not permission to commit, push, merge or deploy. Pending human QA is not done; moving/archiving only under local procedure. After landing/post-deploy, checks run only under a separate applicable request.
+- **Gate → next:** Follow the [base comparison](workflow.md#compare-the-candidate-with-its-base) before QA handoff and at landing. Name ready for review/QA/landing precisely. This is not permission to commit, push, merge or deploy. Pending human QA is not done; moving/archiving only under local procedure. After landing/post-deploy, checks run only under a separate applicable request.
 
 ## Adapting to existing repositories
 
