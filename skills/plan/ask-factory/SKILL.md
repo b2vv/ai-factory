@@ -69,6 +69,8 @@ Each answers a different question; pick by the question, not by the word "review
 - **Acting on review feedback** → **`/receiving-code-review`**. **A check fails or a change seems to weaken tests or thresholds** → **`/constraint-driven-development`**.
 - **Feature done** → **`/ship-report`**; **after rollout** → **`/post-deploy-check`**.
 
+- **`/doc-validation`** checks an existing document against code or scans a documentation corpus for drift.
+
 ## Adversarial review
 
 User-invoked only: each costs several clean-context agents, so it runs when you ask, never on its own. Pick by what you have in hand.

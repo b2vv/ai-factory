@@ -1,0 +1,6 @@
+# Architecture decision records
+
+- [0001 · Use .scratch for temporary files](0001-scratch-for-temporary-files.md)
+- [0002 · Route models by role](0002-model-routing-by-role.md)
+- [0003 · Map project rule roles](0003-project-rule-roles.md)
+- [0004 · Test before merge is the landing gate](0004-test-before-merge-landing-gate.md)

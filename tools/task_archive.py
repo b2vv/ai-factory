@@ -34,11 +34,18 @@ HOST_PATH = re.compile(
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 QUOTE = re.compile(r"(?: {0,3}>[ \t]?)+")
 FENCE = re.compile(r"^ {0,3}(?P<mark>`{3,}|~{3,})(?P<rest>.*)$")
+LIST_ITEM = re.compile(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)]) {1,4}")
 TICKS = re.compile(r"`+")
 PARAGRAPH_BREAK = re.compile(r"\n[ \t\r]*\n")
+DOC_BLOCK_BREAK = re.compile(
+    r"\n[ \t]*\n"
+    r"|(^ {0,3}(?:#{1,6}(?:[ \t][^\n]*)?|[=-]+[ \t]*)(?=\n|$))"
+    r"|(?=^ {0,3}(?:[-+*]|[0-9]{1,9}[.)]) +)", re.M,
+)
 LABEL_TEXT = r"(?:\\[^\n]|[^\[\]\\\n])+"
 BRACKET = re.compile(r"\\[\[\]\\]|[\[\]]|\n[ \t\r]*\n")
 DEFINITION = re.compile(r"^ {0,3}\[(" + LABEL_TEXT + r")\]:[ \t]*(?:\r?\n[ \t]*)?", re.M)
+REFERENCE = re.compile(r"\[((?:" + LABEL_TEXT + r")?)\]")
 ANGLE_DESTINATION = re.compile(r"<((?:\\[^\n]|[^<>\\\n])*)>")
 TITLE_END = re.compile(r"""(?:[ \t\r\n]+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^)\\])*\)))?[ \t\r\n]*\)""")
 TITLE_TEXT = re.compile(r"""[ \t]+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^)\\])*\))[ \t]*""")
@@ -160,17 +167,35 @@ def blank(text):
     return re.sub(r"[^\r\n]", " ", text)
 
 
-def without_code(text, strip_quotes=False):
+def without_fences(text, strip_quotes=False, *, list_fences=False):
     blocks = []
     fence = None
     fence_depth = 0
+    list_indents = [0]
+    list_depth = 0
     for line in text.splitlines(keepends=True):
         quote = QUOTE.match(line)
         depth = quote[0].count(">") if quote else 0
         content = line[quote.end():] if quote else line
         if fence and depth < fence_depth:
             fence = None
-        match = FENCE.match(content.rstrip("\r\n"))
+        offset = 0
+        if list_fences:
+            if depth != list_depth and not fence:
+                list_indents = [0]
+                list_depth = depth
+            indent = len(content) - len(content.lstrip(" "))
+            if content.strip() and indent < list_indents[-1]:
+                fence = None
+                while indent < list_indents[-1]:
+                    list_indents.pop()
+            offset = list_indents[-1]
+            if not fence:
+                item = LIST_ITEM.match(content[offset:])
+                if item:
+                    offset += item.end()
+                    list_indents.append(offset)
+        match = FENCE.match(content[offset:].rstrip("\r\n"))
         if fence:
             blocks.append(blank(line))
             if match and depth == fence_depth:
@@ -184,11 +209,20 @@ def without_code(text, strip_quotes=False):
         else:
             blocks.append(content if strip_quotes else line)
 
-    prose = "".join(blocks)
-    # Find equal-length delimiter pairs within each paragraph. Preserve offsets.
+    return "".join(blocks)
+
+
+def without_code(text, strip_quotes=False):
+    return mask_inline_code(without_fences(text, strip_quotes), PARAGRAPH_BREAK)
+
+
+def mask_inline_code(prose, boundaries):
+    # Find equal-length delimiter pairs within each block. Preserve offsets.
     pieces = []
     end = 0
-    for part in PARAGRAPH_BREAK.split(prose):
+    for part in boundaries.split(prose):
+        if not part:
+            continue
         start = prose.find(part, end)
         pieces.append(prose[end:start])
         end = start + len(part)
@@ -244,9 +278,14 @@ def destination(text, start, inline):
     return text[start:end], end
 
 
-def links(text):
-    """Yield destinations with offsets, including the definitions of reference links."""
+def reference_key(label):
+    return " ".join(ESCAPE.sub(r"\1", label).split()).casefold()
+
+
+def links(text, *, labels=None):
+    """Yield destinations with offsets. By default include all reference definitions."""
     definition_lines = set()
+    definitions = {}
     starts = [0] + [match.end() for match in re.finditer("\n", text)]
 
     for match in DEFINITION.finditer(text):
@@ -258,24 +297,34 @@ def links(text):
         remainder = text[end:None if line_end == -1 else line_end].rstrip("\r")
         if remainder.strip() and not TITLE_TEXT.fullmatch(remainder):
             continue
-        definition_lines.update(range(bisect_right(starts, match.start()), bisect_right(starts, end) + 1))
-        yield bisect_right(starts, match.end()), raw, match.end(), end
+        last_line = bisect_right(starts, end)
+        if labels is not None and not remainder.strip() and line_end != -1:
+            next_end = labels.find("\n", line_end + 1)
+            title = labels[line_end + 1:None if next_end == -1 else next_end]
+            if TITLE_TEXT.fullmatch(" " + title):
+                last_line += 1
+        definition_lines.update(range(bisect_right(starts, match.start()), last_line + 1))
+        entry = bisect_right(starts, match.end()), raw, match.end(), end
+        if labels is not None:
+            definitions.setdefault(reference_key(labels[match.start(1):match.end(1)]), entry)
+        else:
+            yield entry
 
     skip_before = 0
-    depth = 0
+    openings = []
     for match in BRACKET.finditer(text):
         line = bisect_right(starts, match.start())
         if line in definition_lines or match.start() < skip_before:
             continue
         token = match[0]
         if token == "[":
-            depth += 1
+            openings.append(match.end())
             continue
         if token.startswith("\n"):
-            depth = 0
-        if token != "]" or not depth:
+            openings.clear()
+        if token != "]" or not openings:
             continue
-        depth -= 1
+        opening = openings.pop()
         end = match.end()
         if text[end:end + 1] == "(":
             start = end + 1
@@ -289,6 +338,22 @@ def links(text):
                     skip_before = closing.end()
                     yield bisect_right(starts, start), raw, start, end
                     continue
+        if definitions:
+            label = labels[opening:match.start()]
+            reference = REFERENCE.match(text, match.end())
+            if reference and reference[1]:
+                label = labels[reference.start(1):reference.end(1)]
+            entry = definitions.get(reference_key(label))
+            if entry:
+                if reference:
+                    skip_before = reference.end()
+                _, raw, start, end = entry
+                yield line, raw, start, end
+
+
+def documentation_links(text):
+    prose = without_fences(text, strip_quotes=True, list_fences=True)
+    return links(mask_inline_code(prose, DOC_BLOCK_BREAK), labels=prose)
 
 
 def absolute_path(value):
@@ -317,7 +382,7 @@ def decode_destination(match):
     return html5.get(entity + ";", match[0])
 
 
-def relative_target(raw, source):
+def relative_target(raw, source, *, decode_url_kind=True, preserve_directory=False):
     # Split URL suffixes before decoding so encoded # and ? can occur in a Git name.
     if absolute_path(raw) and not raw.startswith("//"):
         return "host", raw, []
@@ -328,14 +393,16 @@ def relative_target(raw, source):
     path = unquote(encoded, errors="surrogateescape")
     if not path:
         return "fragment", "", []
-    if path.lower().startswith("file:"):
+    if (path if decode_url_kind else encoded).lower().startswith("file:"):
         return "host", path, []
-    if encoded.startswith("//") or URL.match(encoded):
+    if encoded.startswith("//") or URL.match(encoded) or (
+            not decode_url_kind and re.match(r"^[a-z][a-z0-9+.-]*:", encoded, re.I)):
         return "external", encoded, []
-    if path.startswith("//") or (not absolute_path(path) and re.match(r"^[a-z][a-z0-9+.-]*:", path, re.I)):
+    if decode_url_kind and (path.startswith("//") or (
+            not absolute_path(path) and re.match(r"^[a-z][a-z0-9+.-]*:", path, re.I))):
         return "external", path, []
     if absolute_path(path):
-        return "host", path, []
+        return ("host" if decode_url_kind else "escape"), path, []
     parts = source.split("/")[:-1] if source else []
     visited = []
     for component in path.split("/"):
@@ -347,6 +414,8 @@ def relative_target(raw, source):
             parts.append(component)
             visited.append("/".join(parts))
     resolved = "/".join(parts)
+    if preserve_directory and path.rsplit("/", 1)[-1] in ("", ".", ".."):
+        return "directory", resolved, visited
     if any(hop == ".scratch" or hop.startswith(".scratch/") for hop in visited):
         return "scratch", resolved, visited
     return "relative", resolved, visited

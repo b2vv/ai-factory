@@ -55,7 +55,7 @@ this sequence does not mandate new documents, agents or a second review cycle.
 
 ## Before code: explicit task readiness
 
-Use the [pre-code checkpoint](pre-code-checkpoint.md) in the existing task/plan: scope/acceptance, proportional grilling and decisions, dependencies, scoped fresh impact or explicit file fallback, required independent planning gate, and READY/BLOCKED. Batch approval is not blanket READY. Small stays short; resume revalidates only the affected scope. Existing stronger local contracts remain. This is a protocol requirement, not automatic agent/CI enforcement.
+Follow the [task readiness rules](workflow.md#before-code-explicit-task-readiness).
 
 Security adoption remains **PROPOSED**: [risk-triggered gates](../docs/guides/ai-assisted-onboarding.md#security-proposed) are added to current acceptance only for applicable features and agreed scope. Before execution — provenance/permissions; before acceptance — actual artifact/runtime proof on the final snapshot, scanner detection/clean/error fixtures and independent verdict. A copied-handler harness, exit 0 or merge does not replace required runtime evidence. This link installs no scanners, hooks/MCP or new tracker.
 

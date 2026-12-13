@@ -6,6 +6,7 @@ in AGENTS.local.md; CLAUDE.local.md may import it. Preserve project AGENTS.md as
 existing project contract. Do not inject Factory policy blocks there, vendor shared
 skills into projects, or create project-local links to a development checkout.
 The source repository's maintainer AGENTS.md is not a cross-project entry point.
+See the [shared-source mode withdrawal notice](shared-source-mode.md) for the retired wiring.
 
 ## One update writer, complete component selection
 

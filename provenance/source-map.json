@@ -1824,7 +1824,7 @@
       "source": "~/.agents/skills/plan/ask-matt/SKILL.md",
       "destination": "skills/plan/ask-factory/SKILL.md",
       "source_sha256": "3322c8a6efca04a193a933093c7d7d0c2a802b1b87edd73b2a70212846aa48c0",
-      "sha256": "5f9816507840c72ef8132c6183a09e428d7ce65812f5e04386a003b2f1cfafe3",
+      "sha256": "bd641028911e34a3e880bcd6115f81f88c4cd8cb8951c69e6f05be307dc0f555",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -1833,7 +1833,8 @@
         "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
         "Owner-authorized rename (T40, 2026-11-29): ask-matt -> ask-factory; router names every non-synced kit skill (adversarial review, repository setup and git, ponytail companions, CRG skills by name, utilities); upstream author title and external glossary link replaced by a plain definition; routing paths unchanged; upstream source identity retained.",
         "Owner-authorized (T48 B2 release A, 2026-12-12): lens count updated to five (Claims lens)",
-        "Owner-authorized (T48 B3, 2026-12-13): grilling asks one highest-leverage frontier question per turn with a frontier tail line; look-ups for the whole frontier at once; dependents reworded."
+        "Owner-authorized (T48 B3, 2026-12-13): grilling asks one highest-leverage frontier question per turn with a frontier tail line; look-ups for the whole frontier at once; dependents reworded.",
+        "Owner-authorized documentation validation: route document and corpus validation to the new skill."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/ask-matt/SKILL.md"
@@ -4041,7 +4042,7 @@
       "source": "~/.agents/ai-factory/ai-factory-plan.md",
       "destination": "ai-factory/ai-factory-plan.md",
       "source_sha256": "38792d0770a46719fc3521bc239c3e7a67e80224507d3790884996b41f8fb5d4",
-      "sha256": "ed3a5e259e36471b9dc0d9d869cb2286714c7b64513a78126d32cb46702811fd",
+      "sha256": "96d62526b5e3d1fbac8f771c8f4cedb2e0601bb913ef11a08432d8e6985f9bc5",
       "source_mode": "0o644",
       "transformations": [
         "absolute shared-source Markdown links made relative",
@@ -4053,7 +4054,8 @@
         "Owner-authorized complete English adaptation: current historical documents, aliases, protocol labels and examples use English; immutable source identities and prior transformation history are retained in authenticated external evidence. See residual-english.json and english-translations.json schema 2.",
         "Owner-authorized native-context guidance: host compaction, not historical transcript-byte thresholds.",
         "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained.",
-        "Owner-authorized (T48 B2 release B, 2026-12-12): six role ids (orchestrator, author, reviewer, coder, helper, mechanical) replace the three-role names"
+        "Owner-authorized (T48 B2 release B, 2026-12-12): six role ids (orchestrator, author, reviewer, coder, helper, mechanical) replace the three-role names",
+        "Owner-authorized documentation validation: link to the canonical task readiness rules."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/ai-factory-plan.md"
@@ -4081,7 +4083,7 @@
       "source": "~/.agents/ai-factory/feature-lifecycle.md",
       "destination": "ai-factory/feature-lifecycle.md",
       "source_sha256": "c01ea920e05f3eb03357d024f3499ec728b4866ba11ddafb0cc8cdaeec3bfd06",
-      "sha256": "170ecbddf76c3ebf3df43b63ee7ae99ee88858ecc792f4194cddbdc6567484b3",
+      "sha256": "f94cd7b2c8a827565fdaa6428b9800729d0a1169486ff0ceb789adc99c919222",
       "source_mode": "0o644",
       "transformations": [
         "home path and machine identifiers normalized",
@@ -4101,7 +4103,8 @@
         "Owner-authorized authored final-review coverage mapping and explicit existing-ADR/material-decision assessments; local thresholds and independent axes preserved; no runtime enforcement claimed.",
         "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained.",
         "Owner-authorized (T48 B2 release A, 2026-12-12): lens count updated to five (Claims lens)",
-        "Owner-authorized (T48 B2 release B, 2026-12-12): six role ids (orchestrator, author, reviewer, coder, helper, mechanical) replace the three-role names"
+        "Owner-authorized (T48 B2 release B, 2026-12-12): six role ids (orchestrator, author, reviewer, coder, helper, mechanical) replace the three-role names",
+        "Owner-authorized documentation validation: link to the canonical task readiness rules."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/feature-lifecycle.md"
@@ -4297,7 +4300,7 @@
       "source": "~/.agents/ai-factory/review-handoff.md",
       "destination": "ai-factory/review-handoff.md",
       "source_sha256": "d8dd6d8fbabac2e80f02a4525af328a6711b448ad756eee318af1b12fc5d8a6c",
-      "sha256": "23fbc48f018cbec7ece725ab14f27bd979769499fdbc95506bfef92e81e4706f",
+      "sha256": "a9c6a8a12104ddaa173cc1e1423d37a446a2f1a5e585058753d784721ab19484",
       "source_mode": "0o644",
       "transformations": [
         "0.4 layout relocation: package links/test imports updated; see layout migration map",
@@ -4309,7 +4312,9 @@
         "Owner-authorized authored whole-design-to-slice lifecycle and integrated acceptance clarification; existing record, independent lens contracts and historical source digests preserved; no copied project content or runtime adoption.",
         "Owner-authorized authored final-review coverage mapping and explicit existing-ADR/material-decision assessments; local thresholds and independent axes preserved; no runtime enforcement claimed.",
         "Owner-authorized (T48 B2 release A, 2026-12-12): reviewer contract: fix round by a fresh writer from a fix brief, one automatic round then owner arbitration, success-criteria commands rerun verbatim, accepted journaled deviations carried forward, model and effort in the verdict; ADR drafts checked in final review; lens count five",
-        "Owner-authorized (T48 B2 release B, 2026-12-12): scan of changed rule and ADR documents against neighbours; existing-ADR list from mapped paths"
+        "Owner-authorized (T48 B2 release B, 2026-12-12): scan of changed rule and ADR documents against neighbours; existing-ADR list from mapped paths",
+        "Owner-authorized documentation validation: require a report-only corpus scan for applicable rule-document changes.",
+        "Owner-authorized T48 B4 follow-up: enable the orphan check only when a reviewer supplies an explicit index."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/review-handoff.md"

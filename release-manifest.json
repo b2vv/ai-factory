@@ -160,7 +160,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "d3be2cdb122513e816f41733f4f19724182a434b006f86adcdd963753472f6ec",
+      "sha256": "e3bfb78f61a3b66d85c9d137f71d7b1e28df354878d3896edb359256cbdc8fef",
       "component": "core"
     },
     {
@@ -200,7 +200,7 @@
     },
     {
       "path": "ai-factory/ai-factory-plan.md",
-      "sha256": "ed3a5e259e36471b9dc0d9d869cb2286714c7b64513a78126d32cb46702811fd",
+      "sha256": "96d62526b5e3d1fbac8f771c8f4cedb2e0601bb913ef11a08432d8e6985f9bc5",
       "component": "core"
     },
     {
@@ -220,7 +220,7 @@
     },
     {
       "path": "ai-factory/feature-lifecycle.md",
-      "sha256": "170ecbddf76c3ebf3df43b63ee7ae99ee88858ecc792f4194cddbdc6567484b3",
+      "sha256": "f94cd7b2c8a827565fdaa6428b9800729d0a1169486ff0ceb789adc99c919222",
       "component": "core"
     },
     {
@@ -255,7 +255,7 @@
     },
     {
       "path": "ai-factory/review-handoff.md",
-      "sha256": "23fbc48f018cbec7ece725ab14f27bd979769499fdbc95506bfef92e81e4706f",
+      "sha256": "a9c6a8a12104ddaa173cc1e1423d37a446a2f1a5e585058753d784721ab19484",
       "component": "core"
     },
     {
@@ -286,6 +286,11 @@
     {
       "path": "docs/adr/0004-test-before-merge-landing-gate.md",
       "sha256": "70f586f0feb2e800987688efca2f36d34f39af122cb4284381aaf21caa885b51",
+      "component": "core"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "sha256": "98741732cd49baa6bc8e7f9a027fe4cb4eaff74b77b56126c54468e276f7e2b4",
       "component": "core"
     },
     {
@@ -326,7 +331,7 @@
     {
       "path": "docs/managed-kit-connections.md",
       "component": "core",
-      "sha256": "89af58166b61fc32f8c1743cd6c0b2212c9ff2919771404f2af1988e99cde057"
+      "sha256": "eba774ce8e30295416325234bacdab1b8f17e80aabda4dfe487e2c62c710b158"
     },
     {
       "path": "docs/managed-native-handoff.md",
@@ -540,7 +545,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "b5968d5994c08bb7fd009470e3f0ca3ce9f9b8952ec7e686ce5994cf495bbe18",
+      "sha256": "8cc37f629f0ba90f94eeede7de092ea2a35bf62aa3e79578765e9892fe4d2b0a",
       "component": "core"
     },
     {
@@ -605,12 +610,12 @@
     },
     {
       "path": "provenance/skill-registry.json",
-      "sha256": "b3b59806026c8dee832476858940a76b3e3b3704ae520d82f392c6f2dd0f36cd",
+      "sha256": "be3670e98991e1cfc81842685fc0e4315e32f460348d976eb46e4c9554189a59",
       "component": "core"
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "0d291e4b6329fb6599dd9c0ab05ff480f82cdef0ac516684144fd5e738f84688",
+      "sha256": "7a33ff304b645799280bc8304d1532f31c3013e9453e440f6fc2b66ae1e5b141",
       "component": "core"
     },
     {
@@ -3475,7 +3480,7 @@
     },
     {
       "path": "skills/plan/ask-factory/SKILL.md",
-      "sha256": "5f9816507840c72ef8132c6183a09e428d7ce65812f5e04386a003b2f1cfafe3",
+      "sha256": "bd641028911e34a3e880bcd6115f81f88c4cd8cb8951c69e6f05be307dc0f555",
       "component": "skills"
     },
     {
@@ -4419,6 +4424,16 @@
       "sha256": "103f04529004e2d72bdbe8eb618b2a8590c96b1bc927eb1d725bda8a969c5817"
     },
     {
+      "path": "skills/utils/doc-validation/SKILL.md",
+      "sha256": "f88126e3daf94b18fe7d044e5ba4587b65e93006e284979b8e68e6b6a13db019",
+      "component": "skills"
+    },
+    {
+      "path": "skills/utils/doc-validation/references/corpus-scan.md",
+      "sha256": "47dd634db76fb0474b50be9f35924c4496eb111dbad4df329a5a8ff36f6e8c13",
+      "component": "skills"
+    },
+    {
       "path": "skills/utils/migrate-to-shoehorn/SKILL.md",
       "sha256": "89a1bb70d06670f43fc0d60555303cff9389fd2249cb55675ecba78a50c7d132",
       "component": "skills"
@@ -4595,7 +4610,7 @@
     },
     {
       "path": "tests/collection/test_collection.py",
-      "sha256": "6c571addcbde604b7a43957ea697580eac1ebd5b196d3ca0e791b2f556aba68b",
+      "sha256": "b9a8bfc1d6ebda819bc84d3e66377e493bce7ce75476f63838b253c4667dda4c",
       "component": "core"
     },
     {
@@ -4606,6 +4621,11 @@
     {
       "path": "tests/collection/test_design_semantics_text.py",
       "sha256": "08f83e0e1673ba5e61e35dc662f7e62c19a28815146ab3af18fb64c00876caf1",
+      "component": "core"
+    },
+    {
+      "path": "tests/collection/test_doc_validation.py",
+      "sha256": "d0dab72a88ae9575c49b14402f9b74b8cccd5dc7550f71b21c03fa9f8d077010",
       "component": "core"
     },
     {
@@ -4776,6 +4796,11 @@
     {
       "path": "tests/projects/test_dashboard_reminder.py",
       "sha256": "10241797b3cd75b6efc4abd494c1061b548d19b8941a59b22a096477d60b3eda",
+      "component": "core"
+    },
+    {
+      "path": "tests/projects/test_doc_checks.py",
+      "sha256": "51c5fd65a276cbcf693a708e41421a26a7d7a962f4e9ab71242cb8b3d3b1fa30",
       "component": "core"
     },
     {
@@ -4999,6 +5024,11 @@
       "component": "core"
     },
     {
+      "path": "tools/doc_checks.py",
+      "sha256": "c86fda98da998cc4a484f0159b582c7afe8594d6f4e7b9383b2b2f9915197ec3",
+      "component": "core"
+    },
+    {
       "path": "tools/export_release.py",
       "sha256": "2e03d1255180ef455f97f5234a1f7cc0342d560a4b1bb9fddfab78416edee3f2",
       "component": "core"
@@ -5045,7 +5075,7 @@
     },
     {
       "path": "tools/task_archive.py",
-      "sha256": "184aa03b1f1a2d5dbc0023120554b8506fc24af7ab68e0a42e125c170193a6ba",
+      "sha256": "b03f959f2f8beefcfee087cba3435b718ceca2568666eb52bbcc06ce23709c0d",
       "component": "core"
     },
     {

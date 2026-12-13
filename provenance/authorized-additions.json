@@ -219,6 +219,16 @@
       "destination": "skills/plan/plan-critique/references/easier-routes.md",
       "sha256": "c90aec962a96ba5e8798fdf8054a9c8de897498b579074e634307a9d97347566",
       "kind": "Owner-authorized authored plan-critique reference (T48 B1, 2026-12-12): easier-routes pricing pass in own words; see PROVENANCE.md"
+    },
+    {
+      "destination": "skills/utils/doc-validation/SKILL.md",
+      "sha256": "f88126e3daf94b18fe7d044e5ba4587b65e93006e284979b8e68e6b6a13db019",
+      "kind": "Owner-authorized authored first-party skill (doc-validation); validate an existing document against code or select the corpus branch."
+    },
+    {
+      "destination": "skills/utils/doc-validation/references/corpus-scan.md",
+      "sha256": "47dd634db76fb0474b50be9f35924c4496eb111dbad4df329a5a8ff36f6e8c13",
+      "kind": "Owner-authorized authored first-party reference for the doc-validation corpus branch."
     }
   ],
   "adaptations": [

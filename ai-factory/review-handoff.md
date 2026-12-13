@@ -97,9 +97,28 @@ report with evidence or explicit N/A and a reason. An omitted question is not N/
 | Test value | Changed tests discriminate required behavior, use valid oracles and justified seams, and add coverage rather than redundant assertions. Apply existing behavior-coverage requirements. |
 | Lean implementation | Reuse existing seams when appropriate; identify unnecessary duplication or speculative abstraction with concrete impact, not an automatic refactor mandate. Use existing pattern-review applicability. |
 
-If the diff touches the mapped `rules` or `adr` directories, or the kit's `rules/` or `ai-factory/`, scan the
-changed documents against their neighbours for contradictions and duplication without a clear owner, and record
-the scan in the existing review report.
+If the diff touches the mapped `rules` or `adr` directories, or the kit's `rules/` or `ai-factory/`, `docs/`
+or tracked `AGENTS.md` files, apply this gate whenever it adds, changes, removes or renames a file in that
+scope. For each such diff, scan the changed documents against their neighbours for contradictions and
+duplication without a clear owner, and record the scan in the existing review report. The corpus scan is
+required and report-only. Record changed documents (including old paths on rename), neighbours, command
+and exit code, and the semantic verdict with evidence.
+
+- **Kit review.** Use the candidate package's `tools/doc_checks.py` and
+  [corpus scan reference](../skills/utils/doc-validation/references/corpus-scan.md) even if only an ADR
+  directory is mapped. In the candidate package run
+  `python3 -I tools/doc_checks.py --root . --scope ai-factory --scope rules --scope docs --index README.md`
+  plus an explicit `--index` for every packaged `SKILL.md`. Read changed tracked `AGENTS.md` semantically too.
+  If the candidate package lacks the helper or reference, mark the scan UNRESOLVED.
+- **Connected project review.** Run the installed kit's `tools/doc_checks.py` with `python3 -I` and the reviewed
+  project as `--root`, passing its mapped `adr` and `rules` directories as `--scope`. Use the installed skill's
+  corpus scan reference. If a required mapping is missing or the installed kit lacks the helper or skill
+  (including an older or core-only install), mark this scan UNRESOLVED. The helper skips the orphan check
+  unless given an explicit index. To run it, pass the project's entry documents, such as the root README,
+  as `--index` arguments.
+
+Either route may reuse equivalent same-snapshot test-suite mechanical evidence. Perform the required semantic
+reading for the review. Missing required scan evidence stays UNRESOLVED. The checks below still govern accepted decisions.
 
 The reviewer explicitly records **both** ADR checks on the final snapshot:
 
