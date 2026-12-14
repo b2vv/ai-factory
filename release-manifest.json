@@ -294,8 +294,13 @@
       "component": "core"
     },
     {
+      "path": "docs/adr/0005-check-run-store.md",
+      "sha256": "8fd2fd5986c0c0b370ca04bf2b54628baa8de5846fac354692f318d23b6fee05",
+      "component": "core"
+    },
+    {
       "path": "docs/adr/README.md",
-      "sha256": "98741732cd49baa6bc8e7f9a027fe4cb4eaff74b77b56126c54468e276f7e2b4",
+      "sha256": "65b25c7931eb0f4b2286d455eb9a08d7740d3c62ce515427abfef8f2c18b04bc",
       "component": "core"
     },
     {
