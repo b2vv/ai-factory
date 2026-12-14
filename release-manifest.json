@@ -625,7 +625,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "12e9fed2f518d4afada609f0181f08456684fc22ec9ea288cb85228c34be1d26",
+      "sha256": "4056ada0ecc48a306f8e5cde0cb8adc561b1e00e4c07eb175032e0bfdf173a7e",
       "component": "core"
     },
     {
@@ -3480,7 +3480,7 @@
     },
     {
       "path": "skills/plan/acceptance-spec/SKILL.md",
-      "sha256": "e89a3e1eaea24e3c368fbae7cedcca9ad535ffeea30ec126a09f7450abadc6c9",
+      "sha256": "ffcdfb39ea8a957fb44c4187bd7d04d35b127078ff09ceeee453f4d97c79c231",
       "component": "skills"
     },
     {
@@ -3670,7 +3670,7 @@
     },
     {
       "path": "skills/ship/ship-report/SKILL.md",
-      "sha256": "dc1351af85e95664f0579943ef3be79fe1284d5bf3ac556cc321fdeb79082c8f",
+      "sha256": "6e10873e4af4e2364bde40f92eb34d733735c2a838be1c57899dfea1706eba07",
       "component": "skills"
     },
     {
@@ -5176,6 +5176,21 @@
     {
       "path": "tests/collection/test_reset_offer.py",
       "sha256": "5b897f017465f69da62c8a1ba2439b6b3e0301ac0ad8ef7f901bc1d96828a55e",
+      "component": "core"
+    },
+    {
+      "path": "tools/trace_check.py",
+      "sha256": "a7a55318efb5953c340256dfb1e6d18b8925bb7a14240070f06eddf437b7741c",
+      "component": "core"
+    },
+    {
+      "path": "tests/projects/test_trace_check.py",
+      "sha256": "018c215760c0c140258e23249af6a20e4ee8459bbf00d6c93c81839cd3897bd3",
+      "component": "core"
+    },
+    {
+      "path": "tests/collection/test_trace_check_routes.py",
+      "sha256": "16ff2623724bc355be42ed6aa6ef50d58249a5b6d67142535fcfe5f798012e04",
       "component": "core"
     }
   ],

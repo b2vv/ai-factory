@@ -59,3 +59,12 @@ The skill is complete when **all** of the following hold:
 - [ ] Every row has an observable result — no “works correctly”.
 - [ ] Every row has a verification level; state how many rows remain manual.
 - [ ] The table is in the plan file, and every task knows which rows it covers.
+- [ ] After putting the table in the plan, run `trace_check.py --stage plan`. Use
+  `python3 -I -B` with the reviewed tree's `tools/trace_check.py` for kit work, or
+  the installed kit's `tools/trace_check.py` for a connected project. From any
+  working directory, pass the absolute project root as `--root` and the
+  root-relative plan path as `--plan`. Use outstanding test tasks as the
+  test-writing tasks in §3 and fill in each path when the test is written.
+  Resolve findings before marking the check complete. If the helper is
+  unavailable, record `trace check not run: <reason>` and leave this item open.
+  Never substitute a different root or helper copy.

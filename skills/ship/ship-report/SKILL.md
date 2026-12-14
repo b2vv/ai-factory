@@ -42,6 +42,32 @@ the plan section. Expand only **deviations**: what was done differently and why.
 A “not checked” row is allowed and valuable — it shows the boundary of verification. A row where
 the expectation was silently rewritten to fit the actual result makes the whole table decorative.
 
+For an acceptance table, run `trace_check.py --stage ship` on the original plan with
+the JUnit reports from the final run. Keep the output beside the ship report. Use
+`python3 -I -B` with the reviewed tree's `tools/trace_check.py` for kit work, or the
+installed kit's `tools/trace_check.py` for a connected project. From any working
+directory, pass the absolute project root as `--root` and the root-relative plan path
+as `--plan`. Use `--junit BASE REPORT` for explicit file attributes or
+`--junit-labels BASE REPORT` when the runner uses its default path labels relative
+to BASE. Use root-relative paths for BASE and REPORT, with `.` for a root BASE.
+If the helper is unavailable, record `trace check not run: <reason>`. Never
+substitute a different root or helper copy.
+
+- **matched** — the observed actual result matches the expectation. For an automated
+  row, the tool must also show a valid row, every file present and `reported passed`
+  for every path.
+- **differed** — the observed actual result differs from the expectation. Record a
+  file failure in the actual-result cell and keep the verdict `not checked` when the
+  scenario itself was unobserved.
+- **not checked** — all other rows, with the reason, such as no observation, file
+  failure, tool unavailable, invalid input, an ambiguous or malformed table, missing
+  reports or a missing file. Use the observation for a witnessed manual row. Mark
+  an unwitnessed manual row `not checked`.
+
+The tool labels results `author-supplied, freshness not proven`. A reviewer rerun
+provides fresh evidence. Use the fallback below for exit 3 (no table). Treat exit 1
+for a malformed or ambiguous table as a finding.
+
 If there is no table in the plan (the feature proceeded without `acceptance-spec`), say so explicitly and list what
 you checked, rather than creating a retrospective table tailored to known results.
 
