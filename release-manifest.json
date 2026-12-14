@@ -295,7 +295,7 @@
     },
     {
       "path": "docs/adr/0005-check-run-store.md",
-      "sha256": "8fd2fd5986c0c0b370ca04bf2b54628baa8de5846fac354692f318d23b6fee05",
+      "sha256": "de53310c5375c098fe8d8f56262cfab2b22d1ae74460156f3692bb83e1bc9ca5",
       "component": "core"
     },
     {
