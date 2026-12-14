@@ -2283,7 +2283,7 @@
       "source": "~/.agents/skills/ship/ship-report/SKILL.md",
       "destination": "skills/ship/ship-report/SKILL.md",
       "source_sha256": "9627b7ab729a2fbc4615526cb419a2c49a0e08529e32a5a68b7981dda6dc0651",
-      "sha256": "6e10873e4af4e2364bde40f92eb34d733735c2a838be1c57899dfea1706eba07",
+      "sha256": "dc69665e9496f120b9c041c2bd3d16a84b6446d8c0c8f0f9a1d497105438b7ba",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -4309,7 +4309,7 @@
       "source": "~/.agents/ai-factory/review-handoff.md",
       "destination": "ai-factory/review-handoff.md",
       "source_sha256": "d8dd6d8fbabac2e80f02a4525af328a6711b448ad756eee318af1b12fc5d8a6c",
-      "sha256": "94d3d882929ea780a7231270341cb5387fd91588ab0cdabea5d0df8acee54a50",
+      "sha256": "ca7621ba4e14974d37eb54e7c6b90c07c9914b7b2d73c9be9f5248a6854ab996",
       "source_mode": "0o644",
       "transformations": [
         "0.4 layout relocation: package links/test imports updated; see layout migration map",

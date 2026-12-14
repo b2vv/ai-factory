@@ -74,6 +74,7 @@ Compare the current table with the agreed table on initial review and after each
 The reviewer works independently: reads pinned acceptance/contracts, diff and source snapshots, verifies the live root/snapshot before and after review, assesses scope sufficiency and relevant untracked files. The author's summary is navigation only. Read-only by default: no source/config/index changes. A locally authorized review artifact may be written only in the designated evidence location. A need for a test does not authorize reset/seed/install or shared-environment access; first agree the operation, owner, slot and side effects. Distinguish the reviewer's own checks from accepted pinned raw author evidence.
 
 The reviewer reruns the plan's success-criteria commands verbatim. Record any command that cannot run as BLOCKED with the reason. Carry forward an accepted, journaled deviation at delivery.
+The author may name the kit check run directory, and the reviewer reruns the checks.
 
 Each finding: `file:line`, specific consequence, evidence/reproduction or verification method, blocking/nonblocking, confidence. Verdict: reviewer reference, package/snapshot ID, checked scope/axes, findings, checks/evidence and limitation. The verdict message names the model and effort that produced it. An absent/empty/incomplete response means **review NOT_TESTED, required gate BLOCKED**. The author does not present self-review as an independent PASS. Helper structural validation does not prove human/agent independence or the truth of its declarations.
 

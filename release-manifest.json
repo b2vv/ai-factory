@@ -260,7 +260,7 @@
     },
     {
       "path": "ai-factory/review-handoff.md",
-      "sha256": "94d3d882929ea780a7231270341cb5387fd91588ab0cdabea5d0df8acee54a50",
+      "sha256": "ca7621ba4e14974d37eb54e7c6b90c07c9914b7b2d73c9be9f5248a6854ab996",
       "component": "core"
     },
     {
@@ -625,7 +625,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "73f977737dbd92ad23e75170eccd165da5e6ef7bf1cdb73cb70762f3a160f168",
+      "sha256": "9cb9750f6c045abc38c2332f870991ff281fc063d3dbc253b00da06f5390680e",
       "component": "core"
     },
     {
@@ -3670,7 +3670,7 @@
     },
     {
       "path": "skills/ship/ship-report/SKILL.md",
-      "sha256": "6e10873e4af4e2364bde40f92eb34d733735c2a838be1c57899dfea1706eba07",
+      "sha256": "dc69665e9496f120b9c041c2bd3d16a84b6446d8c0c8f0f9a1d497105438b7ba",
       "component": "skills"
     },
     {
@@ -5195,7 +5195,17 @@
     },
     {
       "path": "tests/collection/test_trace_check_routes.py",
-      "sha256": "16ff2623724bc355be42ed6aa6ef50d58249a5b6d67142535fcfe5f798012e04",
+      "sha256": "ead053dd921dd908b8599eb152dff9ac216f5da8890d53e30dbb5f153e43b5e2",
+      "component": "core"
+    },
+    {
+      "path": "tools/check_run.py",
+      "sha256": "ea3d2c0ff02ad3de7ab54718a7e47abe45505664277640d29161e3bc387b6b5e",
+      "component": "core"
+    },
+    {
+      "path": "tests/projects/test_check_run.py",
+      "sha256": "8c6b7f78fa118ad3b9f4c39b570199081351e203ebd160690d2672e118b4b6b5",
       "component": "core"
     }
   ],

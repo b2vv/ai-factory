@@ -68,6 +68,14 @@ The tool labels results `author-supplied, freshness not proven`. A reviewer reru
 provides fresh evidence. Use the fallback below for exit 3 (no table). Treat exit 1
 for a malformed or ambiguous table as a finding.
 
+For an automated row with an observed result, cite a kit run only when its `run.json` is usable with
+a complete report set and matched C4 digests, its project root is this checkout's root, its HEAD equals
+the current HEAD, the tree is clean now (empty porcelain status, no hidden index flags or gitlinks,
+and an ignored, untracked `.ai-factory/`), its `checks.json` and plan digests match the current files,
+and the JUnit copies still have their recorded SHA-256 digests (otherwise rerun or apply the
+author-supplied rule above), with failures still recorded as failures and the existing rules for E2E
+and manual rows still in effect.
+
 If there is no table in the plan (the feature proceeded without `acceptance-spec`), say so explicitly and list what
 you checked, rather than creating a retrospective table tailored to known results.
 
