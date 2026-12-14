@@ -155,6 +155,20 @@ per new commit it asks you to publish, or to say in one line why no publish is n
 work around it. **Why this is here:** the publishing pointer lived only in the managed block, and agents in connected
 projects stopped publishing for days while committing many stages, so the dashboard showed stale cards.
 
+### 8. Commit message format
+
+The first line of a task commit is `#<number>: <text>`. Use digits only from the project's
+task index or tracker (task T48 → `#48`, issue 4589 → `#4589`). Omit conventional-commit
+prefixes and trailing task numbers. Keep the body and attribution trailers unchanged.
+If the task has no number, ask the owner once. Commits without a task, such as release
+and merge commits, keep their usual form. Leave earlier commits as written.
+Use this format even if earlier commits followed another convention. If an explicit
+project rule or required check conflicts, flag it to the owner and resolve it before
+committing.
+
+**Why this is here:** the owner wants one format across all kit projects so each task
+commit leads back to its task.
+
 ## How to add a rule
 
 1. A file in `rules/`, an entry in [`rules/README.md`](README.md).

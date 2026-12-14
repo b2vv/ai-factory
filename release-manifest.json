@@ -625,7 +625,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "4056ada0ecc48a306f8e5cde0cb8adc561b1e00e4c07eb175032e0bfdf173a7e",
+      "sha256": "73f977737dbd92ad23e75170eccd165da5e6ef7bf1cdb73cb70762f3a160f168",
       "component": "core"
     },
     {
@@ -640,7 +640,7 @@
     },
     {
       "path": "rules/agent-entry.md",
-      "sha256": "bde58041f3bdcc0d4cfd2057ae0d5f4c836c01ea671b3f979d19620c1f8c51e0",
+      "sha256": "50534c50934e6220873fb64c24f08eafe4619a847566ee51b2017d2b11270a00",
       "component": "core"
     },
     {
@@ -4621,6 +4621,11 @@
     {
       "path": "tests/collection/test_collection.py",
       "sha256": "b9a8bfc1d6ebda819bc84d3e66377e493bce7ce75476f63838b253c4667dda4c",
+      "component": "core"
+    },
+    {
+      "path": "tests/collection/test_commit_format_rule.py",
+      "sha256": "f4b2c00b5d49db75e2ddc8bdcee6abc693858bf95c3afb0a4bf3d0d6dcf1c735",
       "component": "core"
     },
     {

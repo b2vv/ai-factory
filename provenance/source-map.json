@@ -4493,7 +4493,7 @@
       "source": "~/.agents/AGENTS.md",
       "destination": "rules/agent-entry.md",
       "source_sha256": "b7dffab20ba9d6cc341173912fe192e4df217023a922299f338b3407b915b4fa",
-      "sha256": "bde58041f3bdcc0d4cfd2057ae0d5f4c836c01ea671b3f979d19620c1f8c51e0",
+      "sha256": "50534c50934e6220873fb64c24f08eafe4619a847566ee51b2017d2b11270a00",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
