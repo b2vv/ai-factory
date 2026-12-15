@@ -300,7 +300,7 @@
     },
     {
       "path": "docs/adr/0006-scanner-inputs-and-private-store.md",
-      "sha256": "5604e1cb0071dea85e6712447809cb29ef5d75ebad93a7a052e08f52a20b43e5",
+      "sha256": "0ede934693b2fa92013b42a551179a2e06fbb18ac55b96ca793047b8a389bfab",
       "component": "core"
     },
     {
