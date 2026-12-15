@@ -60,7 +60,7 @@ as a non-root user; the launcher passes your user and group IDs as the
 `DASHBOARD_UID`/`DASHBOARD_GID` build arguments (default 65532). When a build
 changes `factory-dashboard:local`, the launcher keeps the outgoing image as
 `factory-dashboard:previous`; to roll back, remove the container and start it again
-with `run` or `share` and that image's ID. Stopped copies are not kept. The launcher
+with `run` and that image's ID. Stopped copies are not kept. The launcher
 requires `DASHBOARD_PROJECTS` and `DASHBOARD_FEED` (absolute host paths
 without commas, quotes or newlines); the feed stays outside the checkout. It
 validates the projects config with the dashboard itself, mounts the config
@@ -68,24 +68,26 @@ read-only and each project's `.git` at `/inputs/projects/<id>/.git`, and the
 container reads them via `-roots-under /inputs/projects`. Run `sh docker-local.sh run` only after confirming that the engine
 honors host-loopback publication. Verify actual listeners for IPv4 and IPv6;
 a Host header check is not a network access restriction. The local listener
-also refuses any request carrying proxy headers (`Forwarded`, `Via`,
-`X-Forwarded-*`, `X-Real-IP`, `CF-Connecting-IP`, `True-Client-IP`): it has no
-login and must never sit behind a proxy or tunnel. Do not use a share tunnel
-to publish internal reports.
+refuses all headers whose names begin with `X-Forwarded-` (case-insensitive),
+plus `Forwarded`, `Via`, `X-Real-IP`, `CF-Connecting-IP`, and `True-Client-IP`.
+It accepts these headers only on requests that match the configured tunnel
+described below.
 
 To open the dashboard through a local router that keeps the `Host` header and
 adds no proxy headers, such as the Kiri router
 (`https://factory-dashboard.kiri.local`), allow that name explicitly. The
-default (no flag) accepts only the loopback authority, as a DNS-rebinding
-guard. `-allow-host` is repeatable or comma-separated; each entry is a
+default (no flag) accepts only the loopback authority and `localhost:<port>`
+on the same port, as a DNS-rebinding guard. Requests to `localhost:<port>`
+must omit `Origin` or send exactly `http://localhost:<port>`.
+`-allow-host` is repeatable or comma-separated; each entry is a
 lowercase hostname without a port under `.localhost`, `.test` or
 `.kiri.local`, or `*.<name>` under one of those suffixes (for example
 `*.kiri.local`), which matches its subdomains. A public domain is refused at
 start-up, exact or by wildcard. A request for an allowed name must carry no
 `Origin` or exactly `https://<that name>`; the proxy-header refusal and the
-cross-site checks still apply. The flag is for the main listener only: it is
-refused together with `-share-host`, publishing, `-probe` or
-`-list-projects`. With the launcher, set `DASHBOARD_ALLOW_HOSTS` (comma-separated)
+cross-site checks still apply. You can combine `-allow-host` with `-share-host`
+on the main listener. Publishing, `-probe` and `-list-projects` refuse both host
+options. With the launcher, set `DASHBOARD_ALLOW_HOSTS` (comma-separated)
 before `sh docker-local.sh run`:
 
 ```sh
@@ -101,98 +103,55 @@ configured project's read-only `.git` metadata to verify HEAD. It mounts no proj
 The reader supports ordinary SHA-1 Git checkouts with loose/packed refs; Git
 worktree indirection and reftable are unsupported and fail closed.
 
-## Optional share view (your own tunnel)
+## Share through Kiri Share
 
-This is a separate authenticated Dashboard. The owner sees the same information
-as on port 8732. Colleagues see only the configured project names, their status
-labels, and the read time. Their account cannot retrieve reports, task titles,
-revisions, evidence sources, or the full dashboard assets. The normal Dashboard
-remains on port 8732 without a login. **Never point a share tunnel at port 8732.**
-Use any HTTPS tunnel or share service you trust (for example Kiri Share,
-Cloudflare Tunnel or ngrok); set its hostname and domain in `share.env`.
-The share container uses restart policy `unless-stopped`, so it returns after a Docker or host restart;
-stop it (`docker stop factory-dashboard-share`) to end sharing. A tunnel that issues a new random hostname
-after a restart needs the `*` form of the share host below.
+The dashboard has no login of its own. **Never share it without a password.**
+Everyone with the password can see the full dashboard, including reports.
 
-The share listener is closed by default. With `DASHBOARD_SHARE_AUTH=off`
-(or omitted), all requests on it return 403, including requests that carry
-credentials. It does not then open or mount a credentials file. To allow
-logins, use `DASHBOARD_SHARE_AUTH=on` and a regular mode-0600 file outside
-the checkout.
+When upgrading from the old share listener, delete `share.env` and
+`share.accounts` or remove the `DASHBOARD_SHARE_*` exports from `share.env`.
+Remove the old `factory-dashboard-share` container. Sourcing an old
+`share.env` before `run` now configures the main listener to accept tunnel
+requests. If you already sourced it, unset the old exports before running.
 
-Copy [share.env.example](share.env.example) and
-[share.accounts.example](share.accounts.example) into a private directory
-outside the checkout. From `runtime/dashboard/`, run:
+Start the container with `DASHBOARD_SHARE_HOST` set to the assigned public
+hostname, one label under `DASHBOARD_SHARE_DOMAIN`. If the provider changes the
+random suffix, use a pattern such as `factory-dashboard-*.share.example.test`
+to match 1–32 lowercase letters or digits after the prefix. Use `*.<domain>`
+to accept any one-label name under the domain.
 
 ```sh
-config="$HOME/.config/factory-dashboard"
-mkdir -p -m 700 "$config"
-(umask 077
-  cp -n share.env.example "$config/share.env"
-  cp -n share.accounts.example "$config/share.accounts"
+DASHBOARD_SHARE_HOST='*.share.example.test' \
+DASHBOARD_SHARE_DOMAIN=share.example.test sh docker-local.sh run
+```
+
+The main listener accepts the public name in `Host`, or the listener's loopback
+authority (`localhost:8732` or `127.0.0.1:8732`) with exactly one matching
+`X-Forwarded-Host` and exactly one `X-Forwarded-Proto: https`. If the request
+sends an `Origin`, it must be the HTTPS origin for that same public name.
+
+Use a fresh random passcode from a password manager. Run this in Bash or Zsh
+and enter the passcode at the hidden prompt to keep it out of shell history.
+
+```sh
+(
+  set +x
+  printf 'Share password: '
+  if IFS= read -rs pass && [ -n "$pass" ]; then
+    printf '\n'
+    kiri share factory-dashboard --auth "owner:$pass"
+  fi
+  unset pass
 )
-chmod 600 "$config/share.env" "$config/share.accounts"
 ```
 
-Edit `share.env`: set the exact assigned hostname and the provider domain it
-belongs to (`DASHBOARD_SHARE_DOMAIN`, passed as `-share-domain`; required
-whenever sharing is configured). The hostname must be exactly one DNS label
-under that domain; ports, schemes and other hosts are rejected. If the provider
-issues a new random suffix each time the link is recreated (for example
-`dash-k3x9q1.share.example.test` after a restart), end that label in one `*`
-after a fixed prefix (`dash-*.share.example.test`): the `*` matches 1–32
-lowercase letters and digits only, never a dot or a hyphen, and the listener
-refuses every name that does not match. A bare `*` label is rejected.
-When ready, change `off` to `on`. In
-`share.accounts`, replace the example logins and all hash placeholders.
-Each line is `login role sha256-digest`, with a single space between fields
-and no comments or blank lines. `full` grants the same view as port 8732;
-`status` grants only project names, status labels, and read time. Unlisted
-logins have no access. Role names are lowercase and logins are case-sensitive.
-Delete any unused example row.
+Other local users can see the passcode in the process list (argv) while the
+share runs. Rotate it after sharing and never store it in files, the repository,
+or logs. Open the real share link in a private browser window and verify that
+a visitor without the password gets a login prompt before you distribute the link.
 
-Use a different password for each login: 8 to 256 printable ASCII characters
-without spaces (a random 32-byte, 64-hex-digit password is recommended). Hash the
-password's text without a trailing newline and put just the lowercase SHA-256 digest
-in the file. After 20 wrong logins within a minute the share listener answers 429 to
-every login attempt until the minute has passed. Keep passwords in an approved
-password manager, never in a URL, shell argument, repository, or logs. The
-example placeholders are deliberately invalid.
-
-Source only your own reviewed local config and pass the full image ID to the
-launcher:
-
-```sh
-. "$HOME/.config/factory-dashboard/share.env"
-sh docker-local.sh share IMAGE_ID
-```
-
-Use the exact issued name, not a wildcard. The share container uses a
-separate bridge and publishes only `127.0.0.1:8734`. The launcher does not
-create a tunnel. Before connecting one, verify the host-loopback listener and
-that a request to port 8734 with the exact Host but without credentials gives
-401. Requests for local or other hosts are forbidden even with credentials.
-Check that a status login returns only the projected status and all
-private routes return 404 for that login. Verify full Dashboard behavior with
-the separate full login.
-
-Only then may an explicitly approved HTTPS share link target
-`127.0.0.1:8734`. The URL is public: the application's login restricts access,
-not the link. The tunnel handles browser HTTPS, so trust its service with the Basic
-Auth headers and all responses, including the reports sent to the owner. Verify on the actual HTTPS link that an
-unauthenticated viewer gets a login challenge, a valid login works, and a
-detail URL remains unavailable to the status account. If the host is unknown, identify it before
-pointing the tunnel at a data-serving process. A tunnel either keeps the public `Host`
-(accepted as is) or, like Kiri Share, forwards `Host: localhost:8734` with the public name
-in `X-Forwarded-Host`; the share listener (never port 8732) maps only that exact shape — its own loopback authority, one `X-Forwarded-Host` equal to the
-share host and one `X-Forwarded-Proto: https` — to the share host; any other forwarded
-value is refused, and login is still required. If a tunnel does not preserve the
-authentication header, disconnect the share rather than relaxing the checks. Use a separate channel to distribute the credential.
-Distribute only the appropriate individual login and password. Use separate browser profiles or private
-windows to test each role; browsers may reuse Basic Auth for the same hostname.
-To revoke one login, remove it from the file and recreate only the share
-container. If removing the last login, turn authorization off to return 403,
-or disconnect the share entirely.
+Press Ctrl+C to stop `kiri share` and end sharing. To make the dashboard itself
+refuse tunnel requests again, restart it without the share flags.
 
 ## Publish without rebuilding
 
@@ -250,8 +209,7 @@ poll (~10s) without any image build, container restart, or repo edit.
   for and saying they do not confirm the current state. Projects commit often, so hiding them
   left almost every card empty. Its content is checked in full first (text, path/URL
   guard, 40-hex revision, sources, stages, state); a record failing that check shows the bare
-  "not confirmed" card. A present transition file keeps its own behavior. The status-only share
-  view shows the state `Stale`.
+  "not confirmed" card. A present transition file keeps its own behavior.
 
 ## Open-task list: `factory-dashboard/queue/1`
 
@@ -263,8 +221,7 @@ same private feed directory, lock and 0600 file as the status). Members: `schema
 optional `blockedBy` (≤ 120 bytes, only with `Blocked`) and `recommended` (at most one).
 Text follows the status rules (no paths, URLs or control characters); the file is at most 32 KiB.
 The list is not bound to a revision: it is shown under the stages with its publish time, marked
-outdated after 7 days; an invalid file is ignored. `items: []` clears it. The status-only share
-view never shows it. Agents publish it with `kit.py project queue`.
+outdated after 7 days; an invalid file is ignored. `items: []` clears it. Agents publish it with `kit.py project queue`.
 
 ## Checks
 

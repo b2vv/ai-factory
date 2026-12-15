@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -169,29 +168,41 @@ func dashboardNavigation(r *http.Request) bool {
 	return r.Method == http.MethodGet && r.URL.Path == "/" && r.Header.Get("Sec-Fetch-Mode") == "navigate" && r.Header.Get("Sec-Fetch-Dest") == "document"
 }
 
-// proxyHeaders are set by proxies and tunnels. The local listener must never sit behind one: only the share
-// listener may, and it maps its tunnel's exact headers itself (shareTunnelHost).
-var proxyHeaders = []string{"Forwarded", "Via", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto",
-	"X-Forwarded-Port", "X-Forwarded-Server", "X-Forwarded-Ssl", "X-Real-IP", "CF-Connecting-IP", "True-Client-IP"}
+// proxyHeaders lists the proxy headers outside the X-Forwarded- family.
+var proxyHeaders = map[string]bool{
+	"Forwarded": true, "Via": true, "X-Real-Ip": true, "Cf-Connecting-Ip": true, "True-Client-Ip": true,
+}
 
-// dashboard is the local listener's handler: no login, so it refuses any request that came through a proxy.
-// allow holds the extra local names (-allow-host) a local router such as Kiri may use; such a router keeps
-// Host and adds no proxy headers. A request for an allowed name must carry no Origin or exactly the https
-// origin of that same name; it is then served as if it came to the loopback authority. Any other name is
-// left to the exact-host check, which refuses it.
-func dashboard(host string, allow localHosts, read func(context.Context) snapshot, readProject func(string) (project, feedRecord)) http.Handler {
-	next := dashboardAtOrigin(host, "http://"+host, read, readProject)
+// The dashboard serves loopback, opted-in local names and a configured share
+// through the same routes. Only a matching tunnel may carry proxy headers.
+func dashboard(host string, allow localHosts, shareHost string, read func(context.Context) snapshot, readProject func(string) (project, feedRecord)) http.Handler {
+	origin := "http://" + host
+	next := dashboardAtOrigin(host, origin, read, readProject)
+	_, port, _ := net.SplitHostPort(host)
+	localhost := "localhost:" + port
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		for _, name := range proxyHeaders {
-			if _, proxied := r.Header[http.CanonicalHeaderKey(name)]; proxied {
-				dashboardHeaders(w)
-				http.Error(w, "Forbidden", http.StatusForbidden)
-				return
+		name := tunnelName(r, shareHost, host, localhost)
+		var expectedOrigin string
+		if name != "" {
+			expectedOrigin = "https://" + name
+		} else {
+			for header := range r.Header {
+				header = http.CanonicalHeaderKey(header)
+				if strings.HasPrefix(header, "X-Forwarded-") || proxyHeaders[header] {
+					dashboardHeaders(w)
+					http.Error(w, "Forbidden", http.StatusForbidden)
+					return
+				}
+			}
+			if port != "" && r.Host == localhost {
+				expectedOrigin = "http://" + localhost
+			} else if r.Host != host && allow.match(r.Host) {
+				expectedOrigin = "https://" + r.Host
 			}
 		}
-		if r.Host != host && allow.match(r.Host) {
+		if expectedOrigin != "" {
 			origins := r.Header.Values("Origin")
-			if len(origins) > 1 || len(origins) == 1 && origins[0] != "https://"+r.Host {
+			if len(origins) > 1 || len(origins) == 1 && origins[0] != expectedOrigin {
 				dashboardHeaders(w)
 				http.Error(w, "Forbidden", http.StatusForbidden)
 				return
@@ -199,7 +210,7 @@ func dashboard(host string, allow localHosts, read func(context.Context) snapsho
 			r = r.Clone(r.Context())
 			r.Host = host
 			if len(origins) == 1 {
-				r.Header.Set("Origin", "http://"+host)
+				r.Header.Set("Origin", origin)
 			}
 		}
 		next.ServeHTTP(w, r)
@@ -266,30 +277,6 @@ func dashboardAtOrigin(host, origin string, read func(context.Context) snapshot,
 	})
 }
 
-// shareOptions are the share listener's flags; shareHandlerFor turns them into its handler or refuses them.
-type shareOptions struct {
-	host, domain, digest string
-	auth                 bool
-	port                 int
-	publishing, probe    bool
-}
-
-func shareHandlerFor(o shareOptions, sources roots) (http.Handler, error) {
-	if o.publishing || o.probe || o.port == 8732 || !validShareHost(o.host, o.domain) {
-		return nil, errors.New("share mode requires its own port, -share-domain and a host one label under it (exact, or that label ending in one *)")
-	}
-	var handler http.Handler = http.HandlerFunc(shareForbidden)
-	if o.auth {
-		users, err := loadShareAccounts(o.digest)
-		if err != nil {
-			return nil, errors.New("invalid share credentials file")
-		}
-		owner := dashboardAtOrigin(o.host, "https://"+o.host, func(_ context.Context) snapshot { return sources.snapshot() }, func(id string) (project, feedRecord) { return sources.readOne(id, time.Now()) })
-		handler = sharedDashboard(o.host, users, owner, sources.snapshot)
-	}
-	return shareTunnelHost(o.host, o.port, handler), nil
-}
-
 func main() {
 	projectsPath := flag.String("projects", os.Getenv("DASHBOARD_PROJECTS"), "absolute path to the projects JSON config outside the kit (default $DASHBOARD_PROJECTS)")
 	rootsUnder := flag.String("roots-under", "", "replace every configured root with DIR/<id> (read-only container mounts)")
@@ -302,10 +289,8 @@ func main() {
 	port := flag.Int("port", 8732, "local IPv4 port; 0 selects a temporary free port")
 	container := flag.Bool("container", false, "listen on the container bridge; publish only a host loopback port")
 	probe := flag.Bool("probe", false, "verify architecture and local shell health inside the container, then exit")
-	shareHost := flag.String("share-host", "", "assigned share hostname, one label under -share-domain; end that label in * to accept a provider's changing random suffix (selects a separate share listener)")
+	shareHost := flag.String("share-host", "", "share hostname one label under -share-domain on the main listener (exact, prefix* for a changing random suffix, or *.<domain> for any one-label name under the domain)")
 	shareDomain := flag.String("share-domain", "", "required with sharing: the share provider's domain, e.g. share.example.test")
-	shareAuth := flag.Bool("share-auth", false, "allow only configured logins on the share listener; otherwise return 403")
-	shareDigest := flag.String("share-digest", "", "mode-0600 file with one login, role, and password digest per line")
 	var allowHostValues hostValues
 	flag.Var(&allowHostValues, "allow-host", "extra local hostname the main listener accepts, e.g. factory-dashboard.kiri.local; repeatable or comma-separated; only under .localhost, .test or .kiri.local; *.<name> under those suffixes matches its subdomains; the Origin must then be https://<that host>")
 	flag.Parse()
@@ -324,6 +309,20 @@ func main() {
 		!allowHosts.empty() && (publishers > 0 || *probe || *listProjects) {
 		log.Fatal("invalid arguments; see -help")
 	}
+	sharing := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "share-host" || f.Name == "share-domain" {
+			sharing = true
+		}
+	})
+	if sharing {
+		if publishers > 0 || *probe || *listProjects {
+			log.Fatal("-share-host and -share-domain apply only when serving the dashboard")
+		}
+		if !validShareHost(*shareHost, *shareDomain) {
+			log.Fatal("-share-host and -share-domain must be set together, with a host one label under the domain (exact, or that label ending in one *)")
+		}
+	}
 	if !*probe {
 		registry, err := loadProjects(*projectsPath, *rootsUnder)
 		if err != nil {
@@ -337,25 +336,6 @@ func main() {
 		}
 		return
 	}
-	sharing := false
-	flag.Visit(func(f *flag.Flag) {
-		if f.Name == "share-host" || f.Name == "share-domain" || f.Name == "share-digest" || f.Name == "share-auth" {
-			sharing = true
-		}
-	})
-	var shareHandler http.Handler
-	if sharing && !allowHosts.empty() {
-		log.Fatal("-allow-host applies only to the main listener, not to the share listener")
-	}
-	if sharing {
-		h, err := shareHandlerFor(shareOptions{host: *shareHost, domain: *shareDomain, digest: *shareDigest, auth: *shareAuth,
-			port: *port, publishing: publishers > 0, probe: *probe}, sources)
-		if err != nil {
-			log.Fatal(err)
-		}
-		shareHandler = h
-	}
-
 	if publishers > 0 {
 		if *container || *probe {
 			log.Fatal("publishing runs on host only")
@@ -417,15 +397,8 @@ func main() {
 	if !*container {
 		host = listener.Addr().String()
 	}
-	handler := shareHandler
-	if handler == nil {
-		handler = dashboard(host, allowHosts, func(_ context.Context) snapshot { return sources.snapshot() }, func(id string) (project, feedRecord) { return sources.readOne(id, time.Now()) })
-	}
+	handler := dashboard(host, allowHosts, *shareHost, func(_ context.Context) snapshot { return sources.snapshot() }, func(id string) (project, feedRecord) { return sources.readOne(id, time.Now()) })
 	srv := &http.Server{Handler: handler, DisableGeneralOptionsHandler: sharing, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 4 * time.Second, WriteTimeout: 8 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 16 << 10}
-	if sharing {
-		fmt.Println("Factory shared dashboard ready on the separate listener")
-	} else {
-		fmt.Printf("Factory dashboard: http://%s/\n", host)
-	}
+	fmt.Printf("Factory dashboard: http://%s/\n", host)
 	log.Fatal(srv.Serve(listener))
 }

@@ -44,8 +44,8 @@ func TestAllowedLocalHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	strict := dashboard(local, localHosts{}, read, nil)
-	open := dashboard(local, allow, read, nil)
+	strict := dashboard(local, localHosts{}, "", read, nil)
+	open := dashboard(local, allow, "", read, nil)
 	for _, tc := range []struct {
 		name           string
 		allowed        bool
@@ -103,8 +103,8 @@ func TestAllowedLocalHost(t *testing.T) {
 	}
 }
 
-// TestAllowHostRefusedAtStartup runs the binary: a wildcard on a public suffix, or the flag with the
-// share listener or a publisher, must stop it before it reads any config or listens.
+// TestAllowHostRefusedAtStartup checks that invalid host rules and incompatible
+// modes are refused before the dashboard reads any config or listens.
 func TestAllowHostRefusedAtStartup(t *testing.T) {
 	if os.Getenv("DASHBOARD_MAIN_CHILD") == "1" {
 		os.Args = append([]string{"factory-dashboard"}, strings.Split(os.Getenv("DASHBOARD_MAIN_ARGS"), " ")...)

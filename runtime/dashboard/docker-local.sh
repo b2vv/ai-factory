@@ -44,9 +44,14 @@ if [ "$action" = build ]; then
   exit
 fi
 case "$action" in
-  run|candidate|share) ;;
-  *) printf >&2 'Usage: sh docker-local.sh build | run [image-id] | candidate image-id | share image-id\n'; exit 2 ;;
+  run|candidate) ;;
+  *) printf >&2 'Usage: sh docker-local.sh build | run [image-id] | candidate image-id\n'; exit 2 ;;
 esac
+
+if [ "$action" = run ] && [ -n "${DASHBOARD_SHARE_HOST:-}" ] && [ -z "${DASHBOARD_SHARE_DOMAIN:-}" ]; then
+  echo >&2 'DASHBOARD_SHARE_DOMAIN is required with DASHBOARD_SHARE_HOST'
+  exit 2
+fi
 
 # A mount source must be a plain absolute path: --mount values are comma-separated.
 mount_path() {
@@ -69,22 +74,6 @@ list="$(GOPROXY=off go run . -projects "$projects" -list-projects)" || { echo >&
 
 image="${2:-$tag}"
 network=factory-dashboard
-if [ "$action" = share ]; then
-  printf '%s\n' "${2:-}" | grep -Eq '^sha256:[0-9a-f]{64}$' &&
-    test "${#image}" -eq 71 || { echo >&2 'share requires a full image ID'; exit 2; }
-  : "${DASHBOARD_SHARE_HOST:?set the exact assigned share hostname}"
-  : "${DASHBOARD_SHARE_DOMAIN:?set the share provider domain the hostname belongs to}"
-  share_auth="${DASHBOARD_SHARE_AUTH:-off}"
-  case "$share_auth" in
-    on)
-      : "${DASHBOARD_SHARE_DIGEST:?set the path to the share accounts file}"
-      mount_path digest "$DASHBOARD_SHARE_DIGEST"
-      test -f "$DASHBOARD_SHARE_DIGEST" || { echo >&2 'share accounts file is missing'; exit 2; } ;;
-    off) ;;
-    *) echo >&2 'DASHBOARD_SHARE_AUTH must be on or off'; exit 2 ;;
-  esac
-  network=factory-dashboard-share
-fi
 if ! $dock network inspect "$network" >/dev/null 2>&1; then
   $dock network create --driver bridge --label app=ai-factory-dashboard "$network"
 fi
@@ -102,29 +91,20 @@ $list
 EOF
 set -- "$@" --mount "type=bind,src=$feed,dst=/inputs/feed,readonly"
 inputs="-projects /inputs/projects.json -roots-under /inputs/projects -feed /inputs/feed"
-if [ "$action" = share ]; then
-  if [ "$share_auth" = on ]; then
-    set -- "$@" --mount "type=bind,src=$DASHBOARD_SHARE_DIGEST,dst=/inputs/share-digest,readonly"
-  fi
-  # $inputs is a fixed, space-separated argument list without user values;
-# $dock and $builder hold only validated names.
-  set -- "$@" --name factory-dashboard-share --restart unless-stopped --no-healthcheck \
-    --publish 127.0.0.1:8734:8734 "$image" -container -port 8734 $inputs \
-    -share-host "$DASHBOARD_SHARE_HOST" -share-domain "$DASHBOARD_SHARE_DOMAIN"
-  if [ "$share_auth" = on ]; then
-    set -- "$@" -share-auth -share-digest /inputs/share-digest
-  fi
-  exec $dock run "$@"
-fi
 if [ "$action" = candidate ]; then
   exec $dock run "$@" --name factory-dashboard-expansion-candidate --no-healthcheck \
     --publish 127.0.0.1:8733:8733 "$image" -container -port 8733 $inputs
 fi
-if [ -n "${DASHBOARD_ALLOW_HOSTS:-}" ]; then
-  # Extra local names for the main listener (e.g. a Kiri router name); the dashboard
-  # itself refuses anything outside .localhost, .test or .kiri.local.
-  exec $dock run "$@" --name factory-dashboard --restart unless-stopped \
-    --publish 127.0.0.1:8732:8732 "$image" -container $inputs -allow-host "$DASHBOARD_ALLOW_HOSTS"
-fi
-exec $dock run "$@" --name factory-dashboard --restart unless-stopped \
+set -- "$@" --name factory-dashboard --restart unless-stopped \
   --publish 127.0.0.1:8732:8732 "$image"
+if [ -n "${DASHBOARD_ALLOW_HOSTS:-}${DASHBOARD_SHARE_HOST:-}" ]; then
+  # Explicit arguments replace the image CMD, so include its default inputs.
+  set -- "$@" -container $inputs
+fi
+if [ -n "${DASHBOARD_ALLOW_HOSTS:-}" ]; then
+  set -- "$@" -allow-host "$DASHBOARD_ALLOW_HOSTS"
+fi
+if [ -n "${DASHBOARD_SHARE_HOST:-}" ]; then
+  set -- "$@" -share-host "$DASHBOARD_SHARE_HOST" -share-domain "$DASHBOARD_SHARE_DOMAIN"
+fi
+exec $dock run "$@"

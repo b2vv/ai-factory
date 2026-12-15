@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -13,7 +14,7 @@ import (
 func TestHTTPNarrowReadOnlyScope(t *testing.T) {
 	const local = "127.0.0.1:8732"
 	reads := 0
-	h := dashboard(local, localHosts{}, func(context.Context) snapshot { reads++; return snapshot{} }, nil)
+	h := dashboard(local, localHosts{}, "", func(context.Context) snapshot { reads++; return snapshot{} }, nil)
 	for _, tc := range []struct {
 		method, url, origin, fetchSite string
 		code                           int
@@ -71,7 +72,49 @@ func TestHTTPNarrowReadOnlyScope(t *testing.T) {
 	}
 }
 
-var _ http.Handler = dashboard("", localHosts{}, nil, nil)
+func TestDashboardLocalhost(t *testing.T) {
+	const localhost = "localhost:8732"
+	const origin = "http://" + localhost
+	h := dashboard("127.0.0.1:8732", localHosts{}, "", func(context.Context) snapshot { return snapshot{} }, nil)
+	for _, tc := range []struct {
+		name, host, path string
+		origins          []string
+		headers          http.Header
+		want             int
+	}{
+		{name: "shell", host: localhost, path: "/", want: http.StatusOK},
+		{name: "status", host: localhost, path: "/api/status", want: http.StatusOK},
+		{name: "matching origin", host: localhost, path: "/api/status", origins: []string{origin}, want: http.StatusOK},
+		{name: "HTTPS origin", host: localhost, path: "/api/status", origins: []string{"https://" + localhost}, want: http.StatusForbidden},
+		{name: "foreign origin", host: localhost, path: "/api/status", origins: []string{"http://evil.example.test"}, want: http.StatusForbidden},
+		{name: "empty origin", host: localhost, path: "/api/status", origins: []string{""}, want: http.StatusForbidden},
+		{name: "two origins", host: localhost, path: "/api/status", origins: []string{origin, origin}, want: http.StatusForbidden},
+		{name: "other port", host: "localhost:8733", path: "/", want: http.StatusForbidden},
+		{name: "missing port", host: "localhost", path: "/", want: http.StatusForbidden},
+		{name: "proxy header", host: localhost, path: "/", headers: http.Header{"X-Forwarded-Proto": {"http"}}, want: http.StatusForbidden},
+		{name: "cross-site API", host: localhost, path: "/api/status", headers: http.Header{"Sec-Fetch-Site": {"cross-site"}}, want: http.StatusForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, "http://"+tc.host+tc.path, nil)
+			for _, value := range tc.origins {
+				r.Header.Add("Origin", value)
+			}
+			for key, values := range tc.headers {
+				r.Header[key] = values
+			}
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != tc.want {
+				t.Errorf("status = %d, want %d", w.Code, tc.want)
+			}
+			if r.Host != tc.host || !slices.Equal(r.Header.Values("Origin"), tc.origins) {
+				t.Errorf("request changed to Host %q and Origin %v", r.Host, r.Header.Values("Origin"))
+			}
+		})
+	}
+}
+
+var _ http.Handler = dashboard("", localHosts{}, "", nil, nil)
 
 func TestGitMetadataReader(t *testing.T) {
 	root := t.TempDir()

@@ -109,7 +109,7 @@ func TestAtomicPublisherAndDynamicRoute(t *testing.T) {
 	if err != nil || dst.Mode().Perm() != 0600 {
 		t.Fatal("wrong published mode")
 	}
-	h := dashboard("127.0.0.1:8732", localHosts{}, func(context.Context) snapshot { return r.snapshot() }, func(id string) (project, feedRecord) { return r.readOne(id, now.Add(time.Second)) })
+	h := dashboard("127.0.0.1:8732", localHosts{}, "", func(context.Context) snapshot { return r.snapshot() }, func(id string) (project, feedRecord) { return r.readOne(id, now.Add(time.Second)) })
 	get := func(url string) (int, string, string) {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1:8732"+url, nil))
@@ -270,18 +270,6 @@ func TestStaleCard(t *testing.T) {
 		}
 		if c, _ := r.readOne("project-a", now); c.State == "Stale" || !strings.Contains(c.Next, "Запис переходу") {
 			t.Fatalf("transition path not taken: %+v", c)
-		}
-	})
-	t.Run("share view shows Stale and nothing else", func(t *testing.T) {
-		r := setup(t, fixture(now), other)
-		c, _ := r.readOne("project-a", now)
-		got := projectStates(snapshot{CheckedAt: now, Projects: []project{c}})
-		if len(got.Projects) != 1 || got.Projects[0].State != "Stale" {
-			t.Fatalf("share projection: %+v", got)
-		}
-		out, _ := json.Marshal(got)
-		if strings.Contains(string(out), "Review plan") || strings.Contains(string(out), "Fixture") {
-			t.Fatalf("share view leaked task text: %s", out)
 		}
 	})
 }
