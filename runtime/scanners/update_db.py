@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Separate explicit network phase: only a DB cache is mounted, never product code."""
 import argparse
-from contextlib import contextmanager
+import sys
+from contextlib import ExitStack, contextmanager
 import fcntl
 import hashlib
 import json
@@ -12,6 +13,7 @@ import selectors
 import subprocess
 import time
 import tempfile
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import scanner as s
 
 
@@ -118,7 +120,7 @@ def recorded_call(audit, prefix, args, env, timeout):
 def validate_download(cache):
     """Reject the entire untrusted download closure before writing or chmod."""
     s.canonical(cache)
-    s.need(cache.is_dir() and {p.name for p in cache.iterdir()} == {'db'},
+    s.need(stat.S_ISDIR(cache.stat().st_mode) and {p.name for p in cache.iterdir()} == {'db'},
            'unexpected download closure')
     db = s.canonical(cache / 'db')
     s.need(stat.S_ISDIR(db.lstat().st_mode) and
@@ -179,15 +181,19 @@ def private_update_directory(root, audit=None):
                 if audit is not None:
                     audit['cleanup_errors'].append(error_text(error))
                     audit['work_retained'] = True
-                if primary is None: raise
+                if primary is None and not (
+                        isinstance(error, OSError) and audit is not None and audit.get('snapshot_committed')):
+                    raise
         elif audit is not None:
             audit['work_retained'] = True
 
 
 def initialize(root):
     root = s.canonical(root, exists=False)
-    s.need(root.parent.is_dir() and not root.exists(), 'new dedicated storage directory required')
-    s.need(not any((p / '.git').exists() for p in root.parents), 'storage must be outside Git')
+    parent = s.path_entry(root.parent)
+    s.need(parent is not None and stat.S_ISDIR(parent.st_mode) and s.path_entry(root) is None,
+           'new dedicated storage directory required')
+    s.need(not any(s.path_entry(p / '.git') is not None for p in root.parents), 'storage must be outside Git')
     s.disjoint(root, s.HERE.parent.parent)
     root.mkdir(mode=0o700)
     s.write_json(root / 'owner.json', {'owner': 'AI Factory', 'schema_version': 1})
@@ -229,9 +235,11 @@ def _update(root, m, socket, audit):
     image = m['engines']['trivy']['image']
     lock = root / 'update.lock'
     s.canonical(lock, exists=False)
-    if lock.exists():
+    if s.path_entry(lock) is not None:
         s.regular(lock)
-    with lock.open('a') as locked:
+    with ExitStack() as stack:
+        locked = os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o666)
+        stack.callback(s.close_control_fd, locked)
         fcntl.flock(locked, fcntl.LOCK_EX | fcntl.LOCK_NB)
         with private_update_directory(root, audit) as work:
             cache = work / 'cache'; cache.mkdir()
@@ -299,12 +307,12 @@ def _update(root, m, socket, audit):
                            'db_source': m['db']['repository'], 'files': files})
             for p in snapshot.rglob('*'):
                 s.canonical(p)
-                p.chmod(0o555 if p.is_dir() else 0o444)
+                p.chmod(0o555 if stat.S_ISDIR(p.stat().st_mode) else 0o444)
             snapshot.chmod(0o555)
             s.validate_snapshot(staging, identity, m)
             destination = root / identity
             s.canonical(destination, exists=False)
-            if destination.exists():
+            if s.path_entry(destination) is not None:
                 s.validate_snapshot(root, identity, m)
                 return {'status': 'NOOP', 'snapshot': identity}
             # macOS requires a writable source directory for cross-parent rename.
@@ -313,6 +321,7 @@ def _update(root, m, socket, audit):
             snapshot.rename(destination)
             destination.chmod(0o555)
             s.validate_snapshot(root, identity, m)
+            audit['snapshot_committed'] = True
             return {'status': 'SNAPSHOT_CREATED', 'snapshot': identity}
 
 
@@ -335,12 +344,16 @@ def update(root, m, socket):
         write_receipt(receipts / 'result.json', audit)
     except BaseException as error:
         audit['persistence_errors'].append(error_text(error))
-        if primary is None: primary = error
+        if primary is None and not (isinstance(error, OSError) and audit.get('snapshot_committed')):
+            primary = error
     if primary is not None:
         audit['status'] = 'ERROR'
         audit['primary'] = error_text(primary)
         raise UpdateFailure(primary, audit) from primary
     result['receipts'] = str(receipts)
+    for key in ('cleanup_errors', 'persistence_errors'):
+        if audit[key]:
+            result[key] = audit[key]
     return result
 
 
@@ -355,10 +368,19 @@ def main():
     try:
         s.need(a.execute, 'explicit --execute required')
         if a.action == 'init-store':
-            result = initialize(a.store)
+            from security_scan import Private, scanner_home, write_at
+            with ExitStack() as stack:
+                private = Private(stack, scanner_home())
+                private.layout()
+                s.need(a.store == private.path / 'store', 'initialize only SCANNER_HOME/store')
+                fd = private.mkdir(('store',))
+                write_at(fd, 'owner.json', b'{"owner":"AI Factory","schema_version":1}\n')
+            result = {'status': 'INITIALIZED'}
         else:
+            m = s.load_manifest()
+            s.need(m['db'].get('repository'), 'use security_scan.py update-db for the reviewed DB policy')
             s.need(a.network_authorized and a.socket and a.socket.is_absolute(), 'explicit network authorization and local socket required')
-            result = update(a.store, s.load_manifest(), a.socket)
+            result = update(a.store, m, a.socket)
     except UpdateFailure as e:
         result = {'status': 'ERROR', 'reason': str(e), 'diagnostics': e.audit}
     except s.Blocked as e:

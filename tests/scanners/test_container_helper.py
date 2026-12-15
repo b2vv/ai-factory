@@ -1,6 +1,10 @@
+from contextlib import contextmanager
+import datetime as dt
+import errno
 import importlib.util
 import json
 import hashlib
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -16,6 +20,7 @@ class HelperTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(); self.root = Path(self.tmp.name).resolve()
         self.config = {'schema_version': 1, 'root': '/explicit/project', 'sanitized_inputs_reviewed': True,
                        'files': {'a.py': hashlib.sha256(b'x=1\n').hexdigest()}}
+        self.config['map_digest'] = h.s.map_digest(self.config['files'])
         self.store = self.root / 'store'; self.store.mkdir()
         (self.store / 'owner.json').write_text(json.dumps({'owner': 'AI Factory', 'schema_version': 1}))
         self.token = 'a' * 64
@@ -26,10 +31,10 @@ class HelperTests(unittest.TestCase):
             if p.is_dir(): p.chmod(0o700)
         self.tmp.cleanup()
 
-    def test_plan_exact_per_file(self):
+    def test_plan_holds_only_map_digest(self):
         p = h.plan(self.config, 501, 20)
-        self.assertEqual(p['inputs'][0]['host'], '/explicit/project/a.py')
-        self.assertEqual(p['inputs'][0]['local'], '/input/000000')
+        self.assertEqual(p['map_digest'], self.config['map_digest'])
+        self.assertNotIn('inputs', p)
         self.assertEqual(p['user'], '501:20')
 
     def test_path_rejections(self):
@@ -38,8 +43,13 @@ class HelperTests(unittest.TestCase):
 
     def test_input_name_rejections(self):
         for name in ['../a.py', '/a.py', '.secret.py', 'x//a.py', 'x\ta.py']:
-            with self.subTest(name=name), self.assertRaises(h.s.Blocked):
-                h.plan(dict(self.config, files={name: 'a'*64}), 501, 20)
+            files = {name: 'a' * 64}
+            with self.subTest(name=name), self.assertRaisesRegex(h.s.Blocked, 'unsafe selected name'):
+                h.plan(dict(self.config, files=files, map_digest=h.s.map_digest(files)), 501, 20)
+
+    def test_valid_input_name_with_wrong_map_digest(self):
+        with self.assertRaisesRegex(h.s.Blocked, 'input map digest mismatch'):
+            h.plan(dict(self.config, map_digest='0' * 64), 501, 20)
 
     def test_uid_rejections(self):
         for uid,gid in [(0,0),(-1,0),(True,0),(501,-1)]:
@@ -51,18 +61,18 @@ class HelperTests(unittest.TestCase):
     def test_stage_real_allowlist_and_coverage(self):
         inputs = self.root/'inputs'; inputs.mkdir()
         data={'a.py':b'x=1\n','package.json':b'{"devDependencies":{"x":"1.0.0"}}','yarn.lock':b'# yarn lockfile v1\n'}
-        c=dict(self.config, files={n:hashlib.sha256(b).hexdigest() for n,b in data.items()}); m=h.plan(c,501,20)
-        for x in m['inputs']: (inputs/Path(x['local']).name).write_bytes(data[x['name']])
+        c=dict(self.config, files={n:hashlib.sha256(b).hexdigest() for n,b in data.items()}); c['map_digest']=h.s.map_digest(c['files']); m=h.plan(c,501,20)
+        for name, raw in data.items(): (inputs/name).write_bytes(raw)
         out=self.root/'stage';self.assertTrue(h.stage(c,m,out,inputs)['staged'])
         self.assertEqual({p.name for p in out.iterdir()},set(data))
         self.assertEqual((out/'a.py').stat().st_mode & 0o222,0)
 
     def test_stage_changed_hash(self):
-        inputs=self.root/'inputs';inputs.mkdir();(inputs/'000000').write_bytes(b'changed')
+        inputs=self.root/'inputs';inputs.mkdir();(inputs/'a.py').write_bytes(b'changed')
         with self.assertRaises(h.s.Blocked):h.stage(self.config,h.plan(self.config,501,20),self.root/'stage',inputs)
 
     def test_stage_symlink(self):
-        inputs=self.root/'inputs';inputs.mkdir(); target=self.root/'x';target.write_bytes(b'x=1\n');(inputs/'000000').symlink_to(target)
+        inputs=self.root/'inputs';inputs.mkdir(); target=self.root/'x';target.write_bytes(b'x=1\n');(inputs/'a.py').symlink_to(target)
         with self.assertRaises(h.s.Blocked):h.stage(self.config,h.plan(self.config,501,20),self.root/'stage',inputs)
 
     def test_lease_collision_and_wrong_owner(self):
@@ -131,7 +141,7 @@ class PublicationTests(unittest.TestCase):
         self.assertTrue((self.store/'.update-lease').exists())
 
     def test_stale_never_published(self):
-        cache,m,state=self.make_download();meta=cache/'db/metadata.json';obj=json.loads(meta.read_text());obj['NextUpdate']=obj['UpdatedAt'];meta.write_text(json.dumps(obj))
+        cache,m,state=self.make_download();meta=cache/'db/metadata.json';obj=json.loads(meta.read_text());obj['UpdatedAt']=(dt.datetime.now(dt.timezone.utc)-dt.timedelta(hours=25)).isoformat();meta.write_text(json.dumps(obj))
         with self.assertRaises(h.s.Blocked):h.publish(self.store,self.token,cache,m,state,True)
         self.assertFalse(any(p.name.isalnum() and len(p.name)==64 for p in self.store.iterdir()))
 
@@ -140,6 +150,225 @@ class PublicationTests(unittest.TestCase):
         with patch.object(h.u,'exclusive_json',side_effect=OSError('disk full')):
             with self.assertRaises(OSError):h.publish(self.store,self.token,cache,m,state,True)
         self.assertTrue((self.store/'.update-lease').exists())
+
+class RejectedDownloadTests(unittest.TestCase):
+    setUp = HelperTests.setUp
+    tearDown = HelperTests.tearDown
+    make_download = PublicationTests.make_download
+
+    def terminal_update(self):
+        cache, manifest, state = self.make_download()
+        work = self.root / 'work'
+        work.mkdir()
+        cid = 'c' * 64
+        h.dump(work / 'updater-verified.json', {'cid': cid})
+        h.dump(work / 'updater-terminal.json', [
+            {'Id': cid, 'State': state, 'Config': {'Labels': {'ai-factory.run': self.token}}}])
+        (work / 'updater-removed').write_bytes(b'CONFIRMED\n')
+        return cache, manifest, work
+
+    def test_invalid_downloads_get_synced_rejection_receipts(self):
+        for data, reason in (
+                (b'{}', 'DB schema incompatible'),
+                (b'{"Version":2}', 'invalid DB timestamp'),
+                (b'{"Version":2,"UpdatedAt":"bad"}', 'invalid DB timestamp'),
+                (b'{', 'Expecting property name'),
+                (b'{"Version":' + b'9' * 5000 + b'}', ''),
+                (None, 'unexpected DB download closure'),
+                ('oversized', '2GiB per work/store threshold exceeded')):
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as tmp:
+                store = Path(tmp).resolve()
+                h.dump(store / 'owner.json', {'owner': 'AI Factory', 'schema_version': 1})
+                with patch.object(self, 'store', store), patch.object(self, 'root', store):
+                    cache, manifest, work = self.terminal_update()
+                    metadata = cache / 'db/metadata.json'
+                    if data is None:
+                        metadata.unlink()
+                    elif data == 'oversized':
+                        with (cache / 'db/trivy.db').open('wb') as stream:
+                            stream.truncate(2 * 1024**3 + 1)
+                    else:
+                        metadata.write_bytes(data)
+                    synced = []
+
+                    def sync(fd):
+                        synced.append(os.fstat(fd))
+
+                    with patch.object(h.os, 'fsync', side_effect=sync):
+                        h.complete_update(store, work, self.token, manifest, None)
+                    receipt = work / 'update-result.json'
+                    result = h.s.read_json(receipt)
+                    self.assertEqual(result['status'], 'DOWNLOAD_REJECTED')
+                    self.assertTrue(result['reason'])
+                    self.assertIn(reason, result['reason'])
+                    self.assertEqual(result['owner_token'], self.token)
+                    self.assertTrue(result['terminal'])
+                    self.assertEqual(len(synced), 2)
+                    self.assertTrue(os.path.samestat(synced[0], receipt.stat()))
+                    self.assertTrue(os.path.samestat(synced[1], work.stat()))
+                    self.assertFalse(any(h.s.SHA.fullmatch(p.name) for p in store.iterdir()))
+                    h.release_lease(store, self.token, {'removed': True, 'uncertain': False}, receipt)
+                    h.u.remove_private_tree(store / ('download-' + self.token))
+
+    def test_uncertain_validation_failure_keeps_lease(self):
+        _, manifest, work = self.terminal_update()
+        with patch.object(h.s, 'validate_snapshot', side_effect=OSError('read failed')):
+            with self.assertRaisesRegex(OSError, 'read failed'):
+                h.complete_update(self.store, work, self.token, manifest, None)
+        self.assertFalse((work / 'update-result.json').exists())
+        self.assertEqual(h.check_lease(self.store, self.token), self.store / '.update-lease')
+
+    def test_walk_enumeration_errors_keep_lease(self):
+        scandir = os.scandir
+        validate_download = h.u.validate_download
+        for oversized in (False, True):
+            for phase in ('size', 'seal', 'validate'):
+                with self.subTest(oversized=oversized, phase=phase), tempfile.TemporaryDirectory(dir=self.root) as tmp:
+                    store = Path(tmp)
+                    h.dump(store / 'owner.json', {'owner': 'AI Factory', 'schema_version': 1})
+                    with patch.object(self, 'store', store), patch.object(self, 'root', store):
+                        cache, manifest, work = self.terminal_update()
+                    db = cache / 'db'
+                    if oversized:
+                        with (db / 'trivy.db').open('wb') as stream:
+                            stream.truncate(h.MAX_RESOURCE_BYTES + 1)
+                    db_stat = db.stat()
+                    staging = cache.parent / 'staging'
+                    validated = injected = False
+
+                    def validate_cache(path):
+                        nonlocal validated
+                        validate_download(path)
+                        validated = True
+
+                    def fail_db_scan(directory):
+                        nonlocal injected
+                        if not validated or injected:
+                            return scandir(directory)
+                        if isinstance(directory, int):
+                            same_db = os.path.samestat(os.fstat(directory), db_stat)
+                        else:
+                            path = Path(directory)
+                            same_db = path.name == 'db' and os.path.samestat(path.stat(), db_stat)
+                        if not same_db:
+                            return scandir(directory)
+                        if cache.exists():
+                            current = 'size'
+                        else:
+                            snapshot = next((name for name in os.listdir(staging) if h.s.SHA.fullmatch(name)), None)
+                            if snapshot is None:  # Already moved out of staging.
+                                return scandir(directory)
+                            current = 'seal' if (staging / snapshot).stat().st_mode & 0o222 else 'validate'
+                        if current == phase:
+                            injected = True
+                            raise OSError(errno.EIO, f'injected {phase} scandir failure')
+                        return scandir(directory)
+
+                    # Keep the sparse bytes intact, but admit them to the later passes.
+                    limit = h.MAX_RESOURCE_BYTES * (2 if oversized and phase != 'size' else 1)
+                    with patch.object(h, 'MAX_RESOURCE_BYTES', limit), \
+                            patch.object(h.u, 'validate_download', side_effect=validate_cache), \
+                            patch.object(os, 'scandir', side_effect=fail_db_scan):
+                        with self.assertRaisesRegex(OSError, f'injected {phase} scandir failure') as caught:
+                            h.complete_update(store, work, self.token, manifest, None)
+                    self.assertEqual(caught.exception.errno, errno.EIO)
+                    self.assertFalse((work / 'update-result.json').exists())
+                    self.assertFalse(any(h.s.SHA.fullmatch(path.name) for path in store.iterdir()))
+                    self.assertEqual(h.check_lease(store, self.token), store / '.update-lease')
+                    # The snapshot, if staged, has sealed directories.
+                    h.u.remove_private_tree(cache.parent)
+
+    def test_walk_stat_error_keeps_lease(self):
+        cache, manifest, work = self.terminal_update()
+        with (cache / 'db/trivy.db').open('wb') as stream:
+            stream.truncate(h.MAX_RESOURCE_BYTES + 1)
+        scandir = os.scandir
+        stat_entry = os.stat
+
+        @contextmanager
+        def ordered_scan(directory):
+            with scandir(directory) as entries:
+                yield iter(sorted(entries, key=lambda entry: entry.name, reverse=True))
+
+        def fail_db_stat(path, **kwargs):
+            # The walk already counted the oversized trivy.db.
+            if path == 'metadata.json' and kwargs.get('dir_fd') is not None:
+                raise OSError(errno.EIO, 'injected DB stat failure')
+            return stat_entry(path, **kwargs)
+
+        with patch.object(os, 'scandir', side_effect=ordered_scan), patch.object(os, 'stat', side_effect=fail_db_stat):
+            with self.assertRaisesRegex(OSError, 'injected DB stat failure') as caught:
+                h.complete_update(self.store, work, self.token, manifest, None)
+        self.assertEqual(caught.exception.errno, errno.EIO)
+        self.assertFalse((work / 'update-result.json').exists())
+        self.assertFalse(any(h.s.SHA.fullmatch(path.name) for path in self.store.iterdir()))
+        self.assertEqual(h.check_lease(self.store, self.token), self.store / '.update-lease')
+
+    def test_walk_refuses_directory_link_without_enumerating_target(self):
+        parent = self.root / 'parent'
+        parent.mkdir()
+        (parent / 'link').symlink_to(self.store, target_is_directory=True)
+        with patch.object(os, 'scandir', wraps=os.scandir) as scandir:
+            with self.assertRaisesRegex(h.s.Blocked, 'symlink path refused'):
+                list(h.s.strict_walk(parent))
+        scandir.assert_called_once()
+
+    def test_walk_refuses_directory_replaced_by_link_before_open(self):
+        parent = self.root / 'parent'
+        parent.mkdir()
+        child = parent / 'child'
+        child.mkdir()
+        open_directory = os.open
+
+        def swap_child(path, flags, **kwargs):
+            if path == child.name and kwargs.get('dir_fd') is not None:
+                child.rmdir()
+                child.symlink_to(self.store, target_is_directory=True)
+            return open_directory(path, flags, **kwargs)
+
+        with patch.object(os, 'open', side_effect=swap_child):
+            with self.assertRaises(OSError) as caught:
+                list(h.s.strict_walk(parent))
+        self.assertIn(caught.exception.errno, (errno.ELOOP, errno.ENOTDIR))
+        child.unlink()
+
+    def test_healthy_oversized_download_releases_with_three(self):
+        cache, manifest, work = self.terminal_update()
+        with (cache / 'db/trivy.db').open('wb') as stream:
+            stream.truncate(h.MAX_RESOURCE_BYTES + 1)
+        h.complete_update(self.store, work, self.token, manifest, None)
+        result = h.s.read_json(work / 'update-result.json')
+        self.assertEqual(result['status'], 'DOWNLOAD_REJECTED')
+        self.assertIn('2GiB per work/store threshold exceeded', result['reason'])
+        self.assertFalse(any(h.s.SHA.fullmatch(path.name) for path in self.store.iterdir()))
+        mounts = {'/work': work, '/store': self.store}
+        with patch.object(h, 'Path', side_effect=lambda value: mounts.get(value, Path(value))), \
+                patch.object(h.s, 'load_manifest', return_value=manifest):
+            self.assertEqual(h.cli(['release', '--host-work', str(work), '--token', self.token]), 3)
+        self.assertFalse((self.store / '.update-lease').exists())
+
+    def test_post_move_validation_failure_keeps_lease(self):
+        _, manifest, work = self.terminal_update()
+        validate = h.s.validate_snapshot
+        def reject_after_move(store, *args, **kwargs):
+            if Path(store) == self.store:
+                raise h.s.Blocked('post-move failure')
+            return validate(store, *args, **kwargs)
+
+        with patch.object(h.s, 'validate_snapshot', side_effect=reject_after_move):
+            with self.assertRaisesRegex(h.s.Blocked, 'post-move failure'):
+                h.complete_update(self.store, work, self.token, manifest, None)
+        self.assertFalse((work / 'update-result.json').exists())
+        self.assertEqual(h.check_lease(self.store, self.token), self.store / '.update-lease')
+
+    def test_rejection_receipt_sync_failure_keeps_lease(self):
+        cache, manifest, work = self.terminal_update()
+        (cache / 'db/metadata.json').write_text('{}')
+        with patch.object(h.os, 'fsync', side_effect=[None, OSError('sync failed')]):
+            with self.assertRaisesRegex(OSError, 'sync failed'):
+                h.complete_update(self.store, work, self.token, manifest, None)
+        self.assertEqual(h.check_lease(self.store, self.token), self.store / '.update-lease')
+
 
 class StoreReserveTests(unittest.TestCase):
     def test_lease_checks_store_filesystem_before_acquisition(self):

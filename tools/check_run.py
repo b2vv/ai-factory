@@ -1,6 +1,6 @@
 """Run explicitly selected project checks and record their observed evidence."""
 import argparse
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from datetime import datetime, timezone
 import errno
 import fcntl
@@ -101,9 +101,15 @@ def kit_identity():
         return {'status': 'unverified source copy', 'reason': str(error)}
 
 
+def close_control_fd(fd):
+    # Directory and lock handles carry no pending file writes.
+    with suppress(OSError):
+        os.close(fd)
+
+
 def open_dir(stack, parent, name):
     fd = os.open(name, DIR, dir_fd=parent)
-    stack.callback(os.close, fd)
+    stack.callback(close_control_fd, fd)
     return fd
 
 
@@ -181,7 +187,7 @@ def parse_list(raw, names):
 
 
 class Checkout:
-    def __init__(self, project):
+    def __init__(self, project, *, reject_replacements=False):
         if not Path(project).is_absolute():
             raise Refused('--project must be absolute')
         self.root = Path(project).resolve(strict=True)
@@ -192,18 +198,37 @@ class Checkout:
         self.executable = str(Path(git).resolve(strict=True))
         self.git_env = dict(self.env, GIT_CONFIG_NOSYSTEM='1', GIT_OPTIONAL_LOCKS='0',
                             GIT_NO_LAZY_FETCH='1')
+        if reject_replacements:
+            self.git_env.update(GIT_NO_REPLACE_OBJECTS='1', GIT_ALLOW_PROTOCOL='')
         self.verify_root()
 
-    def git(self, *args, allowed=(0,)):
-        result = subprocess.run(
-            [self.executable, '--no-optional-locks', '-c', 'core.fsmonitor=false', *args],
-            cwd=self.root, env=self.git_env, stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    def git(self, *args, allowed=(0,), directory=None):
+        command = [self.executable, '--no-optional-locks', '-c', 'core.fsmonitor=false', *args]
+        options = {}
+        if directory is not None:
+            # Change directory in the child without reopening the boundary by pathname.
+            command = [sys.executable, '-I', '-B', '-c',
+                       'import os, sys; fd = int(sys.argv[1]); os.fchdir(fd); os.close(fd); '
+                       'os.execv(sys.argv[2], sys.argv[2:])',
+                       str(directory), *command]
+            options.update(pass_fds=(directory,), timeout=5)
+        try:
+            result = subprocess.run(command, cwd=self.root if directory is None else None,
+                                    env=self.git_env, stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options)
+        except (OSError, subprocess.SubprocessError) as error:
+            raise Refused(f'git {args[0]} could not complete') from error
         if result.returncode not in allowed:
             raise Refused(f'git {args[0]} failed (exit {result.returncode})')
         if result.stderr:
             raise Refused(f'git {args[0]} emitted stderr')
         return result
+
+    def git_directory(self, directory):
+        path = self.git('rev-parse', '--absolute-git-dir', directory=directory).stdout.removesuffix(b'\n')
+        if not os.path.isabs(path):
+            raise Refused('Git directory probe did not return an absolute path')
+        return path
 
     def verify_root(self):
         top = os.fsdecode(self.git('rev-parse', '--show-toplevel').stdout.removesuffix(b'\n'))
@@ -227,7 +252,7 @@ class Checkout:
         tracked = self.git('ls-files', '-z', '--', f':(icase){CONTROL}').stdout
         return {'ignored': ignored, 'tracked_hex': tracked.hex()}
 
-    def snapshot(self, expected_list, control):
+    def snapshot(self, expected_list=None, control=None):
         snapshot = {}
         reasons = []
         identity_errors = []
@@ -245,10 +270,11 @@ class Checkout:
         probe('status_hex', lambda: self.git('status', '--porcelain=v1', '-z',
               '--untracked-files=all', '--ignore-submodules=none').stdout.hex(), reasons)
         probe('index', self.index_state, reasons)
-        probe('ignore', self.ignore_state, reasons)
-        probe('list_sha256', lambda: digest(read_list(control)), identity_errors)
-        if snapshot['list_sha256'] is not None and snapshot['list_sha256'] != expected_list:
-            identity_errors.append(f'{LIST} changed')
+        if control is not None:
+            probe('ignore', self.ignore_state, reasons)
+            probe('list_sha256', lambda: digest(read_list(control)), identity_errors)
+            if snapshot['list_sha256'] is not None and snapshot['list_sha256'] != expected_list:
+                identity_errors.append(f'{LIST} changed')
         if snapshot['status_hex']:
             reasons.append('dirty tree')
         index = snapshot['index']
@@ -256,7 +282,7 @@ class Checkout:
             reasons.append('hidden index flag')
         if index and index['gitlinks']:
             reasons.append('unsupported layout: gitlinks')
-        ignore = snapshot['ignore']
+        ignore = snapshot.get('ignore')
         if ignore and not valid_ignore(ignore):
             identity_errors.append(f'{CONTROL}/ is tracked or not ignored')
         snapshot['clean'] = not (reasons or identity_errors)
@@ -348,6 +374,18 @@ def boundary_intact(entries):
         return False
 
 
+def require_run_git_directory(checkout, project_git, *directories):
+    for directory in directories:
+        try:
+            os.stat('.git', dir_fd=directory, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        else:
+            raise Refused('nested Git marker in check run boundary')
+        if checkout.git_directory(directory) != project_git:
+            raise Refused('nested Git directory in check run boundary')
+
+
 def list_guard(control, expected):
     try:
         actual = digest(read_list(control))
@@ -360,7 +398,7 @@ def list_guard(control, expected):
 def lock_runs(stack, runs):
     lock = os.open(LOCK, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK,
                    0o600, dir_fd=runs)
-    stack.callback(os.close, lock)
+    stack.callback(close_control_fd, lock)
     info = os.fstat(lock)
     if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
         raise Refused('lock must be a regular file owned by the current user')
@@ -413,10 +451,12 @@ def resolve_inflight(runs):
     if marker is None:
         return {'exit': 0, 'message': 'no in-flight marker'}
     run_id, name, pgid = (marker.get(key) for key in ('run_id', 'check', 'pgid'))
-    if (set(marker) == {'run_id', 'check', 'pgid'}
+    if (set(marker) in ({'run_id', 'check', 'pgid'}, {'run_id', 'check', 'pgid', 'runner_pid'})
             and isinstance(run_id, str) and RUN_ID.fullmatch(run_id)
             and isinstance(name, str) and NAME.fullmatch(name)
             and type(pgid) is int and 0 < pgid <= 2**31 - 1
+            and ('runner_pid' not in marker or
+                 type(marker['runner_pid']) is int and 0 < marker['runner_pid'] <= 2**31 - 1)
             and probe_group(pgid) == 'gone'
             and same_object(info, os.stat(MARKER, dir_fd=runs, follow_symlinks=False))):
         os.unlink(MARKER, dir_fd=runs)
@@ -517,7 +557,10 @@ def monitor(process, timeout, received):
 
 
 def execute(checkout, runs, run_id, check, timeout, received):
-    marker = {'run_id': run_id, 'check': check['name']}
+    name = check['name']
+    marker = {'run_id': run_id, 'check': name, 'runner_pid': os.getpid()}
+    env = dict(checkout.env, AI_FACTORY_CHECK_RUN=run_id, AI_FACTORY_CHECK_NAME=name,
+               AI_FACTORY_CHECK_OUT=str(checkout.root / CONTROL / RUNS / run_id / 'checks' / name))
     fd = os.open(MARKER, NEW, 0o600, dir_fd=runs)
     with os.fdopen(fd, 'wb') as stream:
         stream.write(encode(marker))
@@ -531,7 +574,7 @@ def execute(checkout, runs, run_id, check, timeout, received):
         try:
             cancelled = bool(received['signal'])
             if not cancelled:
-                process = subprocess.Popen(check['argv'], cwd=checkout.root, env=checkout.env,
+                process = subprocess.Popen(check['argv'], cwd=checkout.root, env=env,
                                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                            stderr=subprocess.STDOUT, start_new_session=True)
         except (OSError, ValueError) as error:
@@ -599,7 +642,9 @@ def publish(run, record, received, checkout, output_paths):
         try:
             os.unlink(temp, dir_fd=run)
         except OSError:
-            print('run record temp cleanup failed', file=sys.stderr)
+            # A warning must not leave buffered output for shutdown.
+            with suppress(OSError):
+                os.write(2, b'run record temp cleanup failed\n')
     return True
 
 
@@ -632,7 +677,7 @@ def apply_trace(root, plan, record):
     return matched and trace['exit'] == 0
 
 
-def run_batch(args, checkout, root_fd, control, runs, run, junit, entries, record, received):
+def run_batch(args, checkout, project_git, root_fd, control, runs, run, junit, checks, entries, record, received):
     expected = record['list_sha256']
     baseline, identity_failed = checkout.snapshot(expected, control)
     record.update(head=baseline['head'], baseline=baseline, usable=baseline['clean'])
@@ -643,7 +688,7 @@ def run_batch(args, checkout, root_fd, control, runs, run, junit, entries, recor
     exit_code = 2 if bad_ignore or baseline['list_sha256'] != expected else 0
     run_path = record['run_directory']
     output_paths = [f'{CONTROL}/{RUNS}/{LOCK}', f'{CONTROL}/{RUNS}/{MARKER}',
-                    run_path, f'{run_path}/junit']
+                    run_path, f'{run_path}/junit', f'{run_path}/checks']
 
     for check in record['selection']:
         item = {'name': check['name'], 'status': 'not run'}
@@ -665,6 +710,11 @@ def run_batch(args, checkout, root_fd, control, runs, run, junit, entries, recor
             checkout.require_ignored_outputs(output_paths)
             existed = precheck_report(checkout.root, report)
             list_guard(control, expected)
+            check_path = f'{run_path}/checks/{check["name"]}'
+            checkout.require_ignored_outputs([check_path])
+            require_run_git_directory(checkout, project_git, control, runs)
+            os.mkdir(check['name'], 0o700, dir_fd=checks)
+            output_paths.append(check_path)
             result, tail = execute(checkout, runs, record['run_id'], check, args.timeout, received)
         except (OSError, ValueError) as error:
             stop = str(error)
@@ -754,6 +804,18 @@ def run_batch(args, checkout, root_fd, control, runs, run, junit, entries, recor
     if not published:
         record.update(usable=False, exit=exit_code or 1)
         record.pop('kit_evidence', None)
+        if boundary_intact(entries) and marker_data(runs)[1] is None:
+            # An unpublished batch can discard empty handoff scaffolding.
+            # Never discard a check's files, even when the batch record fails.
+            for name in os.listdir(checks):
+                try:
+                    os.rmdir(name, dir_fd=checks)
+                except OSError:
+                    pass
+            try:
+                os.rmdir('checks', dir_fd=run)
+            except OSError:
+                pass
     return record
 
 
@@ -767,8 +829,10 @@ def run(args):
             parent = root_fd
             root_fd = open_dir(stack, parent, component)
             entries.append((parent, component, root_fd))
+        project_git = checkout.git_directory(root_fd)
         control = open_dir(stack, root_fd, CONTROL)
         entries.append((root_fd, CONTROL, control))
+        require_run_git_directory(checkout, project_git, control)
         if not valid_ignore(checkout.ignore_state()):
             raise Refused(f'{CONTROL}/ must be ignored and have no tracked files')
 
@@ -776,6 +840,8 @@ def run(args):
             runs = open_dir(stack, control, RUNS)
         except FileNotFoundError:
             runs = None
+        else:
+            require_run_git_directory(checkout, project_git, runs)
         if not args.resolve_inflight:
             record = select_checks(args, root, control, runs)
             if args.dry_run:
@@ -787,10 +853,12 @@ def run(args):
             except FileExistsError:
                 pass
             runs = open_dir(stack, control, RUNS)
+        require_run_git_directory(checkout, project_git, control, runs)
         lock = lock_runs(stack, runs)
         entries.extend(((control, RUNS, runs), (runs, LOCK, lock)))
         if not boundary_intact(entries):
             raise Refused('write boundary lost after locking')
+        require_run_git_directory(checkout, project_git, control, runs)
         if args.resolve_inflight:
             return resolve_inflight(runs)
         list_guard(control, record['list_sha256'])
@@ -800,12 +868,14 @@ def run(args):
         run_fd = open_dir(stack, runs, run_id)
         os.mkdir('junit', 0o700, dir_fd=run_fd)
         junit = open_dir(stack, run_fd, 'junit')
-        entries.extend(((runs, run_id, run_fd), (run_fd, 'junit', junit)))
+        os.mkdir('checks', 0o700, dir_fd=run_fd)
+        checks = open_dir(stack, run_fd, 'checks')
+        entries.extend(((runs, run_id, run_fd), (run_fd, 'junit', junit), (run_fd, 'checks', checks)))
         record.update(run_id=run_id, run_directory=f'{CONTROL}/{RUNS}/{run_id}',
                       kit=kit_identity(), checks=[], junit=[], reasons=[],
                       trace=None, trace_digests_match=None)
         with interruption() as received:
-            return run_batch(args, checkout, root_fd, control, runs, run_fd, junit,
+            return run_batch(args, checkout, project_git, root_fd, control, runs, run_fd, junit, checks,
                              entries, record, received)
 
 
@@ -830,12 +900,59 @@ class Parser(argparse.ArgumentParser):
     def error(self, message):
         raise Refused(message)
 
+    def print_help(self, file=None):
+        if file is None:
+            if not write_stdout(self.format_help()):
+                self.exit(2)
+        else:
+            super().print_help(file)
+
 
 def positive_timeout(value):
     number = float(value)
     if not math.isfinite(number) or number <= 0:
         raise argparse.ArgumentTypeError('timeout must be positive and finite')
     return number
+
+
+def write_stdout(text):
+    try:
+        stream = sys.stdout
+        if stream is None:
+            raise OSError('stdout unavailable')
+        if stream is not sys.__stdout__:
+            stream.write(text)
+            stream.flush()
+            return True
+        if not os.get_blocking(1):
+            raise OSError('stdout must be blocking')
+        # Bypass text buffering so each write reports how many bytes reached fd 1.
+        pending = memoryview(text.encode(stream.encoding, stream.errors))
+        while pending:
+            written = os.write(1, pending)
+            if not written:
+                raise OSError('stdout write made no progress')
+            pending = pending[written:]
+    except (OSError, UnicodeError):
+        return False
+    return True
+
+
+def record_text(record):
+    lines = []
+    if 'message' in record:
+        lines.append(record['message'])
+    if record.get('dry_run'):
+        for check in record['selection']:
+            lines.append(f'{check["name"]} {json.dumps(check["argv"])}')
+    if 'run_directory' in record:
+        lines.append(f'{record["run_directory"]} (usable={str(record["usable"]).lower()})')
+        for item in record['checks']:
+            lines.append(f'{item["name"]}: {item["status"]}')
+        if record.get('kit_evidence'):
+            lines.append(record['kit_evidence'])
+    lines.extend(record.get('reasons', []))
+    return ''.join(f'{line}\n' for line in lines)
 
 
 def main(argv=None):
@@ -863,23 +980,9 @@ def main(argv=None):
         record = run(args)
     except (OSError, ValueError, RuntimeError) as error:
         record = {'exit': 2, 'usable': False, 'reasons': [str(error)]}
-    if '--json' in tokens:
-        print(encode(record).decode('utf-8'), end='')
-    else:
-        if 'message' in record:
-            print(record['message'])
-        if record.get('dry_run'):
-            for check in record['selection']:
-                print(f'{check["name"]} {json.dumps(check["argv"])}')
-        if 'run_directory' in record:
-            print(f'{record["run_directory"]} (usable={str(record["usable"]).lower()})')
-            for item in record['checks']:
-                print(f'{item["name"]}: {item["status"]}')
-            if record.get('kit_evidence'):
-                print(record['kit_evidence'])
-        for reason in record.get('reasons', []):
-            print(reason)
-    return record['exit']
+    output = encode(record).decode('utf-8') if '--json' in tokens else record_text(record)
+    delivered = write_stdout(output)
+    return record['exit'] if delivered else record['exit'] or 2
 
 
 if __name__ == '__main__':

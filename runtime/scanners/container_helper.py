@@ -6,12 +6,15 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import secrets
+import stat
 import sys
 
 # -I deliberately excludes script directory. Only this reviewed RO module directory is added.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import scanner as s
 import update_db as u
+
+MAX_RESOURCE_BYTES = 2 * 1024**3
 
 
 def host_path(value):
@@ -42,41 +45,46 @@ def plan(config, uid, gid):
     roots=[PurePosixPath(root)]+[PurePosixPath(host_path(config[k])) for k in ('reports','db_store') if k in config]
     for i,a in enumerate(roots):
         for b in roots[i+1:]: s.need(a!=b and a not in b.parents and b not in a.parents,'host roots overlap')
-    s.need(isinstance(selected, dict) and 0 < len(selected) <= 2000, 'bounded input allowlist required')
-    mounts = []
-    for i, (name, digest) in enumerate(sorted(selected.items())):
+    s.need(isinstance(selected, dict) and 0 < len(selected) <= s.MAX_INPUTS, 'bounded input allowlist required')
+    for name, digest in selected.items():
         relative(name)
         s.need(isinstance(digest, str) and s.SHA.fullmatch(digest), 'invalid hash')
-        mounts.append({'host': host_path(root + '/' + name), 'local': '/input/' + str(i).zfill(6), 'name': name, 'sha256': digest})
-    return {'schema_version': 1, 'user': identity(uid, gid), 'inputs': mounts,
-            'host_ancestor_check': 'REQUIRED_BEFORE_CREATE', 'hostile_same_user_race': 'NOT_PREVENTED'}
+    digest = s.map_digest(selected)
+    s.need(config.get('map_digest') == digest, 'input map digest mismatch')
+    return {'schema_version': 1, 'user': identity(uid, gid), 'map_digest': digest}
 
 
-def stage(config, mapping, destination, input_base=Path('/input')):
-    s.need(mapping == plan(config, *map(int, mapping['user'].split(':'))), 'mapping drift')
-    destination = s.canonical(str(destination), exists=False)
-    s.need(not destination.exists(), 'fresh stage required')
-    destination.mkdir(mode=0o700)
+def check_projection(config, projection):
+    files = config['files']
+    s.need(s.tree_files(projection, files) == set(files), 'projection contains extra or missing files')
     total = 0
-    try:
-        for item in mapping['inputs']:
-            source = s.regular(input_base / Path(item['local']).name, s.MAX_FILE)
-            total += source.stat().st_size
-            s.need(total <= s.MAX_TOTAL and s.sha(source) == item['sha256'], 'input hash/size mismatch')
-            target = destination / item['name']; target.parent.mkdir(parents=True, exist_ok=True)
-            with target.open('xb') as out, source.open('rb') as incoming:
-                while chunk := incoming.read(65536): out.write(chunk)
-            s.need(s.sha(target) == item['sha256'] and s.sha(source) == item['sha256'], 'input changed during copy')
-            target.chmod(0o444)
-        local = dict(config, root=str(destination))
-        s.source_files(local)  # secret pattern, extension, Yarn pair/dev coverage retained
-        for p in destination.rglob('*'):
-            if p.is_dir(): p.chmod(0o555)
-        destination.chmod(0o555)
-        return {'staged': True, 'files': config['files']}
-    except BaseException:
-        # Failed stage is retained, never presented as accepted; coordinator owns exact cleanup.
-        raise
+    for name, digest in files.items():
+        source = s.regular(projection / name, s.MAX_FILE)
+        total += source.stat().st_size
+        s.need(total <= s.MAX_TOTAL and s.sha(source) == digest, 'projection hash/size mismatch')
+
+
+def stage(config, mapping, destination, projection=Path('/input/projection')):
+    s.need(mapping == plan(config, *map(int, mapping['user'].split(':'))), 'mapping drift')
+    check_projection(config, projection)
+    destination = s.canonical(str(destination), exists=False)
+    s.need(s.path_entry(destination) is None, 'fresh stage required')
+    destination.mkdir(mode=0o700)
+    for name, digest in config['files'].items():
+        source = s.regular(projection / name, s.MAX_FILE)
+        target = destination / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open('xb') as out, source.open('rb') as incoming:
+            while chunk := incoming.read(65536):
+                out.write(chunk)
+        s.need(s.sha(target) == digest and s.sha(source) == digest, 'input changed during copy')
+        target.chmod(0o444)
+    s.source_files(dict(config, root=str(destination)))
+    for path in destination.rglob('*'):
+        if stat.S_ISDIR(path.stat().st_mode):
+            path.chmod(0o555)
+    destination.chmod(0o555)
+    return {'staged': True}
 
 
 def verify_host_inspect(obj, service, image_id):
@@ -120,35 +128,65 @@ def release_lease(store, token, cleanup, result_path):
     result = s.read_json(result_path)
     s.need(result.get('owner_token') == token and result.get('terminal') is True, 'durable owner result required')
     (lease / 'owner.json').unlink(); lease.rmdir()
+    return result
 
 
-def publish(store, token, cache, manifest, state, removed):
+class CandidateRejected(s.Blocked):
+    """The download failed validation before publication."""
+
+
+def publish(store, token, cache, manifest, state, removed, source=None, *, pin_path=None):
     store = s.store_root(str(store)); check_lease(store, token)
     s.need(terminal(state) == 0 and removed is True, 'updater not successfully removed')
-    cache = s.canonical(str(cache))
+    source = source or manifest['db'].get('repository')
+    s.need(isinstance(source, str) and s.PIN.fullmatch(source), 'invalid updater source')
     s.need(cache.parent == store / ('download-' + token) and cache.name == 'cache', 'nonowned cache')
-    u.validate_download(cache)
-    budget(cache)
-    files = {n: s.sha(s.regular(cache / n)) for n in ('db/trivy.db', 'db/metadata.json')}
+    try:
+        u.validate_download(cache)
+    except s.Blocked as error:
+        raise CandidateRejected(str(error)) from error
+    disk_reserve(cache)
+    try:
+        size_budget(cache)
+        files = {n: s.sha(s.regular(cache / n)) for n in ('db/trivy.db', 'db/metadata.json')}
+    except s.Blocked as error:
+        raise CandidateRejected(str(error)) from error
     snapshot = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
     staging = cache.parent / 'staging'; staging.mkdir(mode=0o700)
     u.exclusive_json(staging / 'owner.json', {'owner': 'AI Factory', 'schema_version': 1})
     candidate = staging / snapshot; cache.rename(candidate)
     u.exclusive_json(candidate / 'snapshot.json', {'schema_version': 1, 'engine_image': manifest['engines']['trivy']['image'],
-                     'db_source': manifest['db']['repository'], 'files': files})
-    for p in candidate.rglob('*'): p.chmod(0o555 if p.is_dir() else 0o444)
-    candidate.chmod(0o555); s.validate_snapshot(staging, snapshot, manifest)
+                     'db_source': source, 'files': files})
+    for p, info in s.strict_walk(candidate):
+        os.chmod(p, 0o555 if stat.S_ISDIR(info.st_mode) else 0o444, follow_symlinks=False)
+    candidate.chmod(0o555)
+    try:
+        s.validate_snapshot(staging, snapshot, manifest, source=source)
+    except (ValueError, RecursionError) as error:
+        raise CandidateRejected(str(error)) from error
     check_lease(store, token)
     destination = s.canonical(str(store / snapshot), exists=False)
-    if destination.exists():
-        s.validate_snapshot(store, snapshot, manifest)
+    if s.path_entry(destination) is not None:
+        existing_source = source
+        pinned_snapshot = None
+        if pin_path is not None and s.path_entry(pin_path) is not None:
+            pin = s.read_json(pin_path)
+            s.pin_fields(pin, manifest)
+            pinned_snapshot = pin['snapshot']
+        if pinned_snapshot == snapshot:
+            _, existing = s.validate_pin(store, pin, manifest)
+            existing_source = existing['db_source']
+        else:
+            s.validate_snapshot(store, snapshot, manifest, source=source)
         # Only the validated duplicate in this owner-token staging tree is disposable.
         # Never remove the accepted destination or an uncertain download.
         check_lease(store, token)
         s.canonical(str(candidate))
         u.remove_private_tree(candidate)
-        s.need(not candidate.exists(), 'duplicate removal not confirmed')
-        s.validate_snapshot(store, snapshot, manifest)
+        s.need(s.path_entry(candidate) is None, 'duplicate removal not confirmed')
+        s.validate_snapshot(store, snapshot, manifest, source=existing_source)
+        if existing_source != source:
+            raise CandidateRejected('duplicate DB snapshot is pinned to a different source')
         return {'status': 'NOOP', 'snapshot': snapshot, 'duplicate_removed': True}
     # Match existing updater portability: macOS-backed bind rename requires source directory write.
     # Readers reject this brief unsealed directory; all DB files remain0444.
@@ -157,7 +195,7 @@ def publish(store, token, cache, manifest, state, removed):
     try:
         candidate.rename(destination); moved=True
         destination.chmod(0o555)
-        s.validate_snapshot(store, snapshot, manifest)
+        s.validate_snapshot(store, snapshot, manifest, source=source)
     except BaseException:
         try: (destination if moved else candidate).chmod(0o555)
         except OSError: pass  # Primary remains; retained lease prevents success/retry assumptions.
@@ -169,23 +207,61 @@ def dump(path, value):
     u.exclusive_json(Path(path), value)
 
 
+def complete_update(store, work, token, manifest, source, *, pin_path=None):
+    obj = s.read_json(work / 'updater-terminal.json')[0]
+    cid = s.read_json(work / 'updater-verified.json')['cid']
+    s.need(obj['Id'] == cid, 'updater terminal CID mismatch')
+    s.need(obj['Config'].get('Labels', {}).get('ai-factory.run') == token,
+           'updater terminal owner mismatch')
+    s.need((work / 'updater-removed').read_bytes() == b'CONFIRMED\n', 'updater removal unknown')
+    check_lease(s.store_root(str(store)), token)
+    code = terminal(obj['State'])
+    if code != 0:
+        result = {'status': 'DOWNLOAD_FAILED', 'exit_code': code}
+    else:
+        try:
+            result = publish(store, token, store / ('download-' + token) / 'cache',
+                             manifest, obj['State'], True, source, pin_path=pin_path)
+        except CandidateRejected as error:
+            result = {'status': 'DOWNLOAD_REJECTED', 'exit_code': code, 'reason': str(error)[:2048]}
+    receipt = work / 'update-result.json'
+    dump(receipt, dict(result, cid=cid, owner_token=token, terminal=True))
+    if result['status'] in ('DOWNLOAD_FAILED', 'DOWNLOAD_REJECTED'):
+        with receipt.open('rb') as stream:
+            os.fsync(stream.fileno())
+        fd = os.open(work, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(fd)
+        finally:
+            s.close_control_fd(fd)
+
+
 def check_image(obj, pin):
     s.need(obj['Os'] == 'linux' and obj['Architecture'] == 'amd64' and pin in obj['RepoDigests'], 'image identity/platform mismatch')
     s.need(obj['Size'] <= 2 * 1024**3, 'image soft threshold exceeded')
     return obj['Id']
 
 
-def budget(work, store=None):
+def disk_reserve(work):
     import shutil
     s.need(shutil.disk_usage(work).free >= 10 * 1024**3, '10GiB reserve missing')
-    # Distinct per-object thresholds, never the old25GiB build budget.
+
+
+def size_budget(root):
+    total = 0
+    for _, info in s.strict_walk(root):
+        if not stat.S_ISDIR(info.st_mode):
+            s.need(stat.S_ISREG(info.st_mode), 'unexpected resource object')
+            s.need(info.st_nlink == 1, 'regular non-hardlinked file required')
+            total += info.st_size
+    # A partial count cannot establish a deterministic rejection.
+    s.need(total <= MAX_RESOURCE_BYTES, '2GiB per work/store threshold exceeded')
+
+
+def budget(work, store=None):
+    disk_reserve(work)
     for root in [work] + ([store] if store is not None else []):
-        total = 0
-        for p in root.rglob('*'):
-            s.canonical(str(p))
-            if p.is_file(): total += s.regular(p).stat().st_size
-            else: s.need(p.is_dir(), 'unexpected resource object')
-            s.need(total <= 2 * 1024**3, '2GiB per work/store threshold exceeded')
+        size_budget(root)
 
 
 def runtime_result(name, cid, work, selected):
@@ -199,10 +275,18 @@ def runtime_result(name, cid, work, selected):
         if type(state.get('ExitCode')) is int: result['exit_code']=state['ExitCode']
         s.need(obj.get('Id')==cid,'terminal CID mismatch')
         code=terminal(state)
+        path = work / 'reports' / (name + '.json')
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            info = None
+        if info is not None and stat.S_ISREG(info.st_mode) and info.st_size > s.MAX_FILE:
+            result.update(status='BLOCKED', reason='engine report exceeds 10 MiB')
+            return result
         if code != 0:
             result['reason']='engine exited nonzero; report not required to classify failure'
             return result
-        report=s.read_json(work/'reports'/(name+'.json'))
+        report = s.read_json(path)
         result['status']=s.classify(name,report,code,selected,work/'source')
         if result['status']=='ERROR': result['reason']='invalid runtime report or coverage'
     except (s.Blocked,OSError,ValueError,KeyError,TypeError,IndexError,AttributeError) as error:
@@ -234,23 +318,27 @@ def verify_classification(work, token):
 def cli(argv=None):
     import argparse
     ap=argparse.ArgumentParser();ap.add_argument('phase',choices=['plan','stage','verify','finalize','verify-result','lease','update-verify','publish','release'])
+    ap.add_argument('--db-source')
     ap.add_argument('--host-work',required=True);ap.add_argument('--host-store');ap.add_argument('--compose-sha');ap.add_argument('--token')
     args=ap.parse_args(argv);hw=host_path(args.host_work);work=Path('/work');m=s.load_manifest();budget(work)
     user=identity(os.getuid(),os.getgid())
     if args.phase=='plan':
         c=s.read_json(Path('/config'));mapping=plan(c,os.getuid(),os.getgid())
         s.need(c['reports']==hw+'/reports','reports must be fresh run/reports')
-        host_path(c['db_store']);s.need(s.SHA.fullmatch(c['db_snapshot']) is not None,'invalid snapshot')
+        host_path(c['db_store'])
+        s.need(c['root'] == str(PurePosixPath(hw).parent / 'projection'), 'projection root mismatch')
+        pin = s.read_json(Path('/pin'))
+        source, _ = s.pin_fields(pin, m)
+        s.need(c['db_source'] == source and c['db_snapshot'] == pin['snapshot'],
+               'scan config disagrees with accepted DB pin')
         s.need(args.compose_sha and s.SHA.fullmatch(args.compose_sha) and s.sha(s.regular(Path('/compose-bin'),64*1024**2))==args.compose_sha,'Compose binary hash mismatch')
         dump(work/'plan.json',{'config':c,'mapping':mapping,'host_work':hw,'user':user})
-        (work/'mounts.tsv').write_text(''.join(x['host']+'\t'+x['local']+'\n' for x in mapping['inputs']))
-        (work/'store.txt').write_text(c['db_store']+'\n')
-        (work/'snapshot.txt').write_text(c['db_snapshot']+'\n')
-        (work/'images.tsv').write_text(''.join(k+'\t'+m['engines'][k]['image']+'\n' for k in ('semgrep','trivy')))
     elif args.phase=='stage':
         p=s.read_json(work/'plan.json');s.need(p['host_work']==hw and p['user']==user,'run identity drift')
-        c=p['config'];stage(c,p['mapping'],work/'source');s.stage_rules(m,work/'rules')
-        db,meta=s.validate_snapshot('/store',c['db_snapshot'],m)
+        c=p['config']
+        stage(c, p['mapping'], work / 'source', Path('/input/projection'))
+        s.stage_rules(m, work / 'rules', Path('/input/rules-ext'))
+        _,meta=s.validate_snapshot('/store',c['db_snapshot'],m,source=c['db_source'])
         (work/'reports').mkdir(mode=0o700)
         doc=s.render(m,Path(hw)/'source',Path(hw)/'rules',Path(c['db_store'])/c['db_snapshot'],Path(hw)/'reports')
         for service in doc['services'].values():
@@ -274,16 +362,21 @@ def cli(argv=None):
         dump(work/'verified.json',verified)
     elif args.phase=='finalize':
         p=s.read_json(work/'plan.json');c=p['config'];states={};statuses=[]
-        # Recheck originals through per-file binds, not whole product root.
-        for x in p['mapping']['inputs']:
-            s.need(s.sha(s.regular(Path(x['local']),s.MAX_FILE))==x['sha256'],'original input drift')
-        _,meta=s.validate_snapshot('/store',c['db_snapshot'],m)
+        check_projection(c, Path('/input/projection'))
+        sources = s.rule_sources(m, Path('/input/rules-ext'))
+        s.need(s.tree_files(work / 'rules', sources) == set(sources), 'staged rule closure drift')
+        for name in sources:
+            s.need(s.sha(s.regular(work / 'rules' / name, s.MAX_FILE)) == m['rules']['files'][name],
+                   'staged rule hash drift')
+        _,meta=s.validate_snapshot('/store',c['db_snapshot'],m,source=c['db_source'])
         s.need(meta==s.read_json(work/'snapshot-before.json'),'snapshot drift')
         verified=s.read_json(work/'verified.json')
         s.need(isinstance(verified,dict) and set(verified)=={'semgrep','trivy'} and all(isinstance(cid,str) and cid for cid in verified.values()),'invalid verified identity map')
         for name,cid in verified.items():
             result=runtime_result(name,cid,work,c['files'])
             states[name]=result;statuses.append(result['status'])
+        if 'BLOCKED' in statuses:
+            return 3
         status='ERROR' if 'ERROR' in statuses else ('FINDINGS' if 'FINDINGS' in statuses else 'CLEAN')
         dump(work/'result-pending-cleanup.json',{'status':status,'engines':states,'snapshot':c['db_snapshot'],'owner_token':args.token})
         return s.EXIT[status]
@@ -296,15 +389,20 @@ def cli(argv=None):
         import shutil
         s.need(shutil.disk_usage(store).free >= 10*1024**3,'10GiB store reserve missing')
         s.need(args.token and s.SHA.fullmatch(args.token),'invalid token')
+        source = args.db_source
+        s.need(isinstance(source, str) and s.PIN.fullmatch(source)
+               and source.split('@')[0] == s.db_policy(m)[0], 'invalid updater digest argument')
         acquire_lease(store,args.token,{'container_name':'factory-db-'+args.token[:32]})
         cache=store/('download-'+args.token)/'cache';cache.mkdir(parents=True,mode=0o700)
-        cmd=['fs','--download-db-only','--db-repository',m['db']['repository'],'--cache-dir','/cache','--disable-telemetry']
+        cmd=['fs','--download-db-only','--db-repository',source,'--cache-dir','/cache','--disable-telemetry']
         dump(work/'updater.json',{'image':m['engines']['trivy']['image'],'command':cmd,'cache':host_path(args.host_store)+'/download-'+args.token+'/cache'})
-        (work/'db-pin.txt').write_text(m['db']['repository']+'\n')
         (work/'trivy-pin.txt').write_text(m['engines']['trivy']['image']+'\n')
     elif args.phase=='update-verify':
         record=s.read_json(work/'updater.json');obj=s.read_json(work/'updater-inspect.json')[0];image=s.read_json(work/'trivy-image.json')[0]
+        s.need((work/'updater.cid').read_text()==obj['Id']+'\n','updater created CID mismatch')
         s.need(obj['State']['Status']=='created','updater already started')
+        s.need(record['command'] == ['fs','--download-db-only','--db-repository',args.db_source,
+                                     '--cache-dir','/cache','--disable-telemetry'], 'updater source/command mismatch')
         s.need(obj['Config'].get('Labels',{}).get('ai-factory.run')==args.token,'updater owner mismatch')
         binds=[v for v in obj['Mounts'] if v['Type']=='bind']
         s.need(len(binds)==1 and binds[0]['Source']==record['cache'],'updater host cache mismatch')
@@ -312,13 +410,13 @@ def cli(argv=None):
         s.need(obj['HostConfig']['LogConfig']=={'Type':'local','Config':{'max-size':'1m','max-file':'1','compress':'false'}},'log bounds mismatch')
         dump(work/'updater-verified.json',{'cid':obj['Id']})
     elif args.phase=='publish':
-        obj=s.read_json(work/'updater-terminal.json')[0]
-        s.need(obj['Id']==s.read_json(work/'updater-verified.json')['cid'],'updater terminal CID mismatch')
-        s.need((work/'updater-removed').read_text()=='CONFIRMED\n','updater removal unknown')
-        result=publish(Path('/store'),args.token,Path('/store')/('download-'+args.token)/'cache',m,obj['State'],True)
-        dump(work/'update-result.json',dict(result,owner_token=args.token,terminal=True))
+        complete_update(Path('/store'), work, args.token, m, args.db_source, pin_path=Path('/pin'))
     elif args.phase=='release':
-        release_lease(Path('/store'),args.token,{'removed':True,'uncertain':False},work/'update-result.json')
+        result = release_lease(Path('/store'),args.token,{'removed':True,'uncertain':False},work/'update-result.json')
+        if result.get('status') == 'DOWNLOAD_FAILED':
+            return 3
+        if result.get('status') == 'DOWNLOAD_REJECTED':
+            return 3
     return 0
 
 

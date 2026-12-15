@@ -45,14 +45,15 @@ class ActualVerifierTests(unittest.TestCase):
 
     def test_valid_updater_phase_real_delegate(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp).resolve();s=service();s['command']=['image','--download-db-only'];s['volumes'][0].update(source='/host-namespace/cache',target='/cache',read_only=False)
+            root=Path(tmp).resolve();s=service();db_source='test.invalid/db@sha256:'+'b'*64;s['command']=['fs','--download-db-only','--db-repository',db_source,'--cache-dir','/cache','--disable-telemetry'];s['volumes'][0].update(source='/host-namespace/cache',target='/cache',read_only=False)
             o=inspect(s);o['HostConfig']['NetworkMode']='bridge';o['HostConfig']['Tmpfs']['/tmp']='rw,noexec,nosuid,size=1g';o['Config']['Env'].append('TRIVY_DISABLE_TELEMETRY=true')
             o['HostConfig']['LogConfig']={'Type':'local','Config':{'max-size':'1m','max-file':'1','compress':'false'}}
+            (root/'updater.cid').write_text(o['Id']+'\n')
             for n,v in {'updater.json':{'image':s['image'],'command':s['command'],'cache':'/host-namespace/cache'},'updater-inspect.json':[o],'trivy-image.json':[{'Id':'sha256:local','Os':'linux','Architecture':'amd64','Size':1,'RepoDigests':[s['image']]}]}.items():(root/n).write_text(json.dumps(v))
             actual_path=Path
             def mapped(value,*args):return root if str(value)=='/work' else actual_path(value,*args)
             with patch.object(h,'Path',side_effect=mapped),patch.object(h,'budget'),patch.object(h.s,'load_manifest',return_value={}):
-                self.assertEqual(h.cli(['update-verify','--host-work','/host/run','--token','a'*64]),0)
+                self.assertEqual(h.cli(['update-verify','--host-work','/host/run','--token','a'*64,'--db-source',db_source]),0)
             self.assertEqual(json.loads((root/'updater-verified.json').read_text())['cid'],'cid')
 
 
@@ -63,7 +64,7 @@ class FinalizeTests(unittest.TestCase):
             state={'Status':'exited','Running':False,'OOMKilled':False,'Dead':False,'Error':'','ExitCode':0}
             sem={'results':[],'errors':[],'paths':{'scanned':['a.py']}}
             tri={'SchemaVersion':2,'Results':[{'Target':'yarn.lock','Type':'yarn','Packages':[{'Name':'a','Version':'1'}],'Vulnerabilities':[]}]}
-            data={'plan.json':{'config':{'files':{'a.py':'a'*64,'yarn.lock':'b'*64},'db_snapshot':'c'*64},'mapping':{'inputs':[]}},'snapshot-before.json':{},'verified.json':{'semgrep':'sem','trivy':'tri'},'semgrep-terminal.json':[{'Id':'sem','State':dict(state)}],'trivy-terminal.json':[{'Id':'tri','State':dict(state)}]}
+            data={'plan.json':{'config':{'files':{'a.py':'a'*64,'yarn.lock':'b'*64},'db_snapshot':'c'*64,'db_source':'test.invalid/db@sha256:'+'d'*64},'mapping':{'inputs':[]}},'snapshot-before.json':{},'verified.json':{'semgrep':'sem','trivy':'tri'},'semgrep-terminal.json':[{'Id':'sem','State':dict(state)}],'trivy-terminal.json':[{'Id':'tri','State':dict(state)}]}
             if kind=='exit1':data['trivy-terminal.json'][0]['State']['ExitCode']=1
             if kind=='oom':data['trivy-terminal.json'][0]['State'].update(ExitCode=137,OOMKilled=True)
             if kind=='finding':sem['results']=[{'check_id':'fixture'}]
@@ -72,7 +73,7 @@ class FinalizeTests(unittest.TestCase):
             if kind!='exit1':(root/'reports/trivy.json').write_text('invalid-json' if kind=='invalid' else json.dumps(tri))
             actual_path=Path
             def mapped(value,*args):return root if str(value)=='/work' else actual_path(value,*args)
-            with patch.object(h,'Path',side_effect=mapped),patch.object(h,'budget'),patch.object(h.s,'load_manifest',return_value={}),patch.object(h.s,'validate_snapshot',return_value=(None,{})):
+            with patch.object(h,'Path',side_effect=mapped),patch.object(h,'budget'),patch.object(h.s,'load_manifest',return_value={}),patch.object(h,'check_projection'),patch.object(h.s,'rule_sources',return_value={}),patch.object(h.s,'tree_files',return_value=set()),patch.object(h.s,'validate_snapshot',return_value=(None,{})):
                 code=h.cli(['finalize','--host-work','/host/run'])
             return code,json.loads((root/'result-pending-cleanup.json').read_text())
 
@@ -125,13 +126,14 @@ class NamespaceSiblingTests(unittest.TestCase):
     def test_missing_container_bound_input_still_blocked(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();(root/'input').mkdir();config={'schema_version':1,'root':'/host/root','sanitized_inputs_reviewed':True,'files':{'a.py':'a'*64}}
+            config['map_digest']=h.s.map_digest(config['files'])
             with self.assertRaises(h.s.Blocked):h.stage(config,h.plan(config,501,20),root/'stage',root/'input')
 
     def test_preflight_stale_db_stays_blocked(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve()
-            config={'files':{},'db_snapshot':'c'*64}
+            config={'files':{},'db_snapshot':'c'*64,'db_source':'test.invalid/db@sha256:'+'d'*64}
             (root/'plan.json').write_text(json.dumps({'config':config,'mapping':{'inputs':[]}}))
             def mapped(value,*args):return root if str(value)=='/work' else Path(value,*args)
-            with patch.object(h,'Path',side_effect=mapped),patch.object(h,'budget'),patch.object(h.s,'load_manifest',return_value={}),patch.object(h.s,'validate_snapshot',side_effect=h.s.Blocked('DB stale')):
+            with patch.object(h,'Path',side_effect=mapped),patch.object(h,'budget'),patch.object(h.s,'load_manifest',return_value={}),patch.object(h,'check_projection'),patch.object(h.s,'rule_sources',return_value={}),patch.object(h.s,'tree_files',return_value=set()),patch.object(h.s,'validate_snapshot',side_effect=h.s.Blocked('DB stale')):
                 with self.assertRaisesRegex(h.s.Blocked,'DB stale'):h.cli(['finalize','--host-work','/host/run'])

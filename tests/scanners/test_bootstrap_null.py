@@ -14,7 +14,7 @@ class BootstrapNullTests(unittest.TestCase):
     def test_nonempty_branch_retains_actual_count_and_exact_zero_gate(self):
         text=(ROOT/'runtime/scanners/scan.sh').read_text()
         self.assertIn('|created|0|0|0|0||private"',text)
-        self.assertIn('[ "$(cat "$CONTROL_OUT")" = "$expected_fields" ] || finish 3',text)
+        self.assertIn('read_required "$CONTROL_OUT"; [ "$FILE_VALUE" = "$expected_fields" ] || finish 3',text)
         for key in ('Devices','DeviceRequests','VolumesFrom','PortBindings'):
             self.assertIn('{{len .HostConfig.'+key+'}}{{else}}0{{end}}',text)
     def test_bootstrap_guard_precedes_start(self):

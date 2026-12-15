@@ -363,12 +363,12 @@
   "planned_rule_vendor": {
     "source": "secscan semgrep-rules",
     "pin": "17e31e11",
-    "destination": "runtime/scanners/rules/semgrep-rules/",
+    "destination": "SCANNER_HOME/rules/<full-commit>/",
     "license": "LGPL-2.1 + Commons Clause",
     "use_scope": "internal-use",
-    "status": "PLANNED_NOT_VENDORED",
+    "status": "PLANNED_PRIVATE_ACQUISITION",
     "evidence": "Source, abbreviated pin and terms supplied by owner for this contract; no source files inspected or copied in this step.",
-    "required_before_vendor": "Separate change-protocol review: resolve full commit, exact file/hash closure, applicable licenses and notices; retain required notices. Update scanner manifest rule hashes and review scope plus release metadata.",
-    "activation": "Only explicitly hashed manifest rules are staged; this plan adds no rules and grants no scan authorization."
+    "required_before_vendor": "Confirm the exact upstream URL and full commit with the owner, then review the JS/TS/Python selection, terms and notices. Bind the revision, file hashes and separate notice hashes in the scanner manifest and reference the selection digest here.",
+    "activation": "The packaged baseline is reviewed. C4c requires a reviewed external selection by manifest hash and keeps external bytes and notices in the private store."
   }
 }

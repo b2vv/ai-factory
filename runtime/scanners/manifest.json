@@ -20,7 +20,7 @@
     }
   },
   "rules": {
-    "scope": "Two original direct-eval rules only; no full security coverage claim",
+    "scope": "Reviewed baseline of two original direct-eval rules; external selection pending local acquisition",
     "review": "ACCEPTED",
     "provenance": "Authored for this task; no imported third-party rules",
     "rights": "Private use in the owner-directed AI Factory toolkit; no public license inferred",
@@ -29,11 +29,15 @@
     }
   },
   "db": {
-    "repository": "ghcr.io/aquasecurity/trivy-db@sha256:9424f2c6d595c5a5bb0d92b0ac5be225cbf7288f334b821da58c8a7657a2241f",
     "schema": 2,
     "max_age_hours": 24,
     "license_review": "ACCEPTED",
-    "review_evidence": "runtime-acceptance.json: private local compiled DB use; redistribution not assessed"
+    "review_evidence": "runtime-acceptance.json: private local compiled DB use; redistribution not assessed",
+    "repositories": [
+      "mirror.gcr.io/aquasec/trivy-db",
+      "ghcr.io/aquasecurity/trivy-db"
+    ],
+    "tag": "2"
   },
   "acceptance": {
     "unit_static_mock": "See tests/scanners and final candidate test receipts",

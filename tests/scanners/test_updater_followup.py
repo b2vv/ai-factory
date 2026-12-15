@@ -66,9 +66,11 @@ class FollowupTests(unittest.TestCase):
             if str(value)=='/store':return store
             return Path(value,*args)
         import shutil
-        with patch.object(h,'Path',side_effect=mapped),patch.object(h,'budget'),patch.object(h.s,'load_manifest',return_value=self.m),patch.object(shutil,'disk_usage',return_value=SimpleNamespace(free=12*1024**3)):
-            self.assertEqual(h.cli(['lease','--host-work','/host/run','--host-store','/host/store','--token','c'*64]),0)
-        self.assertEqual(json.loads((work/'updater.json').read_text())['command'],['fs','--download-db-only','--db-repository',self.m['db']['repository'],'--cache-dir','/cache','--disable-telemetry'])
+        db = dict(self.m['db'], repositories=list(h.s.DB_REPOSITORIES), tag='2')
+        source = h.s.DB_REPOSITORIES[0] + '@sha256:' + 'b'*64
+        with patch.object(h,'Path',side_effect=mapped),patch.object(h,'budget'),patch.object(h.s,'load_manifest',return_value=dict(self.m, db=db)),patch.object(shutil,'disk_usage',return_value=SimpleNamespace(free=12*1024**3)):
+            self.assertEqual(h.cli(['lease','--host-work','/host/run','--host-store','/host/store','--token','c'*64,'--db-source',source]),0)
+        self.assertEqual(json.loads((work/'updater.json').read_text())['command'],['fs','--download-db-only','--db-repository',source,'--cache-dir','/cache','--disable-telemetry'])
 
     def test_host_argv_matches_generated_shape(self):
         line=next(x for x in (RUNTIME/'scan.sh').read_text().splitlines() if '"$pin"' in x and '--download-db-only' in x)

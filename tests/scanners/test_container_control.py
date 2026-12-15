@@ -1,4 +1,5 @@
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 import unittest
@@ -83,9 +84,15 @@ class EntrypointTests(unittest.TestCase):
             root=Path(tmp).resolve();binpath=root/'bin';binpath.mkdir()
             docker=binpath/'docker';docker.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$MOCK_LOG"\ncase "$1" in image) echo "wrong|linux/amd64|10";; esac\n');docker.chmod(0o700)
             for name in ['config','socket','compose']:(root/name).write_text('fixture')
-            env=dict(os.environ,PATH=str(binpath)+':'+os.environ['PATH'],MOCK_LOG=str(root/'docker.log'))
+            python=binpath/'python3'
+            python.write_text('#!/bin/sh\nif [ "$3" = -c ]; then exec "$FIXTURE_PYTHON" "$@"; fi\nmkdir -m 700 "$7"\n')
+            python.chmod(0o700)
+            work=root/'work'/'20261214T000000000000Z-0123456789abcdef'/'scan'
+            work.parent.mkdir(parents=True)
+            env=dict(os.environ,HOME=str(root),SCANNER_HOME=str(root),PATH=str(binpath)+':'+os.environ['PATH'],
+                     MOCK_LOG=str(root/'docker.log'), FIXTURE_PYTHON=sys.executable)
             script=LIB.with_name('scan.sh')
-            r=subprocess.run(['sh',str(script),'scan',str(root/'config'),str(root/'run'),str(root/'socket'),str(root/'compose'),'a'*64],env=env,capture_output=True,timeout=12)
+            r=subprocess.run(['sh',str(script),'scan',str(root/'config'),str(work),str(root/'socket'),str(root/'compose'),'a'*64],env=env,capture_output=True,timeout=12)
             self.assertEqual(r.returncode,3,r.stderr.decode());calls=(root/'docker.log').read_text()
             self.assertNotIn('create',calls);self.assertNotIn('start',calls)
 

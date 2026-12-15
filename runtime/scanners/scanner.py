@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Explicit, fail-closed local scanners. Stdlib only; importing/validating never calls Docker."""
 import argparse
+from contextlib import suppress
 import datetime as dt
 import hashlib
 import json
@@ -19,8 +20,20 @@ PIN = re.compile(r'^[a-z0-9][a-z0-9./_-]*@sha256:[a-f0-9]{64}$')
 SOURCE_EXT = {'.js', '.jsx', '.ts', '.tsx', '.py'}
 MAX_FILE = 10 * 1024 * 1024
 MAX_TOTAL = 100 * 1024 * 1024
+MAX_INPUTS = 10000
+EXTERNAL = 'semgrep-rules/'
+REVISION = re.compile(r'[0-9a-f]{40}')
+DB_REPOSITORIES = ('mirror.gcr.io/aquasec/trivy-db', 'ghcr.io/aquasecurity/trivy-db')
+SENSITIVE = re.compile(r'(?i)(secret|credential|token|private[ _-]?key)')
+CREDENTIAL = re.compile(rb'-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:ghp_|github_pat_|AKIA)[A-Za-z0-9]{16,}')
 SAFE_IMAGE_ENV = {'PATH', 'LANG', 'LC_ALL', 'SSL_CERT_FILE', 'SSL_CERT_DIR',
                   'PYTHONPATH', 'PYTHONUNBUFFERED', 'PYTHONDONTWRITEBYTECODE'}
+
+
+def close_control_fd(fd):
+    # These descriptors carry no buffered output. Do not retry a failed close.
+    with suppress(OSError):
+        os.close(fd)
 
 
 class Blocked(ValueError):
@@ -40,14 +53,23 @@ def sha(path):
     return h.hexdigest()
 
 
+def path_entry(path):
+    """Return the no-follow stat, or None when the entry is absent."""
+    try:
+        return path.lstat()
+    except FileNotFoundError:
+        return None
+
+
 def canonical(value, exists=True):
     p = Path(value)
     need(p.is_absolute() and '..' not in p.parts and not any(c in str(p) for c in '$,\n\r'),
          'explicit absolute path without interpolation required')
     for q in (p, *p.parents):
-        need(not q.is_symlink(), 'symlink path refused')
+        info = path_entry(q)
+        need(info is None or not stat.S_ISLNK(info.st_mode), 'symlink path refused')
     need(p.resolve() == p, 'noncanonical path refused')
-    need(not exists or p.exists(), 'required path missing')
+    need(not exists or path_entry(p) is not None, 'required path missing')
     return p
 
 
@@ -59,8 +81,48 @@ def regular(p, limit=None):
     return p
 
 
+def strict_walk(root):
+    """Yield each descendant and its no-follow stat, propagating filesystem errors."""
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+
+    def walk(path, fd):
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                info = os.stat(entry.name, dir_fd=fd, follow_symlinks=False)
+                need(not stat.S_ISLNK(info.st_mode), 'symlink path refused')
+                need(not any(c in entry.name for c in '$,\n\r'), 'unsafe path component')
+                child = path / entry.name
+                yield child, info
+                if stat.S_ISDIR(info.st_mode):
+                    child_fd = os.open(entry.name, flags, dir_fd=fd)
+                    try:
+                        yield from walk(child, child_fd)
+                    finally:
+                        os.close(child_fd)
+
+    fd = os.open(root, flags)
+    try:
+        yield from walk(root, fd)
+    finally:
+        os.close(fd)
+
+
+def strict_json(data):
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            need(key not in result, 'duplicate JSON key')
+            result[key] = value
+        return result
+
+    def invalid(_):
+        raise Blocked('invalid JSON constant')
+
+    return json.loads(data, object_pairs_hook=unique, parse_constant=invalid)
+
+
 def read_json(p):
-    return json.loads(regular(p, MAX_FILE).read_text())
+    return strict_json(regular(p, MAX_FILE).read_bytes())
 
 
 def write_json(p, obj):
@@ -74,12 +136,21 @@ def disjoint(*paths):
 
 
 def timestamp(value):
+    """Return a UTC-comparable datetime and the nanoseconds below its precision."""
+    match = re.fullmatch(
+        r'([0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2})'
+        r'(?:\.([0-9]{1,9}))?([Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])',
+        value if isinstance(value, str) else '')
+    need(match is not None, 'invalid DB timestamp')
+    whole, fraction, offset = match.groups()
+    fraction = (fraction or '').ljust(9, '0')
+    zone = '+00:00' if offset.upper() == 'Z' else offset
     try:
-        v = dt.datetime.fromisoformat(value.replace('Z', '+00:00'))
-        need(v.tzinfo is not None, 'timezone required')
-        return v
-    except (ValueError, TypeError, AttributeError):
-        raise Blocked('invalid DB timestamp')
+        instant = dt.datetime.fromisoformat(f'{whole.upper()}.{fraction[:6]}{zone}')
+    except ValueError as error:
+        raise Blocked('invalid DB timestamp') from error
+    # Truncate for parsing, but compare the remainder at future/expiry and ordering boundaries.
+    return instant, int(fraction[6:])
 
 
 def load_manifest(path=HERE / 'manifest.json'):
@@ -99,9 +170,90 @@ def load_manifest(path=HERE / 'manifest.json'):
     return m
 
 
+def map_digest(files):
+    return hashlib.sha256(json.dumps(files, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def selected_name(name):
+    path = Path(name)
+    return path.suffix in SOURCE_EXT or path.name in ('package.json', 'yarn.lock')
+
+
+def safe_relative(name):
+    path = Path(name)
+    return (bool(path.parts) and not path.is_absolute() and str(path) == name
+            and all(not part.startswith('.') for part in path.parts)
+            and not any(char in name for char in '\t\n\r,$\x00'))
+
+
+def tree_files(root, expected=None):
+    root = canonical(root)
+    need(stat.S_ISDIR(root.stat().st_mode), 'input root must be a real directory')
+    files = set()
+    parents = {str(parent) for name in expected or () for parent in Path(name).parents}
+    def failed(error):
+        raise error
+    for directory, dirs, names in os.walk(root, onerror=failed):
+        base = Path(directory)
+        for name in dirs:
+            child = base / name
+            need(stat.S_ISDIR(child.lstat().st_mode), 'linked input directory')
+            need(expected is None or child.relative_to(root).as_posix() in parents,
+                 'unexpected input directory')
+        for name in names:
+            path = regular(base / name)
+            files.add(path.relative_to(root).as_posix())
+    return files
+
+
+def rule_selection(m):
+    rules = m['rules']
+    files = rules['files']
+    need(isinstance(files, dict) and 'baseline.yaml' in files and len(files) <= 2000,
+         'reviewed baseline required')
+    external = {}
+    for name, digest in files.items():
+        need(safe_relative(name) and isinstance(digest, str) and SHA.fullmatch(digest),
+             'invalid rule path/hash')
+        if name != 'baseline.yaml':
+            need(name.startswith(EXTERNAL) and Path(name).suffix in ('.yml', '.yaml'),
+                 'unexpected rules closure')
+            external[name.removeprefix(EXTERNAL)] = digest
+    need(external, 'external rules not acquired')
+    need(REVISION.fullmatch(rules.get('revision', '')), 'reviewed external revision required')
+    need(isinstance(rules.get('terms'), str) and rules['terms'].strip()
+         and isinstance(rules.get('upstream'), str) and rules['upstream'].startswith('https://'),
+         'reviewed rule upstream and terms required')
+    notices = rules.get('notices')
+    need(isinstance(notices, dict) and not external.keys() & notices.keys()
+         and all(safe_relative(n) and Path(n).suffix not in ('.yml', '.yaml')
+                 and isinstance(h, str) and SHA.fullmatch(h) for n, h in notices.items()),
+         'invalid external notice map')
+    return external, notices
+
+
+def rule_sources(m, external_root, baseline_root=None):
+    external, notices = rule_selection(m)
+    root = canonical(external_root)
+    need(tree_files(root, external.keys() | notices.keys()) == external.keys() | notices.keys(), 'unexpected/missing external rule or notice')
+    baseline = (baseline_root or HERE / 'rules') / 'baseline.yaml'
+    sources = {'baseline.yaml': baseline}
+    sources.update({EXTERNAL + name: root / name for name in external})
+    total = 0
+    for name, path in sources.items():
+        info = regular(path, MAX_FILE).stat()
+        total += info.st_size
+        need(name == 'baseline.yaml' or stat.S_IMODE(info.st_mode) == 0o444, 'unsealed external rule')
+        need(total <= MAX_TOTAL and sha(path) == m['rules']['files'][name], 'rules hash/size mismatch')
+    for name, digest in notices.items():
+        path = regular(root / name, MAX_FILE)
+        need(stat.S_IMODE(path.stat().st_mode) == 0o444 and sha(path) == digest, 'unsealed or changed notice')
+    return sources
+
+
 def rules_files(m, rules_dir=None):
     root = canonical(rules_dir if rules_dir is not None else HERE / 'rules')
-    need(root.is_dir(), 'rules root must be directory')
+    need(stat.S_ISDIR(root.stat().st_mode), 'rules root must be directory')
     files = m['rules']['files']
     need(isinstance(files, dict) and 0 < len(files) <= 2000, 'explicit bounded rules allowlist required')
     total = 0
@@ -119,36 +271,40 @@ def rules_files(m, rules_dir=None):
     return files
 
 
-def stage_rules(m, destination):
-    for n, h in rules_files(m).items():
+def stage_rules(m, destination, external_root=None):
+    sources = (rule_sources(m, external_root) if external_root is not None else
+               {name: HERE / 'rules' / name for name in rules_files(m)})
+    for n, source in sources.items():
+        h = m['rules']['files'][n]
         dst = destination / n
         dst.parent.mkdir(parents=True, exist_ok=True)
-        dst.write_bytes((HERE / 'rules' / n).read_bytes())
-        need(sha(dst) == h, 'rules changed during staging')
+        with dst.open('xb') as stream:
+            stream.write(source.read_bytes())
+        need(sha(dst) == h and sha(source) == h, 'rules changed during staging')
         dst.chmod(0o444)
+    need(tree_files(destination, sources) == set(sources), 'unexpected staged rules')
 
 
 def source_files(config):
     need(config.get('schema_version') == 1 and config.get('sanitized_inputs_reviewed') is True,
          'explicit sanitized input review required')
     root = canonical(config['root'])
-    need(root.is_dir(), 'source root must be directory')
+    need(stat.S_ISDIR(root.stat().st_mode), 'source root must be directory')
     selected = config['files']
-    need(isinstance(selected, dict) and 0 < len(selected) <= 2000, 'explicit bounded file allowlist required')
+    need(isinstance(selected, dict) and 0 < len(selected) <= MAX_INPUTS, 'explicit bounded file allowlist required')
     total = 0
     for n, expected in selected.items():
         p = Path(n)
-        need(not p.is_absolute() and str(p) == n and '..' not in p.parts and
-             all(not part.startswith('.') for part in p.parts), 'unsafe selected relative path')
-        need(not re.search(r'(?i)(secret|credential|token|private[ _-]?key)', n), 'sensitive filename refused')
-        need(p.suffix in SOURCE_EXT or p.name in ('package.json', 'yarn.lock'), 'unsupported input kind')
+        need(safe_relative(n), 'unsafe selected relative path')
+        need(not SENSITIVE.search(n), 'sensitive filename refused')
+        need(selected_name(n), 'unsupported input kind')
         f = regular(root / p, MAX_FILE)
         total += f.stat().st_size
         need(total <= MAX_TOTAL and SHA.fullmatch(expected) and sha(f) == expected,
              'source snapshot hash/size mismatch')
         # Conservative rejection, not a universal secret detector. Owner review is also mandatory.
         data = f.read_bytes()
-        need(not re.search(rb'-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:ghp_|github_pat_|AKIA)[A-Za-z0-9]{16,}', data),
+        need(not CREDENTIAL.search(data),
              'possible credential in selected input')
     need(any(Path(n).suffix in SOURCE_EXT for n in selected), 'source coverage empty')
     locks = [n for n in selected if Path(n).name == 'yarn.lock']
@@ -156,38 +312,45 @@ def source_files(config):
     for n in locks:
         parent = str(Path(n).with_name('package.json'))
         need(parent in selected, 'yarn.lock requires paired package.json')
-        p = read_json(root / parent)
-        need(isinstance(p.get('devDependencies'), dict) and p['devDependencies'],
+    for name in selected:
+        if Path(name).name != 'package.json':
+            continue
+        p = read_json(root / name)
+        need(isinstance(p, dict) and isinstance(p.get('devDependencies'), dict) and p['devDependencies'],
              'baseline requires explicit dev dependency coverage')
     return root, selected, locks
 
 
 def store_root(value):
     root = canonical(value)
-    need(root.is_dir() and read_json(root / 'owner.json') == {'owner': 'AI Factory', 'schema_version': 1},
+    need(stat.S_ISDIR(root.stat().st_mode) and read_json(root / 'owner.json') == {'owner': 'AI Factory', 'schema_version': 1},
          'Factory-owned DB storage required')
-    need(not any((p / '.git').exists() for p in (root, *root.parents)), 'DB storage must be outside Git')
+    need(not any(path_entry(p / '.git') is not None for p in (root, *root.parents)), 'DB storage must be outside Git')
     return root
 
 
-def validate_snapshot(store, snapshot, m, now=None):
+def validate_snapshot(store, snapshot, m, now=None, *, source=None, allow_expired=False):
     store = store_root(store)
     need(isinstance(snapshot, str) and SHA.fullmatch(snapshot), 'explicit content-addressed snapshot required')
     base = canonical(store / snapshot)
-    need(base.is_dir(), 'snapshot missing')
+    need(stat.S_ISDIR(base.stat().st_mode), 'snapshot missing')
     meta = read_json(base / 'snapshot.json')
-    need(meta.get('schema_version') == 1 and meta.get('engine_image') == m['engines']['trivy']['image'],
+    need(isinstance(meta, dict) and meta.get('schema_version') == 1
+         and meta.get('engine_image') == m['engines']['trivy']['image'],
          'snapshot engine mismatch')
-    need(meta.get('db_source') == m['db']['repository'] and PIN.fullmatch(meta['db_source']), 'DB provenance mismatch')
+    need(meta.get('db_source') == (source or m['db'].get('repository')) and isinstance(meta.get('db_source'), str) and PIN.fullmatch(meta['db_source']), 'DB provenance mismatch')
     expected = meta.get('files', {})
-    need(set(expected) == {'db/trivy.db', 'db/metadata.json'}, 'invalid DB snapshot closure')
+    need(isinstance(expected, dict) and set(expected) == {'db/trivy.db', 'db/metadata.json'},
+         'invalid DB snapshot closure')
     actual = set()
-    for p in base.rglob('*'):
-        canonical(p)
-        need(p.is_dir() or p.is_file(), 'nonregular snapshot entry')
-        need(not p.stat().st_mode & 0o222, 'snapshot is writable')
-        if p.is_file():
-            regular(p)
+    for p, info in strict_walk(base):
+        mode = info.st_mode
+        need(not mode & 0o222, 'snapshot is writable')
+        if stat.S_ISDIR(mode):
+            need(p == base / 'db', 'unexpected snapshot directory')
+        else:
+            need(stat.S_ISREG(mode), 'nonregular snapshot entry')
+            need(info.st_nlink == 1, 'regular non-hardlinked file required')
             actual.add(str(p.relative_to(base)))
     need(actual == set(expected) | {'snapshot.json'}, 'unexpected snapshot file')
     need(not base.stat().st_mode & 0o222, 'snapshot directory is writable')
@@ -196,12 +359,37 @@ def validate_snapshot(store, snapshot, m, now=None):
     identity = hashlib.sha256(json.dumps(expected, sort_keys=True).encode()).hexdigest()
     need(identity == snapshot, 'snapshot identity mismatch')
     db = read_json(base / 'db/metadata.json')
-    need(db.get('Version') == m['db']['schema'], 'DB schema incompatible')
+    need(isinstance(db, dict) and db.get('Version') == m['db']['schema'], 'DB schema incompatible')
     now = now or dt.datetime.now(dt.timezone.utc)
-    updated, next_update = timestamp(db['UpdatedAt']), timestamp(db['NextUpdate'])
-    age = (now - updated).total_seconds()
-    need(0 <= age <= m['db']['max_age_hours'] * 3600 and updated < next_update and now < next_update,
+    updated = timestamp(db.get('UpdatedAt'))
+    oldest = now - dt.timedelta(hours=m['db']['max_age_hours'])
+    need(updated <= (now, 0) and (allow_expired or updated >= (oldest, 0)),
          'DB stale or timestamp in future')
+    return base, meta
+
+
+def db_policy(m):
+    db = m['db']
+    need(tuple(db.get('repositories', ())) == DB_REPOSITORIES and db.get('tag') == '2'
+         and db['max_age_hours'] == 24 and db['schema'] == 2, 'unreviewed DB policy')
+    return DB_REPOSITORIES
+
+
+def pin_fields(pin, m):
+    repos = db_policy(m)
+    need(isinstance(pin, dict) and set(pin) == {'digest', 'repositories', 'snapshot', 'UpdatedAt'}
+         and pin['repositories'] == list(repos)
+         and re.fullmatch(r'sha256:[0-9a-f]{64}', pin['digest'])
+         and SHA.fullmatch(pin['snapshot']), 'invalid DB pin')
+    return repos[0] + '@' + pin['digest'], timestamp(pin['UpdatedAt'])
+
+
+def validate_pin(store, pin, m, now=None, *, allow_expired=False):
+    source, updated = pin_fields(pin, m)
+    base, meta = validate_snapshot(store, pin['snapshot'], m, now, source=source,
+                                   allow_expired=allow_expired)
+    need(timestamp(read_json(base / 'db/metadata.json')['UpdatedAt']) == updated,
+         'DB pin timestamp mismatch')
     return base, meta
 
 
@@ -237,7 +425,9 @@ def prepare(config, m):
     root, selected, locks = source_files(config)
     compose_plugin(config)
     reports = canonical(config['reports'], exists=False)
-    need(not reports.exists() and reports.parent.is_dir(), 'fresh reports directory with existing parent required')
+    parent = path_entry(reports.parent)
+    need(path_entry(reports) is None and parent is not None and stat.S_ISDIR(parent.st_mode),
+         'fresh reports directory with existing parent required')
     store = store_root(config['db_store'])
     disjoint(root, reports, store, HERE.parent.parent)
     db, snapshot = validate_snapshot(store, config['db_snapshot'], m)
@@ -444,7 +634,7 @@ def run_scan(config, m, socket):
                         outcome.update(status='ERROR', reason='scoped container cleanup failed', project=project)
                 except (OSError, subprocess.SubprocessError):
                     outcome.update(status='ERROR', reason='scoped cleanup outcome unknown', project=project)
-            write_json(reports / 'result.json', outcome)
+    write_json(reports / 'result.json', outcome)
     return outcome
 
 

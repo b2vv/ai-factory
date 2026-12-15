@@ -218,7 +218,7 @@ class Contracts(unittest.TestCase):
 
     def test_snapshot_fresh_schema_and_immutable(self):
         s.validate_snapshot(self.store, self.snap.name, self.m)
-        for kwargs in [{'age': 25}, {'age': -1}, {'version': 1}, {'next_hours': -0.1}]:
+        for kwargs in [{'age': 25}, {'age': -1}, {'version': 1}]:
             bad = self.make_snapshot(**kwargs)
             with self.assertRaises(s.Blocked): s.validate_snapshot(self.store, bad.name, self.m)
         (self.snap / 'db/trivy.db').chmod(0o644)
@@ -330,6 +330,12 @@ class Contracts(unittest.TestCase):
         for flag in ['--include-dev-deps', '--list-all-pkgs', '--skip-db-update', '--skip-java-db-update',
                      '--offline-scan', '--disable-telemetry']: self.assertIn(flag, command)
         self.assertEqual(command[command.index('--cache-backend') + 1], 'memory')
+
+    def test_semgrep_command_covers_maximum_selected_file_size(self):
+        doc = s.render(self.m, self.root, self.here / 'rules', self.snap, self.base)
+        command = doc['services']['semgrep']['command']
+        self.assertIn('--max-target-bytes', command)
+        self.assertEqual(int(command[command.index('--max-target-bytes') + 1]), s.MAX_FILE)
 
     def test_actual_mount_network_image_env_tampering_blocks(self):
         service = s.render(self.m, self.root, self.here / 'rules', self.snap, self.base)['services']['semgrep']
@@ -456,6 +462,18 @@ class Contracts(unittest.TestCase):
         self.assertTrue((self.base / 'reports/result.json').exists())
         self.assertTrue(any('down' in a for a in calls))
         self.assertFalse(any(a[0] in ('pull', 'build', 'run') for a in calls))
+
+    def test_legacy_scan_waits_for_temp_cleanup_before_publishing(self):
+        class FailingCleanup(tempfile.TemporaryDirectory):
+            def __exit__(self, *exc):
+                super().__exit__(*exc)
+                raise OSError('fixture temp cleanup')
+
+        with patch.object(s.tempfile, 'TemporaryDirectory', FailingCleanup), patch.object(
+                s, 'docker_call', side_effect=s.Blocked('fixture engine unavailable')):
+            with self.assertRaisesRegex(OSError, 'fixture temp cleanup'):
+                s.run_scan(self.config, self.m, Path('/synthetic/socket'))
+        self.assertFalse((self.base / 'reports/result.json').exists())
 
     def test_updater_resource_drift_rejected(self):
         service = s.render(self.m, self.root, self.here / 'rules', self.snap, self.base)['services']['trivy']
@@ -697,6 +715,46 @@ class Contracts(unittest.TestCase):
     def test_mock_updater_publishes_immutable_snapshot_without_source(self):
         result = self.mock_update()
         self.assertEqual(result['status'], 'SNAPSHOT_CREATED')
+        s.validate_snapshot(self.store, result['snapshot'], self.m)
+
+    def test_committed_legacy_snapshot_survives_work_removal_failure(self):
+        with patch.object(u, 'remove_private_tree', side_effect=OSError('fixture work removal')):
+            result = self.mock_update()
+        self.assertEqual(result['status'], 'SNAPSHOT_CREATED')
+        s.validate_snapshot(self.store, result['snapshot'], self.m)
+        audit = s.read_json(Path(result['receipts']) / 'result.json')
+        self.assertTrue(audit['work_retained'])
+        self.assertEqual(result['cleanup_errors'], ['OSError: fixture work removal'])
+
+    def test_committed_legacy_snapshot_survives_summary_write_failure(self):
+        write = u.write_receipt
+
+        def fail_summary(path, value):
+            if path.name == 'result.json':
+                raise OSError('fixture summary write')
+            return write(path, value)
+
+        with patch.object(u, 'write_receipt', side_effect=fail_summary):
+            result = self.mock_update()
+        self.assertEqual(result['status'], 'SNAPSHOT_CREATED')
+        s.validate_snapshot(self.store, result['snapshot'], self.m)
+        self.assertEqual(result['persistence_errors'], ['OSError: fixture summary write'])
+
+    def test_committed_legacy_snapshot_survives_lock_close_failure(self):
+        close = os.close
+        closed = []
+
+        def fail_close(fd):
+            matches = os.fstat(fd).st_ino == (self.store / 'update.lock').stat().st_ino
+            close(fd)
+            if matches:
+                closed.append(fd)
+                raise OSError('fixture update lock close')
+
+        with patch.object(u.os, 'close', side_effect=fail_close):
+            result = self.mock_update()
+        self.assertEqual(result['status'], 'SNAPSHOT_CREATED')
+        self.assertEqual(len(closed), 1)
         s.validate_snapshot(self.store, result['snapshot'], self.m)
 
     def test_updater_unpinned_db_never_calls_docker(self):

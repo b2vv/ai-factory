@@ -299,8 +299,13 @@
       "component": "core"
     },
     {
+      "path": "docs/adr/0006-scanner-inputs-and-private-store.md",
+      "sha256": "5604e1cb0071dea85e6712447809cb29ef5d75ebad93a7a052e08f52a20b43e5",
+      "component": "core"
+    },
+    {
       "path": "docs/adr/README.md",
-      "sha256": "65b25c7931eb0f4b2286d455eb9a08d7740d3c62ce515427abfef8f2c18b04bc",
+      "sha256": "65bd609bb4f9241495ac90f9309aa23dac8ab9077e5ea14f0f415b582caf61da",
       "component": "core"
     },
     {
@@ -615,7 +620,7 @@
     },
     {
       "path": "provenance/security-sources.json",
-      "sha256": "833acc0e4489861161d1e5e798ab05421ad276373a02c0be366f21e8d4d89856",
+      "sha256": "e33684b8fd8c416d4ba5ce51f67ec58306bfdd0b5f386d36dd148d9c919cbf3d",
       "component": "core"
     },
     {
@@ -915,7 +920,7 @@
     },
     {
       "path": "runtime/scanners/README.md",
-      "sha256": "647f1bc16ff6cac67f1231cec82705aec74cb7b64400b4b9bafdd12ef3b7284d",
+      "sha256": "c9760c1498b57675fddde5b17158fcda53a7235220ed1ce3825caa57b32f4c6c",
       "component": "scanners"
     },
     {
@@ -925,7 +930,7 @@
     },
     {
       "path": "runtime/scanners/compose.yaml",
-      "sha256": "ddcfa20d56e7d17194513714acf90d4228a6af11ccea7f57d3db65116b995a30",
+      "sha256": "210286b2b0d37c8e5e117fae16ffe40fce1395e51ff3b6bc0f50ee74761b19fc",
       "component": "scanners"
     },
     {
@@ -935,12 +940,12 @@
     },
     {
       "path": "runtime/scanners/container_control.sh",
-      "sha256": "5c70971e48b5a79f7c144ecdee0b702bc61e31e56fb7b6121cfb16f46a50e245",
+      "sha256": "45199c0091a8fe15b24310b79def3239e65d5bb56d0bd1a56945a2fb9e239fd2",
       "component": "scanners"
     },
     {
       "path": "runtime/scanners/container_helper.py",
-      "sha256": "c63a7c1b4f97eed487204e7f7dd19d976b9cf611b314370dc9307324e9811abb",
+      "sha256": "e6bcb35c1011c144954577c4e9dd14e680c6ef2d878e89a9083af3a1dba2db8f",
       "component": "scanners"
     },
     {
@@ -950,7 +955,7 @@
     },
     {
       "path": "runtime/scanners/manifest.json",
-      "sha256": "fc7d9b1b9e9a3a15ae233277cb8dbce807d010891a50b203cb4db0fd7e1a73aa",
+      "sha256": "95fa3c19ad9ada7d61ecef5354d759ecf69f0c64cb15417424e47b6469ce7391",
       "component": "scanners"
     },
     {
@@ -965,17 +970,22 @@
     },
     {
       "path": "runtime/scanners/scan.sh",
-      "sha256": "1d3f72bb51c72b6fb939328478c2d8f2d40520eda179a47943acd8626a4a8da9",
+      "sha256": "99db39581899c87af02d0564915ad45b67c009f93ba25e825f1d9dde29fce8b4",
       "component": "scanners"
     },
     {
       "path": "runtime/scanners/scanner.py",
-      "sha256": "3b85bae55b5119e9babffc41887ba9f2daaf7ca68f8c9379b75c2cd733acb41b",
+      "sha256": "5000f61cf25fe7319653f95e4861791ddb8274a754d1ab83692c5488ecb0b6f4",
+      "component": "scanners"
+    },
+    {
+      "path": "runtime/scanners/security_scan.py",
+      "sha256": "131eb7c2fbcc2b9224a127024595806465d9afeb61d1a5304e1346efa6a1bf53",
       "component": "scanners"
     },
     {
       "path": "runtime/scanners/update_db.py",
-      "sha256": "da5c4a2df706738c937c19bfcefb2a975cc1e82196613120dbcb9c85b1717e85",
+      "sha256": "c70b951ce9493a21304f3277d8a2902daa2aaa1fe42a3211b32ee3deec124364",
       "component": "scanners"
     },
     {
@@ -4865,27 +4875,27 @@
     },
     {
       "path": "tests/scanners/test_bootstrap_null.py",
-      "sha256": "aceb37a98655262062e4ae040afd7827e6d985b37f5a88917c75bd90144907b8",
+      "sha256": "af06bc42894e2560dac1e18ada9763a0ad5b38e5398c3eff9a2c4554bbb549e7",
       "component": "core"
     },
     {
       "path": "tests/scanners/test_classification_artifact.py",
-      "sha256": "bc33c765699022972a302dd46b221d92bdb9d2caf1266fb3d21bdc3704717fe5",
+      "sha256": "33b8cd46efec3b319eaafd2dcbf7df41cd91801470c65630bd11b77e03f625cf",
       "component": "core"
     },
     {
       "path": "tests/scanners/test_container_control.py",
-      "sha256": "97331ff26415e39d32c40f1d2367256c87a1cd6eacada53a0f9fe6be457f9594",
+      "sha256": "7db09074f255cea087685802c636cc3a2c4d1a287d96cce2688aeb4a94c0ce6d",
       "component": "core"
     },
     {
       "path": "tests/scanners/test_container_helper.py",
-      "sha256": "cc69f6d47da035cfe4d0ba155d8c79f51c32ced63f79995a7d54d4ff7faedc7a",
+      "sha256": "82c27215a834839b35be7e4045490e6c2ffb7f8d257d876aadf0a7c9fe9405a7",
       "component": "core"
     },
     {
       "path": "tests/scanners/test_docker_migration_regressions.py",
-      "sha256": "269e051a546823ea1e20a821a7350f8c7204c90efda7a069fac9d69f1e054c22",
+      "sha256": "29203be341ddbb76a354fa69df3d555b345b41ab70c632590c24d7561f7ea16b",
       "component": "core"
     },
     {
@@ -4895,12 +4905,22 @@
     },
     {
       "path": "tests/scanners/test_scanner.py",
-      "sha256": "c731b7399e0aa0d9edcf057e94ccadf43f0813c2863d6b86a29d54f202279640",
+      "sha256": "12c5bbbb80365cf7d0268d9f5146249b62f935d4f0902f1b3ca0668e654b8348",
+      "component": "core"
+    },
+    {
+      "path": "tests/scanners/test_security_scan.py",
+      "sha256": "939a7c59cea20f006c5f7e7b250725db8fd294c0db0335359fa7fe6a114e2742",
+      "component": "core"
+    },
+    {
+      "path": "tests/scanners/test_shell_io.py",
+      "sha256": "3292c80c1f65a34d1f0b68a96305bc9c417cc50f5ab83722faf0ec200319a5fd",
       "component": "core"
     },
     {
       "path": "tests/scanners/test_updater_followup.py",
-      "sha256": "f872c64c0cc2ad645982a881345a59b02188f29f5462bfecf7c77efb7a9571a1",
+      "sha256": "4e6fd0e57465d66d8f5e72b2b9bd4fef5d50b91ef0426232e56757997352df96",
       "component": "core"
     },
     {
@@ -5205,12 +5225,12 @@
     },
     {
       "path": "tools/check_run.py",
-      "sha256": "ea3d2c0ff02ad3de7ab54718a7e47abe45505664277640d29161e3bc387b6b5e",
+      "sha256": "2c58d5a2b549cf36bc418e43bd767707f753a6c7b0162d28274ce44df70405db",
       "component": "core"
     },
     {
       "path": "tests/projects/test_check_run.py",
-      "sha256": "8c6b7f78fa118ad3b9f4c39b570199081351e203ebd160690d2672e118b4b6b5",
+      "sha256": "2e6e335e72dba7bcd9818f855e310a72354f7fc60e8a5a976df3220c03cd31de",
       "component": "core"
     }
   ],

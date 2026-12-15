@@ -142,6 +142,20 @@ class CheckRunTests(unittest.TestCase):
             time.sleep(0.01)
         self.fail(f'timed out waiting for {path}')
 
+    def wait_pgid(self, marker, process, pgid):
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            self.assertIsNone(process.poll(), process.communicate() if process.poll() is not None else '')
+            try:
+                data = json.loads(marker.read_bytes())
+            except (FileNotFoundError, ValueError):
+                pass
+            else:
+                if isinstance(data, dict) and data.get('pgid') == pgid:
+                    return
+            time.sleep(0.01)
+        self.fail(f'timed out waiting for pgid {pgid} in {marker}')
+
     def read_result(self, process, expected):
         stdout, stderr = process.communicate(timeout=20)
         self.assertEqual(stderr, '')
@@ -174,6 +188,196 @@ class CheckRunTests(unittest.TestCase):
         self.assertEqual([item['name'] for item in data['checks']], ['one', 'two'])
         self.assertEqual((self.root / CONTROL / 'sh-argv').read_text().splitlines(),
                          [str(self.root), '-c', 'echo hi'])
+
+    def test_committed_run_record_survives_cleanup_and_diagnostic_failure(self):
+        self.checks(self.check())
+        record = self.call(0, inject=r'''
+import os, stat
+link, unlink, close = os.link, os.unlink, os.close
+published = False
+def publish(source, target, **kwargs):
+    global published
+    link(source, target, **kwargs)
+    if target == 'run.json':
+        published = True
+def fail_unlink(name, **kwargs):
+    if published and isinstance(name, str) and name.startswith('.run-'):
+        raise OSError('fixture temp removal')
+    return unlink(name, **kwargs)
+def fail_close(fd):
+    info = os.fstat(fd)
+    control = published and (stat.S_ISDIR(info.st_mode) or info.st_ino ==
+                             (Path(sys.argv[2]) / '.ai-factory/runs/.lock').stat().st_ino)
+    close(fd)
+    if control:
+        raise OSError('fixture control handle close')
+write = os.write
+def fail_diagnostic(fd, data):
+    if fd == 2:
+        raise OSError('fixture diagnostic stream')
+    return write(fd, data)
+os.link, os.unlink, os.close, os.write = publish, fail_unlink, fail_close, fail_diagnostic
+''')
+        run_dir = self.root / record['run_directory']
+        self.assertEqual(json.loads((run_dir / 'run.json').read_text())['exit'], 0)
+        self.assertEqual(len(list(run_dir.glob('.run-*.tmp'))), 1)
+
+    def closed_output(self, command, stream, unbuffered):
+        if unbuffered:
+            command.insert(1, '-u')
+        reader, writer = os.pipe()
+        os.close(reader)
+        streams = dict(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        streams[stream] = writer
+        try:
+            return subprocess.run(command, cwd=self.cwd, env=ENV, timeout=20, **streams)
+        finally:
+            os.close(writer)
+
+    def test_closed_stderr_does_not_change_run_publication_status(self):
+        self.checks(self.check())
+        inject = '''
+import os
+link, unlink = os.link, os.unlink
+def maybe_fail_link(source, target, **kwargs):
+    if fail_link and target == 'run.json':
+        raise OSError('fixture publication failure')
+    return link(source, target, **kwargs)
+def fail_unlink(name, **kwargs):
+    if isinstance(name, str) and name.startswith('.run-'):
+        raise OSError('fixture temp removal')
+    return unlink(name, **kwargs)
+os.link, os.unlink = maybe_fail_link, fail_unlink
+'''
+        for fail_link in (False, True):
+            for unbuffered in (False, True):
+                with self.subTest(fail_link=fail_link, unbuffered=unbuffered):
+                    command = self.invocation(inject=f'fail_link = {fail_link!r}\n' + inject)
+                    result = self.closed_output(command, 'stderr', unbuffered)
+                    self.assertEqual(result.returncode, int(fail_link), result.stdout)
+                    record = json.loads(result.stdout)
+                    self.assertEqual(record['exit'], int(fail_link))
+                    self.assertEqual(record['usable'], not fail_link)
+                    run = self.root / record['run_directory']
+                    self.assertEqual(len(list(run.glob('.run-*.tmp'))), 1)
+                    path = run / 'run.json'
+                    if fail_link:
+                        self.assertFalse(path.exists())
+                    else:
+                        self.assertEqual(json.loads(path.read_bytes()), record)
+
+    def test_closed_stdout_delivery_keeps_published_record(self):
+        for unbuffered in (False, True):
+            for check_exit in (0, 1):
+                with self.subTest(unbuffered=unbuffered, check_exit=check_exit):
+                    self.checks(self.check(code=f'sys.exit({check_exit})'))
+                    previous = set(self.root.glob(f'{RUNS}/*/run.json'))
+                    result = self.closed_output(self.invocation(), 'stdout', unbuffered)
+                    self.assertEqual(result.returncode, check_exit or 2, result.stderr)
+                    self.assertEqual(result.stderr, b'')
+                    new = set(self.root.glob(f'{RUNS}/*/run.json')) - previous
+                    self.assertEqual(len(new), 1)
+                    self.assertEqual(json.loads(new.pop().read_bytes())['exit'], check_exit)
+
+    def test_closed_stdout_refusal_and_help_exit_two(self):
+        for command in (self.invocation(as_json=False), [sys.executable, '-I', '-B', str(TOOL), '--help']):
+            for unbuffered in (False, True):
+                with self.subTest(command=command, unbuffered=unbuffered):
+                    result = self.closed_output(command.copy(), 'stdout', unbuffered)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertEqual(result.stderr, b'')
+
+    def run_with_stdout(self, command, unbuffered, mode=None):
+        if unbuffered:
+            command = [command[0], '-u', *command[1:]]
+        options = dict(cwd=self.cwd, env=ENV, stderr=subprocess.PIPE, timeout=20)
+        if mode == 'absent':
+            command = ['/bin/sh', '-c', 'exec 1>&-; exec "$@"', 'fixture', *command]
+        if mode in (None, 'absent'):
+            return subprocess.run(command, stdout=subprocess.PIPE, **options)
+        reader, writer = os.pipe()
+        with os.fdopen(reader, 'rb') as incoming:
+            filler = bytearray()
+            try:
+                os.set_blocking(writer, False)
+                if mode == 'full':
+                    for size in (4096, 1):
+                        while True:
+                            try:
+                                count = os.write(writer, b'x' * size)
+                            except BlockingIOError:
+                                break
+                            filler.extend(b'x' * count)
+                    self.assertTrue(filler)
+                result = subprocess.run(command, stdout=writer, **options)
+            finally:
+                os.close(writer)
+            self.assertEqual(incoming.read(), filler)
+        return result
+
+    def test_stdout_delivery_keeps_successful_run_record(self):
+        self.checks(self.check())
+        for unbuffered in (False, True):
+            for mode in ('full', 'empty-nonblocking', 'absent', None):
+                with self.subTest(unbuffered=unbuffered, stdout_mode=mode):
+                    previous = set(self.root.glob(f'{RUNS}/*/run.json'))
+                    result = self.run_with_stdout(self.invocation(), unbuffered, mode)
+                    self.assertEqual(result.returncode, 2 if mode else 0, result.stderr)
+                    self.assertEqual(result.stderr, b'')
+                    new = set(self.root.glob(f'{RUNS}/*/run.json')) - previous
+                    self.assertEqual(len(new), 1)
+                    published = new.pop().read_bytes()
+                    record = json.loads(published)
+                    self.assertEqual(record['exit'], 0)
+                    self.assertTrue(record['usable'])
+                    if mode == 'absent':
+                        self.assertEqual(result.stdout, b'')
+                    elif mode is None:
+                        self.assertEqual(result.stdout, published)
+
+    def test_refusal_and_help_with_stdout_absent_at_startup(self):
+        command = [sys.executable, '-I', '-B', str(TOOL)]
+        help_bytes = self.run_with_stdout([*command, '--help'], False).stdout
+        self.assertTrue(help_bytes.startswith(b'usage: check_run.py '))
+        for unbuffered in (False, True):
+            with self.subTest(unbuffered=unbuffered):
+                result = self.run_with_stdout([*command, '--json'], unbuffered, 'absent')
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (2, b'', b''))
+                for mode in ('full', 'empty-nonblocking', 'absent'):
+                    result = self.run_with_stdout([*command, '--help'], unbuffered, mode)
+                    self.assertEqual((result.returncode, result.stderr), (2, b''))
+                result = self.run_with_stdout([*command, '--help'], unbuffered)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, help_bytes, b''))
+
+    def test_stdout_byte_writes_handle_short_zero_and_would_block(self):
+        control = self.run_with_stdout(self.invocation('--help', inject='pass'), False)
+        self.assertEqual(control.returncode, 0, control.stderr)
+        help_bytes = control.stdout
+        self.assertTrue(help_bytes.startswith(b'usage: '))
+        inject = '''
+import errno
+import os
+write = os.write
+attempts = 0
+def limited(fd, data):
+    global attempts
+    if fd != 1:
+        return write(fd, data)
+    attempts += 1
+    if attempts == 2:
+        if mode == 'zero':
+            return 0
+        if mode == 'would-block':
+            raise BlockingIOError(errno.EAGAIN, 'fixture would block')
+    return write(fd, data[:3])
+os.write = limited
+'''
+        for mode, code, output in (('short', 0, help_bytes), ('zero', 2, help_bytes[:3]),
+                                   ('would-block', 2, help_bytes[:3])):
+            with self.subTest(mode=mode):
+                command = self.invocation('--help', inject=f'mode = {mode!r}\n' + inject)
+                result = self.run_with_stdout(command, False)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (code, output, b''))
 
     def test_p1_b_shell_metacharacters_are_literal(self):
         stub = self.put(f'{CONTROL}/npm', '#!/bin/sh\nprintf "%s\\n" "$@" > .ai-factory/args\n')
@@ -626,6 +830,8 @@ time.sleep(12)
                 self.wait_path(ready, run)
                 pid, *workers = map(int, ready.read_text().split())
                 try:
+                    if not before_pgid:
+                        self.wait_pgid(marker, run, pid)
                     run.kill()
                     run.communicate(timeout=5)
                     for options in ((), ('--dry-run',)):
