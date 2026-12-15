@@ -11,18 +11,21 @@ class LogDriverTests(unittest.TestCase):
         self.assertEqual(len(commands),2)
         for command in commands:self.assertIn('--log-driver local --log-opt max-size=1m --log-opt max-file=1 --log-opt compress=false',command)
     def test_engine_render_and_inspect_guards_use_exact_log_options(self):
-        source=(ROOT/'runtime/scanners/container_helper.py').read_text();tree=ast.parse(source)
-        options=[]
-        for node in ast.walk(tree):
-            if isinstance(node,ast.Dict):
-                try:value=ast.literal_eval(node)
-                except (ValueError,TypeError):continue
-                if isinstance(value,dict) and 'max-file' in value:options.append(value)
-        self.assertEqual(len(options),3)
-        for value in options:self.assertEqual(value,{'max-size':'1m','max-file':'1','compress':'false'})
-        self.assertEqual(source.count("'log bounds mismatch'"),2)
+        scanner = (ROOT / 'runtime/scanners/scanner.py').read_text()
+        tree = ast.parse(scanner)
+        options = [ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign)
+                   and any(isinstance(target, ast.Name) and target.id == 'LOG_OPTIONS' for target in node.targets)]
+        self.assertEqual(len(options), 1)
+        self.assertEqual(options[0], {'max-size': '1m', 'max-file': '1', 'compress': 'false'})
+        self.assertIn("'Config': (LOG_OPTIONS,)", scanner)
+        helper = (ROOT / 'runtime/scanners/container_helper.py').read_text()
+        self.assertIn("'options': s.LOG_OPTIONS", helper)
+        self.assertEqual(helper.count('log=True'), 2)
+
     def test_helper_guard_precedes_start(self):
-        shell=(ROOT/'runtime/scanners/scan.sh').read_text()
-        guard='{"Type":"local","Config":{"compress":"false","max-file":"1","max-size":"1m"}}'
-        self.assertIn(guard,shell)
-        self.assertLess(shell.index(guard),shell.index('checked docker start "$cid"'))
+        shell = (ROOT / 'runtime/scanners/scan.sh').read_text()
+        guard = 'verified_helper=$(control_helper_isolation "$FACTORY"'
+        self.assertIn(guard, shell)
+        self.assertLess(shell.index(guard), shell.index('checked docker start "$cid"'))
+        control = (ROOT / 'runtime/scanners/container_control.sh').read_text()
+        self.assertIn('owner=token, log=True', control)

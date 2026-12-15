@@ -82,8 +82,8 @@ class EntrypointTests(unittest.TestCase):
         import os
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();binpath=root/'bin';binpath.mkdir()
-            docker=binpath/'docker';docker.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$MOCK_LOG"\ncase "$1" in image) echo "wrong|linux/amd64|10";; esac\n');docker.chmod(0o700)
-            for name in ['config','socket','compose']:(root/name).write_text('fixture')
+            docker=binpath/'docker';docker.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$MOCK_LOG"\ncase "$1" in image) echo \'[{"Id":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","Os":"linux","Architecture":"amd64","Size":10,"RepoDigests":["python@sha256:4cea12ab7d78a3312c85f8cab19b6971d4fe9704da25443986c0bc20a6678850"]}]\';; esac\n');docker.chmod(0o700)
+            for name in ['config','socket','compose','db-pin.json']:(root/name).write_text('fixture')
             python=binpath/'python3'
             python.write_text('#!/bin/sh\nif [ "$3" = -c ]; then exec "$FIXTURE_PYTHON" "$@"; fi\nmkdir -m 700 "$7"\n')
             python.chmod(0o700)
@@ -94,6 +94,7 @@ class EntrypointTests(unittest.TestCase):
             script=LIB.with_name('scan.sh')
             r=subprocess.run(['sh',str(script),'scan',str(root/'config'),str(work),str(root/'socket'),str(root/'compose'),'a'*64],env=env,capture_output=True,timeout=12)
             self.assertEqual(r.returncode,3,r.stderr.decode());calls=(root/'docker.log').read_text()
+            self.assertIn(b'inspect.Id', r.stderr)
             self.assertNotIn('create',calls);self.assertNotIn('start',calls)
 
     def test_receipt_write_failure_nonzero(self):

@@ -27,7 +27,7 @@ class FollowupTests(unittest.TestCase):
         (self.dest/'snapshot.json').write_text(json.dumps({'schema_version':1,'engine_image':self.m['engines']['trivy']['image'],'db_source':self.m['db']['repository'],'files':files}))
         for p in self.dest.rglob('*'):p.chmod(0o555 if p.is_dir() else 0o444)
         self.dest.chmod(0o555);self.before={str(p.relative_to(self.dest)):(h.s.sha(p),p.stat().st_mode) for p in self.dest.rglob('*') if p.is_file()}
-        self.state={'Status':'exited','Running':False,'OOMKilled':False,'Dead':False,'Error':'','ExitCode':0}
+        self.state={'Status':'exited','Paused':False,'Restarting':False,'Running':False,'OOMKilled':False,'Dead':False,'Error':'','ExitCode':0}
         (self.store/'unrelated').write_text('do not touch')
 
     def tearDown(self):

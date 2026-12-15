@@ -435,6 +435,10 @@ def reject_output_git_marker(fd):
     raise s.Blocked('nested Git marker in scanner output boundary')
 
 
+class ReportEvidenceChanged(s.Blocked):
+    pass
+
+
 class Outputs:
     def __init__(self, stack, repo, run, env):
         self.repo = repo
@@ -521,13 +525,23 @@ class Outputs:
         for fd in self.output_dirs:
             self.require_project_git(fd)
 
-    def copy_reports(self, reports):
+    def copy_reports(self, reports, expected=None):
         self.check_boundary()
         self.require_names()
         with ExitStack() as stack:
             fd = open_dir(stack, None, reports)
-            for name in REPORTS:
-                write_at(self.fd, name, read_at(fd, name))
+            try:
+                buffers = {name: read_at(fd, name) for name in REPORTS}
+            except (OSError, s.Blocked) as error:
+                if expected is None:
+                    raise
+                raise ReportEvidenceChanged('classified reports no longer readable') from error
+            if expected is not None and {
+                name: hashlib.sha256(data).hexdigest() for name, data in buffers.items()
+            } != expected:
+                raise ReportEvidenceChanged('classified report changed before publication')
+            for name, data in buffers.items():
+                write_at(self.fd, name, data)
 
     def publish(self, result):
         data = encode(result)
@@ -864,7 +878,7 @@ def run_container(mode, config, work, runtime, home, source=None):
     if source is not None:
         argv.append(source)
     env = dict(os.environ, SCANNER_HOME=str(home))
-    with subprocess.Popen(argv, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+    with subprocess.Popen(argv, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL) as process:
         previous = {}
         interrupted = False
@@ -878,18 +892,39 @@ def run_container(mode, config, work, runtime, home, source=None):
             for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
                 previous[number] = signal.signal(number, relay)
             try:
-                code = process.wait(timeout=625)
+                output, _ = process.communicate(timeout=625)
+                code = process.returncode
             except subprocess.TimeoutExpired:
                 process.terminate()
                 try:
                     process.wait(timeout=17)
                 except subprocess.TimeoutExpired:
                     process.kill()
-                return 2
+                return 2, None, False
         finally:
             for number, handler in previous.items():
                 signal.signal(number, handler)
-    return code if not interrupted and code in s.EXIT.values() else 2
+    if interrupted or code not in s.EXIT.values():
+        return 2, None, False
+    if code in (0, 1):
+        prefix = b'scan' if mode == 'scan' else b'update'
+        match = re.fullmatch(prefix + rb'\|([a-f0-9]{64})\n', output)
+        return (code, match[1].decode(), True) if match else (3, None, False)
+    return code, None, output == b'cleanup|confirmed\n'
+
+
+def completion(value):
+    """Normalize the subprocess evidence and injected runner results."""
+    if type(value) is tuple:
+        return value if len(value) == 3 else (*value, True)
+    return value, None, True
+
+
+def verified_result(path, proof):
+    data = s.bounded_bytes(path)
+    s.need(isinstance(proof, str) and hashlib.sha256(data).hexdigest() == proof,
+           'verified result changed or coordinator witness missing')
+    return s.strict_json(data)
 
 
 def reconcile(private):
@@ -909,12 +944,8 @@ def reconcile(private):
                 except FileNotFoundError:
                     continue
                 intents = optional_at(work, 'container-intents')
-                cleanup = optional_at(work, 'cleanup-state')
-                if cleanup == b'CONFIRMED\n':
-                    continue
                 if not intents:
-                    s.need(cleanup is None, 'reconcile retained work with uncertain container cleanup')
-                    continue
+                    raise s.Blocked('reconcile retained work with uncertain container cleanup')
                 names = intents.decode().splitlines()
                 s.need(all(INTENT.fullmatch(name) for name in names), 'invalid retained container intents')
                 raise s.Blocked('reconcile retained exact container names before retry: ' + ', '.join(names))
@@ -1013,26 +1044,47 @@ def update_db(private, m, *, registry=registry_digest, runner=run_container, now
         source = repos[0] + '@' + digest
         run, _ = create_run(private)
         work = private.path / 'work' / run / 'update-db'
-        rc = runner('update-db', store, work, runtime, private.path, source)
-        s.need(rc == 0 and terminal_receipt(work, 0), 'updater terminal cleanup receipt missing')
-        result = s.read_json(work / 'update-result.json')
-        s.need(isinstance(result, dict) and result.get('status') in ('SNAPSHOT_CREATED', 'NOOP')
-               and result.get('terminal') is True
-               and isinstance(result.get('owner_token'), str) and s.SHA.fullmatch(result['owner_token'])
-               and (work / 'updater-removed').read_bytes() == b'CONFIRMED\n'
-               and s.path_entry(store / '.update-lease') is None, 'invalid owner-bound updater receipt')
-        snapshot = result['snapshot']
-        candidate, _ = s.validate_snapshot(store, snapshot, m, now, source=source)
-        updated = s.read_json(candidate / 'db/metadata.json')['UpdatedAt']
-        pin = {'digest': digest, 'repositories': list(repos), 'snapshot': snapshot, 'UpdatedAt': updated}
-        if pin == old:
+        rc, proof, cleanup_confirmed = completion(runner('update-db', store, work, runtime, private.path, source))
+        terminal_confirmed = cleanup_confirmed and type(rc) is int and rc in s.EXIT.values() and terminal_receipt(work, rc)
+        if rc in (2, 3) and terminal_confirmed and s.path_entry(store / '.update-lease') is None:
             cleanup_run(private, run)
-            return old
-        if old is not None:
-            s.need(s.timestamp(updated) > s.timestamp(old['UpdatedAt']), 'DB UpdatedAt did not advance')
-            s.need(3 * (candidate / 'db/trivy.db').stat().st_size >=
-                   2 * (previous / 'db/trivy.db').stat().st_size, 'DB size dropped by more than one third')
+        if rc == 0 and not terminal_confirmed:
+            with suppress(FileNotFoundError):
+                mark_unknown(private, run, 'update-db')
+        s.need(rc == 0 and terminal_confirmed, 'updater terminal cleanup receipt missing')
+        try:
+            result = verified_result(work / 'update-result.json', proof)
+            s.need(isinstance(result, dict) and result.get('status') in ('SNAPSHOT_CREATED', 'NOOP')
+                   and result.get('terminal') is True
+                   and type(result.get('exit_code')) is int and result['exit_code'] == 0
+                   and result.get('source') == source
+                   and isinstance(result.get('cid'), str) and s.SHA.fullmatch(result['cid'])
+                   and isinstance(result.get('owner_token'), str) and s.SHA.fullmatch(result['owner_token'])
+                   and (work / 'updater-removed').read_bytes() == b'CONFIRMED\n'
+                   and s.path_entry(store / '.update-lease') is None, 'invalid owner-bound updater receipt')
+            snapshot = result['snapshot']
+            candidate, metadata = s.validate_snapshot(store, snapshot, m, now, source=source, allow_expired=True)
+            db_bytes = s.bounded_bytes(candidate / 'db/metadata.json')
+            s.need(hashlib.sha256(db_bytes).hexdigest() == metadata['files']['db/metadata.json'],
+                   'verified DB metadata changed before pinning')
+            updated = s.strict_json(db_bytes)['UpdatedAt']
+        except (OSError, ValueError, KeyError, TypeError):
+            mark_unknown(private, run, 'update-db')
+            raise
+        pin = {'digest': digest, 'repositories': list(repos), 'snapshot': snapshot, 'UpdatedAt': updated}
+        try:
+            s.need(fresh(pin, m, now), 'DB stale or timestamp in future')
+            if old is not None and pin != old:
+                s.need(s.timestamp(updated) > s.timestamp(old['UpdatedAt']), 'DB UpdatedAt did not advance')
+                s.need(3 * (candidate / 'db/trivy.db').stat().st_size >=
+                       2 * (previous / 'db/trivy.db').stat().st_size, 'DB size dropped by more than one third')
+        except s.Blocked:
+            # Publication and removal were independently verified. O6 rejections are retryable.
+            cleanup_run(private, run)
+            raise
         cleanup_run(private, run)
+        if pin == old:
+            return old
         atomic_pin(private, raw, pin)
         return pin
 
@@ -1042,17 +1094,27 @@ def fresh(pin, m, now):
     return (now - dt.timedelta(hours=m['db']['max_age_hours']), 0) <= s.timestamp(pin['UpdatedAt']) <= (now, 0)
 
 
-def verify_scan_receipt(work, code, pin, confirmed):
-    try:
-        s.need(confirmed, 'scan terminal cleanup receipt missing')
-        receipt = s.read_json(work / 'result-pending-cleanup.json')
-        token = receipt.get('owner_token')
-        s.need(isinstance(token, str) and s.SHA.fullmatch(token) and receipt.get('snapshot') == pin['snapshot']
-               and receipt.get('status') == ('CLEAN', 'FINDINGS')[code]
-               and (work / 'classification-verified.txt').read_bytes() == f'{token}|{code}\n'.encode(),
-               'classification receipt missing or invalid')
-    except (OSError, ValueError, TypeError, AttributeError) as error:
-        raise RuntimeFailure('scan completion evidence missing') from error
+def mark_unknown(private, run, mode):
+    fd = private.walk(('work', run, mode))
+    # Replace the marker atomically without following an existing entry.
+    name = '.cleanup-' + secrets.token_hex(16)
+    write_at(fd, name, b'UNKNOWN\n')
+    os.replace(name, 'cleanup-state', src_dir_fd=fd, dst_dir_fd=fd)
+
+
+def verify_scan_receipt(work, code, pin, map_digest, confirmed, proof):
+    if not confirmed or proof is None:
+        raise RuntimeFailure('scan completion evidence missing')
+    receipt = verified_result(work / 'result-pending-cleanup.json', proof)
+    token = receipt.get('owner_token')
+    s.need(isinstance(token, str) and s.SHA.fullmatch(token) and receipt.get('snapshot') == pin['snapshot']
+           and receipt.get('status') == ('CLEAN', 'FINDINGS')[code] and receipt.get('map_digest') == map_digest
+           and s.bounded_bytes(work / 'classification-verified.txt') == f'{token}|{code}\n'.encode(),
+           'classification receipt missing or invalid')
+    hashes = {name: receipt['engines'][name[:-5]]['report_sha256'] for name in REPORTS}
+    s.need(all(isinstance(digest, str) and s.SHA.fullmatch(digest) for digest in hashes.values()),
+           'classified report hashes missing')
+    return hashes
 
 
 def scan(private, m, project, *, runner=run_container, registry=registry_digest, runtime=None,
@@ -1106,23 +1168,31 @@ def scan(private, m, project, *, runner=run_container, registry=registry_digest,
             runtime = runtime or socket_settings(settings(private))
             private.verify()
             safe_cleanup = False
-            code = runner('scan', parent / 'config.json', work, runtime, private.path)
+            code, proof, cleanup_confirmed = completion(runner('scan', parent / 'config.json', work, runtime, private.path))
             known_code = type(code) is int and code in s.EXIT.values()
             result['code'] = code if known_code else 2
             if result['code'] in (2, 3):
                 result['child_code'] = result['code']
             try:
-                confirmed = known_code and terminal_receipt(work, code)
+                confirmed = known_code and cleanup_confirmed and terminal_receipt(work, code)
                 safe_cleanup = confirmed
                 if not confirmed:
                     try:
                         work.lstat()
                     except FileNotFoundError:
                         safe_cleanup = True
+                    else:
+                        if not cleanup_confirmed or code in (0, 1):
+                            mark_unknown(private, run, 'scan')
             finally:
                 clean_head(repo, head)
             if result['code'] in (0, 1):
-                verify_scan_receipt(work, code, pin, confirmed)
+                try:
+                    report_hashes = verify_scan_receipt(work, code, pin, config['map_digest'], confirmed, proof)
+                except (s.Blocked, OSError, ValueError, KeyError, TypeError):
+                    safe_cleanup = False
+                    mark_unknown(private, run, 'scan')
+                    raise
                 s.validate_pin(store, pin, m, now)
                 s.need(exclusions(repo, out.control) == result['exclusions'], 'scan exclusions changed')
                 reports = work / 'reports'
@@ -1132,7 +1202,12 @@ def scan(private, m, project, *, runner=run_container, registry=registry_digest,
             result.update(code=2, reason='scanner interrupted or timed out')
         try:
             if reports is not None:
-                out.copy_reports(reports)
+                try:
+                    out.copy_reports(reports, report_hashes)
+                except ReportEvidenceChanged as error:
+                    safe_cleanup = False
+                    mark_unknown(private, run, 'scan')
+                    result.update(code=3, reason=str(error))
         finally:
             if work is not None and safe_cleanup:
                 try:

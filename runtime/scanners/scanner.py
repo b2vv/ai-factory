@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 EXIT = {'CLEAN': 0, 'FINDINGS': 1, 'ERROR': 2, 'BLOCKED': 3}
 SHA = re.compile(r'^[a-f0-9]{64}$')
 PIN = re.compile(r'^[a-z0-9][a-z0-9./_-]*@sha256:[a-f0-9]{64}$')
+ENGINE_NAMES = ('semgrep', 'trivy')
 SOURCE_EXT = {'.js', '.jsx', '.ts', '.tsx', '.py'}
 MAX_FILE = 10 * 1024 * 1024
 MAX_TOTAL = 100 * 1024 * 1024
@@ -121,8 +122,15 @@ def strict_json(data):
     return json.loads(data, object_pairs_hook=unique, parse_constant=invalid)
 
 
+def bounded_bytes(path):
+    with regular(path, MAX_FILE).open('rb') as stream:
+        data = stream.read(MAX_FILE + 1)
+    need(len(data) <= MAX_FILE, 'input too large')
+    return data
+
+
 def read_json(p):
-    return strict_json(regular(p, MAX_FILE).read_bytes())
+    return strict_json(bounded_bytes(p))
 
 
 def write_json(p, obj):
@@ -469,34 +477,214 @@ def verify_tmpfs(tmpfs, *, max_bytes=256 * 1024 * 1024):
          'scratch must be noexec/nosuid and within the caller size bound')
 
 
-def verify_container(obj, service, image_id, *, path_identity=None):
-    # Default retains host filesystem checks; container helper injects lexical host identity only.
+ABSENT = object()
+RESOURCE_LIMITS = {'NanoCpus': 2000000000, 'Memory': 2 * 1024**3,
+                   'MemorySwap': 2 * 1024**3, 'PidsLimit': 128}
+LOG_OPTIONS = {'max-size': '1m', 'max-file': '1', 'compress': 'false'}
+ISOLATION_FIELDS = {
+    'ReadonlyRootfs': (True,), 'Privileged': (False,),
+    'CapAdd': (None, []), 'CapDrop': (['ALL'],),
+    'SecurityOpt': (['no-new-privileges'], ['no-new-privileges:true']),
+    'Devices': (ABSENT, None, []), 'DeviceRequests': (ABSENT, None, []),
+    'VolumesFrom': (ABSENT, None, []), 'PortBindings': (ABSENT, None, {}),
+    'PidMode': ('',), 'IpcMode': ('private',),
+    **{key: (value,) for key, value in RESOURCE_LIMITS.items()},
+}
+
+
+def inspect_fields(obj, schema, path='inspect'):
+    """Validate named fields with exact types, leaving additional daemon fields alone.
+
+    A dictionary describes nested fields. A tuple enumerates exact alternatives.
+    A pair of type and predicate describes values whose allowed set is computed.
+    """
+    need(type(obj) is dict, 'invalid ' + path)
+    for key, rule in schema.items():
+        value = obj.get(key, ABSENT)
+        field = path + '.' + key
+        if type(rule) is dict:
+            inspect_fields(value, rule, field)
+        elif len(rule) == 2 and isinstance(rule[0], type) and callable(rule[1]):
+            need(type(value) is rule[0] and rule[1](value), 'invalid ' + field)
+        else:
+            need(any(type(value) is type(allowed) and value == allowed for allowed in rule),
+                 'invalid ' + field)
+    return obj
+
+
+def inspect_object(objects):
+    need(type(objects) is list and len(objects) == 1 and type(objects[0]) is dict,
+         'expected one inspect object')
+    return objects[0]
+
+
+def read_inspect(path):
+    return inspect_object(read_json(path))
+
+
+def command_inspect(output):
+    # Legacy callers validate command output in memory rather than staging it.
+    raw = output.encode('utf-8')
+    need(len(raw) <= MAX_FILE, 'inspect output too large')
+    return inspect_object(strict_json(raw))
+
+
+def strings(values):
+    return all(type(value) is str for value in values)
+
+
+def image_inspect(obj, pin, platform, *, image_id=None):
+    os_name, architecture = platform.split('/')
+    fields = {
+        'Id': (image_id,) if image_id is not None else (str, lambda value: re.fullmatch(r'sha256:[a-f0-9]{64}', value) is not None),
+        'Os': (os_name,), 'Architecture': (architecture,),
+        'Size': (int, lambda value: 0 < value <= 2 * 1024**3),
+        'RepoDigests': (list, lambda values: strings(values)
+                        and len(values) == len(set(values)) and pin in values),
+    }
+    return inspect_fields(obj, fields, 'image inspect')['Id']
+
+
+def read_cid(path):
+    val = regular(path, 65).read_bytes()
+    need(re.fullmatch(rb'[a-f0-9]{64}\n', val) is not None, 'invalid saved container ID')
+    return val[:-1].decode('ascii')
+
+
+def verify_engine_ids(ids):
+    need(set(ids) == set(ENGINE_NAMES), 'exact engine identity keys required')
+    need(all(type(cid) is str and SHA.fullmatch(cid) for cid in ids.values()),
+         'full engine container IDs required')
+    need(len(set(ids.values())) == len(ENGINE_NAMES), 'distinct engine container IDs required')
+
+
+def verify_start_receipt(work, updater=False):
+    targets = {'cid': 'updater'} if updater else {name: name for name in ENGINE_NAMES}
+    filename = 'updater-verified.json' if updater else 'verified.json'
+    receipt = read_json(work / filename)
+    expected = {key: read_cid(work / (name + '.cid')) for key, name in targets.items()}
+    need(receipt == expected, 'verification receipt does not match saved container IDs')
+    if not updater:
+        verify_engine_ids(receipt)
+    return [receipt[key] for key in targets]
+
+
+def identity_fields(cid=None, name=None, owner=None):
+    fields = {}
+    if cid is not None:
+        fields['Id'] = (cid,)
+    if name is not None:
+        fields['Name'] = ('/' + name,)
+    if owner is not None:
+        fields['Config'] = {'Labels': {'ai-factory.run': (owner,)}}
+    return fields
+
+
+def state_fields(*, created=False):
+    return {
+        'Status': ('created' if created else 'exited',),
+        'Running': (False,), 'Paused': (False,), 'Restarting': (False,),
+        'OOMKilled': (False,), 'Dead': (False,), 'Error': ('',),
+        'ExitCode': (0,) if created else (int, lambda value: True),
+    }
+
+
+def inspect_exit_code(state):
+    return inspect_fields(state, state_fields(), 'inspect.State')['ExitCode']
+
+
+def inspect_terminal(obj, cid, *, owner=None):
+    need(type(cid) is str and SHA.fullmatch(cid), 'full terminal container ID required')
+    schema = identity_fields(cid, owner=owner)
+    schema['State'] = state_fields()
+    return inspect_fields(obj, schema)['State']['ExitCode']
+
+
+def inspect_binds(mounts):
+    """Allow Docker to omit the declared /tmp from the Mounts list."""
+    need(type(mounts) is list, 'invalid inspect mounts')
+    binds = []
+    scratch = 0
+    for mount in mounts:
+        inspect_fields(mount, {'Type': ('bind', 'tmpfs')}, 'inspect.Mounts[]')
+        if mount['Type'] == 'bind':
+            inspect_fields(mount, {'Source': (str, lambda value: value != ''),
+                                   'Destination': (str, lambda value: value != ''),
+                                   'RW': (bool, lambda value: True)}, 'inspect bind')
+            binds.append(mount)
+        else:
+            inspect_fields(mount, {'Source': ('',), 'Destination': ('/tmp',),
+                                   'RW': (True,)}, 'inspect tmpfs')
+            scratch += 1
+    need(scratch <= 1, 'duplicate scratch mount')
+    return binds
+
+
+def inspect_environment(values, required, allowed):
+    env = {}
+    for assignment in values:
+        need(type(assignment) is str, 'invalid environment assignment')
+        key, separator, value = assignment.partition('=')
+        need(separator == '=' and key != '' and env.get(key, ABSENT) is ABSENT,
+             'invalid or duplicate environment name')
+        env[key] = value
+    return set(env) <= set(required) | allowed and all(
+        type(v) is str and k in env and env[k] == v for k, v in required.items())
+
+
+def verify_container(obj, service, image_id, *, path_identity=None, route='engine',
+                     cid=None, name=None, owner=None, log=False):
     identify = canonical if path_identity is None else path_identity
-    h, c = obj['HostConfig'], obj['Config']
-    need(obj['Image'] == image_id and c['Image'] == service['image'], 'actual image mismatch')
-    need(h['NetworkMode'] == 'none' and h['ReadonlyRootfs'] and not h.get('Privileged'), 'unsafe actual isolation')
-    need(set(x.upper() for x in h.get('CapDrop', [])) == {'ALL'} and not h.get('CapAdd') and
-         any(v in h.get('SecurityOpt', []) for v in ('no-new-privileges:true', 'no-new-privileges')), 'unsafe actual privileges')
-    need(not h.get('Devices') and not h.get('DeviceRequests') and not h.get('VolumesFrom') and
-         not h.get('PortBindings') and not h.get('PidMode') and not h.get('IpcMode', '').startswith(('host', 'container:')),
-         'unexpected host sharing')
-    need(h.get('NanoCpus') == 2000000000 and h.get('Memory') == 2 * 1024**3 and
-         h.get('MemorySwap') == 2 * 1024**3 and h.get('PidsLimit') == 128,
-         'actual scan resource mismatch')
-    need(c['User'] == service['user'] and c['Entrypoint'] == service['entrypoint'] and
-         c['Cmd'] == service['command'] and c['WorkingDir'] == '/src', 'actual process mismatch')
-    env = dict(x.split('=', 1) for x in c.get('Env', []))
-    need(all(env.get(k) == v for k, v in service['environment'].items()) and
-         set(env) <= set(service['environment']) | SAFE_IMAGE_ENV, 'unexpected container environment')
+    helper = route == 'helper'
+    updater = route == 'updater'
+    targets = {v['target'] for v in service['volumes']}
+    # The renderer pins access per destination. Reject malformed expectation
+    # evidence before deriving any writable flags from it.
+    for volume in service['volumes']:
+        mode = volume.get('read_only')
+        need(type(mode) is bool, 'invalid expected read_only')
+        if route in ('engine', 'semgrep', 'trivy'):
+            need(volume['target'] in {'/src', '/rules', '/cache', '/reports'} and
+                 mode is (volume['target'] != '/reports'), 'unexpected engine mount policy')
+    need(len(targets) == len(service['volumes']), 'duplicate expected mount destination')
+    scan_targets = {'semgrep': {'/src', '/rules', '/reports'}, 'trivy': {'/src', '/cache', '/reports'}}
+    if route in scan_targets:
+        need(targets == scan_targets[route], 'unexpected scan bind destinations')
     expected = {(str(identify(v['source'])), v['target'], not v['read_only']) for v in service['volumes']}
-    mounts = obj.get('Mounts', [])
-    binds = [v for v in mounts if v['Type'] == 'bind']
-    need(len(binds) == len(expected) and
-         {(str(identify(v['Source'])), v['Destination'], v['RW']) for v in binds} == expected,
-         'actual bind mounts differ from approved resolved paths')
-    need(all(v['Type'] == 'bind' or (v['Type'] == 'tmpfs' and v['Destination'] == '/tmp') for v in mounts),
-         'unexpected volume mount')
-    verify_tmpfs(h.get('Tmpfs'))
+
+    def matching_binds(mounts):
+        binds = inspect_binds(mounts)
+        actual = {(str(identify(v['Source'])), v['Destination'], v['RW']) for v in binds}
+        return len(binds) == len(expected) and actual == expected
+
+    def scratch(tmpfs):
+        verify_tmpfs(tmpfs, max_bytes=(1024 if updater else 256) * 1024**2)
+        return True
+
+    schema = identity_fields(cid, name, owner)
+    config = schema.setdefault('Config', {})
+    config.update({
+        'Image': (str, lambda value: value == service['image']),
+        'User': (str, lambda value: value == service['user']),
+        'Entrypoint': (list, lambda values: strings(values) and values == service['entrypoint']),
+        'Cmd': (list, lambda values: strings(values) and values == service['command']),
+        'Env': (list, lambda values: inspect_environment(
+            values, service['environment'], set() if helper else SAFE_IMAGE_ENV)),
+    })
+    # Only the helper and engines set an explicit working directory.
+    if not updater:
+        config['WorkingDir'] = ('/src',)
+    tmpfs = ({'/tmp': 'rw,noexec,nosuid,size=256m'},) if helper else (dict, scratch)
+    host = dict(ISOLATION_FIELDS, NetworkMode=('bridge' if updater else 'none',), Tmpfs=tmpfs)
+    if log:
+        host['LogConfig'] = {'Type': ('local',), 'Config': (LOG_OPTIONS,)}
+    schema.update(Image=(str, lambda value: value == image_id), HostConfig=host, Mounts=(list, matching_binds))
+    if helper:
+        schema['Platform'] = ('linux',)
+    if cid is not None:
+        schema['State'] = state_fields(created=True)
+    inspect_fields(obj, schema)
+    return obj
 
 
 def classify(name, report, code, selected, root):
@@ -588,35 +776,35 @@ def run_scan(config, m, socket):
             for name, service in doc['services'].items():
                 r = docker_call(prefix, ['image', 'inspect', service['image']], env)
                 need(r.returncode == 0, 'pinned image not available locally')
-                image = json.loads(r.stdout)[0]
-                need(service['image'] in image.get('RepoDigests', []), 'local image digest mismatch')
-                need(image['Os'] + '/' + image['Architecture'] == service['platform'], 'local image platform mismatch')
-                images[name] = image['Id']
+                images[name] = image_inspect(command_inspect(r.stdout), service['image'], service['platform'])
             created = True  # cleanup also on partial create
             r = docker_call(prefix, cp + ['create', '--pull', 'never', '--no-build'], env)
             need(r.returncode == 0, 'container creation failed')
+            verified = {}
             for name, service in doc['services'].items():
-                r = docker_call(prefix, cp + ['ps', '--all', '--quiet', name], env)
+                r = docker_call(prefix, cp + ['ps', '--all', '--quiet', '--no-trunc', name], env)
                 ids = r.stdout.split()
-                need(r.returncode == 0 and len(ids) == 1 and re.fullmatch('[a-f0-9]{12,64}', ids[0]), 'container identity missing')
+                need(r.returncode == 0 and len(ids) == 1 and re.fullmatch('[a-f0-9]{64}', ids[0]), 'container identity missing')
                 cid = ids[0]
                 r = docker_call(prefix, ['inspect', cid], env)
                 need(r.returncode == 0, 'container inspect failed')
-                obj = json.loads(r.stdout)[0]
-                verify_container(obj, service, images[name])
+                obj = verify_container(command_inspect(r.stdout), service, images[name], cid=cid, route=name)
+                verified[name] = obj
+            verify_engine_ids({name: obj['Id'] for name, obj in verified.items()})
+            for name, obj in verified.items():
+                cid = obj['Id']
                 write_json(reports / (name + '-inspect.json'), obj)
                 validate_snapshot(config['db_store'], config['db_snapshot'], m)
                 r = docker_call(prefix, ['start', '--attach', cid], env)
                 # Attach return code is not trusted as the container exit status.
-                exit_result = docker_call(prefix, ['inspect', '--format', '{{json .State}}', cid], env)
+                exit_result = docker_call(prefix, ['inspect', cid], env)
                 need(exit_result.returncode == 0, 'final state unavailable')
-                state = json.loads(exit_result.stdout)
-                need(not state['Running'] and not state.get('OOMKilled') and not state.get('Error'), 'container failed')
+                exit_code = inspect_terminal(command_inspect(exit_result.stdout), cid)
                 report_path = reports / (name + '.json')
-                result = classify(name, read_json(report_path), state['ExitCode'], selected, root)
+                result = classify(name, read_json(report_path), exit_code, selected, root)
                 if r.returncode != 0:
                     result = 'ERROR'
-                outcome['engines'][name] = {'status': result, 'exit_code': state['ExitCode'],
+                outcome['engines'][name] = {'status': result, 'exit_code': exit_code,
                                             'report_sha256': sha(report_path)}
             validate_snapshot(config['db_store'], config['db_snapshot'], m)
             source_files(config)  # detect changes to original snapshot too

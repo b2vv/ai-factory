@@ -18,6 +18,15 @@ import update_db as u
 
 
 class Contracts(unittest.TestCase):
+    def test_terminal_inspect_requires_full_container_id(self):
+        state = {'Status': 'exited', 'Running': False, 'Paused': False, 'Restarting': False,
+                 'OOMKilled': False, 'Dead': False, 'Error': '', 'ExitCode': 0}
+        for cid in (None, '', 'short', 0):
+            with self.subTest(cid=cid), self.assertRaisesRegex(s.Blocked, 'full terminal container ID'):
+                s.inspect_terminal({'Id': cid, 'State': state}, cid)
+        cid = 'a' * 64
+        self.assertEqual(s.inspect_terminal({'Id': cid, 'State': state}, cid), 0)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='factory-scanner-test-')
         self.base = Path(self.temp.name).resolve()
@@ -79,7 +88,7 @@ class Contracts(unittest.TestCase):
         self.assertTrue(set(expected).isdisjoint(s.SAFE_IMAGE_ENV))
         actual = self.obj(service)
         actual['Config']['Env'] += ['PATH=/usr/bin', 'PYTHONUNBUFFERED=1']
-        s.verify_container(actual, service, 'sha256:local')
+        s.verify_container(actual, service, ('sha256:'+'f'*64))
         self.assertEqual(service['network_mode'], 'none')
         self.assertEqual(service['environment']['SEMGREP_SEND_METRICS'], 'off')
         self.assertEqual(service['environment']['SEMGREP_ENABLE_VERSION_CHECK'], '0')
@@ -94,7 +103,7 @@ class Contracts(unittest.TestCase):
                 actual = self.obj(service)
                 actual['Config']['Env'] = [x for x in actual['Config']['Env'] if not x.startswith(key + '=')]
                 actual['Config']['Env'].append(key + '=' + value)
-                with self.assertRaises(s.Blocked): s.verify_container(actual, service, 'sha256:local')
+                with self.assertRaises(s.Blocked): s.verify_container(actual, service, ('sha256:'+'f'*64))
 
     def test_official_image_env_missing_values_rejected(self):
         service = s.render(self.m, self.root, self.here / 'rules', self.snap, self.base)['services']['semgrep']
@@ -103,13 +112,13 @@ class Contracts(unittest.TestCase):
             with self.subTest(key=key):
                 actual = self.obj(service)
                 actual['Config']['Env'] = [x for x in actual['Config']['Env'] if not x.startswith(key + '=')]
-                with self.assertRaises(s.Blocked): s.verify_container(actual, service, 'sha256:local')
+                with self.assertRaises(s.Blocked): s.verify_container(actual, service, ('sha256:'+'f'*64))
 
     def test_official_image_env_unrelated_extras_rejected(self):
         service = s.render(self.m, self.root, self.here / 'rules', self.snap, self.base)['services']['semgrep']
         for extra in ('SEMGREP_APP_TOKEN=synthetic', 'OTEL_EXPORTER_OTLP_ENDPOINT=http://invalid', 'UNRELATED='):
             actual = self.obj(service); actual['Config']['Env'].append(extra)
-            with self.assertRaises(s.Blocked): s.verify_container(actual, service, 'sha256:local')
+            with self.assertRaises(s.Blocked): s.verify_container(actual, service, ('sha256:'+'f'*64))
 
     def test_ce_only_invocation_contract(self):
         service = s.render(self.m, self.root, self.here / 'rules', self.snap, self.base)['services']['semgrep']
@@ -126,7 +135,7 @@ class Contracts(unittest.TestCase):
             if mutation == 'remove-oss': actual['Config']['Cmd'].remove('--oss-only')
             elif mutation == 'pro': actual['Config']['Cmd'].append('--pro')
             else: actual['Config']['Cmd'][0] = 'ci'
-            with self.assertRaises(s.Blocked): s.verify_container(actual, service, 'sha256:local')
+            with self.assertRaises(s.Blocked): s.verify_container(actual, service, ('sha256:'+'f'*64))
 
     def trivy(self, finding=False):
         return {'SchemaVersion': 2, 'Results': [{'Target': 'yarn.lock', 'Type': 'yarn',
@@ -134,8 +143,9 @@ class Contracts(unittest.TestCase):
                   'Vulnerabilities': [{'VulnerabilityID': 'SYNTHETIC-NOT-AN-ADVISORY', 'PkgName': 'dev-synthetic', 'InstalledVersion': '1.0.0'}] if finding else []}]}
 
     def obj(self, service):
-        return {'Image': 'sha256:local', 'HostConfig': {'NetworkMode': 'none', 'ReadonlyRootfs': True,
-                'CapDrop': service.get('cap_drop', []), 'SecurityOpt': service.get('security_opt', []),
+        return {'Image': ('sha256:'+'f'*64), 'HostConfig': {'NetworkMode': 'none', 'ReadonlyRootfs': True,
+                'Privileged': False, 'PidMode': '', 'IpcMode': 'private',
+                'CapAdd': None, 'CapDrop': service.get('cap_drop', []), 'SecurityOpt': service.get('security_opt', []),
                 'Tmpfs': dict(v.split(':', 1) for v in service.get('tmpfs', [])),
                 'NanoCpus': 2000000000, 'Memory': 2 * 1024**3, 'MemorySwap': 2 * 1024**3, 'PidsLimit': 128},
                 'Config': {'Image': service['image'], 'User': service['user'], 'Entrypoint': service['entrypoint'],
@@ -260,7 +270,7 @@ class Contracts(unittest.TestCase):
                         s.write_json(self.here / 'compose.yaml', changed)
                         service = s.render(self.m, self.root, self.here / 'rules', self.snap, self.base)['services'][name]
                         with self.assertRaises(AssertionError): self.assert_compose_security(service)
-                        with self.assertRaises(s.Blocked): s.verify_container(self.obj(service), service, 'sha256:local')
+                        with self.assertRaises(s.Blocked): s.verify_container(self.obj(service), service, ('sha256:'+'f'*64))
         s.write_json(self.here / 'compose.yaml', original)
 
     def test_actual_tmpfs_guards_for_scan_and_updater(self):
@@ -284,9 +294,9 @@ class Contracts(unittest.TestCase):
                         if updater:
                             obj['HostConfig']['NetworkMode'] = 'bridge'
                             obj['Mounts'] = [{'Type': 'bind', 'Source': str(self.store), 'Destination': '/cache', 'RW': True}]
-                            verify = lambda: u.verify_updater(obj, 'sha256:local', service['image'], self.store, service['command'])
+                            verify = lambda: u.verify_updater(obj, ('sha256:'+'f'*64), service['image'], self.store, service['command'])
                         else:
-                            verify = lambda: s.verify_container(obj, service, 'sha256:local')
+                            verify = lambda: s.verify_container(obj, service, ('sha256:'+'f'*64))
                         if accepted: verify()
                         else:
                             with self.assertRaises(s.Blocked): verify()
@@ -296,26 +306,26 @@ class Contracts(unittest.TestCase):
         self.assertEqual(service['tmpfs'], ['/tmp:rw,noexec,nosuid,size=256m'])
         for size in ('268435457', '1g', '1073741824', '1048576k'):
             obj=self.obj(service);obj['HostConfig']['Tmpfs']={'/tmp':'rw,noexec,nosuid,size='+size}
-            with self.assertRaises(s.Blocked):s.verify_container(obj,service,'sha256:local')
+            with self.assertRaises(s.Blocked):s.verify_container(obj,service,('sha256:'+'f'*64))
             obj['HostConfig']['NetworkMode']='bridge'
             obj['Mounts']=[{'Type':'bind','Source':str(self.store),'Destination':'/cache','RW':True}]
-            u.verify_updater(obj,'sha256:local',service['image'],self.store,service['command'])
+            u.verify_updater(obj,('sha256:'+'f'*64),service['image'],self.store,service['command'])
         for value in ('rw,noexec,nosuid,size=1073741825','rw,noexec,nosuid,size=2g',
                       'rw,exec,nosuid,size=1g','rw,noexec,suid,size=1g',
                       'rw,noexec,nosuid,size=1g,size=256m'):
             obj['HostConfig']['Tmpfs']={'/tmp':value}
-            with self.assertRaises(s.Blocked):u.verify_updater(obj,'sha256:local',service['image'],self.store,service['command'])
+            with self.assertRaises(s.Blocked):u.verify_updater(obj,('sha256:'+'f'*64),service['image'],self.store,service['command'])
 
     def test_scan_resource_bounds_and_actual_drift(self):
         for name, service in s.render(self.m, self.root, self.here / 'rules', self.snap, self.base)['services'].items():
             self.assertEqual((service['cpus'],service['mem_limit'],service['memswap_limit'],service['pids_limit']), (2,'2g','2g',128))
             self.assertEqual(service['tmpfs'], ['/tmp:rw,noexec,nosuid,size=256m'])
-            s.verify_container(self.obj(service),service,'sha256:local')
+            s.verify_container(self.obj(service),service,('sha256:'+'f'*64))
             for key in ('NanoCpus','Memory','MemorySwap','PidsLimit'):
                 for value in (None,0,1,4*1024**3):
                     obj=self.obj(service);obj['HostConfig'][key]=value
                     with self.subTest(engine=name,key=key,value=value), self.assertRaises(s.Blocked):
-                        s.verify_container(obj,service,'sha256:local')
+                        s.verify_container(obj,service,('sha256:'+'f'*64))
 
     def test_compose_has_offline_readonly_contract(self):
         doc = s.render(self.m, self.root, self.here / 'rules', self.snap, self.base)
@@ -325,7 +335,7 @@ class Contracts(unittest.TestCase):
             self.assertTrue(service['read_only'])
             self.assertEqual([v['target'] for v in service['volumes'] if not v['read_only']], ['/reports'])
             self.assertNotIn('docker.sock', json.dumps(service))
-            s.verify_container(self.obj(service), service, 'sha256:local')
+            s.verify_container(self.obj(service), service, ('sha256:'+'f'*64))
         command = doc['services']['trivy']['command']
         for flag in ['--include-dev-deps', '--list-all-pkgs', '--skip-db-update', '--skip-java-db-update',
                      '--offline-scan', '--disable-telemetry']: self.assertIn(flag, command)
@@ -347,7 +357,7 @@ class Contracts(unittest.TestCase):
                      lambda o: o['Config'].update(Cmd=['other'])]
         for mutate in mutations:
             obj = self.obj(service); mutate(obj)
-            with self.assertRaises(s.Blocked): s.verify_container(obj, service, 'sha256:local')
+            with self.assertRaises(s.Blocked): s.verify_container(obj, service, ('sha256:'+'f'*64))
 
     def test_mock_positive_clean_error_results(self):
         for name, fixture in [('semgrep', self.semgrep), ('trivy', self.trivy)]:
@@ -431,30 +441,40 @@ class Contracts(unittest.TestCase):
 
     def test_mock_full_scan_never_exposes_product_mount(self):
         services = {}; calls = []
+        started = set()
+        reject = False
+        same_cid = False
+        next_engine = None
+        status = {'Running': False, 'Paused': False, 'Restarting': False, 'OOMKilled': False,
+                  'Dead': False, 'Error': '', 'ExitCode': 0}
         def fake(prefix, args, env, timeout=600):
+            nonlocal next_engine
             calls.append(args)
             self.assertEqual(set(env), {'PATH', 'HOME', 'DOCKER_CONFIG', 'COMPOSE_DISABLE_ENV_FILE'})
             self.assertNotIn(str(self.root), json.dumps(args))
             if args[:2] == ['image', 'inspect']:
-                return subprocess.CompletedProcess(args, 0, json.dumps([{'RepoDigests': [args[2]], 'Id': 'sha256:local', 'Os': 'linux', 'Architecture': 'arm64'}]), '')
+                return subprocess.CompletedProcess(args, 0, json.dumps([{'RepoDigests': [args[2]], 'Id': ('sha256:'+'f'*64), 'Os': 'linux', 'Architecture': 'arm64', 'Size': 1}]), '')
             if args[0] == 'compose':
                 doc = json.loads(Path(args[args.index('-f') + 1]).read_text()); services.update(doc['services'])
                 if 'ps' in args:
-                    return subprocess.CompletedProcess(args, 0, ('a' if args[-1] == 'semgrep' else 'b') * 64, '')
+                    next_engine = args[-1]
+                    return subprocess.CompletedProcess(args, 0, ('a' if same_cid or next_engine == 'semgrep' else 'b') * 64, '')
                 return subprocess.CompletedProcess(args, 0, '', '')
             if args[:2] == ['start', '--attach']:
                 name = 'semgrep' if args[2].startswith('a') else 'trivy'
+                started.add(name)
                 service = services[name]
                 mounts = {v['target']: Path(v['source']) for v in service['volumes']}
                 self.assertNotEqual(mounts['/src'], self.root)
                 self.assertEqual(set(p.name for p in mounts['/src'].iterdir()), set(self.config['files']))
                 s.write_json(mounts['/reports'] / (name + '.json'), self.semgrep() if name == 'semgrep' else self.trivy(True))
                 return subprocess.CompletedProcess(args, 0, '', '')
-            if args[:2] == ['inspect', '--format']:
-                return subprocess.CompletedProcess(args, 0, json.dumps({'Running': False, 'ExitCode': 0}), '')
             if args[0] == 'inspect':
-                name = 'semgrep' if args[1].startswith('a') else 'trivy'
-                return subprocess.CompletedProcess(args, 0, json.dumps([self.obj(services[name])]), '')
+                name = next_engine if not started else ('semgrep' if args[1].startswith('a') else 'trivy')
+                obj = self.obj(services[name])
+                cid = 'c' * 64 if reject and name == 'trivy' else args[1]
+                obj.update(Id=cid, State=dict(status, Status='created' if name not in started else 'exited'))
+                return subprocess.CompletedProcess(args, 0, json.dumps([obj]), '')
             self.fail('unexpected docker operation ' + str(args))
         with patch.object(s, 'docker_call', side_effect=fake):
             result = s.run_scan(self.config, self.m, Path('/synthetic/socket'))
@@ -462,6 +482,22 @@ class Contracts(unittest.TestCase):
         self.assertTrue((self.base / 'reports/result.json').exists())
         self.assertTrue(any('down' in a for a in calls))
         self.assertFalse(any(a[0] in ('pull', 'build', 'run') for a in calls))
+        reject = True
+        started.clear()
+        blocked_reports = self.base / 'blocked-report'
+        with patch.object(s, 'docker_call', side_effect=fake):
+            blocked = s.run_scan(dict(self.config, reports=str(blocked_reports)), self.m,
+                                 Path('/synthetic/socket'))
+        self.assertEqual(blocked['status'], 'BLOCKED')
+        self.assertEqual(started, set())
+        self.assertFalse(list(blocked_reports.glob('*-inspect.json')))
+        reject = False
+        same_cid = True
+        with patch.object(s, 'docker_call', side_effect=fake):
+            duplicate = s.run_scan(dict(self.config, reports=str(self.base / 'duplicate-report')), self.m,
+                                   Path('/synthetic/socket'))
+        self.assertEqual(duplicate['status'], 'BLOCKED')
+        self.assertEqual(started, set())
 
     def test_legacy_scan_waits_for_temp_cleanup_before_publishing(self):
         class FailingCleanup(tempfile.TemporaryDirectory):
@@ -486,12 +522,22 @@ class Contracts(unittest.TestCase):
                 altered = copy.deepcopy(obj); altered['HostConfig'][key] = value
                 with self.subTest(key=key, value=value):
                     with self.assertRaises(s.Blocked):
-                        u.verify_updater(altered, 'sha256:local', service['image'], self.store, command)
+                        u.verify_updater(altered, ('sha256:'+'f'*64), service['image'], self.store, command)
 
     def test_updater_capture_separate_streams(self):
         result = u.docker_call([sys.executable], ['-c', 'import sys;print("out");print("err",file=sys.stderr)'], {}, timeout=5)
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout, 'out\n'); self.assertEqual(result.stderr, 'err\n')
+
+    def test_inspect_exit_code_requires_exact_types(self):
+        state = {'Status': 'exited', 'Running': False, 'Paused': False, 'Restarting': False,
+                 'OOMKilled': False, 'Dead': False, 'Error': '', 'ExitCode': 0}
+        self.assertEqual(s.inspect_exit_code(state), 0)
+        for key, value in (('Running', 0), ('OOMKilled', 0), ('Error', None),
+                           ('ExitCode', False), ('ExitCode', 0.0), ('Status', 'created'),
+                           ('Dead', True), ('Paused', 0), ('Restarting', True)):
+            with self.subTest(key=key, value=value), self.assertRaises(s.Blocked):
+                s.inspect_exit_code(dict(state, **{key: value}))
 
     def test_updater_output_and_time_caps(self):
         for stream in ('stdout', 'stderr'):
@@ -511,9 +557,9 @@ class Contracts(unittest.TestCase):
         obj['HostConfig']['NetworkMode'] = 'bridge'
         obj['Config']['Cmd'] = command
         obj['Mounts'] = [{'Type': 'bind', 'Source': str(self.store), 'Destination': '/cache', 'RW': True}]
-        u.verify_updater(obj, 'sha256:local', service['image'], self.store, command)
+        u.verify_updater(obj, ('sha256:'+'f'*64), service['image'], self.store, command)
         obj['Mounts'].append({'Type': 'bind', 'Source': str(self.root), 'Destination': '/src', 'RW': False})
-        with self.assertRaises(s.Blocked): u.verify_updater(obj, 'sha256:local', service['image'], self.store, command)
+        with self.assertRaises(s.Blocked): u.verify_updater(obj, ('sha256:'+'f'*64), service['image'], self.store, command)
 
 
     def mock_update(self, attack=None, command_fault=None):
@@ -531,7 +577,7 @@ class Contracts(unittest.TestCase):
                 override = command_fault(args)
                 if override is not None: return override
             if args[:2] == ['image', 'inspect']:
-                out = [{'Id': 'sha256:local', 'RepoDigests': [args[2]], 'Os': 'linux', 'Architecture': 'arm64'}]
+                out = [{'Id': ('sha256:'+'f'*64), 'RepoDigests': [args[2]], 'Os': 'linux', 'Architecture': 'arm64', 'Size': 1}]
             elif args[0] == 'create':
                 mount = args[args.index('--mount') + 1]
                 state['cache'] = Path(mount.split('src=')[1].split(',dst=')[0])
@@ -543,8 +589,10 @@ class Contracts(unittest.TestCase):
                     self.assertEqual(args[args.index(flag)+1], value)
                 self.assertGreater(timeout, 0); self.assertLessEqual(timeout, u.UPDATE_SECONDS)
                 self.assertEqual(args[args.index('--pull') + 1], 'never')
-                out = None
+                state['name'] = args[args.index('--name') + 1]
+                return subprocess.CompletedProcess(args, 0, 'c' * 64 + '\n', '')
             elif args[:2] == ['start', '--attach']:
+                state['started'] = True
                 cache = state['cache']; (cache / 'db').mkdir()
                 (cache / 'db/trivy.db').write_bytes(b'another synthetic database')
                 now = dt.datetime.now(dt.timezone.utc)
@@ -553,12 +601,14 @@ class Contracts(unittest.TestCase):
                 if attack is not None:
                     attack(cache)
                 out = None
-            elif args[:2] == ['inspect', '--format']:
-                out = {'Running': False, 'ExitCode': 0}
             elif args[0] == 'inspect':
                 service = s.render(self.m, self.root, self.here / 'rules', self.snap, self.base)['services']['trivy']
                 obj = self.obj(service); obj['HostConfig']['NetworkMode'] = 'bridge'
                 obj['Config']['Cmd'] = state['command']
+                obj.update(Id=args[1], Name='/' + state['name'],
+                           State={'Status': 'exited' if state.get('started') else 'created',
+                                  'Running': False, 'Paused': False, 'Restarting': False,
+                                  'OOMKilled': False, 'Dead': False, 'Error': '', 'ExitCode': 0})
                 obj['Mounts'] = [{'Type': 'bind', 'Source': str(state['cache']), 'Destination': '/cache', 'RW': True}]
                 out = [obj]
             elif args[:2] == ['rm', '--force']:

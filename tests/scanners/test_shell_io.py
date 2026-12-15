@@ -46,7 +46,9 @@ case "$1" in
         esac;;
     inspect)
         if [ "$2" = --format ]; then
-            printf '%s\n' "$TOKEN"
+            name="$PROJECT-semgrep"
+            if [ "$FAULT" = wrong-cleanup-name ]; then name="$PROJECT-unlisted"; fi
+            printf '%s|/%s|%s\n' "$4" "$name" "$TOKEN"
         else
             printf '[]\n'
         fi;;
@@ -159,7 +161,7 @@ class ShellIOTests(Fixture):
         results = []
 
         def run(mode, config, work, runtime, home):
-            clean_child(mode, config, work, runtime, home)
+            completion = clean_child(mode, config, work, runtime, home)
             (work / 'result.json').unlink()
             shell_work.append(work)
             run = self.run_shell(work, fault, 'control_init "$WORK" || exit 98\n'
@@ -173,7 +175,7 @@ class ShellIOTests(Fixture):
             if fault == 'unreadable':
                 # Retry also checks the persisted UNKNOWN marker after read access returns.
                 (work / 'container-intents').chmod(0o600)
-            return run.returncode
+            return completion if run.returncode == 0 else run.returncode
 
         self.assertEqual(self.scan(Mock(side_effect=run)), expected)
         if fault != 'slow-cleanup':
@@ -182,6 +184,11 @@ class ShellIOTests(Fixture):
         self.assertEqual(work.exists(), expected != 0)
         retry = self.scan_engine()
         if fault == 'receipt-read':
+            self.assertEqual((work / 'cleanup-state').read_bytes(), b'CONFIRMED\n')
+            self.assertEqual(self.scan(retry), 3)
+            retry.assert_not_called()
+            self.assertIn('label=ai-factory.run=' + TOKEN, (work / 'docker-calls').read_text())
+            work.parent.rename(self.private_home / ('reconciled-' + work.parent.name))
             self.assertEqual(self.scan(retry), 0)
             retry.assert_called_once()
         else:
@@ -255,6 +262,7 @@ class ShellIOTests(Fixture):
         setup = '''
 CONFIG=$WORK; STORE=$WORK; PROJECTION=$WORK; RULES=$WORK; PIN_FILE=$WORK
 COMPOSE=fixture-compose; FACTORY=$WORK; MODE=scan; HSEQ=0
+control_inspect() { case "$2" in compose) echo '{}';; engine-pin) echo fixture-image;; esac; }
 USER_SPEC=501:20; HELPER=fixture-image; COMPOSE_SHA=fixture; DB_SOURCE=fixture-db
 printf 'fixture-image\n' > "$WORK/trivy-pin.txt"
 control_init "$WORK" || exit 98
@@ -272,9 +280,9 @@ hrun() { append_intent "$PROJECT-helper-1" || exit 98; }
 '''
             if site == 'engines':
                 dispatch = section('    for engine in semgrep trivy; do\n        append_intent',
-                                   '\n    for engine in semgrep trivy; do\n        checked')
+                                   '\n    for engine in semgrep trivy; do\n        compose_checked ps')
             else:
-                dispatch = section('    read_required "$WORK/trivy-pin.txt"', '\n    read_required "$CONTROL_OUT"; cid=$FILE_VALUE;printf')
+                dispatch = section('    pin=$(control_inspect "$FACTORY" engine-pin trivy)', '\n    read_required "$CONTROL_OUT"; updater_id=')
             setup += 'hrun earlier\n'
         setup += r'''
 case "$FAULT" in
@@ -345,6 +353,7 @@ esac
                 lease_bytes = (lease / 'owner.json').read_bytes()
             setup = f'''
 CONFIG=$WORK; FACTORY=$WORK; COMPOSE=fixture-compose; MODE=scan; HSEQ=0
+control_inspect() {{ case "$2" in compose) echo '{{}}';; engine-pin) echo fixture-image;; esac; }}
 printf 'fixture-image\n' > "$WORK/trivy-pin.txt"
 control_init "$WORK" || exit 98
 checked() {{ : > "$WORK/unrecorded-create"; finish 7; }}
@@ -363,11 +372,11 @@ printf() {{
                 dispatch = section('hrun() {', '# All parameters embedded') + '\nhrun plan\n'
             elif site == 'engines':
                 dispatch = section('    for engine in semgrep trivy; do\n        append_intent',
-                                   '\n    for engine in semgrep trivy; do\n        checked')
+                                   '\n    for engine in semgrep trivy; do\n        compose_checked ps')
             else:
                 setup += 'DB_SOURCE=fixture-db\n'
-                dispatch = section('    read_required "$WORK/trivy-pin.txt"',
-                                   '\n    read_required "$CONTROL_OUT"; cid=$FILE_VALUE;printf')
+                dispatch = section('    pin=$(control_inspect "$FACTORY" engine-pin trivy)',
+                                   '\n    read_required "$CONTROL_OUT"; updater_id=')
             shell = self.run_shell(work, 'absent', setup + dispatch)
             self.assertEqual(shell.returncode, 2, shell.stderr)
             self.assertFalse((work / 'unrecorded-create').exists())
@@ -545,25 +554,110 @@ wait "$CONTROL_DISK_TIMER"
         dirty.symlink_to(work / 'target', target_is_directory=True)
         self.assertNotEqual(self.run_shell(work, 'none', sample + ' "$WORK/download"\n').returncode, 0)
 
+    def test_compose_create_uses_validated_bytes_and_refuses_renamed_or_extra_service(self):
+        from test_docker_migration_regressions import h as helper
+
+        for fault in ('control', 'renamed', 'extra'):
+            with self.subTest(fault=fault):
+                work = self.root / ('compose-' + fault)
+                work.mkdir()
+                config = work / 'config.json'
+                spec = dict(db_store=str(self.store), db_snapshot='a' * 64)
+                helper.dump(config, spec)
+                manifest = helper.s.load_manifest()
+                approved = helper.compose_document(manifest, str(work), spec, TOKEN)
+                candidate = helper.compose_document(manifest, str(work), spec, TOKEN)
+                if fault == 'renamed':
+                    candidate['services']['semgrep']['container_name'] += '-foreign'
+                if fault == 'extra':
+                    candidate['services']['extra'] = candidate['services']['semgrep']
+                helper.dump(work / 'compose.json', candidate)
+                # Changing the file after validation cannot change what is sent to stdin.
+                compose = work / 'compose-exe'
+                compose.write_text('#!/bin/sh\ncat > "$WORK/created.json"\n')
+                compose.chmod(0o700)
+                body = '''
+FACTORY=$(dirname "$1"); CONFIG=$WORK/config.json; COMPOSE=$WORK/compose-exe
+finish() { control_stop_timer "$CONTROL_TIMER"; exit "$1"; }
+control_init "$WORK"
+''' + section('    COMPOSE_BYTES=', '\n    compose_checked create') + '''
+printf 'tampered after validation' > "$WORK/compose.json"
+compose_checked create --pull never --no-build
+control_stop_timer "$CONTROL_TIMER"
+'''
+                run = self.run_shell(work, 'none', body)
+                if fault == 'control':
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertEqual(helper.s.read_json(work / 'created.json'), approved)
+                else:
+                    self.assertEqual(run.returncode, 3, run.stderr)
+                    self.assertFalse((work / 'created.json').exists())
+
+    def test_unconfirmed_shutdown_cannot_emit_confirmed_cleanup_from_forged_read(self):
+        work = self.root / 'forged-cleanup'
+        work.mkdir()
+        run = self.run_shell(work, 'none', '''
+control_init "$WORK"
+cleanup_exact_intents() { return 1; }
+cat() { if [ "$1" = "$WORK/cleanup-state" ]; then printf 'CONFIRMED\n'; else command cat "$@"; fi; }
+finish 3
+''')
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertEqual(run.stdout, '')
+        self.assertEqual(json.loads((work / 'result.json').read_text())['cleanup'], 'UNKNOWN')
+        self.assertEqual((work / 'cleanup-state').read_bytes(), b'UNKNOWN\n')
+
+    def test_cleanup_checks_exact_name_even_with_the_run_owner_label(self):
+        work = self.root / 'wrong-cleanup-name'
+        work.mkdir()
+        run = self.run_shell(work, 'wrong-cleanup-name', 'control_init "$WORK"\n' + RECORD_ENGINES + 'finish 3')
+        self.assertEqual(run.returncode, 3, run.stderr)
+        self.assertEqual((work / 'cleanup-state').read_bytes(), b'UNKNOWN\n')
+        self.assertFalse((work / 'removed').exists())
+        self.assertNotIn('rm ', (work / 'docker-calls').read_text())
+
+    def test_cleanup_keeps_unknown_when_an_unlisted_run_object_remains(self):
+        work = self.root / 'remaining-label'
+        work.mkdir()
+        docker = work / 'docker'
+        docker.write_text('''#!/bin/sh
+printf '%s\n' "$*" >> "$WORK/requests"
+case "$*" in *label=ai-factory.run=*) printf '%064d\n' 1;; esac
+''')
+        docker.chmod(0o700)
+        run = self.run_shell(work, 'none', """
+PATH=$WORK:$PATH
+control_init "$WORK"
+finish 0
+""")
+        self.assertEqual(run.returncode, 3, run.stderr)
+        self.assertEqual((work / 'cleanup-state').read_text(), 'UNKNOWN\n')
+        calls = (work / 'requests').read_text()
+        self.assertIn('label=ai-factory.run=' + TOKEN, calls)
+        self.assertNotIn('rm ', calls)
+
     def test_audited_shell_io_gates(self):
         cases = {
             'docker-config': (False, '', section('printf \'{}', '\nDOCKER_HOST'), 3),
             'image-read': (True, '''
-checked() { printf '%s' 'fixture|linux/amd64|10' > "$CONTROL_OUT"; }
-HELPER=fixture; HELPER_ID=fixture
+checked() {
+    printf '%s\n' '[{"Id":"fixture-image-id","Os":"linux","Architecture":"amd64","Size":1,"RepoDigests":["fixture-image"]}]' > "$CONTROL_OUT"
+    control_inspect "$FACTORY" image "$CONTROL_OUT" "$HELPER" "$HELPER_ID" || exit 99
+    mv "$CONTROL_OUT" "$CONTROL_OUT.saved"
+}
+HELPER=fixture-image; HELPER_ID=fixture-image-id
+FACTORY=$(dirname "$1")
 ''', section('image_check() {', '# hrun PHASE'), 3),
             'required-read': (True, '''
 printf 'fixture\n' > "$CONTROL_OUT"
 cat() { command cat "$1"; return 1; }
 ''', 'read_required "$CONTROL_OUT"', 3),
-            'helper-fixed-mounts': (False, 'FACTORY=$WORK', section(
-                '    printf \'%s|/factory', '\n    # Consume the original triplets'), 3),
-            'helper-extra-mounts': (False, '''
-rw=false
-set -- "$WORK" /store ro
-''', section('        printf \'%s|%s|%s', '\n        set --'), 3),
-            'helper-expected-env': (False, '', section(
-                '    printf \'%s\\n\' \'PATH=', '\n    inspect_list "$WORK/expected.env"'), 3),
+            'helper-fixed-mounts': (False, 'expected_mounts="$WORK|/work|true"; HSEQ=1', section(
+                '    printf \'%s\\n\' "$expected_mounts"', '\n    printf'), 3),
+            'helper-extra-mounts': (False, 'expected_mounts="$WORK|/input/synthetic|false"; HSEQ=1', section(
+                '    printf \'%s\\n\' "$expected_mounts"', '\n    printf'), 3),
+            'helper-expected-env': (False, 'expected_env=fixture', section(
+                '    printf \'%s\\n\' "$expected_env"', '\n    checked'), 3),
             'normalize-list': (True, '''
 printf 'fixture\n' > "$CONTROL_OUT"
 cp "$CONTROL_OUT" "$expected"
@@ -583,7 +677,8 @@ sort() { command sort "$@"; [ "$1" != "$expected" ]; }
                 '        printf \'%s\\n\' "$cid" > "$WORK/$engine.cid"', '\n        checked'), 3),
             'updater-cid': (False, '''
 command printf 'abc\n' > "$CONTROL_OUT"
-''', section('    read_required "$CONTROL_OUT"; cid=$FILE_VALUE;printf', '\n    checked'), 3),
+updater_id=abc
+''', section('    cid=$updater_id;printf', '\n    checked'), 3),
             'initial-cleanup-marker': (True, 'mkdir "$WORK/cleanup-state"',
                                        'control_init "$WORK" || exit 2', 2),
             'timer-ready-marker': (True, 'sleep() { : > "$WORK/slept"; }; mkdir "$WORK/ready.tmp"',

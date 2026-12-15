@@ -30,6 +30,67 @@ sys.exit(not stat.S_ISREG(os.lstat(sys.argv[1]).st_mode))
 ' "$1"
 }
 
+# Use the same typed JSON validation as the socket-free helper.
+control_inspect() {
+    python3 -I -B -c '
+import sys
+import json
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+from scanner import (bounded_bytes, image_inspect, inspect_terminal, load_manifest, need, read_inspect, read_json,
+                     strict_json, verify_container, verify_start_receipt)
+
+mode, *args = sys.argv[2:]
+if mode == "image":
+    path, pin, image_id = args
+    image_inspect(read_inspect(path), pin, "linux/amd64", image_id=image_id)
+elif mode == "helper":
+    path, binds, env, cid, name, token, pin, image_id, user, command = args
+    volumes = []
+    for line in binds.splitlines():
+        source, target, rw = line.rsplit("|", 2)
+        need(rw in ("true", "false"), "invalid expected mount access")
+        volumes.append(dict(source=source, target=target, read_only=rw == "false"))
+    service = dict(image=pin, user=user, entrypoint=["python3"], command=strict_json(command),
+                   environment=dict(line.split("=", 1) for line in env.splitlines()),
+                   volumes=volumes)
+    obj = verify_container(read_inspect(path), service, image_id, path_identity=str,
+                           route="helper", cid=cid, name=name, owner=token, log=True)
+    print(obj["Id"])
+elif mode == "compose":
+    from container_helper import compose_document
+    path, work, config, token = args
+    observed = json.dumps(read_json(path), sort_keys=True)
+    expected = json.dumps(compose_document(load_manifest(), work, read_json(config), token), sort_keys=True)
+    need(observed == expected, "Compose document disagrees with run intents or reviewed config")
+    print(observed)
+elif mode == "engine-pin":
+    name, = args
+    print(load_manifest()["engines"][name]["image"])
+elif mode == "target-image":
+    path, pin = args
+    print(image_inspect(read_inspect(path), pin, "linux/amd64"))
+elif mode == "digest":
+    from hashlib import sha256
+    path, = args
+    print(sha256(bounded_bytes(path)).hexdigest())
+elif mode == "terminal":
+    path, cid, owner = args
+    print(inspect_terminal(read_inspect(path), cid, owner=owner))
+elif mode in ("verify", "update-verify"):
+    work, = args
+    print(" ".join(verify_start_receipt(Path(work), updater=mode == "update-verify")))
+else:
+    sys.exit(3)
+' "$@"
+}
+
+control_helper_isolation() {
+    factory=$1; shift
+    control_inspect "$factory" helper "$@"
+}
+
 # Only a genuinely absent, not-yet-created download has a zero-size sample.
 CONTROL_CACHE_SAMPLE='
 import os, stat, sys
@@ -90,6 +151,8 @@ control_init() {
     CONTROL_SHUTTING_DOWN=0
     CONTROL_FAILURE=0
     CONTROL_DISK_TIMER=
+    CONTROL_CAPTURE=
+    CONTROL_PROOF_FILE=
     # Intents exist before create; caller appends validated exact generated names only.
     : > "$CONTROL_WORK/container-intents" || return 2
     printf '%s\n' UNKNOWN > "$CONTROL_WORK/cleanup-state" || return 2
@@ -100,10 +163,12 @@ control_init() {
 
 control_call() {
     CONTROL_SEQUENCE=$((CONTROL_SEQUENCE + 1))
-    CONTROL_OUT=$CONTROL_WORK/command-$CONTROL_SEQUENCE.stdout
+    CONTROL_OUT=${CONTROL_CAPTURE:-"$CONTROL_WORK/command-$CONTROL_SEQUENCE.stdout"}
     CONTROL_ERR=$CONTROL_WORK/command-$CONTROL_SEQUENCE.stderr
     # POSIX unit is512 bytes; platforms using1024 still stay <=1MiB. Capability test required.
-    (ulimit -f 1024 || exit 3; exec "$@") >"$CONTROL_OUT" 2>"$CONTROL_ERR" &
+    {
+        (ulimit -f 1024 || exit 3; exec "$@") <&3 >"$CONTROL_OUT" 2>"$CONTROL_ERR" 3<&- &
+    } 3<&0
     CONTROL_CHILD=$!
     if wait "$CONTROL_CHILD"; then CONTROL_RC=0; else CONTROL_RC=$?; fi
     CONTROL_CHILD=
@@ -119,11 +184,13 @@ control_stop_timer() {
 control_shutdown() {
     [ "$CONTROL_SHUTTING_DOWN" -eq 0 ] || return 2
     CONTROL_SHUTTING_DOWN=1
+    CONTROL_CAPTURE=
     # Start shared cleanup deadline before any child wait or daemon operation.
-    trap 'printf "%s\n" UNKNOWN > "$CONTROL_WORK/cleanup-state"; for owned_pid in "$CONTROL_CHILD" "$CONTROL_TIMER" "$CONTROL_DISK_TIMER"; do [ -z "$owned_pid" ] || kill -KILL "$owned_pid" 2>/dev/null || :; done; exit 2' TERM INT HUP
+    trap 'printf "%s\n" UNKNOWN > "$CONTROL_WORK/cleanup-state"; [ -z "$CONTROL_PROOF_FILE" ] || rm -f "$CONTROL_PROOF_FILE"; for owned_pid in "$CONTROL_CHILD" "$CONTROL_TIMER" "$CONTROL_DISK_TIMER"; do [ -z "$owned_pid" ] || kill -KILL "$owned_pid" 2>/dev/null || :; done; exit 2' TERM INT HUP
     if ! control_start_timer 15; then
         control_stop_timer "$CONTROL_TIMER"
         control_stop_timer "$CONTROL_DISK_TIMER"
+        [ -z "$CONTROL_PROOF_FILE" ] || rm -f "$CONTROL_PROOF_FILE"
         return 2
     fi
     CONTROL_CLEAN_TIMER=$CONTROL_NEW_TIMER
@@ -134,7 +201,8 @@ control_shutdown() {
         wait "$CONTROL_CHILD" 2>/dev/null || :
         CONTROL_CHILD=
     fi
-    if cleanup_exact_intents; then
+    [ -z "$CONTROL_PROOF_FILE" ] || { rm -f "$CONTROL_PROOF_FILE" || CONTROL_FAILURE=2; }
+    if cleanup_exact_intents && [ "${KEEP_UNKNOWN:-0}" -eq 0 ]; then
         printf '%s\n' CONFIRMED > "$CONTROL_WORK/cleanup-state" || CONTROL_FAILURE=2
     else
         CONTROL_FAILURE=2

@@ -87,22 +87,12 @@ def stage(config, mapping, destination, projection=Path('/input/projection')):
     return {'staged': True}
 
 
-def verify_host_inspect(obj, service, image_id):
-    """Reuse verifier without resolving HOST path strings in container namespace."""
-    expected = service['volumes']
-    actual = obj.get('Mounts', [])
-    expected_set = {(host_path(v['source']), v['target'], not v['read_only']) for v in expected}
-    binds = [v for v in actual if v['Type'] == 'bind']
-    s.need(len(binds) == len(expected_set) == len(expected), 'duplicate/missing bind')
-    s.need({(host_path(v['Source']), v['Destination'], v['RW']) for v in binds} == expected_set, 'host bind mismatch')
-    s.verify_container(obj, service, image_id, path_identity=host_path)
+def verify_host_inspect(obj, service, image_id, **identity):
+    """Compare approved host path strings without resolving them in the helper."""
+    return s.verify_container(obj, service, image_id, path_identity=host_path, **identity)
 
 
-def terminal(state):
-    s.need(isinstance(state, dict) and state.get('Status') == 'exited' and state.get('Running') is False
-           and state.get('OOMKilled') is False and state.get('Dead') is False and state.get('Error') == ''
-           and type(state.get('ExitCode')) is int, 'terminal state incomplete/unsafe')
-    return state['ExitCode']
+terminal = s.inspect_exit_code
 
 
 def acquire_lease(store, token, intent):
@@ -114,20 +104,63 @@ def acquire_lease(store, token, intent):
     return lease
 
 
-def check_lease(store, token):
+def check_lease(store, token, *, published=False):
     lease = s.canonical(str(store / '.update-lease'))
     owner = s.read_json(lease / 'owner.json')
     s.need(owner.get('token') == token, 'lease owned by someone else')
-    s.need({p.name for p in lease.iterdir()} == {'owner.json'}, 'unexpected lease contents')
+    expected = {'owner.json', 'publication.json'} if published else {'owner.json'}
+    s.need({p.name for p in lease.iterdir()} == expected, 'unexpected lease contents')
     return lease
 
 
-def release_lease(store, token, cleanup, result_path):
-    lease = check_lease(store, token)
-    s.need(cleanup == {'removed': True, 'uncertain': False}, 'cleanup not confirmed')
-    result = s.read_json(result_path)
-    s.need(result.get('owner_token') == token and result.get('terminal') is True, 'durable owner result required')
-    (lease / 'owner.json').unlink(); lease.rmdir()
+def receipt_bytes(value):
+    return (json.dumps(value, indent=2, sort_keys=True) + '\n').encode()
+
+
+def receipt_digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def bound_receipt(path, digest):
+    data = s.bounded_bytes(path)
+    s.need(receipt_digest(data) == digest, 'bound receipt changed')
+    return s.strict_json(data)
+
+
+def update_evidence(work, token, proof):
+    obj = s.read_inspect(work / 'updater-terminal.json')
+    cid, = s.verify_start_receipt(work, updater=True)
+    code = s.inspect_terminal(obj, cid, owner=token)
+    s.need(proof == f'{cid}:{code}', 'updater disagrees with coordinator terminal witness')
+    s.need(s.bounded_bytes(work / 'updater-removed') == b'CONFIRMED\n', 'updater removal unknown')
+    return obj, cid, code
+
+
+def release_lease(store, token, work, source, proof):
+    lease = check_lease(store, token, published=True)
+    _, cid, code = update_evidence(work, token, proof)
+    result = s.read_json(lease / 'publication.json')
+    digest = receipt_digest(receipt_bytes(result))
+    s.need(bound_receipt(work / 'update-result.json', digest) == result,
+           'updater publication receipt mismatch')
+    common = dict(cid=cid, exit_code=code, owner_token=token, terminal=True, source=source)
+    s.need(all(type(result.get(k)) is type(v) and result[k] == v for k, v in common.items()),
+           'updater publication evidence mismatch')
+    status = result.get('status')
+    extra = set(result) - common.keys() - {'status'}
+    if status in ('SNAPSHOT_CREATED', 'NOOP'):
+        s.need(code == 0 and extra == ({'snapshot', 'duplicate_removed'} if status == 'NOOP' else {'snapshot'})
+               and isinstance(result.get('snapshot'), str) and s.SHA.fullmatch(result['snapshot'])
+               and (status != 'NOOP' or result.get('duplicate_removed') is True),
+               'contradictory updater success')
+    elif status == 'DOWNLOAD_FAILED':
+        s.need(code != 0 and not extra, 'contradictory updater failure')
+    else:
+        s.need(status == 'DOWNLOAD_REJECTED' and code == 0 and extra == {'reason'}
+               and isinstance(result['reason'], str) and result['reason'], 'invalid updater rejection')
+    (lease / 'publication.json').unlink()
+    (lease / 'owner.json').unlink()
+    lease.rmdir()
     return result
 
 
@@ -207,39 +240,31 @@ def dump(path, value):
     u.exclusive_json(Path(path), value)
 
 
-def complete_update(store, work, token, manifest, source, *, pin_path=None):
-    obj = s.read_json(work / 'updater-terminal.json')[0]
-    cid = s.read_json(work / 'updater-verified.json')['cid']
-    s.need(obj['Id'] == cid, 'updater terminal CID mismatch')
-    s.need(obj['Config'].get('Labels', {}).get('ai-factory.run') == token,
-           'updater terminal owner mismatch')
-    s.need((work / 'updater-removed').read_bytes() == b'CONFIRMED\n', 'updater removal unknown')
-    check_lease(s.store_root(str(store)), token)
-    code = terminal(obj['State'])
+def complete_update(store, work, token, manifest, source, *, proof, pin_path=None):
+    source = source or manifest['db'].get('repository')
+    s.need(isinstance(source, str) and s.PIN.fullmatch(source), 'invalid updater source')
+    obj, cid, code = update_evidence(work, token, proof)
+    lease = check_lease(s.store_root(str(store)), token)
     if code != 0:
-        result = {'status': 'DOWNLOAD_FAILED', 'exit_code': code}
+        result = {'status': 'DOWNLOAD_FAILED'}
     else:
         try:
             result = publish(store, token, store / ('download-' + token) / 'cache',
                              manifest, obj['State'], True, source, pin_path=pin_path)
         except CandidateRejected as error:
-            result = {'status': 'DOWNLOAD_REJECTED', 'exit_code': code, 'reason': str(error)[:2048]}
-    receipt = work / 'update-result.json'
-    dump(receipt, dict(result, cid=cid, owner_token=token, terminal=True))
-    if result['status'] in ('DOWNLOAD_FAILED', 'DOWNLOAD_REJECTED'):
+            result = {'status': 'DOWNLOAD_REJECTED', 'reason': str(error)[:2048]}
+    result.update(cid=cid, exit_code=code, owner_token=token, terminal=True, source=source)
+    # Durably bind the publication outside the work tree before writing its copy.
+    for directory, filename in ((lease, 'publication.json'), (work, 'update-result.json')):
+        receipt = directory / filename
+        dump(receipt, result)
         with receipt.open('rb') as stream:
             os.fsync(stream.fileno())
-        fd = os.open(work, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
             os.fsync(fd)
         finally:
             s.close_control_fd(fd)
-
-
-def check_image(obj, pin):
-    s.need(obj['Os'] == 'linux' and obj['Architecture'] == 'amd64' and pin in obj['RepoDigests'], 'image identity/platform mismatch')
-    s.need(obj['Size'] <= 2 * 1024**3, 'image soft threshold exceeded')
-    return obj['Id']
 
 
 def disk_reserve(work):
@@ -264,17 +289,16 @@ def budget(work, store=None):
         size_budget(root)
 
 
-def runtime_result(name, cid, work, selected):
+def runtime_result(name, cid, work, selected, token, *, terminal_bytes=None):
     """Runtime state/output failure is ERROR, never an input-preflight BLOCKED."""
     result={'status':'ERROR','exit_code':None,'container_id':cid}
     try:
-        objects=s.read_json(work/(name+'-terminal.json'))
-        s.need(isinstance(objects,list) and len(objects)==1 and isinstance(objects[0],dict),'invalid terminal inspect shape')
-        obj=objects[0];state=obj.get('State')
-        s.need(isinstance(state,dict),'invalid terminal State shape')
-        if type(state.get('ExitCode')) is int: result['exit_code']=state['ExitCode']
-        s.need(obj.get('Id')==cid,'terminal CID mismatch')
-        code=terminal(state)
+        obj = (s.read_inspect(work / (name + '-terminal.json')) if terminal_bytes is None
+               else s.inspect_object(s.strict_json(terminal_bytes)))
+        state = obj.get('State')
+        if type(state) is dict and type(state.get('ExitCode')) is int:
+            result['exit_code'] = state['ExitCode']
+        code = s.inspect_terminal(obj, cid, owner=token)
         path = work / 'reports' / (name + '.json')
         try:
             info = path.lstat()
@@ -286,7 +310,9 @@ def runtime_result(name, cid, work, selected):
         if code != 0:
             result['reason']='engine exited nonzero; report not required to classify failure'
             return result
-        report = s.read_json(path)
+        data = s.bounded_bytes(path)
+        report = s.strict_json(data)
+        result['report_sha256'] = receipt_digest(data)
         result['status']=s.classify(name,report,code,selected,work/'source')
         if result['status']=='ERROR': result['reason']='invalid runtime report or coverage'
     except (s.Blocked,OSError,ValueError,KeyError,TypeError,IndexError,AttributeError) as error:
@@ -294,31 +320,74 @@ def runtime_result(name, cid, work, selected):
     return result
 
 
-def verify_classification(work, token):
+def verify_classification(work, token, proof, config):
     """Independent helper phase: a process exit1 alone can never authorize FINDINGS."""
     s.need(isinstance(token,str) and s.SHA.fullmatch(token),'classification owner token missing')
-    result=s.read_json(work/'result-pending-cleanup.json')
+    result=bound_receipt(work/'result-pending-cleanup.json', proof)
     s.need(isinstance(result,dict) and result.get('owner_token')==token,'invalid classification owner/artifact')
-    engines=result.get('engines');verified=s.read_json(work/'verified.json')
-    s.need(isinstance(engines,dict) and set(engines)=={'semgrep','trivy'} and isinstance(verified,dict) and set(verified)==set(engines),'invalid classification engines')
+    engines = result.get('engines')
+    verified = dict(zip(s.ENGINE_NAMES, s.verify_start_receipt(work)))
+    s.need(isinstance(engines, dict) and set(engines) == set(verified), 'invalid classification engines')
     statuses=[]
     for name,item in engines.items():
-        s.need(isinstance(item,dict) and item.get('container_id')==verified[name] and isinstance(verified[name],str) and verified[name],'invalid classification engine identity')
+        s.need(isinstance(item, dict) and item.get('container_id') == verified[name],
+               'invalid classification engine identity')
         status=item.get('status');code=item.get('exit_code')
         s.need(status in ('CLEAN','FINDINGS','ERROR') and (code is None or type(code) is int),'invalid engine classification')
         s.need(status=='ERROR' or type(code) is int and code==0,'successful classification with failing engine')
+        if status != 'ERROR':
+            s.need(receipt_digest(s.bounded_bytes(work / 'reports' / (name + '.json')))
+                   == item.get('report_sha256'), 'classified report changed: ' + name)
+            terminal = s.read_inspect(work / (name + '-terminal.json'))
+            s.need(s.inspect_terminal(terminal, verified[name], owner=token) == 0,
+                   'successful classification with failing terminal evidence')
         statuses.append(status)
     aggregate='ERROR' if 'ERROR' in statuses else ('FINDINGS' if 'FINDINGS' in statuses else 'CLEAN')
     s.need(result.get('status')==aggregate,'classification aggregate mismatch')
-    plan=s.read_json(work/'plan.json')
-    s.need(isinstance(plan,dict) and isinstance(plan.get('config'),dict) and isinstance(result.get('snapshot'),str) and s.SHA.fullmatch(result['snapshot']) and result['snapshot']==plan['config'].get('db_snapshot'),'classification snapshot mismatch')
+    s.need(result.get('snapshot') == config['db_snapshot']
+           and result.get('map_digest') == config['map_digest'], 'classification input mismatch')
     return s.EXIT[aggregate]
+
+
+def engine_services(manifest, host_work, config):
+    work = Path(host_work)
+    store = Path(host_path(config['db_store']))
+    snapshot = config['db_snapshot']
+    s.need(isinstance(snapshot, str) and s.SHA.fullmatch(snapshot), 'invalid snapshot')
+    return s.render(manifest, work / 'source', work / 'rules', store / snapshot, work / 'reports')
+
+
+def compose_document(manifest, host_work, config, token):
+    s.need(isinstance(token, str) and s.SHA.fullmatch(token), 'run token required')
+    doc = engine_services(manifest, host_work, config)
+    for name, service in doc['services'].items():
+        service['logging'] = {'driver': 'local', 'options': s.LOG_OPTIONS}
+        service['container_name'] = 'factory-scan-' + token[:32] + '-' + name
+        service['labels'] = {'ai-factory.run': token}
+    return doc
+
+
+def guarded_plan(work, config, host_work, uid, gid):
+    approved = {'config': config, 'mapping': plan(config, uid, gid),
+                'host_work': host_work, 'user': identity(uid, gid)}
+    s.need(receipt_bytes(s.read_json(work / 'plan.json')) == receipt_bytes(approved), 'guarded plan drift')
+    return config
+
+
+def updater_record(manifest, host_store, token, source):
+    s.need(isinstance(token, str) and s.SHA.fullmatch(token), 'invalid token')
+    return {
+        'image': manifest['engines']['trivy']['image'],
+        'command': ['fs', '--download-db-only', '--db-repository', source,
+                    '--cache-dir', '/cache', '--disable-telemetry'],
+        'cache': host_path(host_store) + '/download-' + token + '/cache',
+    }
 
 
 def cli(argv=None):
     import argparse
     ap=argparse.ArgumentParser();ap.add_argument('phase',choices=['plan','stage','verify','finalize','verify-result','lease','update-verify','publish','release'])
-    ap.add_argument('--db-source')
+    ap.add_argument('--db-source');ap.add_argument('--proof')
     ap.add_argument('--host-work',required=True);ap.add_argument('--host-store');ap.add_argument('--compose-sha');ap.add_argument('--token')
     args=ap.parse_args(argv);hw=host_path(args.host_work);work=Path('/work');m=s.load_manifest();budget(work)
     user=identity(os.getuid(),os.getgid())
@@ -334,35 +403,45 @@ def cli(argv=None):
         s.need(args.compose_sha and s.SHA.fullmatch(args.compose_sha) and s.sha(s.regular(Path('/compose-bin'),64*1024**2))==args.compose_sha,'Compose binary hash mismatch')
         dump(work/'plan.json',{'config':c,'mapping':mapping,'host_work':hw,'user':user})
     elif args.phase=='stage':
-        p=s.read_json(work/'plan.json');s.need(p['host_work']==hw and p['user']==user,'run identity drift')
-        c=p['config']
-        stage(c, p['mapping'], work / 'source', Path('/input/projection'))
+        c = guarded_plan(work, s.read_json(Path('/config')), hw, os.getuid(), os.getgid())
+        stage(c, plan(c, os.getuid(), os.getgid()), work / 'source', Path('/input/projection'))
         s.stage_rules(m, work / 'rules', Path('/input/rules-ext'))
         _,meta=s.validate_snapshot('/store',c['db_snapshot'],m,source=c['db_source'])
         (work/'reports').mkdir(mode=0o700)
-        doc=s.render(m,Path(hw)/'source',Path(hw)/'rules',Path(c['db_store'])/c['db_snapshot'],Path(hw)/'reports')
-        for service in doc['services'].values():
-            service['logging']={'driver':'local','options':{'max-size':'1m','max-file':'1','compress':'false'}}
-        s.need(args.token and s.SHA.fullmatch(args.token), 'run token required')
-        for name, service in doc['services'].items():
-            service['container_name']='factory-scan-'+args.token[:32]+'-'+name
-            service['labels']={'ai-factory.run':args.token}
-        dump(work/'compose.json',doc);dump(work/'snapshot-before.json',meta)
+        dump(work/'compose.json',compose_document(m, hw, c, args.token))
+        dump(work/'snapshot-before.json',meta)
     elif args.phase=='verify':
-        doc=s.read_json(work/'compose.json');verified={}
-        for name,service in doc['services'].items():
-            image=s.read_json(work/(name+'-image.json'))[0]
-            image_id=check_image(image,service['image'])
-            obj=s.read_json(work/(name+'-inspect.json'))[0]
-            s.need(obj['State']['Status']=='created' and not obj['State']['Running'],'engine already started')
-            s.need(obj['Config'].get('Labels',{}).get('ai-factory.run')==args.token,'container owner mismatch')
-            verify_host_inspect(obj,service,image_id)
-            s.need(obj['HostConfig']['LogConfig']=={'Type':'local','Config':{'max-size':'1m','max-file':'1','compress':'false'}},'log bounds mismatch')
-            verified[name]=obj['Id']
-        dump(work/'verified.json',verified)
+        services = s.read_json(work / 'compose.json')['services']
+        c = s.read_json(Path('/config'))
+        check_projection(c, work / 'source')
+        approved = engine_services(m, hw, c)['services']
+        s.need(isinstance(services, dict) and set(services) == set(s.ENGINE_NAMES),
+               'exact engine service keys required')
+        s.need(args.token and s.SHA.fullmatch(args.token), 'run token required')
+        verified = {}
+        witnesses = []
+        for name in s.ENGINE_NAMES:
+            service = services[name]
+            for field in ('user', 'image', 'entrypoint', 'command', 'environment', 'volumes'):
+                # JSON comparison preserves the distinction between booleans and numbers.
+                s.need(json.dumps(service[field], sort_keys=True) == json.dumps(approved[name][field], sort_keys=True),
+                       'engine expectation drift: ' + name + '.' + field)
+            image_id = s.image_inspect(s.read_inspect(work / (name + '-image.json')),
+                                       service['image'], 'linux/amd64')
+            cid = s.read_cid(work / (name + '.cid'))
+            obj = verify_host_inspect(s.read_inspect(work / (name + '-inspect.json')), service,
+                                      image_id, cid=cid, name='factory-scan-' + args.token[:32] + '-' + name,
+                                      owner=args.token, log=True, route=name)
+            verified[name] = obj['Id']
+            witnesses.append(f'{cid}@{image_id}')
+        s.verify_engine_ids(verified)
+        s.need(args.proof == '/'.join(witnesses), 'engine create evidence disagrees with coordinator witness')
+        dump(work / 'verified.json', verified)
     elif args.phase=='finalize':
-        p=s.read_json(work/'plan.json');c=p['config'];states={};statuses=[]
+        c = guarded_plan(work, s.read_json(Path('/config')), hw, os.getuid(), os.getgid())
+        states = {}; statuses = []
         check_projection(c, Path('/input/projection'))
+        check_projection(c, work / 'source')
         sources = s.rule_sources(m, Path('/input/rules-ext'))
         s.need(s.tree_files(work / 'rules', sources) == set(sources), 'staged rule closure drift')
         for name in sources:
@@ -370,18 +449,24 @@ def cli(argv=None):
                    'staged rule hash drift')
         _,meta=s.validate_snapshot('/store',c['db_snapshot'],m,source=c['db_source'])
         s.need(meta==s.read_json(work/'snapshot-before.json'),'snapshot drift')
-        verified=s.read_json(work/'verified.json')
-        s.need(isinstance(verified,dict) and set(verified)=={'semgrep','trivy'} and all(isinstance(cid,str) and cid for cid in verified.values()),'invalid verified identity map')
+        verified = dict(zip(s.ENGINE_NAMES, s.verify_start_receipt(work)))
+        s.need(args.token and s.SHA.fullmatch(args.token), 'run token required')
+        terminals = {name: s.bounded_bytes(work / (name + '-terminal.json')) for name in verified}
+        witness = '/'.join(f'{cid}:{receipt_digest(terminals[name])}' for name, cid in verified.items())
+        s.need(args.proof == witness, 'engine terminal evidence disagrees with coordinator witness')
         for name,cid in verified.items():
-            result=runtime_result(name,cid,work,c['files'])
+            result=runtime_result(name,cid,work,c['files'],args.token,terminal_bytes=terminals[name])
             states[name]=result;statuses.append(result['status'])
         if 'BLOCKED' in statuses:
             return 3
         status='ERROR' if 'ERROR' in statuses else ('FINDINGS' if 'FINDINGS' in statuses else 'CLEAN')
-        dump(work/'result-pending-cleanup.json',{'status':status,'engines':states,'snapshot':c['db_snapshot'],'owner_token':args.token})
+        result = {'status': status, 'engines': states, 'snapshot': c['db_snapshot'],
+                  'map_digest': c['map_digest'], 'owner_token': args.token}
+        dump(work/'result-pending-cleanup.json', result)
+        print(receipt_digest(receipt_bytes(result)))
         return s.EXIT[status]
     elif args.phase=='verify-result':
-        code=verify_classification(work,args.token)
+        code=verify_classification(work,args.token,args.proof,s.read_json(Path('/config')))
         receipt=work/'classification-verified.txt'
         with receipt.open('x') as stream: stream.write(args.token+'|'+str(code)+'\n')
     elif args.phase=='lease':
@@ -394,29 +479,27 @@ def cli(argv=None):
                and source.split('@')[0] == s.db_policy(m)[0], 'invalid updater digest argument')
         acquire_lease(store,args.token,{'container_name':'factory-db-'+args.token[:32]})
         cache=store/('download-'+args.token)/'cache';cache.mkdir(parents=True,mode=0o700)
-        cmd=['fs','--download-db-only','--db-repository',source,'--cache-dir','/cache','--disable-telemetry']
-        dump(work/'updater.json',{'image':m['engines']['trivy']['image'],'command':cmd,'cache':host_path(args.host_store)+'/download-'+args.token+'/cache'})
+        dump(work / 'updater.json', updater_record(m, args.host_store, args.token, source))
         (work/'trivy-pin.txt').write_text(m['engines']['trivy']['image']+'\n')
     elif args.phase=='update-verify':
-        record=s.read_json(work/'updater.json');obj=s.read_json(work/'updater-inspect.json')[0];image=s.read_json(work/'trivy-image.json')[0]
-        s.need((work/'updater.cid').read_text()==obj['Id']+'\n','updater created CID mismatch')
-        s.need(obj['State']['Status']=='created','updater already started')
-        s.need(record['command'] == ['fs','--download-db-only','--db-repository',args.db_source,
-                                     '--cache-dir','/cache','--disable-telemetry'], 'updater source/command mismatch')
-        s.need(obj['Config'].get('Labels',{}).get('ai-factory.run')==args.token,'updater owner mismatch')
-        binds=[v for v in obj['Mounts'] if v['Type']=='bind']
-        s.need(len(binds)==1 and binds[0]['Source']==record['cache'],'updater host cache mismatch')
-        u.verify_updater(obj,check_image(image,record['image']),record['image'],record['cache'],record['command'],path_identity=host_path)
-        s.need(obj['HostConfig']['LogConfig']=={'Type':'local','Config':{'max-size':'1m','max-file':'1','compress':'false'}},'log bounds mismatch')
-        dump(work/'updater-verified.json',{'cid':obj['Id']})
+        record = s.read_json(work / 'updater.json')
+        s.need(record == updater_record(m, args.host_store, args.token, args.db_source),
+               'updater expectation drift')
+        cid = s.read_cid(work / 'updater.cid')
+        image = s.read_inspect(work / 'trivy-image.json')
+        image_id = s.image_inspect(image, record['image'], 'linux/amd64')
+        obj = u.verify_updater(
+            s.read_inspect(work / 'updater-inspect.json'), image_id,
+            record['image'], record['cache'], record['command'], path_identity=host_path,
+            cid=cid, name='factory-db-' + args.token[:32], owner=args.token, log=True)
+        s.need(args.proof == f'{cid}@{image_id}', 'updater create evidence disagrees with coordinator witness')
+        dump(work / 'updater-verified.json', {'cid': obj['Id']})
     elif args.phase=='publish':
-        complete_update(Path('/store'), work, args.token, m, args.db_source, pin_path=Path('/pin'))
+        complete_update(Path('/store'), work, args.token, m, args.db_source, proof=args.proof, pin_path=Path('/pin'))
     elif args.phase=='release':
-        result = release_lease(Path('/store'),args.token,{'removed':True,'uncertain':False},work/'update-result.json')
-        if result.get('status') == 'DOWNLOAD_FAILED':
-            return 3
-        if result.get('status') == 'DOWNLOAD_REJECTED':
-            return 3
+        result = release_lease(Path('/store'),args.token,work,args.db_source,args.proof)
+        status = 'failed' if result['status'] in ('DOWNLOAD_FAILED', 'DOWNLOAD_REJECTED') else 'update'
+        print(status + '|' + receipt_digest(receipt_bytes(result)))
     return 0
 
 

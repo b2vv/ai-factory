@@ -32,7 +32,7 @@ REVISION = '1' * 40
 TOKEN = '2' * 64
 RUN = '20261214T000000000000Z-0123456789abcdef'
 UPSTREAM = 'https://example.invalid/fixture/rules'
-ENGINE_STATE = {'Status': 'exited', 'Running': False, 'OOMKilled': False, 'Dead': False,
+ENGINE_STATE = {'Status': 'exited', 'Paused': False, 'Restarting': False, 'Running': False, 'OOMKilled': False, 'Dead': False,
                 'Error': '', 'ExitCode': 0}
 RULE = b'rules: [{id: fixture-external-only, languages: [python], message: fixture, severity: WARNING, pattern: fixture_marker(...)}]\n'
 PRIVATE_REPORT = 'SYNTHETIC_PRIVATE_REPORT_975a1ce'
@@ -183,15 +183,19 @@ class Fixture(unittest.TestCase):
                 else:
                     (work / 'container-intents').write_text('factory-scan-' + 'a'*32 + '-semgrep\n')
                 if completed in (0, 1) and receipt:
-                    self.put(work / 'result-pending-cleanup.json', {
-                        'status': ('CLEAN', 'FINDINGS')[completed], 'owner_token': TOKEN,
-                        'snapshot': config['db_snapshot']})
                     (work / 'classification-verified.txt').write_text(f'{TOKEN}|{completed}\n')
                     (work / 'reports').mkdir(exist_ok=True)
+                    engines = {}
                     for name in r.REPORTS:
                         path = work / 'reports' / name
                         if not path.exists():
                             self.put(path, {'fixture': PRIVATE_REPORT})
+                        engines[name[:-5]] = {'report_sha256': self.hash(path.read_bytes())}
+                    pending = work / 'result-pending-cleanup.json'
+                    self.put(pending, {'status': ('CLEAN', 'FINDINGS')[completed], 'owner_token': TOKEN,
+                                       'snapshot': config['db_snapshot'], 'map_digest': config['map_digest'],
+                                       'engines': engines})
+                    return completed, self.hash(pending.read_bytes())
                 return completed
         return Mock(side_effect=run)
 
@@ -241,9 +245,10 @@ class Fixture(unittest.TestCase):
                 r.guard(r.Private(stack, home), 'update-db', store, work, self.manifest, source)
             self.terminal(work, 0)
             self.put(work / 'update-result.json', {'status': 'SNAPSHOT_CREATED', 'terminal': True,
-                                                  'owner_token': TOKEN, 'snapshot': candidate['snapshot']})
+                                                  'owner_token': TOKEN, 'snapshot': candidate['snapshot'],
+                                                  'cid': '3' * 64, 'source': source, 'exit_code': 0})
             (work / 'updater-removed').write_text('CONFIRMED\n')
-            return 0
+            return 0, self.hash((work / 'update-result.json').read_bytes())
         return Mock(side_effect=run)
 
 
@@ -628,8 +633,8 @@ class RuleAndGuardTests(Fixture):
             (work / 'reports').mkdir(exist_ok=True)
             self.put(work / 'reports/semgrep.json',
                      {'results': findings, 'errors': [], 'paths': {'scanned': ['a.py']}})
-            self.put(work / 'semgrep-terminal.json', [{'Id': 'fixture', 'State': ENGINE_STATE}])
-            return h.runtime_result('semgrep', 'fixture', work, selected)['status']
+            self.put(work / 'semgrep-terminal.json', [{'Id': '3'*64, 'Config': {'Labels': {'ai-factory.run': TOKEN}}, 'State': ENGINE_STATE}])
+            return h.runtime_result('semgrep', '3'*64, work, selected, TOKEN)['status']
 
         def evaluate(work, selected):
             baseline = work / 'rules/baseline.yaml'
@@ -907,7 +912,7 @@ raise SystemExit(security_scan.main(sys.argv[4:]))
 ''')
         python.chmod(0o700)
         docker = bin_dir / 'docker'
-        docker.write_text('#!/bin/sh\n: > "$MOCK_DOCKER_LOG"\nexit 99\n')
+        docker.write_text('#!/bin/sh\n: > "$MOCK_DOCKER_LOG"\n[ "$1" = ps ] && exit 0\nexit 99\n')
         docker.chmod(0o700)
         log = self.root / 'docker.log'
         env = dict(os.environ, PATH=str(bin_dir) + ':' + os.environ['PATH'], MOCK_DOCKER_LOG=str(log))
@@ -954,10 +959,15 @@ raise SystemExit(security_scan.main(sys.argv[4:]))
                         self.assertFalse((parent / mode).exists())
                         self.assertFalse(log.exists())
                 (earlier / 'cleanup-state').write_text('CONFIRMED\n')
+                self.assertEqual(invoke(parent, 'scan').returncode, 3)
+                self.assertFalse(log.exists())
+                earlier.parent.rename(self.private_home / 'reconciled-run')
                 for mode in ('scan', 'update-db'):
                     self.assertEqual(invoke(parent, mode).returncode, 3)
                     self.assertTrue((parent / mode).is_dir())
                     self.assertTrue(log.exists())
+                    self.assertEqual((parent / mode / 'cleanup-state').read_bytes(), b'CONFIRMED\n')
+                    (parent / mode).rename(self.private_home / ('resolved-' + mode))
                     log.unlink()
 
 
@@ -1106,6 +1116,7 @@ class DatabaseTests(Fixture):
             token = ('4' if duplicate else '5') * 64
             cid = '3' * 64
             h.acquire_lease(store, token, {'container_name': 'factory-db-' + token[:32]})
+            (work / 'updater.cid').write_text(cid + '\n')
             self.put(work / 'updater-verified.json', {'cid': cid})
             self.put(work / 'updater-terminal.json', [
                 {'Id': cid, 'State': ENGINE_STATE, 'Config': {'Labels': {'ai-factory.run': token}}}])
@@ -1119,7 +1130,7 @@ class DatabaseTests(Fixture):
                 self.put(database / 'metadata.json', {
                     'Version': 2, 'UpdatedAt': (self.now - dt.timedelta(hours=1)).isoformat()})
             args = ['--host-work', str(work), '--host-store', str(store), '--token', token,
-                    '--db-source', source]
+                    '--db-source', source, '--proof', cid + ':0']
             mounts = {'/work': work, '/store': store, '/pin': mounted_pin}
             with ExitStack() as stack:
                 stack.enter_context(patch.object(h, 'Path', side_effect=lambda value: mounts.get(value, Path(value))))
@@ -1168,17 +1179,20 @@ class DatabaseTests(Fixture):
                     self.assertEqual(h.check_lease(store, token), store / '.update-lease')
                     return 3
                 self.assertEqual(h.cli(['publish', *args]), 0)
-                code = h.cli(['release', *args])
+                with redirect_stdout(io.StringIO()) as evidence:
+                    self.assertEqual(h.cli(['release', *args]), 0)
+                kind, digest = evidence.getvalue().strip().split('|')
+                code = 0 if kind == 'update' else 3
             if duplicate:
                 self.assertEqual(code, 3)
                 self.assertEqual(s.read_json(work / 'update-result.json'), {
                     'status': 'DOWNLOAD_REJECTED', 'exit_code': 0, 'cid': cid,
-                    'owner_token': token, 'terminal': True,
+                    'owner_token': token, 'terminal': True, 'source': source,
                     'reason': 'duplicate DB snapshot is pinned to a different source'})
             else:
                 self.assertEqual(code, 0)
             self.terminal(work, code)
-            return code
+            return (code, digest) if code == 0 else code
 
         runner = Mock(side_effect=run)
         with self.assertRaisesRegex(s.Blocked, 'updater terminal cleanup receipt missing'):
@@ -1238,6 +1252,48 @@ class DatabaseTests(Fixture):
         self.assertEqual(pin_path.read_bytes(), before)
         self.assertEqual(s.read_json(pin_path), old)
 
+    def test_wrapper_refuses_metadata_changed_after_snapshot_validation(self):
+        self.snapshot(age=25, activate=True)
+        candidate = self.snapshot(age=1, fill=b'y')
+        pin = self.private_home / 'db-pin.json'
+        original_pin = pin.read_bytes()
+        validate = s.validate_snapshot
+
+        def change_after_validation(store, snapshot, *args, **kwargs):
+            checked = validate(store, snapshot, *args, **kwargs)
+            if snapshot == candidate['snapshot']:
+                path = checked[0] / 'db/metadata.json'
+                path.chmod(0o644)
+                path.write_bytes(r.encode({'Version': 2, 'UpdatedAt': self.now.isoformat()}))
+                path.chmod(0o444)
+            return checked
+
+        with patch.object(s, 'validate_snapshot', side_effect=change_after_validation), \
+                self.assertRaisesRegex(s.Blocked, 'verified DB metadata changed'):
+            self.refresh(candidate)
+        self.assertEqual(pin.read_bytes(), original_pin)
+        marker, = (self.private_home / 'work').glob('*/update-db/cleanup-state')
+        self.assertEqual(marker.read_bytes(), b'UNKNOWN\n')
+
+    def test_wrapper_cannot_pin_snapshot_redirect_after_verified_release(self):
+        original = self.snapshot(age=25, activate=True)
+        candidate = self.snapshot(age=1, fill=b'y')
+        redirect = self.snapshot(age=2, fill=b'z')
+        engine = self.update_engine(candidate)
+        pin = self.private_home / 'db-pin.json'
+        before = pin.read_bytes()
+
+        def runner(mode, store, work, runtime, home, source):
+            completed = engine(mode, store, work, runtime, home, source)
+            receipt = work / 'update-result.json'
+            receipt.write_bytes(r.encode(dict(s.read_json(receipt), snapshot=redirect['snapshot'])))
+            return completed
+
+        with self.assertRaisesRegex(s.Blocked, 'verified result changed'):
+            self.refresh(candidate, runner=runner)
+        self.assertEqual(pin.read_bytes(), before)
+        self.assertEqual(s.read_json(pin), original)
+
     def test_failed_download_releases_owner_lease_then_retry_publishes(self):
         self.now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
         old = self.snapshot(age=25, activate=True)
@@ -1254,6 +1310,7 @@ class DatabaseTests(Fixture):
             success = runner.call_count == 2
             token = ('5' if success else '4') * 64
             h.acquire_lease(store, token, {'container_name': 'factory-db-' + token[:32]})
+            (work / 'updater.cid').write_text(cid + '\n')
             self.put(work / 'updater-verified.json', {'cid': cid})
             self.put(work / 'updater-terminal.json', [
                 {'Id': cid, 'State': dict(ENGINE_STATE, ExitCode=0 if success else 17),
@@ -1267,16 +1324,19 @@ class DatabaseTests(Fixture):
             receipt = work / 'update-result.json'
             mounts = {'/work': work, '/store': store}
             args = ['--host-work', str(work), '--host-store', str(store), '--token', token,
-                    '--db-source', source]
+                    '--db-source', source, '--proof', cid + (':0' if success else ':17')]
             with patch.object(h, 'Path', side_effect=lambda value: mounts.get(value, Path(value))):
                 self.assertEqual(h.cli(['publish', *args]), 0)
                 if not success:
                     self.assertEqual(s.read_json(receipt), {'status': 'DOWNLOAD_FAILED', 'exit_code': 17,
-                                                           'cid': cid, 'owner_token': token, 'terminal': True})
-                code = h.cli(['release', *args])
+                                                           'cid': cid, 'owner_token': token, 'terminal': True, 'source': source})
+                with redirect_stdout(io.StringIO()) as evidence:
+                    self.assertEqual(h.cli(['release', *args]), 0)
+                kind, digest = evidence.getvalue().strip().split('|')
+                code = 0 if kind == 'update' else 3
             self.assertEqual(code, 0 if success else 3)
             self.terminal(work, code)
-            return code
+            return (code, digest) if code == 0 else code
 
         runner = Mock(side_effect=run)
         with self.assertRaisesRegex(s.Blocked, 'updater terminal cleanup receipt missing'):
@@ -1308,6 +1368,7 @@ class DatabaseTests(Fixture):
             name = 'factory-db-' + token[:32]
             h.acquire_lease(store, token, {'container_name': name})
             (work / 'container-intents').write_text(name + '\n')
+            (work / 'updater.cid').write_text(cid + '\n')
             self.put(work / 'updater-verified.json', {'cid': cid})
             self.put(work / 'updater-terminal.json', [
                 {'Id': cid, 'State': ENGINE_STATE, 'Config': {'Labels': {'ai-factory.run': token}}}])
@@ -1318,20 +1379,23 @@ class DatabaseTests(Fixture):
             updated = (self.now - dt.timedelta(hours=1 if retry else 25)).isoformat()
             self.put(database / 'metadata.json', {'Version': 2, 'UpdatedAt': updated})
             args = ['--host-work', str(work), '--host-store', str(store), '--token', token,
-                    '--db-source', source]
+                    '--db-source', source, '--proof', cid + ':0']
             mounts = {'/work': work, '/store': store}
             with patch.object(h, 'Path', side_effect=lambda value: mounts.get(value, Path(value))):
                 self.assertEqual(h.cli(['publish', *args]), 0)
                 if not retry:
                     self.assertEqual(s.read_json(work / 'update-result.json'), {
                         'status': 'DOWNLOAD_REJECTED', 'exit_code': 0, 'cid': cid,
-                        'owner_token': token, 'terminal': True,
+                        'owner_token': token, 'terminal': True, 'source': source,
                         'reason': 'DB stale or timestamp in future'})
-                code = h.cli(['release', *args])
+                with redirect_stdout(io.StringIO()) as evidence:
+                    self.assertEqual(h.cli(['release', *args]), 0)
+                kind, digest = evidence.getvalue().strip().split('|')
+                code = 0 if kind == 'update' else 3
             self.assertEqual(code, 0 if retry else 3)
             (work / 'cleanup-state').write_text('CONFIRMED\n')
             self.terminal(work, code)
-            return code
+            return (code, digest) if code == 0 else code
 
         runner = Mock(side_effect=run)
         registry = Mock(side_effect=[DIGEST, DIGEST, CHANGED_DIGEST, CHANGED_DIGEST])
@@ -1358,6 +1422,7 @@ class DatabaseTests(Fixture):
         work.mkdir()
         cid = '3' * 64
         lease = h.acquire_lease(self.store, TOKEN, {'container_name': 'factory-db-' + TOKEN[:32]})
+        (work / 'updater.cid').write_text(cid + '\n')
         self.put(work / 'updater-verified.json', {'cid': cid})
         self.put(work / 'updater-terminal.json', [
             {'Id': cid, 'State': dict(ENGINE_STATE, ExitCode=17),
@@ -1374,10 +1439,9 @@ class DatabaseTests(Fixture):
                 raise OSError('fixture receipt directory close failure')
 
         with patch.object(h.os, 'close', side_effect=fail_directory_close):
-            h.complete_update(self.store, work, TOKEN, self.manifest, s.DB_REPOSITORIES[0] + '@' + DIGEST)
-        self.assertEqual(len(closed), 1)
-        result = h.release_lease(self.store, TOKEN, {'removed': True, 'uncertain': False},
-                                 work / 'update-result.json')
+            h.complete_update(self.store, work, TOKEN, self.manifest, s.DB_REPOSITORIES[0] + '@' + DIGEST, proof=cid + ':17')
+        self.assertEqual(len(closed), 2)
+        result = h.release_lease(self.store, TOKEN, work, s.DB_REPOSITORIES[0] + '@' + DIGEST, cid + ':17')
         self.assertEqual(result['status'], 'DOWNLOAD_FAILED')
         self.assertFalse(lease.exists())
 
@@ -1386,34 +1450,86 @@ class DatabaseTests(Fixture):
         work.mkdir()
         cid = '3' * 64
         h.acquire_lease(self.store, TOKEN, {'container_name': 'factory-db-' + TOKEN[:32]})
+        (work / 'updater.cid').write_text(cid + '\n')
         self.put(work / 'updater-verified.json', {'cid': cid})
         for changes, removed, reason in (
                 ({}, 'UNKNOWN\n', 'removal unknown'),
-                ({'Id': '4' * 64}, 'CONFIRMED\n', 'terminal CID mismatch'),
-                ({'Config': {'Labels': {'ai-factory.run': '4' * 64}}}, 'CONFIRMED\n', 'terminal owner mismatch'),
+                ({'Id': '4' * 64}, 'CONFIRMED\n', r'inspect\.Id'),
+                ({'Config': {'Labels': {'ai-factory.run': '4' * 64}}}, 'CONFIRMED\n', r'inspect\.Config\.Labels\.ai-factory\.run'),
                 ({'State': dict(ENGINE_STATE, ExitCode=17, Running=True)},
-                 'CONFIRMED\n', 'terminal state incomplete')):
+                 'CONFIRMED\n', r'inspect\.State\.Running')):
             with self.subTest(reason=reason):
                 terminal = {'Id': cid, 'State': dict(ENGINE_STATE, ExitCode=17),
                             'Config': {'Labels': {'ai-factory.run': TOKEN}}}
                 self.put(work / 'updater-terminal.json', [dict(terminal, **changes)])
                 (work / 'updater-removed').write_text(removed)
                 with self.assertRaisesRegex(s.Blocked, reason):
-                    h.complete_update(self.store, work, TOKEN, self.manifest, s.DB_REPOSITORIES[0] + '@' + DIGEST)
+                    h.complete_update(self.store, work, TOKEN, self.manifest, s.DB_REPOSITORIES[0] + '@' + DIGEST, proof=cid + ':17')
                 self.assertFalse((work / 'update-result.json').exists())
                 self.assertEqual(h.check_lease(self.store, TOKEN), self.store / '.update-lease')
 
     def test_updater_created_inspect_must_match_docker_create_cid(self):
+        from test_docker_migration_regressions import inspect, service
+
         work = self.root / 'updater-verify'
         work.mkdir()
+        spec = service()
+        spec['image'] = s.load_manifest()['engines']['trivy']['image']
+        cache = '/host/store/download-' + TOKEN + '/cache'
+        source = s.DB_REPOSITORIES[0] + '@' + DIGEST
+        spec['command'] = ['fs', '--download-db-only', '--db-repository', source,
+                           '--cache-dir', '/cache', '--disable-telemetry']
+        spec['volumes'][0].update(source=cache, target='/cache', read_only=False)
+        image_id = 'sha256:' + 'f' * 64
+        obj = inspect(spec)
+        obj.update(Id='4' * 64, Image=image_id, Name='/factory-db-' + TOKEN[:32])
+        obj['Config'].update(Labels={'ai-factory.run': TOKEN},
+                             Env=['HOME=/tmp', 'TRIVY_DISABLE_TELEMETRY=true'])
+        obj['HostConfig'].update(NetworkMode='bridge', LogConfig={'Type': 'local', 'Config': s.LOG_OPTIONS})
         (work / 'updater.cid').write_text('3' * 64 + '\n')
-        self.put(work / 'updater.json', {})
-        self.put(work / 'updater-inspect.json', [{'Id': '4' * 64}])
-        self.put(work / 'trivy-image.json', [{}])
-        with patch.object(h, 'Path', side_effect=lambda value: work if value == '/work' else Path(value)):
-            with self.assertRaisesRegex(s.Blocked, 'updater created CID mismatch'):
-                h.cli(['update-verify', '--host-work', str(work)])
+        self.put(work / 'updater.json', {'image': spec['image'], 'command': spec['command'], 'cache': cache})
+        self.put(work / 'updater-inspect.json', [obj])
+        self.put(work / 'trivy-image.json', [{'Id': image_id, 'Os': 'linux', 'Architecture': 'amd64',
+                                             'Size': 1, 'RepoDigests': [spec['image']]}])
+        with patch.object(h, 'Path', side_effect=lambda value: work if value == '/work' else Path(value)), \
+                patch.object(h, 'budget'):
+            with self.assertRaisesRegex(s.Blocked, r'inspect\.Id'):
+                h.cli(['update-verify', '--host-work', str(work), '--host-store', '/host/store', '--token', TOKEN, '--db-source', source])
         self.assertFalse((work / 'updater-verified.json').exists())
+
+    def test_malformed_updater_receipt_retains_lease_at_either_exit(self):
+        work = self.root / 'receipt-drift'
+        work.mkdir()
+        cid = '3' * 64
+        lease = h.acquire_lease(self.store, TOKEN, {'container_name': 'factory-db-' + TOKEN[:32]})
+        source = s.DB_REPOSITORIES[0] + '@' + DIGEST
+        database = self.store / ('download-' + TOKEN) / 'cache/db'
+        database.mkdir(parents=True)
+        (database / 'trivy.db').write_bytes(b'fixture database')
+        self.put(database / 'metadata.json', {
+            'Version': 2, 'UpdatedAt': (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)).isoformat()})
+        (work / 'updater.cid').write_text(cid + '\n')
+        (work / 'updater-removed').write_text('CONFIRMED\n')
+        cases = (({'cid': None}, cid), ({'cid': None}, None), ({}, cid), ({}, None),
+                 ({'cid': '4' * 64}, '4' * 64), ({'cid': '3'}, '3'))
+        for code in (0, 17):
+            for receipt, observed_cid in cases:
+                with self.subTest(code=code, receipt=receipt, observed_cid=observed_cid):
+                    terminal = {'State': dict(ENGINE_STATE, ExitCode=code),
+                                'Config': {'Labels': {'ai-factory.run': TOKEN}}}
+                    if observed_cid is not None:
+                        terminal['Id'] = observed_cid
+                    (work / 'updater-verified.json').unlink(missing_ok=True)
+                    (work / 'updater-terminal.json').unlink(missing_ok=True)
+                    self.put(work / 'updater-verified.json', receipt)
+                    self.put(work / 'updater-terminal.json', [terminal])
+                    with self.assertRaisesRegex(s.Blocked, 'verification receipt'):
+                        h.complete_update(self.store, work, TOKEN, self.manifest, source, proof=f'{cid}:{code}')
+                    self.assertFalse((work / 'update-result.json').exists())
+                    with self.assertRaises((s.Blocked, OSError)):
+                        h.release_lease(self.store, TOKEN, work, source, f'{cid}:{code}')
+                    self.assertEqual(h.check_lease(self.store, TOKEN), lease)
+                    self.assertFalse(any(s.SHA.fullmatch(path.name) for path in self.store.iterdir()))
 
     def test_rfc3339_fraction_precision_and_freshness_boundaries(self):
         same_second = self.now.replace(hour=11)
@@ -1561,6 +1677,9 @@ class DatabaseTests(Fixture):
                 with self.assertRaisesRegex(s.Blocked, 'terminal cleanup receipt missing'):
                     self.refresh(candidate)
                 self.assertEqual(path.read_bytes(), old)
+                work, = (self.private_home / 'work').glob('*/update-db')
+                self.assertEqual((work / 'cleanup-state').read_bytes(), b'UNKNOWN\n')
+                work.parent.rename(self.private_home / ('reconciled-' + work.parent.name))
         self.assertEqual(self.refresh(candidate), candidate)
 
     def test_lock_and_interrupted_pin_switch(self):
@@ -1704,6 +1823,9 @@ class DatabaseTests(Fixture):
         future = self.snapshot(age=-1, digest=CHANGED_DIGEST)
         with self.assertRaisesRegex(s.Blocked, 'future'):
             self.refresh(future)
+        retained, = (self.private_home / 'work').glob('*/update-db')
+        self.assertEqual((retained / 'cleanup-state').read_bytes(), b'UNKNOWN\n')
+        retained.parent.rename(self.private_home / ('reconciled-' + retained.parent.name))
         self.put(self.private_home / 'db-pin.json', {})
         with self.assertRaises((s.Blocked, TypeError)):
             self.refresh(old)
@@ -1944,6 +2066,8 @@ class OutputTests(Fixture):
                     removal.assert_called_once()
                 self.assertEqual(self.latest()['code'], 2)
                 self.assertEqual(self.latest()['reason'], 'private run removal failed')
+                retained, = (self.private_home / 'work').iterdir()
+                retained.rename(self.private_home / ('reconciled-' + retained.name))
 
     def test_checkout_and_exclusions_rechecked_after_cleanup(self):
         self.snapshot(activate=True)
@@ -2374,6 +2498,7 @@ raise SystemExit(scanner.main())
     def test_malformed_update_result_and_snapshot_metadata_exit_three(self):
         pin = self.snapshot(activate=True)
         driver = '''
+import hashlib
 import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv.pop(1))
@@ -2383,8 +2508,9 @@ original = scanner.update_db
 def runner(mode, store, work, runtime, home, source):
     work.mkdir()
     (work / 'result.json').write_text('{"exit_code":0,"status":"CLEAN","cleanup":"CONFIRMED"}')
-    (work / 'update-result.json').write_text('[]')
-    return 0
+    malformed = b'[]'
+    (work / 'update-result.json').write_bytes(malformed)
+    return 0, hashlib.sha256(malformed).hexdigest(), True
 scanner.update_db = partial(original, registry=lambda *_: 'sha256:' + 'a' * 64,
                             runner=runner, runtime=('fixture',) * 3)
 raise SystemExit(scanner.main())
@@ -2393,6 +2519,9 @@ raise SystemExit(scanner.main())
         pin_path.unlink()
         self.scanner_cli(['update-db'], 3, driver=driver)
         self.assertFalse(pin_path.exists())
+        retained, = (self.private_home / 'work').glob('*/update-db')
+        self.assertEqual((retained / 'cleanup-state').read_bytes(), b'UNKNOWN\n')
+        retained.parent.rename(self.private_home / ('reconciled-' + retained.parent.name))
         self.put(pin_path, pin)
         snapshot = self.store / pin['snapshot']
         metadata = snapshot / 'snapshot.json'
@@ -2454,6 +2583,11 @@ raise SystemExit(scanner.main())
         for intent in retained:
             # Resolve the normal lookup control before running the fault case.
             (intent.parent / 'cleanup-state').write_bytes(b'CONFIRMED\n')
+            retry = self.scan_engine()
+            self.assertEqual(self.scan(retry), 3)
+            retry.assert_not_called()
+            run = intent.parent.parent
+            run.rename(self.private_home / ('reconciled-' + run.name))
         real_lstat = Path.lstat
         real_exists = Path.exists
         failed = []
@@ -2496,24 +2630,56 @@ raise SystemExit(scanner.main())
                                                    'status': ('CLEAN', 'FINDINGS')[code]})):
                     self.assertEqual(self.scan(self.scan_engine(code)), 2)
                     self.assertEqual(self.latest()['code'], 2)
+                    retained, = (self.private_home / 'work').iterdir()
+                    retained.rename(self.private_home / ('reconciled-' + retained.name))
 
     def test_reports_exact_limit_over_limit_and_malformed(self):
         work = self.root / 'work-fixture'
         (work / 'reports').mkdir(parents=True)
-        self.put(work / 'semgrep-terminal.json', [{'Id': 'fixture', 'State': ENGINE_STATE}])
+        self.put(work / 'semgrep-terminal.json', [{'Id': '3'*64, 'Config': {'Labels': {'ai-factory.run': TOKEN}}, 'State': ENGINE_STATE}])
         path = work / 'reports/semgrep.json'
         raw = r.encode({'results': [], 'errors': [], 'paths': {'scanned': ['a.py']}})
         for data, expected in ((raw.ljust(s.MAX_FILE), 'CLEAN'), (raw.ljust(s.MAX_FILE + 1), 'BLOCKED'),
                                (b'invalid JSON', 'ERROR'),
                                (b'{"results":[],"errors":[],"paths":{"scanned":["a.py"]},"bad":NaN}', 'ERROR')):
             path.write_bytes(data)
-            status = h.runtime_result('semgrep', 'fixture', work, {'a.py': 'b'*64})['status']
+            status = h.runtime_result('semgrep', '3'*64, work, {'a.py': 'b'*64}, TOKEN)['status']
             self.assertEqual(status, expected)
-        self.put(work / 'semgrep-terminal.json', [{'Id': 'fixture', 'State': dict(ENGINE_STATE, ExitCode=1)}])
+        self.put(work / 'semgrep-terminal.json', [{'Id': '3'*64, 'Config': {'Labels': {'ai-factory.run': TOKEN}}, 'State': dict(ENGINE_STATE, ExitCode=1)}])
         path.write_bytes(raw.ljust(s.MAX_FILE + 1))
-        self.assertEqual(h.runtime_result('semgrep', 'fixture', work, {'a.py': 'b'*64})['status'], 'BLOCKED')
+        self.assertEqual(h.runtime_result('semgrep', '3'*64, work, {'a.py': 'b'*64}, TOKEN)['status'], 'BLOCKED')
         path.unlink()
-        self.assertEqual(h.runtime_result('semgrep', 'fixture', work, {'a.py': 'b'*64})['status'], 'ERROR')
+        self.assertEqual(h.runtime_result('semgrep', '3'*64, work, {'a.py': 'b'*64}, TOKEN)['status'], 'ERROR')
+
+    def test_wrapper_keeps_work_when_child_cannot_confirm_cleanup(self):
+        self.snapshot(activate=True)
+        engine = self.scan_engine(3)
+
+        def runner(mode, config, work, runtime, home):
+            engine(mode, config, work, runtime, home)
+            (work / 'cleanup-state').write_bytes(b'CONFIRMED\n')
+            return 3, None, False
+
+        self.assertEqual(self.scan(runner), 3)
+        marker, = (self.private_home / 'work').glob('*/scan/cleanup-state')
+        self.assertEqual(marker.read_bytes(), b'UNKNOWN\n')
+
+    def test_wrapper_refuses_changed_report_before_copy(self):
+        self.snapshot(activate=True)
+        engine = self.scan_engine()
+
+        def runner(mode, config, work, runtime, home):
+            completed = engine(mode, config, work, runtime, home)
+            path = work / 'reports/semgrep.json'
+            path.write_bytes(r.encode({'results': [{'check_id': 'late-finding'}]}))
+            return completed
+
+        self.assertEqual(self.scan(runner), 3)
+        paths = sorted((self.project / '.ai-factory/scans').iterdir())
+        self.assertEqual({p.name for p in paths[-1].iterdir()}, {'result.json'})
+        self.assertIn('classified report changed', self.latest()['reason'])
+        marker, = (self.private_home / 'work').glob('*/scan/cleanup-state')
+        self.assertEqual(marker.read_bytes(), b'UNKNOWN\n')
 
     def test_wrapper_timeout_and_term_never_pass(self):
         process = Mock()
@@ -2524,17 +2690,19 @@ raise SystemExit(scanner.main())
 
         def interrupted(**kwargs):
             slots[r.signal.SIGTERM](r.signal.SIGTERM, None)
-            return 0
+            return b'', b''
 
         with patch.object(r.subprocess, 'Popen') as popen, patch.object(r.signal, 'signal', side_effect=set_handler):
             popen.return_value.__enter__.return_value = process
-            process.wait.side_effect = interrupted
+            process.communicate.side_effect = interrupted
+            process.returncode = 0
             self.assertEqual(r.run_container('scan', self.root / 'cfg', self.root / 'run',
-                                             self.runtime, self.private_home), 2)
+                                             self.runtime, self.private_home), (2, None, False))
             process.send_signal.assert_called_once_with(r.signal.SIGTERM)
-            process.wait.side_effect = [subprocess.TimeoutExpired('fixture', 0), 0]
+            process.communicate.side_effect = subprocess.TimeoutExpired('fixture', 0)
+            process.wait.return_value = 0
             self.assertEqual(r.run_container('scan', self.root / 'cfg', self.root / 'run',
-                                             self.runtime, self.private_home), 2)
+                                             self.runtime, self.private_home), (2, None, False))
             process.terminate.assert_called_once()
 
     def test_database_expiry_during_scan(self):

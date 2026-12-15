@@ -200,30 +200,15 @@ def initialize(root):
     return {'status': 'INITIALIZED'}
 
 
-def verify_updater(obj, image_id, image, cache, command, *, path_identity=None):
-    identify = s.canonical if path_identity is None else path_identity
-    h, c = obj['HostConfig'], obj['Config']
-    s.need(obj['Image'] == image_id and c['Image'] == image and h['NetworkMode'] == 'bridge', 'updater image/network mismatch')
-    s.need(h['ReadonlyRootfs'] and not h.get('Privileged') and not h.get('CapAdd') and
-           set(x.upper() for x in h.get('CapDrop', [])) == {'ALL'} and
-           any(v in h.get('SecurityOpt', []) for v in ('no-new-privileges:true', 'no-new-privileges')), 'unsafe updater privileges')
-    s.need(not h.get('Devices') and not h.get('DeviceRequests') and not h.get('VolumesFrom') and
-           not h.get('PortBindings') and not h.get('PidMode') and h.get('IpcMode') != 'host', 'unsafe updater sharing')
-    s.need(c['Entrypoint'] == ['trivy'] and c['Cmd'] == command and
-           c['User'] == str(os.getuid()) + ':' + str(os.getgid()), 'updater process mismatch')
-    mounts = obj['Mounts']
-    binds = [v for v in mounts if v['Type'] == 'bind']
-    s.need(len(binds) == 1 and str(identify(binds[0]['Source'])) == str(identify(cache)) and
-           binds[0]['Destination'] == '/cache' and binds[0]['RW'], 'updater must mount only DB cache')
-    s.need(all(v['Type'] == 'bind' or (v['Type'] == 'tmpfs' and v['Destination'] == '/tmp') for v in mounts),
-           'unexpected updater volume')
-    s.need(h.get('NanoCpus') == 2000000000 and h.get('Memory') == 2 * 1024**3 and
-           h.get('MemorySwap') == 2 * 1024**3 and h.get('PidsLimit') == 128, 'updater resource mismatch')
-    s.verify_tmpfs(h.get('Tmpfs'), max_bytes=1024 * 1024 * 1024)
-    env = dict(x.split('=', 1) for x in c.get('Env', []))
-    expected = {'HOME': '/tmp', 'TRIVY_DISABLE_TELEMETRY': 'true'}
-    s.need(all(env.get(k) == v for k, v in expected.items()) and set(env) <= set(expected) | s.SAFE_IMAGE_ENV,
-           'unexpected updater environment')
+def verify_updater(obj, image_id, image, cache, command, *, path_identity=None, **identity):
+    service = {
+        'image': image, 'user': str(os.getuid()) + ':' + str(os.getgid()),
+        'entrypoint': ['trivy'], 'command': command,
+        'environment': {'HOME': '/tmp', 'TRIVY_DISABLE_TELEMETRY': 'true'},
+        'volumes': [{'source': cache, 'target': '/cache', 'read_only': False}],
+    }
+    return s.verify_container(obj, service, image_id, path_identity=path_identity,
+                              route='updater', **identity)
 
 
 def _update(root, m, socket, audit):
@@ -248,9 +233,7 @@ def _update(root, m, socket, audit):
             prefix = ['docker', '--host', 'unix://' + str(socket)]
             r = invoke(prefix, ['image', 'inspect', image], env)
             s.need(r.returncode == 0, 'pinned updater image unavailable locally')
-            info = json.loads(r.stdout)[0]
-            s.need(image in info.get('RepoDigests', []) and info['Os'] + '/' + info['Architecture'] == m['engines']['trivy']['platform'],
-                   'updater digest/platform mismatch')
+            image_id = s.image_inspect(s.command_inspect(r.stdout), image, m['engines']['trivy']['platform'])
             command = ['fs', '--download-db-only', '--db-repository', m['db']['repository'],
                        '--cache-dir', '/cache', '--disable-telemetry']
             name = 'factory-db-' + s.uuid.uuid4().hex
@@ -270,18 +253,18 @@ def _update(root, m, socket, audit):
                 r = invoke(prefix, args, env)
                 s.need(r.returncode == 0, 'updater create failed')
                 candidate_id = r.stdout.strip()
-                if len(candidate_id) == 64 and all(c in '0123456789abcdef' for c in candidate_id):
-                    audit['container_id'] = candidate_id
-                r = invoke(prefix, ['inspect', name], env)
+                s.need(s.SHA.fullmatch(candidate_id), 'invalid updater create CID')
+                audit['container_id'] = candidate_id
+                r = invoke(prefix, ['inspect', candidate_id], env)
                 s.need(r.returncode == 0, 'updater inspect failed')
-                verify_updater(json.loads(r.stdout)[0], info['Id'], image, cache, command)
-                r = invoke(prefix, ['start', '--attach', name], env)
+                obj = verify_updater(s.command_inspect(r.stdout), image_id, image, cache, command,
+                                     cid=candidate_id, name=name)
+                cid = obj['Id']
+                r = invoke(prefix, ['start', '--attach', cid], env)
                 s.need(r.returncode == 0, 'DB download failed')
-                r = invoke(prefix, ['inspect', '--format', '{{json .State}}', name], env)
+                r = invoke(prefix, ['inspect', cid], env)
                 s.need(r.returncode == 0, 'updater final state unavailable')
-                state = json.loads(r.stdout)
-                s.need(not state['Running'] and state['ExitCode'] == 0 and not state.get('OOMKilled') and
-                       not state.get('Error'), 'updater failed')
+                s.need(s.inspect_terminal(s.command_inspect(r.stdout), cid) == 0, 'updater failed')
             except BaseException as error:
                 primary = error
             finally:

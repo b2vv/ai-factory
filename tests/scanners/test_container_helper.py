@@ -87,15 +87,18 @@ class HelperTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):h.acquire_lease(self.store,self.token,self.intent)
 
     def test_release_requires_cleanup_and_durable_result(self):
-        h.acquire_lease(self.store,self.token,self.intent);r=self.root/'result.json';r.write_text('{}')
-        with self.assertRaises(h.s.Blocked):h.release_lease(self.store,self.token,{'removed':False,'uncertain':True},r)
-        with self.assertRaises(h.s.Blocked):h.release_lease(self.store,self.token,{'removed':True,'uncertain':False},r)
-        self.assertTrue((self.store/'.update-lease').exists())
-        r.write_text(json.dumps({'owner_token':self.token,'terminal':True}));h.release_lease(self.store,self.token,{'removed':True,'uncertain':False},r)
-        self.assertFalse((self.store/'.update-lease').exists())
+        lease = h.acquire_lease(self.store, self.token, self.intent)
+        with self.assertRaises(h.s.Blocked):
+            h.release_lease(self.store, self.token, self.root, None, None)
+        minimal = {'owner_token': self.token, 'terminal': True}
+        h.dump(self.root / 'update-result.json', minimal)
+        h.dump(lease / 'publication.json', minimal)
+        with self.assertRaises((h.s.Blocked, OSError)):
+            h.release_lease(self.store, self.token, self.root, None, None)
+        self.assertTrue(lease.exists())
 
     def test_terminal_failclosed(self):
-        state={'Status':'exited','Running':False,'OOMKilled':False,'Dead':False,'Error':'','ExitCode':0}
+        state={'Status':'exited','Paused':False,'Restarting':False,'Running':False,'OOMKilled':False,'Dead':False,'Error':'','ExitCode':0}
         self.assertEqual(h.terminal(state),0)
         for k,v in [('Running',True),('OOMKilled',True),('Dead',True),('Error','bad'),('ExitCode',False),('Status','created')]:
             with self.subTest(k=k), self.assertRaises(h.s.Blocked):h.terminal(dict(state,**{k:v}))
@@ -107,10 +110,14 @@ class HelperTests(unittest.TestCase):
             with self.assertRaises(h.s.Blocked):h.publish(self.store,self.token,self.root/'cache',{}, {},False)
             validate.assert_not_called()
 
-    def test_actual_mount_rejected_before_delegate(self):
-        with patch.object(h.s,'verify_container') as verify:
-            with self.assertRaises(h.s.Blocked):h.verify_host_inspect({'Mounts':[]},{'volumes':[{'source':'/safe/file','target':'/src','read_only':True}]},'id')
-            verify.assert_not_called()
+    def test_actual_mount_rejected_by_shared_delegate(self):
+        from test_docker_migration_regressions import inspect, service
+
+        spec = service()
+        obj = inspect(spec)
+        obj['Mounts'] = []
+        with self.assertRaisesRegex(h.s.Blocked, 'inspect.Mounts'):
+            h.verify_host_inspect(obj, spec, obj['Image'])
 
     def test_inspect_does_not_canonicalize_host_namespace(self):
         obj={'Mounts':[{'Type':'bind','Source':'/host/path','Destination':'/src','RW':False}]};service={'volumes':[{'source':'/host/path','target':'/src','read_only':True}]}
@@ -131,7 +138,7 @@ class PublicationTests(unittest.TestCase):
         now=dt.datetime.now(dt.timezone.utc)
         (cache/'db/metadata.json').write_text(json.dumps({'Version':2,'UpdatedAt':(now-dt.timedelta(hours=1)).isoformat(),'NextUpdate':(now+dt.timedelta(hours=1)).isoformat()}))
         m={'engines':{'trivy':{'image':'test.invalid/trivy@sha256:'+'a'*64}},'db':{'repository':'test.invalid/db@sha256:'+'b'*64,'schema':2,'max_age_hours':24}}
-        state={'Status':'exited','Running':False,'OOMKilled':False,'Dead':False,'Error':'','ExitCode':0}
+        state={'Status':'exited','Paused':False,'Restarting':False,'Running':False,'OOMKilled':False,'Dead':False,'Error':'','ExitCode':0}
         return cache,m,state
 
     def test_sealed_publication(self):
@@ -161,6 +168,7 @@ class RejectedDownloadTests(unittest.TestCase):
         work = self.root / 'work'
         work.mkdir()
         cid = 'c' * 64
+        (work / 'updater.cid').write_text(cid + '\n')
         h.dump(work / 'updater-verified.json', {'cid': cid})
         h.dump(work / 'updater-terminal.json', [
             {'Id': cid, 'State': state, 'Config': {'Labels': {'ai-factory.run': self.token}}}])
@@ -195,7 +203,7 @@ class RejectedDownloadTests(unittest.TestCase):
                         synced.append(os.fstat(fd))
 
                     with patch.object(h.os, 'fsync', side_effect=sync):
-                        h.complete_update(store, work, self.token, manifest, None)
+                        h.complete_update(store, work, self.token, manifest, None, proof='c' * 64 + ':0')
                     receipt = work / 'update-result.json'
                     result = h.s.read_json(receipt)
                     self.assertEqual(result['status'], 'DOWNLOAD_REJECTED')
@@ -203,18 +211,18 @@ class RejectedDownloadTests(unittest.TestCase):
                     self.assertIn(reason, result['reason'])
                     self.assertEqual(result['owner_token'], self.token)
                     self.assertTrue(result['terminal'])
-                    self.assertEqual(len(synced), 2)
-                    self.assertTrue(os.path.samestat(synced[0], receipt.stat()))
-                    self.assertTrue(os.path.samestat(synced[1], work.stat()))
+                    self.assertEqual(len(synced), 4)
+                    self.assertTrue(os.path.samestat(synced[2], receipt.stat()))
+                    self.assertTrue(os.path.samestat(synced[3], work.stat()))
                     self.assertFalse(any(h.s.SHA.fullmatch(p.name) for p in store.iterdir()))
-                    h.release_lease(store, self.token, {'removed': True, 'uncertain': False}, receipt)
+                    h.release_lease(store, self.token, work, manifest['db']['repository'], 'c' * 64 + ':0')
                     h.u.remove_private_tree(store / ('download-' + self.token))
 
     def test_uncertain_validation_failure_keeps_lease(self):
         _, manifest, work = self.terminal_update()
         with patch.object(h.s, 'validate_snapshot', side_effect=OSError('read failed')):
             with self.assertRaisesRegex(OSError, 'read failed'):
-                h.complete_update(self.store, work, self.token, manifest, None)
+                h.complete_update(self.store, work, self.token, manifest, None, proof='c' * 64 + ':0')
         self.assertFalse((work / 'update-result.json').exists())
         self.assertEqual(h.check_lease(self.store, self.token), self.store / '.update-lease')
 
@@ -270,7 +278,7 @@ class RejectedDownloadTests(unittest.TestCase):
                             patch.object(h.u, 'validate_download', side_effect=validate_cache), \
                             patch.object(os, 'scandir', side_effect=fail_db_scan):
                         with self.assertRaisesRegex(OSError, f'injected {phase} scandir failure') as caught:
-                            h.complete_update(store, work, self.token, manifest, None)
+                            h.complete_update(store, work, self.token, manifest, None, proof='c' * 64 + ':0')
                     self.assertEqual(caught.exception.errno, errno.EIO)
                     self.assertFalse((work / 'update-result.json').exists())
                     self.assertFalse(any(h.s.SHA.fullmatch(path.name) for path in store.iterdir()))
@@ -298,7 +306,7 @@ class RejectedDownloadTests(unittest.TestCase):
 
         with patch.object(os, 'scandir', side_effect=ordered_scan), patch.object(os, 'stat', side_effect=fail_db_stat):
             with self.assertRaisesRegex(OSError, 'injected DB stat failure') as caught:
-                h.complete_update(self.store, work, self.token, manifest, None)
+                h.complete_update(self.store, work, self.token, manifest, None, proof='c' * 64 + ':0')
         self.assertEqual(caught.exception.errno, errno.EIO)
         self.assertFalse((work / 'update-result.json').exists())
         self.assertFalse(any(h.s.SHA.fullmatch(path.name) for path in self.store.iterdir()))
@@ -336,7 +344,7 @@ class RejectedDownloadTests(unittest.TestCase):
         cache, manifest, work = self.terminal_update()
         with (cache / 'db/trivy.db').open('wb') as stream:
             stream.truncate(h.MAX_RESOURCE_BYTES + 1)
-        h.complete_update(self.store, work, self.token, manifest, None)
+        h.complete_update(self.store, work, self.token, manifest, None, proof='c' * 64 + ':0')
         result = h.s.read_json(work / 'update-result.json')
         self.assertEqual(result['status'], 'DOWNLOAD_REJECTED')
         self.assertIn('2GiB per work/store threshold exceeded', result['reason'])
@@ -344,7 +352,12 @@ class RejectedDownloadTests(unittest.TestCase):
         mounts = {'/work': work, '/store': self.store}
         with patch.object(h, 'Path', side_effect=lambda value: mounts.get(value, Path(value))), \
                 patch.object(h.s, 'load_manifest', return_value=manifest):
-            self.assertEqual(h.cli(['release', '--host-work', str(work), '--token', self.token]), 3)
+            from contextlib import redirect_stdout
+            from io import StringIO
+            with redirect_stdout(StringIO()) as output:
+                self.assertEqual(h.cli(['release', '--host-work', str(work), '--token', self.token,
+                                        '--proof', 'c' * 64 + ':0', '--db-source', manifest['db']['repository']]), 0)
+            self.assertTrue(output.getvalue().startswith('failed|'))
         self.assertFalse((self.store / '.update-lease').exists())
 
     def test_post_move_validation_failure_keeps_lease(self):
@@ -357,7 +370,7 @@ class RejectedDownloadTests(unittest.TestCase):
 
         with patch.object(h.s, 'validate_snapshot', side_effect=reject_after_move):
             with self.assertRaisesRegex(h.s.Blocked, 'post-move failure'):
-                h.complete_update(self.store, work, self.token, manifest, None)
+                h.complete_update(self.store, work, self.token, manifest, None, proof='c' * 64 + ':0')
         self.assertFalse((work / 'update-result.json').exists())
         self.assertEqual(h.check_lease(self.store, self.token), self.store / '.update-lease')
 
@@ -366,8 +379,8 @@ class RejectedDownloadTests(unittest.TestCase):
         (cache / 'db/metadata.json').write_text('{}')
         with patch.object(h.os, 'fsync', side_effect=[None, OSError('sync failed')]):
             with self.assertRaisesRegex(OSError, 'sync failed'):
-                h.complete_update(self.store, work, self.token, manifest, None)
-        self.assertEqual(h.check_lease(self.store, self.token), self.store / '.update-lease')
+                h.complete_update(self.store, work, self.token, manifest, None, proof='c' * 64 + ':0')
+        self.assertEqual(h.check_lease(self.store, self.token, published=True), self.store / '.update-lease')
 
 
 class StoreReserveTests(unittest.TestCase):

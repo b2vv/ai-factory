@@ -32,6 +32,9 @@ PROJECT=factory-scan-$(printf %.32s "$TOKEN")
 HSEQ=0
 CONTAINER_INTENTS=
 INTENT_APPEND_FAILED=0
+KEEP_UNKNOWN=0
+PHASE_PROOF=
+COMPLETION_PROOF=
 append_intent() {
     printf '%s\n' "$1" >> "$WORK/container-intents" || { INTENT_APPEND_FAILED=1; return 1; }
     CONTAINER_INTENTS=${CONTAINER_INTENTS:+"$CONTAINER_INTENTS
@@ -60,8 +63,11 @@ EOF
         fi
         id=$(cat "$CONTROL_OUT") || { failed=1; continue; }
         case "$id" in ''|*[!a-f0-9]*) failed=1; continue;; esac
-        control_call docker inspect --format '{{index .Config.Labels "ai-factory.run"}}' "$id" || { failed=1; continue; }
-        owner=$(cat "$CONTROL_OUT") && [ "$owner" = "$TOKEN" ] || { failed=1; continue; }
+        [ "${#id}" -eq 64 ] || { failed=1; continue; }
+        control_call docker inspect --format '{{.Id}}|{{.Name}}|{{index .Config.Labels "ai-factory.run"}}' "$id" ||
+            { failed=1; continue; }
+        owner=$(cat "$CONTROL_OUT") || { failed=1; continue; }
+        [ "$owner" = "$id|/$name|$TOKEN" ] || { KEEP_UNKNOWN=1; failed=1; continue; }
         control_call docker inspect "$id" || { failed=1; continue; }
         cp "$CONTROL_OUT" "$WORK/cleanup-$name-before.json" || failed=1
         control_call docker stop --time 2 "$id" || :
@@ -71,7 +77,12 @@ EOF
         control_call docker ps -aq --no-trunc --filter "name=^/$name$" || { failed=1; continue; }
         cmp -s "$CONTROL_OUT" /dev/null || failed=1
     done
+    run_objects_absent || { KEEP_UNKNOWN=1; failed=1; }
     [ "$failed" -eq 0 ]
+}
+run_objects_absent() {
+    control_call docker ps -aq --no-trunc --filter "label=ai-factory.run=$TOKEN" &&
+        cmp -s "$CONTROL_OUT" /dev/null
 }
 control_init "$WORK" || exit 2
 # Soft disk polling. Separate objects remain2GiB; never delete data to make space.
@@ -116,12 +127,36 @@ control_init "$WORK" || exit 2
 CONTROL_DISK_TIMER=$!
 finish() {
     rc=$1
-    control_shutdown || rc=2
-    cleanup=$(cat "$WORK/cleanup-state") && [ "$cleanup" = CONFIRMED ] || { cleanup=UNKNOWN; rc=2; }
+    cleanup_confirmed=0
+    if control_shutdown; then
+        cleanup_confirmed=1
+    elif [ "$KEEP_UNKNOWN" -eq 1 ]; then
+        rc=3
+    else
+        rc=2
+    fi
+    cleanup=$(cat "$WORK/cleanup-state") && [ "$cleanup" = CONFIRMED ] && [ "$cleanup_confirmed" -eq 1 ] ||
+        { cleanup=UNKNOWN; [ "$rc" -eq 3 ] || rc=2; }
     printf '%s\n' "$rc" > "$WORK/entrypoint.exit" || rc=2
     case "$rc" in 0) status=CLEAN;; 1) status=FINDINGS;; 2) status=ERROR;; *) status=BLOCKED;; esac
     printf '{"status":"%s","exit_code":%s,"cleanup":"%s"}\n' "$status" "$rc" "$cleanup" > "$WORK/result.json" || rc=2
+    if [ "$cleanup" = CONFIRMED ]; then
+        case "$rc" in
+            0|1) [ -z "$COMPLETION_PROOF" ] || printf '%s\n' "$COMPLETION_PROOF";;
+            *) printf '%s\n' 'cleanup|confirmed';;
+        esac
+    fi
     exit "$rc"
+}
+blocked_evidence() { KEEP_UNKNOWN=1; finish 3; }
+valid_digest() {
+    case "$1" in ''|*[!a-f0-9]*) return 1;; esac
+    [ "${#1}" -eq 64 ]
+}
+compose_checked() {
+    checked "$COMPOSE" --project-name "$PROJECT" --project-directory "$WORK" -f - "$@" <<EOF_COMPOSE
+$COMPOSE_BYTES
+EOF_COMPOSE
 }
 checked() { control_call "$@" || finish 3; }
 read_required() { FILE_VALUE=$(cat "$1") || finish 3; }
@@ -132,17 +167,16 @@ inspect_list() {
     cmp -s "$WORK/actual.list" "$WORK/expected.list" || finish 3
 }
 image_check() {
-    checked docker image inspect --format '{{.Id}}|{{.Os}}/{{.Architecture}}|{{.Size}}' "$HELPER"
-    IFS='|' read -r id platform size < "$CONTROL_OUT" || finish 3
-    [ "$id" = "$HELPER_ID" ] && [ "$platform" = linux/amd64 ] && [ "$size" -le 2147483648 ] || finish 3
+    checked docker image inspect "$HELPER"
+    control_inspect "$FACTORY" image "$CONTROL_OUT" "$HELPER" "$HELPER_ID" || finish 3
 }
 image_check
 # hrun PHASE receives only host/target/ro triplets, never arbitrary Docker options.
 hrun() {
     phase=$1; shift; HSEQ=$((HSEQ+1)); name=$PROJECT-helper-$HSEQ
     append_intent "$name" || finish 3
-    expected=$WORK/helper-$HSEQ.mounts
-    printf '%s|/factory|false\n%s|/work|true\n' "$FACTORY" "$WORK" > "$expected" || finish 3
+    expected_mounts="$FACTORY|/factory|false
+$WORK|/work|true"
     # Consume the original triplets while appending Docker options.
     mount_args=$#
     while [ "$mount_args" -gt 0 ]; do
@@ -150,7 +184,8 @@ hrun() {
         host_path_check "$1" || finish 3
         case "$2:$3" in /config:ro|/compose-bin:ro|/store:ro|/store:rw|/pin:ro|/input/*:ro) ;; *) finish 3;; esac
         suffix=;rw=true; [ "$3" != ro ] || { suffix=,readonly;rw=false; }
-        printf '%s|%s|%s\n' "$1" "$2" "$rw" >> "$expected" || finish 3
+        expected_mounts="$expected_mounts
+$1|$2|$rw"
         set -- "$@" --mount "type=bind,src=$1,dst=$2$suffix"
         shift 3
         mount_args=$((mount_args - 3))
@@ -158,41 +193,72 @@ hrun() {
     set -- docker create --pull never --label "ai-factory.run=$TOKEN" --name "$name" --platform linux/amd64 --network none --read-only --cap-drop ALL --security-opt no-new-privileges --cpus 2 --memory 2g --memory-swap 2g --pids-limit 128 --user "$USER_SPEC" --workdir /src --tmpfs /tmp:rw,noexec,nosuid,size=256m --log-driver local --log-opt max-size=1m --log-opt max-file=1 --log-opt compress=false --env HOME=/tmp --env PYTHONDONTWRITEBYTECODE=1 --mount "type=bind,src=$FACTORY,dst=/factory,readonly" --mount "type=bind,src=$WORK,dst=/work" --entrypoint python3 "$@"
     set -- "$@" "$HELPER" -I -B /factory/container_helper.py "$phase" --host-work "$WORK" --compose-sha "$COMPOSE_SHA" --token "$TOKEN"
     [ "$MODE" != update-db ] || set -- "$@" --host-store "$CONFIG" --db-source "$DB_SOURCE"
+    [ -z "$PHASE_PROOF" ] || set -- "$@" --proof "$PHASE_PROOF"
     checked "$@"
     read_required "$CONTROL_OUT"; cid=$FILE_VALUE
+    case "$cid" in ''|*[!a-f0-9]*) finish 3;; esac
+    [ "${#cid}" -eq 64 ] || finish 3
     checked docker inspect --format '{{index .Config.Labels "ai-factory.run"}}' "$cid"
     read_required "$CONTROL_OUT"; [ "$FILE_VALUE" = "$TOKEN" ] || finish 3
     checked docker inspect "$cid"; cp "$CONTROL_OUT" "$WORK/helper-$HSEQ-inspect.json" || finish 3
     # Literal bootstrap fields; no helper runs before host checks its isolation.
-    checked docker inspect --format '{{.Image}}|{{.Config.Image}}|{{.Platform}}|{{.Config.User}}|{{json .Config.Entrypoint}}|{{.Config.WorkingDir}}|{{.HostConfig.NetworkMode}}|{{.HostConfig.ReadonlyRootfs}}|{{.HostConfig.Privileged}}|{{json .HostConfig.CapDrop}}|{{json .HostConfig.CapAdd}}|{{json .HostConfig.SecurityOpt}}|{{.HostConfig.NanoCpus}}|{{.HostConfig.Memory}}|{{.HostConfig.MemorySwap}}|{{.HostConfig.PidsLimit}}|{{.State.Status}}|{{if .HostConfig.Devices}}{{len .HostConfig.Devices}}{{else}}0{{end}}|{{if .HostConfig.DeviceRequests}}{{len .HostConfig.DeviceRequests}}{{else}}0{{end}}|{{if .HostConfig.VolumesFrom}}{{len .HostConfig.VolumesFrom}}{{else}}0{{end}}|{{if .HostConfig.PortBindings}}{{len .HostConfig.PortBindings}}{{else}}0{{end}}|{{.HostConfig.PidMode}}|{{.HostConfig.IpcMode}}' "$cid"
-    expected_fields="$HELPER_ID|$HELPER|linux|$USER_SPEC|[\"python3\"]|/src|none|true|false|[\"ALL\"]|null|[\"no-new-privileges\"]|2000000000|2147483648|2147483648|128|created|0|0|0|0||private"
+    checked docker inspect --format '{{.Image}}|{{.Config.Image}}|{{.Platform}}|{{.Config.User}}|{{json .Config.Entrypoint}}|{{.Config.WorkingDir}}|{{.HostConfig.NetworkMode}}|{{.HostConfig.ReadonlyRootfs}}|{{.HostConfig.Privileged}}|{{json .HostConfig.CapDrop}}|{{json .HostConfig.SecurityOpt}}|{{.HostConfig.NanoCpus}}|{{.HostConfig.Memory}}|{{.HostConfig.MemorySwap}}|{{.HostConfig.PidsLimit}}|{{.State.Status}}|{{.HostConfig.PidMode}}|{{.HostConfig.IpcMode}}' "$cid"
+    expected_fields="$HELPER_ID|$HELPER|linux|$USER_SPEC|[\"python3\"]|/src|none|true|false|[\"ALL\"]|[\"no-new-privileges\"]|2000000000|2147483648|2147483648|128|created||private"
+    if [ "$(cat "$CONTROL_OUT")" = "${expected_fields%%no-new-privileges*}no-new-privileges:true${expected_fields#*no-new-privileges}" ]; then
+        expected_fields="${expected_fields%%no-new-privileges*}no-new-privileges:true${expected_fields#*no-new-privileges}"
+    fi
     read_required "$CONTROL_OUT"; [ "$FILE_VALUE" = "$expected_fields" ] || finish 3
-    checked docker inspect --format '{{range .Mounts}}{{.Source}}|{{.Destination}}|{{.RW}}{{println}}{{end}}' "$cid"
-    inspect_list "$expected"
-    checked docker inspect --format '{{json .HostConfig.Tmpfs}}' "$cid"
-    read_required "$CONTROL_OUT"; [ "$FILE_VALUE" = '{"/tmp":"rw,noexec,nosuid,size=256m"}' ] || finish 3
+    expected_env='PATH=/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+GPG_KEY=7169605F62C751356D054A26A821E680E5FA6305
+PYTHON_VERSION=3.13.17
+PYTHON_SHA256=6020bd10aff3bf4821be16f088ebb1591beb7b811dcd8fab1da8f7c22a7b27e7
+HOME=/tmp
+PYTHONDONTWRITEBYTECODE=1'
+    printf '%s\n' "$expected_mounts" > "$WORK/helper-$HSEQ.mounts" || finish 3
+    printf '%s\n' "$expected_env" > "$WORK/expected.env" || finish 3
     checked docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$cid"
-    printf '%s\n' 'PATH=/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin' 'GPG_KEY=7169605F62C751356D054A26A821E680E5FA6305' 'PYTHON_VERSION=3.13.17' 'PYTHON_SHA256=6020bd10aff3bf4821be16f088ebb1591beb7b811dcd8fab1da8f7c22a7b27e7' 'HOME=/tmp' 'PYTHONDONTWRITEBYTECODE=1' > "$WORK/expected.env" || finish 3
     inspect_list "$WORK/expected.env"
-    # Exact command check uses expected literal JSON from host arguments; no generated commands.
-    checked docker inspect --format '{{json .Config.Cmd}}' "$cid"
+    cmp -s "$WORK/expected.env" - <<EOF_ENV || blocked_evidence
+$expected_env
+EOF_ENV
+    cmp -s "$WORK/helper-$HSEQ.mounts" - <<EOF_MOUNTS || blocked_evidence
+$expected_mounts
+EOF_MOUNTS
     # Paths disallow JSON metacharacter quote/backslash through entry validation below.
     expected_cmd="[\"-I\",\"-B\",\"/factory/container_helper.py\",\"$phase\",\"--host-work\",\"$WORK\",\"--compose-sha\",\"$COMPOSE_SHA\",\"--token\",\"$TOKEN\""
     [ "$MODE" != update-db ] || expected_cmd="$expected_cmd,\"--host-store\",\"$CONFIG\",\"--db-source\",\"$DB_SOURCE\""
-    expected_cmd="$expected_cmd]"; read_required "$CONTROL_OUT"; [ "$FILE_VALUE" = "$expected_cmd" ] || finish 3
-    checked docker inspect --format '{{json .HostConfig.LogConfig}}' "$cid"
-    read_required "$CONTROL_OUT"; [ "$FILE_VALUE" = '{"Type":"local","Config":{"compress":"false","max-file":"1","max-size":"1m"}}' ] || finish 3
+    [ -z "$PHASE_PROOF" ] || expected_cmd="$expected_cmd,\"--proof\",\"$PHASE_PROOF\""
+    expected_cmd="$expected_cmd]"
+    verified_helper=$(control_helper_isolation "$FACTORY" "$WORK/helper-$HSEQ-inspect.json" "$expected_mounts" \
+        "$expected_env" "$cid" "$name" "$TOKEN" "$HELPER" "$HELPER_ID" "$USER_SPEC" "$expected_cmd") || { [ "$phase" = plan ] && finish 3; blocked_evidence; }
+    [ "$verified_helper" = "$cid" ] || blocked_evidence
     checked docker start "$cid"
     checked docker wait "$cid"
-    checked docker logs --tail 200 "$cid"; cp "$CONTROL_OUT" "$WORK/helper-$HSEQ.stdout"; cp "$CONTROL_ERR" "$WORK/helper-$HSEQ.stderr"
+    case "$phase" in
+        finalize|release)
+            CONTROL_PROOF_FILE=$(mktemp /tmp/factory-scanner-proof.XXXXXXXX) || blocked_evidence
+            CONTROL_CAPTURE=$CONTROL_PROOF_FILE
+            control_call docker logs --tail 200 "$cid" || blocked_evidence
+            CONTROL_CAPTURE=
+            HELPER_PROOF=$(cat "$CONTROL_PROOF_FILE") || blocked_evidence
+            rm -f "$CONTROL_PROOF_FILE" || blocked_evidence
+            CONTROL_PROOF_FILE=
+            printf '%s\n' "$HELPER_PROOF" > "$WORK/helper-$HSEQ.stdout" || blocked_evidence
+            cp "$CONTROL_ERR" "$WORK/helper-$HSEQ.stderr" || blocked_evidence;;
+        *)
+            checked docker logs --tail 200 "$cid"
+            cp "$CONTROL_OUT" "$WORK/helper-$HSEQ.stdout"
+            cp "$CONTROL_ERR" "$WORK/helper-$HSEQ.stderr";;
+    esac
     checked docker inspect "$cid"; cp "$CONTROL_OUT" "$WORK/helper-$HSEQ-terminal.json" || finish 3
-    checked docker inspect --format '{{.State.Status}}|{{.State.ExitCode}}|{{.State.OOMKilled}}|{{.State.Dead}}|{{.State.Error}}' "$cid"
-    read_required "$CONTROL_OUT"; state=$FILE_VALUE; HRC=0
+    code=$(control_inspect "$FACTORY" terminal "$WORK/helper-$HSEQ-terminal.json" "$cid" "$TOKEN") ||
+        { [ "$phase" != verify-result ] || finish 2; finish 3; }
+    state="exited|$code|false|false|"; HRC=0
     case "$state" in
         exited\|0\|false\|false\|) ;;
         exited\|1\|false\|false\|) [ "$phase" = finalize ] || { [ "$phase" != verify-result ] || finish 2; finish 3; };HRC=1;;
         exited\|2\|false\|false\|) [ "$phase" = finalize ] || { [ "$phase" != verify-result ] || finish 2; finish 3; };HRC=2;;
-        *) [ "$phase" != verify-result ] || finish 2; finish 3;;
+        *) blocked_evidence;;
     esac
     checked docker rm "$cid"
 }
@@ -200,50 +266,89 @@ hrun() {
 for value in "$WORK" "$CONFIG" "$COMPOSE_SHA"; do case "$value" in *'"'*|*'\'*) finish 3;; esac; done
 if [ "$MODE" = scan ]; then
     hrun plan "$CONFIG" /config ro "$COMPOSE" /compose-bin ro "$PIN_FILE" /pin ro
-    hrun stage "$STORE" /store ro "$PROJECTION" /input/projection ro "$RULES" /input/rules-ext ro
+    hrun stage "$STORE" /store ro "$PROJECTION" /input/projection ro "$RULES" /input/rules-ext ro "$CONFIG" /config ro
     for engine in semgrep trivy; do
         append_intent "$PROJECT-$engine" || finish 3
     done
-    checked "$COMPOSE" --project-name "$PROJECT" --project-directory "$WORK" -f "$WORK/compose.json" create --pull never --no-build
+    COMPOSE_BYTES=$(control_inspect "$FACTORY" compose "$WORK/compose.json" "$WORK" "$CONFIG" "$TOKEN") || blocked_evidence
+    compose_checked create --pull never --no-build
     for engine in semgrep trivy; do
-        checked "$COMPOSE" --project-name "$PROJECT" --project-directory "$WORK" -f "$WORK/compose.json" ps --all --quiet "$engine"
+        compose_checked ps --all --quiet --no-trunc "$engine"
         read_required "$CONTROL_OUT"; cid=$FILE_VALUE;case "$cid" in ''|*[!a-f0-9]*) finish 3;; esac
+        [ "${#cid}" -eq 64 ] || finish 3
+        case "$engine" in semgrep) semgrep_id=$cid;; trivy) trivy_id=$cid;; esac
         printf '%s\n' "$cid" > "$WORK/$engine.cid" || finish 3
         checked docker inspect --format '{{.Name}}' "$cid";read_required "$CONTROL_OUT"; name=$FILE_VALUE;[ "$name" = "/$PROJECT-$engine" ] || finish 3
         checked docker inspect "$cid";cp "$CONTROL_OUT" "$WORK/$engine-inspect.json" || finish 3
-        checked docker inspect --format '{{.Config.Image}}' "$cid";read_required "$CONTROL_OUT"; pin=$FILE_VALUE
-        checked docker image inspect "$pin";cp "$CONTROL_OUT" "$WORK/$engine-image.json" || finish 3
+        pin=$(control_inspect "$FACTORY" engine-pin "$engine") || blocked_evidence
+        checked docker image inspect "$pin"
+        image_id=$(control_inspect "$FACTORY" target-image "$CONTROL_OUT" "$pin") || blocked_evidence
+        cp "$CONTROL_OUT" "$WORK/$engine-image.json" || finish 3
+        case "$engine" in semgrep) semgrep_image=$image_id;; trivy) trivy_image=$image_id;; esac
     done
-    hrun verify
+    PHASE_PROOF="$semgrep_id@$semgrep_image/$trivy_id@$trivy_image"
+    hrun verify "$CONFIG" /config ro
+    PHASE_PROOF=
+    ids=$(control_inspect "$FACTORY" verify "$WORK") || blocked_evidence
+    [ "$ids" = "$semgrep_id $trivy_id" ] && [ "$semgrep_id" != "$trivy_id" ] || blocked_evidence
+    engine_proof=
     for engine in semgrep trivy; do
-        read_required "$WORK/$engine.cid"; cid=$FILE_VALUE;checked docker start "$cid";checked docker wait "$cid"
-        checked docker inspect "$cid";cp "$CONTROL_OUT" "$WORK/$engine-terminal.json" || finish 3
+        case "$engine" in semgrep) cid=$semgrep_id;; trivy) cid=$trivy_id;; esac
+        checked docker start "$cid";checked docker wait "$cid"
+        checked docker inspect "$cid"
+        terminal_digest=$(control_inspect "$FACTORY" digest "$CONTROL_OUT") || blocked_evidence
+        cp "$CONTROL_OUT" "$WORK/$engine-terminal.json" || finish 3
+        engine_proof=${engine_proof:+"$engine_proof/"}$cid:$terminal_digest
     done
-    hrun finalize "$STORE" /store ro "$PROJECTION" /input/projection ro "$RULES" /input/rules-ext ro
+    ids=$(control_inspect "$FACTORY" verify "$WORK") || blocked_evidence
+    [ "$ids" = "$semgrep_id $trivy_id" ] || blocked_evidence
+    PHASE_PROOF=$engine_proof
+    hrun finalize "$STORE" /store ro "$PROJECTION" /input/projection ro "$RULES" /input/rules-ext ro "$CONFIG" /config ro
     pending_rc=$HRC
-    hrun verify-result
-    classification_exit "$WORK" "$TOKEN" "$pending_rc" || finish 2
+    PHASE_PROOF=$HELPER_PROOF
+    valid_digest "$PHASE_PROOF" || blocked_evidence
+    hrun verify-result "$CONFIG" /config ro
+    classification_exit "$WORK" "$TOKEN" "$pending_rc" || blocked_evidence
+    COMPLETION_PROOF="scan|$PHASE_PROOF"
     finish "$CLASSIFIED_RC"
 else
     # Online update explicitly separated; guard already checked the fixed store.
+    KEEP_UNKNOWN=1
     hrun lease "$CONFIG" /store rw
-    read_required "$WORK/trivy-pin.txt"; pin=$FILE_VALUE;dbpin=$DB_SOURCE;cache=$CONFIG/download-$TOKEN/cache
+    pin=$(control_inspect "$FACTORY" engine-pin trivy) || blocked_evidence
+    read_required "$WORK/trivy-pin.txt"; [ "$FILE_VALUE" = "$pin" ] || blocked_evidence
+    dbpin=$DB_SOURCE;cache=$CONFIG/download-$TOKEN/cache
     name=factory-db-$(printf %.32s "$TOKEN")
     append_intent "$name" || finish 3
     checked docker create --pull never --label "ai-factory.run=$TOKEN" --name "$name" --platform linux/amd64 --network bridge --read-only --cap-drop ALL --security-opt no-new-privileges --cpus 2 --memory 2g --memory-swap 2g --pids-limit 128 --user "$USER_SPEC" --tmpfs /tmp:rw,noexec,nosuid,size=1g --env HOME=/tmp --env TRIVY_DISABLE_TELEMETRY=true --log-driver local --log-opt max-size=1m --log-opt max-file=1 --log-opt compress=false --mount "type=bind,src=$cache,dst=/cache" --entrypoint trivy "$pin" fs --download-db-only --db-repository "$dbpin" --cache-dir /cache --disable-telemetry
-    read_required "$CONTROL_OUT"; cid=$FILE_VALUE;printf '%s\n' "$cid" > "$WORK/updater.cid" || finish 3
+    read_required "$CONTROL_OUT"; updater_id=$FILE_VALUE
+    valid_digest "$updater_id" || blocked_evidence
+    cid=$updater_id;printf '%s\n' "$cid" > "$WORK/updater.cid" || finish 3
     checked docker inspect "$cid";cp "$CONTROL_OUT" "$WORK/updater-inspect.json" || finish 3
-    checked docker image inspect "$pin";cp "$CONTROL_OUT" "$WORK/trivy-image.json" || finish 3
+    checked docker image inspect "$pin"
+    image_id=$(control_inspect "$FACTORY" target-image "$CONTROL_OUT" "$pin") || blocked_evidence
+    cp "$CONTROL_OUT" "$WORK/trivy-image.json" || finish 3
+    PHASE_PROOF="$updater_id@$image_id"
     hrun update-verify
-    read_required "$WORK/updater.cid"; cid=$FILE_VALUE
+    cid=$(control_inspect "$FACTORY" update-verify "$WORK") || blocked_evidence
+    [ "$cid" = "$updater_id" ] || blocked_evidence
     checked docker start "$cid";checked docker wait "$cid";checked docker inspect "$cid";cp "$CONTROL_OUT" "$WORK/updater-terminal.json" || finish 3
+    updater_code=$(control_inspect "$FACTORY" terminal "$WORK/updater-terminal.json" "$updater_id" "$TOKEN") || blocked_evidence
+    PHASE_PROOF="$updater_id:$updater_code"
     checked docker rm "$cid";printf 'CONFIRMED\n' > "$WORK/updater-removed" || finish 3
     if [ -n "${RULES-}" ]; then
         hrun publish "$CONFIG" /store rw "$RULES" /pin ro
     else
         hrun publish "$CONFIG" /store rw
     fi
-    # The release helper returns failure after releasing a confirmed failed or rejected download.
+    run_objects_absent || blocked_evidence
     hrun release "$CONFIG" /store rw
+    valid_digest "${HELPER_PROOF#*|}" || blocked_evidence
+    case "$HELPER_PROOF" in
+        failed\|*) KEEP_UNKNOWN=0; finish 3;;
+        update\|*) COMPLETION_PROOF=$HELPER_PROOF;;
+        *) blocked_evidence;;
+    esac
+    KEEP_UNKNOWN=0
     finish 0
 fi
