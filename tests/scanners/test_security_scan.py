@@ -335,18 +335,34 @@ class InputTests(Fixture):
 
     def test_inventory_refusal_and_owner_exclusions(self):
         self.snapshot(activate=True)
-        (self.project / 'tokenize.ts').write_text('const fixture = 1;\n')
+        token_files = {
+            'tokenize.ts': 'const fixture = 1;\n',
+            'add-token.middleware.ts': 'const fixture = 1;\n',
+        }
+        sensitive_files = {
+            'secrets.ts': 'const fixture = 1;\n',
+            'credentials.py': 'fixture = 1\n',
+            'private_key.js': 'const fixture = 1;\n',
+        }
+        for name, contents in {**token_files, **sensitive_files}.items():
+            (self.project / name).write_text(contents)
         (self.project / 'linked.py').symlink_to('a.py')
         self.commit()
         runner = self.scan_engine()
         self.assertEqual(self.scan(runner), 3)
-        self.assertIn('tokenize.ts', self.latest()['refusals'])
-        self.assertIn('linked.py', self.latest()['refusals'])
+        refusals = dict.fromkeys(sensitive_files, 'sensitive filename')
+        refusals['linked.py'] = 'unsupported file mode'
+        self.assertEqual(self.latest()['refusals'], refusals)
         runner.assert_not_called()
         control = self.project / '.ai-factory'
-        excludes = {'tokenize.ts': 'owner fixture approval', 'linked.py': 'owner fixture approval'}
+        excludes = dict.fromkeys(refusals, 'owner fixture approval')
         self.put(control / 'scan-exclude.json', {'schema': 1, 'paths': excludes})
-        self.assertEqual(self.scan(self.scan_engine()), 0)
+
+        def check_projection(work, projection):
+            for name, contents in token_files.items():
+                self.assertEqual((projection / name).read_text(), contents)
+
+        self.assertEqual(self.scan(self.scan_engine(after=check_projection)), 0)
         self.assertEqual(self.latest()['exclusions'], excludes)
         (control / 'scan-exclude.json').write_text('{"schema":1,"paths":{},"paths":{}}')
         self.assertEqual(self.scan(runner), 3)

@@ -35,7 +35,8 @@ OCI_MANIFEST = 'application/vnd.oci.image.manifest.v1+json'
 DIGEST = re.compile(r'sha256:[0-9a-f]{64}')
 LEGACY_PIN_FIELDS = {'digest', 'repositories', 'snapshot', 'UpdatedAt'}
 CONTENT_PIN_FIELDS = {'manifest_digest', 'layer_digest', 'config_digest', 'repositories', 'snapshot', 'UpdatedAt'}
-SENSITIVE = re.compile(r'(?i)(secret|credential|token|private[ _-]?key)')
+# Scan inputs are limited to source files and dependency metadata. Token-named middleware is common.
+SENSITIVE = re.compile(r'(?i)(secret|credential|private[ _-]?key)')
 CREDENTIAL = re.compile(rb'-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:ghp_|github_pat_|AKIA)[A-Za-z0-9]{16,}')
 SAFE_IMAGE_ENV = {'PATH', 'LANG', 'LC_ALL', 'SSL_CERT_FILE', 'SSL_CERT_DIR',
                   'PYTHONPATH', 'PYTHONUNBUFFERED', 'PYTHONDONTWRITEBYTECODE'}

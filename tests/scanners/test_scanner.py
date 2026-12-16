@@ -234,9 +234,21 @@ class Contracts(unittest.TestCase):
         with self.assertRaises(s.Blocked): s.source_files(self.config)
 
     def test_hidden_and_sensitive_files_block(self):
-        for name in ['.env', '../outside.js', 'secrets.js', 'node_modules/.cache/key.js']:
-            config = copy.deepcopy(self.config); config['files'][name] = 'a' * 64
-            with self.assertRaises(s.Blocked): s.source_files(config)
+        for names, reason in (
+            (('.env', '../outside.js', 'node_modules/.cache/key.js'), 'unsafe selected relative path'),
+            (('secrets.js', 'credentials.ts', 'private-key.py'), 'sensitive filename refused'),
+        ):
+            for name in names:
+                config = copy.deepcopy(self.config)
+                config['files'][name] = 'a' * 64
+                with self.subTest(name=name), self.assertRaisesRegex(s.Blocked, reason):
+                    s.source_files(config)
+
+        middleware = self.root / 'refresh-token.ts'
+        middleware.write_text('const fixture = 1;\n')
+        self.config['files'][middleware.name] = s.sha(middleware)
+        _, selected, _ = s.source_files(self.config)
+        self.assertIn(middleware.name, selected)
 
     def test_reports_overlap_and_existing_block(self):
         self.config['reports'] = str(self.root / 'reports')
