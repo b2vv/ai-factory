@@ -361,14 +361,17 @@
   ],
   "reuse_policy": "References only; no copied or translated upstream skill text. Future vendoring/adaptation requires explicit reviewed file selection and applicable license/notice handling; do not infer a permissive license for all skills.",
   "planned_rule_vendor": {
-    "source": "secscan semgrep-rules",
-    "pin": "17e31e11",
+    "source": "semgrep/semgrep-rules (owner label: secscan semgrep-rules)",
+    "upstream": "https://github.com/semgrep/semgrep-rules",
+    "pin": "17e31e11ebac99fb7dfe1cd288f7a32151b6f3f9",
     "destination": "SCANNER_HOME/rules/<full-commit>/",
-    "license": "LGPL-2.1 + Commons Clause",
+    "license": "Semgrep Rules License v1.0",
     "use_scope": "internal-use",
-    "status": "PLANNED_PRIVATE_ACQUISITION",
-    "evidence": "Source, abbreviated pin and terms supplied by owner for this contract; no source files inspected or copied in this step.",
-    "required_before_vendor": "Confirm the exact upstream URL and full commit with the owner, then review the JS/TS/Python selection, terms and notices. Bind the revision, file hashes and separate notice hashes in the scanner manifest and reference the selection digest here.",
-    "activation": "The packaged baseline is reviewed. C4c requires a reviewed external selection by manifest hash and keeps external bytes and notices in the private store."
+    "status": "SELECTION_REVIEWED_PRIVATE_ACQUISITION",
+    "evidence": "Upstream URL and full commit resolved read-only 2026-12-16 and confirmed by the owner; LICENSE at the commit is a pointer to Semgrep Rules License v1.0 (replaced LGPL-2.1 + Commons Clause on 2024-05-20); owner accepted v1.0 for internal use 2026-12-16.",
+    "selection": "542 rule YAML (javascript 173, typescript 32, python 337) with a top-level rules: list; LICENSE as notice",
+    "selection_digest_sha256": "0230598d4ee9f6bdc44f7b7b78168c556c6b75197774da65fb455d3562ce954b",
+    "required_before_vendor": "None remaining once the manifest rules block is applied; rule bytes stay in the private store.",
+    "activation": "Manifest rules block binds revision, file hashes and notice hash; scans require the sealed private selection."
   }
 }

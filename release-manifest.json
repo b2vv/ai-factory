@@ -620,7 +620,7 @@
     },
     {
       "path": "provenance/security-sources.json",
-      "sha256": "e33684b8fd8c416d4ba5ce51f67ec58306bfdd0b5f386d36dd148d9c919cbf3d",
+      "sha256": "b3a5468dacf6b14b802bb49a5c7fddfcd24511d89526820f5e513f10b8afaa60",
       "component": "core"
     },
     {
@@ -910,7 +910,7 @@
     },
     {
       "path": "runtime/scanners/README.md",
-      "sha256": "0e0b2f9363f5bacc625cedd2e11f1e13ef1ec5d12485d1e509bd52e45a8ee3af",
+      "sha256": "0f427aeba4493af8501e40142cec8250442c6d745ac009027b757d0ab863c43b",
       "component": "scanners"
     },
     {
@@ -920,7 +920,7 @@
     },
     {
       "path": "runtime/scanners/compose.yaml",
-      "sha256": "210286b2b0d37c8e5e117fae16ffe40fce1395e51ff3b6bc0f50ee74761b19fc",
+      "sha256": "1e36e0e20a2f506e7a8a02f617ee2843e53b714ec3870c07fcf9dcca89e40d93",
       "component": "scanners"
     },
     {
@@ -945,7 +945,7 @@
     },
     {
       "path": "runtime/scanners/manifest.json",
-      "sha256": "26a580aa7459091a5a114299554f1ba8d1c8cec7ba40b775bb3633e8b164d870",
+      "sha256": "7b4e9c8fece65be6b13e341a4e06e874ec596e120e53152a26fb4fd6490e03ed",
       "component": "scanners"
     },
     {
@@ -4900,12 +4900,12 @@
     },
     {
       "path": "tests/scanners/test_scanner.py",
-      "sha256": "fb4ee33cc004a69428a5e9a41c13857821072d165d08106b2869f05c2c64dbd8",
+      "sha256": "032de7250a4ffba40a6354bf40002e76b132283d32de9ce0b4ace95422e9b7a1",
       "component": "core"
     },
     {
       "path": "tests/scanners/test_security_scan.py",
-      "sha256": "b18431ea30af6518a08657f851e3e567930c68d4c59656a124f748f1c9124f2f",
+      "sha256": "7d78ff3c60271448d47091dd407bd2797f3949b3e2cd831c754c4fceaae96bc6",
       "component": "core"
     },
     {

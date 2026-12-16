@@ -17,6 +17,15 @@ import scanner as s
 import update_db as u
 
 
+class ShippedManifestTests(unittest.TestCase):
+    def test_shipped_rule_selection(self):
+        manifest = s.load_manifest()
+        external, notices = s.rule_selection(manifest)
+        self.assertEqual(len(external), 542)
+        self.assertEqual(len(notices), 1)
+        self.assertEqual(manifest['rules']['revision'], '17e31e11ebac99fb7dfe1cd288f7a32151b6f3f9')
+
+
 class Contracts(unittest.TestCase):
     def test_terminal_inspect_requires_full_container_id(self):
         state = {'Status': 'exited', 'Running': False, 'Paused': False, 'Restarting': False,
@@ -39,6 +48,11 @@ class Contracts(unittest.TestCase):
                      'devDependencies': {'dev-synthetic': '1.0.0'}})
         (self.root / 'yarn.lock').write_text('# yarn lockfile v1\n\nprod-synthetic@1.0.0:\n  version "1.0.0"\n\ndev-synthetic@1.0.0:\n  version "1.0.0"\n')
         self.m = s.read_json(self.here / 'manifest.json')
+        rules = self.m['rules']
+        self.m['rules'] = {
+            'review': rules['review'],
+            'files': {'baseline.yaml': rules['files']['baseline.yaml']},
+        }
         for name, e in self.m['engines'].items():
             # Test-only fake pins; never published in the runtime manifest.
             e.update(image='test.invalid/' + name + '@sha256:' + 'a' * 64,
@@ -126,6 +140,10 @@ class Contracts(unittest.TestCase):
         self.assertNotIn('--error', service['command'])
         self.assertNotIn('--pro', service['command'])
         self.assertEqual(service['command'][service['command'].index('--config') + 1], '/rules')
+
+    def test_semgrepignore_files_disabled_for_selected_targets(self):
+        service = s.render(self.m, self.root, self.here / 'rules', self.snap, self.base)['services']['semgrep']
+        self.assertIn('--x-ignore-semgrepignore-files', service['command'])
 
     def test_actual_ce_argv_drift_rejected(self):
         service = s.render(self.m, self.root, self.here / 'rules', self.snap, self.base)['services']['semgrep']

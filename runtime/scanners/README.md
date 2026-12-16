@@ -80,8 +80,9 @@ inspection against the configured socket.
 
 The reviewed manifest's `rules.files` keeps `baseline.yaml` and selects external YAML under
 `semgrep-rules/`, with that prefix removed for lookup in `SCANNER_HOME/rules/<full-commit>/` and kept in
-staging. The rules limit stays 2,000 files. The shipped baseline-only manifest causes a scan to return BLOCKED
-with “external rules not acquired.” External bytes and notices remain outside the public repository and release.
+staging. The rules limit stays 2,000 files. The shipped manifest selects the reviewed external rules. A scan
+returns BLOCKED until `rules-fetch --verify` seals that selection in the private store. External bytes and
+notices remain outside the public repository and release.
 
 After resolving the upstream URL and full commit, record them under `rules_acquisition` as `url` and `revision`.
 The command displays the pair and requires the same pair under `owner_confirmed` before fetching.

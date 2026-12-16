@@ -53,6 +53,18 @@ def manifest_digest_for(digest):
     return 'sha256:' + hashlib.sha256(registry_bytes(digest)).hexdigest()
 
 
+def baseline_manifest():
+    manifest = s.load_manifest()
+    rules = manifest['rules']
+    return {
+        **manifest,
+        'rules': {
+            'review': rules['review'],
+            'files': {'baseline.yaml': rules['files']['baseline.yaml']},
+        },
+    }
+
+
 class Fixture(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -80,7 +92,7 @@ class Fixture(unittest.TestCase):
         self.put(self.project / 'package.json', {'devDependencies': {'example': '1'}})
         (self.project / 'yarn.lock').write_text('# fixture lock\n')
         self.commit()
-        self.manifest = s.load_manifest()
+        self.manifest = baseline_manifest()
         self.manifest['rules'].update(revision=REVISION, upstream=UPSTREAM, terms='Synthetic fixture',
                                       notices={'NOTICE': self.hash(b'fixture notice')})
         self.manifest['rules']['files']['semgrep-rules/fixture.yaml'] = self.hash(RULE)
@@ -670,7 +682,7 @@ class RuleAndGuardTests(Fixture):
                 self.commit()
                 self.assertEqual(self.scan(self.scan_engine(stage=True, evaluate=evaluate)), expected)
                 self.assertEqual(self.latest()['code'], expected)
-        self.manifest = s.load_manifest()
+        self.manifest = baseline_manifest()
         log = io.BytesIO()
         write = os.write
 
@@ -2319,10 +2331,21 @@ raise SystemExit(scanner.main())
     def test_closed_stderr_preserves_pending_rules_result(self):
         env = {name: value for name, value in os.environ.items() if name not in r.CHANNEL}
         scans = self.project / '.ai-factory/scans'
+        manifest_path = self.root / 'baseline-manifest.json'
+        self.put(manifest_path, baseline_manifest())
+        driver = '''
+from functools import partial
+from pathlib import Path
+import sys
+sys.path.insert(0, sys.argv.pop(1))
+import security_scan as scanner
+scanner.s.load_manifest = partial(scanner.s.load_manifest, Path(sys.argv.pop(1)))
+raise SystemExit(scanner.main())
+'''
         for index, unbuffered in enumerate((False, True), start=1):
             with self.subTest(unbuffered=unbuffered):
-                self.scanner_cli(['scan', '--project', str(self.project)], 3, env=env,
-                                 broken_stream='stderr', unbuffered=unbuffered)
+                self.scanner_cli([str(manifest_path), 'scan', '--project', str(self.project)], 3,
+                                 env=env, driver=driver, broken_stream='stderr', unbuffered=unbuffered)
                 results = list(scans.glob('*/result.json'))
                 self.assertEqual(len(results), index)
                 for path in results:
