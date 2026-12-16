@@ -94,6 +94,9 @@ If the primary record is missing, stale, conflicting or unwritable, report the g
 withhold the offer until the record is reconciled and saved. Use the same primary record
 for recovery.
 
+- **Open questions (when present).** In this block use proposed idea, decision needed, asked (reference), owner deferred (owner source and revisit condition), or settled (source). An unasked owner call is due in the same reply when decisive for the next move, otherwise by the next checkpoint: ask the first due unasked call as one question with options, cost and a recommendation, and show the rest. Preserve the evidence for each state, avoid repeating asked questions or reopening a genuine pause, and continue unrelated work.
+- **Dashboard publication (stages of an enrolled primary task).** For an enrolled primary task, follow [dashboard status](../docs/dashboard-status.md) and record published only after `kit.py project status --apply` and, with a task index, `kit.py project queue --apply` each return APPLIED, excluding transition-only and validation-only results. On failure record refused with the refusal reason; on partial failure record the successful part in the same outcome. Publish fresh results for each stage even at the same HEAD, including an empty queue for a task index with no open tasks; if an own commit is due, record pending own commit and resolve it after the commit.
+
 A reset is optional and initiated by the owner. On a multi-stage task, consider an offer
 when the host reports compaction or summarization, or when a long task reaches a stage
 boundary with substantial work in the next stage. The stage trigger applies without a host
@@ -145,6 +148,8 @@ At startup and after compaction/resume, first read the explicit primary task rec
 
 Keep a short block in that same record (not a new tracker): `task/stage + snapshot/package ID; review_mode; writer; reviewer; contact mechanism + delivery owner + authorization source; action ID + next action + owner; transfer state + evidence pointer; required final verdict + evidence pointer; blocker/next check`. Use an already working contact route/address, not an arbitrary similar name. For independent_subagent the reference stays pending until authorized launch; afterward retain the real reference and reuse the same reviewer. Do not store tokens or credentials.
 
+**Repeat work.** In the next-action block record the failed check, new evidence, whether this is a partial retry or completed fix round, and any owner decision reference. One justified bounded retry of partial work uses no completed round; journal the stall and escalate after two cycles without progress. After one automatic completed round, take any remaining findings to the owner.
+
 After each stage, update the block and perform only the applicable next action already authorized by the current scope. Small/full and local gates determine applicability; do not invoke all skills or the entire pipeline. If the action depends on another executor or permission, record the wait/blocker instead of pretending completion.
 
 | State | Next applicable action |
@@ -155,6 +160,7 @@ After each stage, update the block and perform only the applicable next action a
 | `sent` | Preserve the actual transport result; await ACK/response, do not resend because of compaction |
 | `acknowledged` | The reviewer confirmed the specific package; await verdict, ACK is not PASS |
 | `verdict_received` | Verify reviewer, package/snapshot, scope, findings and required evidence. Changes needed → [fix round](#fix-round). Valid final verdict → next local stage. |
+| QA and landing | Where applicable, record the candidate/base, reviewed staged scope, hook effects and integrated/live evidence or hold the applicable gate before commit. At landing recheck the actual tip, parent and affected evidence against the staged bytes; after merge inspect incoming ADR number conflicts. |
 | Delivery unknown, held/refused, no response or stale evidence | WAITING/BLOCKED with reason and next check/owner; do not treat timeout as PASS or duplicate delivery |
 
 `sent` requires an actual sending result; `acknowledged` requires the assigned reviewer's response to this exact package. An author-written result file, the words DONE/PASS or a successful hook do not replace an independent verdict. A complete valid reviewer response may both confirm receipt and contain the verdict — no separate ACK ping is needed. For manual transfer, owner confirmation is evidence of send, not reviewer ACK or verdict.

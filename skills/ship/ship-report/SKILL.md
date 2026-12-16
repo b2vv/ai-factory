@@ -16,7 +16,7 @@ that will diverge. If it matched the plan, say that in one line and move on.
 ## Home
 
 `plan.md` already lives in the repository's artifacts home (`.claude/standards.md` → `## Artifacts`, the manifest section heading).
-Put the report **there too**, beside the plan, and duplicate it as a Report note in Obsidian if the channel is live.
+Put the report **there too**, beside the plan, and apply the [synchronization step](../../../ai-factory/onboarding.md#obsidian-verification-and-agreed-synchronization) before copying it as an Obsidian Report note. Resolve the target, current authority and local source rules, and record the pending fallback or verified result.
 
 **One report per feature.** Append Post-deploy to this same file (`post-deploy-check`),
 not a new one — otherwise the feature's history scatters across files nobody reconnects.

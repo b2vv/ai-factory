@@ -57,6 +57,8 @@ Before changes, inspect the [documentation hygiene matrix](documentation-hygiene
 
 This matrix helps justify the set but does not cancel explicit local required gates. For each: requirement source → impact → command/scenario and side effects → verdict/evidence. Reducing a required gate stays BLOCKED until a specific owner decision; the proposal must name the saving and lost protection.
 
+**Heavy checks.** Before selecting a heavy command, inspect its prerequisites and record the evidence level, transitive effects, authority and exclusive slot in the check selection. Missing authority or slot leaves that command BLOCKED; a safe subset can establish its own evidence level while the full required gate remains open.
+
 | Impact | Appropriate checks | What must not be assumed |
 |---|---|---|
 | Docs/process/helper | Links, contract consistency, fixture/negative tests for the helper, independent docs/behavior forward-review | Docs are automatically risk-free; fixtures prove a real host |

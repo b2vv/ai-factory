@@ -87,6 +87,7 @@ offline even when the local comparison succeeds. Use local Git only for this rea
 the result to the landing owner and follow the project's landing rules. Fetching or updating the
 branch takes separate authorization and happens outside this check. After an authorized update,
 repeat the comparison, required tests and any affected evidence checks.
+At both comparisons apply the [QA and landing row](review-handoff.md#pending-next-action).
 """
 INDEPENDENT_REVIEW = """
 The independent reviewer checks code, gates, documentation integrity and the drafts together. A

@@ -61,6 +61,8 @@ A move that unblocks nothing and is expensive to undo is a candidate for “not 
 Product choices are **not** agent moves. List each separately as:
 question · options · cost of each · **recommendation with a reason**.
 
+Apply the [open-question rule](../../../ai-factory/task-continuation.md#checkpoint-and-reset-offer) from the primary task record when presenting these choices.
+
 The agent recommends; the person chooses. Disguising a choice as a task is making a decision silently.
 
 

@@ -26,6 +26,10 @@ Every subagent here (exploration, implementer, merger) appends to its own workin
 
 2. (optional) Use an **exploration subagent** to conduct any exploration required by the tickets - relevant codebase files or external documentation. Ensure the exploration subagent can save files - it should save its markdown notes in a directory outside the repo, accessible by all future subagents. This lets **implementer subagents** focus on implementation rather than exploration.
 
+**Branch decision.** Before steps 3–9, record explicit isolation authority and owned cleanup scope to use the isolated path, limiting cleanup to owned worktrees and preserving foreign work. Otherwise, where the existing branch and permissions allow it, use the main-repository task branch in place of the integration branch:
+   - Use one writer at a time, taking ready tickets in order, following blocking edges; the first ticket commit replaces the first merge for the draft PR where applicable.
+   - Skip worktree creation, branch merges and cleanup; retain the common coder brief in step 4, TDD, review, fixes and close steps.
+
 3. Create the integration branch. If the issue tracker closes work through PRs, or the user asks for one, open a draft PR after the first merge in step 5 (a branch with no commits ahead of main can't open one), marked as closing the spec and tickets.
 
 4. Use **implementer subagents** to implement each ticket, each in its own worktree on its own branch. Each implementer subagent:

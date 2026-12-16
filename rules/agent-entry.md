@@ -61,6 +61,12 @@ for route selection, owner fallback policy and **UNBOUND**. Include an UNBOUND r
 in the brief and record the actual model and effort when known. For a trivial one-step
 agent, apply the binding and skip the task-record entry.
 
+### 1.2 Match added work to READY scope
+
+Before starting or assigning added work, including research producing an extra deliverable, check the current READY scope and link its checkpoint in briefs.
+Bounded pricing and typo-only fixes stay free, unrelated work continues, and unapproved additions remain proposals.
+Before expanding, revise the plan or open a linked subtask and re-critique the affected scope.
+
 ### 2. A silent agent is not a clean agent
 
 `null`, an empty response, or a crash **do not mean “no findings”**. That is an agent that did not

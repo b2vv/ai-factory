@@ -81,7 +81,7 @@ Read [base.md](base.md) once.
 LAUNCH_FIXTURE = (
     'For every coder brief (initial, ticket, fix round or retry on any host), the '
     'dispatcher supplies the resolved managed-kit path to [prompts/coder.md](../prompts/coder.md), '
-    'version 1, requires the coder to read it, and names where to return its R1–R10 '
+    'version 2, requires the coder to read it, and names where to return its R1–R10 '
     "result block. Put the complete block from the current delta in the reviewer's "
     'package. Return a missing or incomplete block to the writer before completion.'
 )
@@ -173,7 +173,7 @@ def validate_structure(root, documents):
     prompt_file = root / PROMPT
     prompt = prompt_file.read_text() if prompt_file.is_file() else ''
     items = RULE_ROW.findall(prompt)
-    if (not re.search(r'^version 1$', prompt, re.M) or [rule for rule, _ in items] != IDS
+    if (not re.search(r'^version 2$', prompt, re.M) or [rule for rule, _ in items] != IDS
             or any(not item.strip() for _, item in items)
             or not all(term in ' '.join(prompt.split()) for term in
                        ('Return a result block labelled **Base rules:** with one entry for each of R1–R10 in order',
@@ -334,7 +334,7 @@ class StructuralNegativeTests(unittest.TestCase):
         for name in {PROMPT, MODELS, *(name for name, _, _ in ROUTES)}:
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             (self.root / name).touch()
-        (self.root / PROMPT).write_text('version 1\n\n' + ''.join(f'- {rule}: Inspect it.\n' for rule in IDS)
+        (self.root / PROMPT).write_text('version 2\n\n' + ''.join(f'- {rule}: Inspect it.\n' for rule in IDS)
             + '\nReturn a result block labelled **Base rules:** with one entry for each of R1–R10 in order.\n'
               'Use `done`, `N/A — reason` or `NOT_TESTED — reason` when a check was unavailable. '
               'A self-report is not verification.\n')
@@ -477,7 +477,7 @@ class StructuralNegativeTests(unittest.TestCase):
                                  'base-rules'], validate(self.root))
 
     def test_prompt_version_order_and_report_contract(self):
-        for old, new in (('version 1', 'version 2'), ('- R3: Inspect it.', '- R5: Inspect it.'),
+        for old, new in (('version 2', 'version 1'), ('- R3: Inspect it.', '- R5: Inspect it.'),
                          ('result block', 'report'), ('NOT_TESTED — reason', 'unchecked')):
             with self.subTest(old=old):
                 self.assert_mutation(PROMPT, old, new, ['coder-prompt'])
@@ -491,7 +491,7 @@ class StructuralNegativeTests(unittest.TestCase):
             with self.subTest(clause=clause):
                 self.assert_mutation(MODELS, clause, '', ['coder-launch'])
         historical = ('The old coder brief asked the writer to read '
-                      '[prompts/coder.md](../prompts/coder.md) version 1 and return a result block.')
+                      '[prompts/coder.md](../prompts/coder.md) version 2 and return a result block.')
         launch_tail = (
             'and names where to return its R1–R10 result block. '
             f'{DELIVERY_SENTENCE} Return a missing or incomplete block to the writer before completion.'
@@ -505,7 +505,7 @@ class StructuralNegativeTests(unittest.TestCase):
              f'and quotes the retired rule “{historical_tail}”', ['coder-launch']),
             ('parenthesized historical tail', MODELS, launch_tail,
              f'(Formerly: {historical_tail})', ['coder-launch']),
-            ('wrong version', MODELS, 'version 1', 'version 2', ['coder-launch']),
+            ('wrong version', MODELS, 'version 2', 'version 1', ['coder-launch']),
             ('wrong path', MODELS, '../prompts/coder.md', 'coder.md', ['coder-launch']),
             ('reflow', MODELS, 'result block', 'result\nblock', []),
             ('per-ID return', PROMPT, ' with one entry for each of R1–R10 in order', '', ['coder-prompt']),

@@ -47,6 +47,9 @@ If the primary record is missing, stale, conflicting or unwritable, report the g
 withhold the offer until the record is reconciled and saved. Use the same primary record
 for recovery.
 
+- **Open questions (when present).** In this block use proposed idea, decision needed, asked (reference), owner deferred (owner source and revisit condition), or settled (source). An unasked owner call is due in the same reply when decisive for the next move, otherwise by the next checkpoint: ask the first due unasked call as one question with options, cost and a recommendation, and show the rest. Preserve the evidence for each state, avoid repeating asked questions or reopening a genuine pause, and continue unrelated work.
+- **Dashboard publication (stages of an enrolled primary task).** For an enrolled primary task, follow [dashboard status](../docs/dashboard-status.md) and record published only after `kit.py project status --apply` and, with a task index, `kit.py project queue --apply` each return APPLIED, excluding transition-only and validation-only results. On failure record refused with the refusal reason; on partial failure record the successful part in the same outcome. Publish fresh results for each stage even at the same HEAD, including an empty queue for a task index with no open tasks; if an own commit is due, record pending own commit and resolve it after the commit.
+
 A reset is optional and initiated by the owner. On a multi-stage task, consider an offer
 when the host reports compaction or summarization, or when a long task reaches a stage
 boundary with substantial work in the next stage. The stage trigger applies without a host

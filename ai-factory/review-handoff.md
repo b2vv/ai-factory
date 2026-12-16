@@ -21,6 +21,7 @@ Minimal self-contained package in the existing evidence location:
 - the pinned request section and its revision plus the agreed promise × route table, linked from the existing acceptance package; carry over acceptance IDs and evidence references;
 - evidence: command/scenario, exit code, PASS/FAIL/BLOCKED/NOT_TESTED/N/A, scope/revision, raw artifact/hash, limitation; an unrun check does not become PASS;
 - constraints, non-goals, permissions, resource limits, unresolved decisions, next owner.
+- For direct packets, link the current codify result, including an evidenced no-candidate result, or record the missing applicable step and return to [codify](workflow.md#integrating-adr-checks-into-subsequent-tasks) before final approval. Reuse an existing scan and hold unresolved drafts for owner decision before commit.
 
 Do not copy .env/credentials/config secrets, transcripts or complete irrelevant logs. If a source cannot be handed over safely, name the missing evidence and BLOCKED dependent gate. Use explicit paths for external shared documentation; code scope does not expand automatically.
 
@@ -39,6 +40,8 @@ At startup and after compaction/resume, first read the explicit primary task rec
 
 Keep a short block in that same record (not a new tracker): `task/stage + snapshot/package ID; review_mode; writer; reviewer; contact mechanism + delivery owner + authorization source; action ID + next action + owner; transfer state + evidence pointer; required final verdict + evidence pointer; blocker/next check`. Use an already working contact route/address, not an arbitrary similar name. For independent_subagent the reference stays pending until authorized launch; afterward retain the real reference and reuse the same reviewer. Do not store tokens or credentials.
 
+**Repeat work.** In the next-action block record the failed check, new evidence, whether this is a partial retry or completed fix round, and any owner decision reference. One justified bounded retry of partial work uses no completed round; journal the stall and escalate after two cycles without progress. After one automatic completed round, take any remaining findings to the owner.
+
 After each stage, update the block and perform only the applicable next action already authorized by the current scope. Small/full and local gates determine applicability; do not invoke all skills or the entire pipeline. If the action depends on another executor or permission, record the wait/blocker instead of pretending completion.
 
 | State | Next applicable action |
@@ -49,6 +52,7 @@ After each stage, update the block and perform only the applicable next action a
 | `sent` | Preserve the actual transport result; await ACK/response, do not resend because of compaction |
 | `acknowledged` | The reviewer confirmed the specific package; await verdict, ACK is not PASS |
 | `verdict_received` | Verify reviewer, package/snapshot, scope, findings and required evidence. Changes needed → [fix round](#fix-round). Valid final verdict → next local stage. |
+| QA and landing | Where applicable, record the candidate/base, reviewed staged scope, hook effects and integrated/live evidence or hold the applicable gate before commit. At landing recheck the actual tip, parent and affected evidence against the staged bytes; after merge inspect incoming ADR number conflicts. |
 | Delivery unknown, held/refused, no response or stale evidence | WAITING/BLOCKED with reason and next check/owner; do not treat timeout as PASS or duplicate delivery |
 
 `sent` requires an actual sending result; `acknowledged` requires the assigned reviewer's response to this exact package. An author-written result file, the words DONE/PASS or a successful hook do not replace an independent verdict. A complete valid reviewer response may both confirm receipt and contain the verdict — no separate ACK ping is needed. For manual transfer, owner confirmation is evidence of send, not reviewer ACK or verdict.
@@ -115,7 +119,7 @@ base/language finding.
 | Plan adherence | Acceptance, selected design slice, scope and justified deviations; a journaled deviation is not automatically valid or invalid. |
 | Rule compliance | Applicable repository rules and contracts, including accepted ADR constraints; cite the rule behind a violation. |
 | ADR material | The two decision checks below, with candidates, dispositions and owner where required. |
-| Doc integrity | Affected references, contracts and factual ADR text remain accurate after renames/removals; inspect affected existing docs, not only added docs. |
+| Doc integrity | Affected references, contracts and factual ADR text remain accurate after renames/removals; inspect affected existing docs, not only added docs. For changed [anti-pattern references](reference-anti-patterns.md#the-4-field-template), check all four fields, accessibility labels where relevant, and a real reading path in a skill. |
 | Prose budget | One authoritative home for durable reasoning; point instead of repeating. Keep process history in the task record, not production documentation. |
 | Test value | Changed tests discriminate required behavior, use valid oracles and justified seams, and add coverage rather than redundant assertions. Apply existing behavior-coverage requirements. |
 | Lean implementation | Reuse existing seams when appropriate; identify unnecessary duplication or speculative abstraction with concrete impact, not an automatic refactor mandate. Use existing pattern-review applicability. |

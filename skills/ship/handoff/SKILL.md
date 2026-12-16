@@ -15,6 +15,7 @@ Write a handoff so a fresh agent can resume this work cold, from the exact stop 
 - **No task record.** Write one file under `.scratch/handoff/` at the project root. If there is no project root,
   use the OS temporary directory (`$TMPDIR`, else `/tmp` on POSIX, `%TEMP%` on Windows) and tell the user to assume
   the fallback file does not survive a reboot.
+- **Native handoff (when requested):** Follow the [native resume contract](../../../docs/managed-native-handoff.md#public-checkpoint-and-exact-resume) and record the selected registered profile and store with the exact snapshot-bound ID. An absent or mismatched profile or missing or mismatched ID stays on file handoff; never retarget automatically.
 - **A handoff for the same work already exists:** update it in place. Keep what is still true; replace what changed.
 
 ## What it holds
@@ -28,7 +29,7 @@ Each item is a few lines. Name files, commands, branches and identifiers; never 
 4. **Stop point**: the last finished unit, precise enough to find it.
 5. **Next action**: exactly one, imperative, with its owner, and whether it needs the user's confirmation before it
    runs.
-6. **Open questions and blockers**, or `none`.
+6. **Open questions and blockers**, or `none`. Apply the [open-question rule](../../../ai-factory/task-continuation.md#checkpoint-and-reset-offer) here, including in the scratch fallback, preserving any existing state and evidence.
 7. **Read first**: the files to open and commands to run, in order, before acting.
 8. **Suggested skills**: which skills the next agent should call the Skill tool for.
 

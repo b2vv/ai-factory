@@ -31,6 +31,8 @@ host, model and effort when confirmed. The [preflight schema](../docs/onboarding
 validates supplied declarations. Runtime confirmation requires evidence from the host.
 The command makes no model API calls.
 
+For reviewers, record dated host evidence, clean context, the scoped packet and the gate before dispatch. If isolation fails, preserve the evidence and reopen that gate with a clean reviewer.
+
 ### Global setup
 
 Use the absolute path of the managed kit as `<kit>`.
@@ -100,9 +102,11 @@ policy. Launching is the job of the dispatching executor.
 
 For every coder brief (initial, ticket, fix round or retry on any host), the
 dispatcher supplies the resolved managed-kit path to [prompts/coder.md](../prompts/coder.md),
-version 1, requires the coder to read it, and names where to return its R1–R10
+version 2, requires the coder to read it, and names where to return its R1–R10
 result block. Put the complete block from the current delta in the reviewer's
 package. Return a missing or incomplete block to the writer before completion.
+
+For an implementer wave, link the ledger's [status protocol](../rules/subagent-orchestration-ledger.md#2-implementer-status-protocol-4-codes--controller-response) and [brief-file handoff](../rules/subagent-orchestration-ledger.md#3-brief-file-handoff-artifacts-as-files-not-inline-text), name the bounded result path, and require DONE, DONE_WITH_CONCERNS, NEEDS_CONTEXT or BLOCKED. The controller reads the bounded result instead of the transcript and records the controller disposition, supplying input for NEEDS_CONTEXT and assessing BLOCKED before any retry; reviewers retain their own verdict format.
 
 `show` reports each candidate's validation status in assignment order and the
 first candidate's status at role level. Missing or corrupt state, a routing file
