@@ -58,6 +58,31 @@ elif mode == "helper":
     obj = verify_container(read_inspect(path), service, image_id, path_identity=str,
                            route="helper", cid=cid, name=name, owner=token, log=True)
     print(obj["Id"])
+elif mode in ("registry-pin", "registry-image", "registry-created", "registry-terminal", "registry-digest"):
+    from scanner import CRANE_PLATFORM, MANIFEST_BYTES, registry_reader, registry_service
+    if mode == "registry-digest":
+        from hashlib import sha256
+        path, = args
+        raw = bounded_bytes(path, MANIFEST_BYTES)
+        print(sha256(raw).hexdigest())
+    elif mode == "registry-terminal":
+        path, cid, name, owner = args
+        print(inspect_terminal(read_inspect(path), cid, name=name, owner=owner))
+    else:
+        manifest = load_manifest()
+        pin = registry_reader(manifest)
+        if mode == "registry-pin":
+            print(pin)
+        elif mode == "registry-image":
+            path, = args
+            obj = read_inspect(path)
+            image_id = image_inspect(obj, pin, CRANE_PLATFORM)
+            need(obj["RepoDigests"] == [pin], "registry reader RepoDigests drift")
+            print(image_id)
+        else:
+            path, reference, cid, name, owner, image_id, user = args
+            verify_container(read_inspect(path), registry_service(manifest, reference, user),
+                             image_id, route="registry", cid=cid, name=name, owner=owner, log=True)
 elif mode == "compose":
     from container_helper import compose_document
     path, work, config, token = args
@@ -157,7 +182,7 @@ control_init() {
     : > "$CONTROL_WORK/container-intents" || return 2
     printf '%s\n' UNKNOWN > "$CONTROL_WORK/cleanup-state" || return 2
     trap 'CONTROL_EXPIRED=1; control_shutdown; printf "%s\n" 2 > "$CONTROL_WORK/entrypoint.exit"; exit 2' INT TERM HUP
-    control_start_timer 600 || return 2
+    control_start_timer "${CONTROL_SECONDS:-600}" || return 2
     CONTROL_TIMER=$CONTROL_NEW_TIMER
 }
 

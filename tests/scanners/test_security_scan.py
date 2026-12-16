@@ -1,10 +1,8 @@
 """Offline C4c contracts with temporary Git, registry and container seams."""
 from contextlib import ExitStack, redirect_stderr, redirect_stdout
 import datetime as dt
-from email.message import Message
 import errno
 import hashlib
-import http.client
 import io
 import runpy
 import json
@@ -28,6 +26,7 @@ import container_helper as h
 
 DIGEST = 'sha256:' + 'a' * 64
 CHANGED_DIGEST = 'sha256:' + 'c' * 64
+CONFIG_DIGEST = 'sha256:' + 'd' * 64
 REVISION = '1' * 40
 TOKEN = '2' * 64
 RUN = '20261214T000000000000Z-0123456789abcdef'
@@ -36,6 +35,22 @@ ENGINE_STATE = {'Status': 'exited', 'Paused': False, 'Restarting': False, 'Runni
                 'Error': '', 'ExitCode': 0}
 RULE = b'rules: [{id: fixture-external-only, languages: [python], message: fixture, severity: WARNING, pattern: fixture_marker(...)}]\n'
 PRIVATE_REPORT = 'SYNTHETIC_PRIVATE_REPORT_975a1ce'
+
+
+def registry_object(digest=DIGEST, *, config=CONFIG_DIGEST, created='fixture-created'):
+    return {'schemaVersion': 2, 'mediaType': 'application/vnd.oci.image.manifest.v1+json',
+            'config': {'mediaType': 'application/vnd.oci.image.config.v1+json', 'digest': config, 'size': 2},
+            'layers': [{'mediaType': 'application/vnd.oci.image.layer.v1.tar+gzip', 'digest': digest,
+                        'size': 10, 'annotations': {'org.opencontainers.image.title': 'db.tar.gz'}}],
+            'annotations': {'org.opencontainers.image.created': created}}
+
+
+def registry_bytes(digest=DIGEST, **fields):
+    return r.encode(registry_object(digest, **fields))
+
+
+def manifest_digest_for(digest):
+    return 'sha256:' + hashlib.sha256(registry_bytes(digest)).hexdigest()
 
 
 class Fixture(unittest.TestCase):
@@ -134,7 +149,7 @@ class Fixture(unittest.TestCase):
         self.assertEqual(self.git('status', '--porcelain', '-uall', project=directory), b'')
         self.assertEqual(self.git('status', '--porcelain', '-uall'), b'')
 
-    def snapshot(self, age=1, size=300, fill=b'x', digest=DIGEST, activate=False, updated=None):
+    def snapshot(self, age=1, size=300, fill=b'x', digest=DIGEST, activate=False, updated=None, legacy=False):
         updated = updated or (self.now - dt.timedelta(hours=age)).isoformat()
         data = {'db/trivy.db': fill * size, 'db/metadata.json': r.encode({
             'Version': 2, 'UpdatedAt': updated, 'NextUpdate': '2000-01-01T00:00:00Z',
@@ -142,18 +157,24 @@ class Fixture(unittest.TestCase):
         files = {path: self.hash(value) for path, value in data.items()}
         snapshot = self.hash(json.dumps(files, sort_keys=True).encode())
         target = self.store / snapshot
+        repository = s.DB_REPOSITORIES[0] if legacy else s.DB_DOWNLOAD_REPOSITORY
+        manifest_digest = digest if legacy else manifest_digest_for(digest)
         if not target.exists():
             (target / 'db').mkdir(parents=True)
             for path, value in data.items():
                 (target / path).write_bytes(value)
             self.put(target / 'snapshot.json', {
                 'schema_version': 1, 'engine_image': self.manifest['engines']['trivy']['image'],
-                'db_source': s.DB_REPOSITORIES[0] + '@' + digest, 'files': files,
+                'db_source': repository + '@' + manifest_digest, 'files': files,
             })
             for path in target.rglob('*'):
                 path.chmod(0o555 if path.is_dir() else 0o444)
             target.chmod(0o555)
-        pin = dict(digest=digest, repositories=list(s.DB_REPOSITORIES), snapshot=snapshot, UpdatedAt=updated)
+        pin = dict(repositories=list(s.DB_REPOSITORIES), snapshot=snapshot, UpdatedAt=updated)
+        if legacy:
+            pin['digest'] = digest
+        else:
+            pin.update(manifest_digest=manifest_digest, layer_digest=digest, config_digest=CONFIG_DIGEST)
         if activate:
             self.put(self.private_home / 'db-pin.json', pin)
         return pin
@@ -231,7 +252,7 @@ class Fixture(unittest.TestCase):
         return s.read_json(paths[-1] / 'result.json')
 
     def refresh(self, candidate, *, registry=None, runner=None):
-        registry = registry or Mock(return_value=candidate['digest'])
+        registry = registry or Mock(return_value=registry_bytes(candidate['layer_digest']))
         runner = runner or self.update_engine(candidate)
         with ExitStack() as stack:
             private = r.Private(stack, self.private_home)
@@ -971,109 +992,6 @@ raise SystemExit(security_scan.main(sys.argv[4:]))
                     log.unlink()
 
 
-class RegistryTests(unittest.TestCase):
-    @staticmethod
-    def response(payload, media_type=None, status=200):
-        blob = r.encode(payload)
-        response = io.BytesIO(blob)
-        response.status = status
-        response.headers = Message()
-        response.headers['Docker-Content-Digest'] = 'sha256:' + hashlib.sha256(blob).hexdigest()
-        if media_type is not None:
-            response.headers['Content-Type'] = media_type
-        return response
-
-    def manifest_response(self, status=200):
-        descriptor = {'mediaType': 'application/octet-stream', 'digest': DIGEST, 'size': 10}
-        return self.response({'schemaVersion': 2, 'config': descriptor, 'layers': [descriptor]},
-                             r.MANIFEST_TYPES[0] + '; charset=utf-8', status)
-
-    @staticmethod
-    def challenge(*values):
-        fields = Message()
-        for value in values:
-            fields['WWW-Authenticate'] = value
-        return r.urllib.error.HTTPError('https://example.invalid', 401, 'fixture', fields, io.BytesIO())
-
-    def resolve(self, repo, *responses):
-        opener = Mock()
-        opener.open.side_effect = responses
-        with patch.object(r.urllib.request, 'build_opener', return_value=opener):
-            digest = r.registry_digest(repo, '2')
-        return digest, [call.args[0] for call in opener.open.call_args_list]
-
-    def test_anonymous_manifest_200(self):
-        response = self.manifest_response()
-        digest, requests = self.resolve(s.DB_REPOSITORIES[0], response)
-        self.assertEqual(digest, response.headers['Docker-Content-Digest'])
-        self.assertEqual([request.full_url for request in requests],
-                         ['https://mirror.gcr.io/v2/aquasec/trivy-db/manifests/2'])
-        self.assertNotIn('Authorization', requests[0].headers)
-
-    def test_bearer_uses_reviewed_endpoint_service_and_pull_scope(self):
-        cases = (
-            (s.DB_REPOSITORIES[1], ('Bearer realm="https://ghcr.io/token",service="ghcr.io",'
-                                    'scope="repository:aquasecurity/trivy-db:pull"',)),
-            (s.DB_REPOSITORIES[0], ('Basic realm="old, \\"quoted\\""',
-                                    'bEaReR ReAlM = "https://mirror.gcr.io/token" , '
-                                    'SeRvIcE	=	mirror.gcr.io, Scope = "repository:aquasec/trivy-db:pull" , '
-                                    'Basic realm="another"')))
-        for repo, challenges in cases:
-            with self.subTest(repo=repo):
-                response = self.manifest_response()
-                token = self.response({'access_token': 'fixture-token'})
-                digest, requests = self.resolve(repo, self.challenge(*challenges), token, response)
-                self.assertEqual(digest, response.headers['Docker-Content-Digest'])
-                unauthenticated, token_request, retry = requests
-                host, name = repo.split('/', 1)
-                url, query = token_request.full_url.split('?')
-                self.assertEqual(url, 'https://' + host + '/token')
-                self.assertEqual(r.urllib.parse.parse_qs(query),
-                                 {'service': [host], 'scope': [f'repository:{name}:pull']})
-                self.assertNotIn('Authorization', token_request.headers)
-                self.assertEqual(retry.full_url, unauthenticated.full_url)
-                self.assertEqual(retry.headers['Authorization'], 'Bearer fixture-token')
-
-    def test_bearer_refuses_unreviewed_parameters_before_token_request(self):
-        realm = 'realm="https://ghcr.io/token"'
-        service = 'service="ghcr.io"'
-        scope = 'scope="repository:aquasecurity/trivy-db:pull"'
-        for params, reason in (
-                ((realm, service, 'scope="repository:other/repo:pull"'), 'scope'),
-                ((realm, service, 'scope="repository:aquasecurity/trivy-db:pull,push"'), 'scope'),
-                (('realm="http://ghcr.io/token"', service, scope), 'realm'),
-                (('realm="https://ghcr.io/unreviewed"', service, scope), 'realm'),
-                (('realm="https://example.invalid/token"', service, scope), 'realm'),
-                ((realm, 'service="mirror.gcr.io"', scope), 'service'),
-                ((realm, service, 'SERVICE=ghcr.io', scope), 'duplicate')):
-            with self.subTest(params=params):
-                opener = Mock()
-                opener.open.side_effect = [self.challenge('Bearer ' + ', '.join(params))]
-                with patch.object(r.urllib.request, 'build_opener', return_value=opener), \
-                        self.assertRaisesRegex(s.Blocked, reason):
-                    r.registry_digest(s.DB_REPOSITORIES[1], '2')
-                opener.open.assert_called_once()
-
-    def test_refuses_non_200_token(self):
-        challenge = self.challenge('Bearer realm="https://ghcr.io/token", service=ghcr.io')
-        with self.assertRaisesRegex(s.Blocked, 'token response must be HTTP 200'):
-            self.resolve(s.DB_REPOSITORIES[1], challenge, self.response({'token': 'fixture'}, status=201))
-
-    def test_refuses_matching_digest_for_unsupported_manifest_response(self):
-        bad_digest = self.manifest_response()
-        bad_digest.headers.replace_header('Docker-Content-Digest', DIGEST)
-        for response, reason in (
-                (self.manifest_response(status=206), 'manifest response must be HTTP 200'),
-                (self.response({'schemaVersion': 2}, 'text/plain'), 'Content-Type'),
-                (self.response({'schemaVersion': 2}, r.MANIFEST_TYPES[0]), 'manifest envelope'),
-                (self.response({'schemaVersion': 2, 'manifests': []}, r.INDEX_TYPES[0]), 'child selection'),
-                (self.response({'schemaVersion': 2, 'manifests': []}, r.INDEX_TYPES[1]), 'child selection'),
-                (self.response({'schemaVersion': 2, 'manifests': []}, r.MANIFEST_TYPES[0]), 'child selection'),
-                (bad_digest, 'digest mismatch')):
-            with self.subTest(reason=reason), self.assertRaisesRegex(s.Blocked, reason):
-                self.resolve(s.DB_REPOSITORIES[0], response)
-
-
 class DatabaseTests(Fixture):
     def test_scanner_root_type_checks_propagate_lookup_errors(self):
         root = self.rules
@@ -1106,7 +1024,7 @@ class DatabaseTests(Fixture):
         prior = {path: (path.read_bytes(), path.stat().st_mtime_ns)
                  for path in (snapshot / 'snapshot.json', existing_db, snapshot / 'db/metadata.json')}
         fresh_digest = 'sha256:' + 'b' * 64
-        registry = Mock(side_effect=[CHANGED_DIGEST, CHANGED_DIGEST, fresh_digest, fresh_digest])
+        registry = Mock(side_effect=[registry_bytes(value) for value in (CHANGED_DIGEST, CHANGED_DIGEST, fresh_digest, fresh_digest)])
 
         def run(mode, store, work, runtime, home, source):
             with ExitStack() as stack:
@@ -1211,7 +1129,7 @@ class DatabaseTests(Fixture):
         self.assertEqual({path.name for path in self.store.iterdir() if s.SHA.fullmatch(path.name)},
                          {old['snapshot']})
         new = self.refresh(None, registry=registry, runner=runner)
-        self.assertEqual(new['digest'], fresh_digest)
+        self.assertEqual(new['manifest_digest'], manifest_digest_for(fresh_digest))
         self.assertEqual(s.read_json(pin_path), new)
         self.assertFalse((self.store / '.update-lease').exists())
         self.assertEqual(runner.call_count, 2)
@@ -1299,7 +1217,7 @@ class DatabaseTests(Fixture):
         old = self.snapshot(age=25, activate=True)
         pin_path = self.private_home / 'db-pin.json'
         before = pin_path.read_bytes()
-        source = s.DB_REPOSITORIES[0] + '@' + DIGEST
+        source = s.DB_DOWNLOAD_REPOSITORY + '@' + manifest_digest_for(DIGEST)
         updated = (self.now - dt.timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M:%S') + '.123456789Z'
         metadata = r.encode({'Version': 2, 'UpdatedAt': updated})
         cid = '3' * 64
@@ -1363,7 +1281,7 @@ class DatabaseTests(Fixture):
                 r.guard(r.Private(stack, home), mode, store, work, self.manifest, source)
             retry = runner.call_count == 2
             digest = CHANGED_DIGEST if retry else DIGEST
-            self.assertEqual(source, s.DB_REPOSITORIES[0] + '@' + digest)
+            self.assertEqual(source, s.DB_DOWNLOAD_REPOSITORY + '@' + manifest_digest_for(digest))
             token = ('5' if retry else '4') * 64
             name = 'factory-db-' + token[:32]
             h.acquire_lease(store, token, {'container_name': name})
@@ -1398,7 +1316,7 @@ class DatabaseTests(Fixture):
             return (code, digest) if code == 0 else code
 
         runner = Mock(side_effect=run)
-        registry = Mock(side_effect=[DIGEST, DIGEST, CHANGED_DIGEST, CHANGED_DIGEST])
+        registry = Mock(side_effect=[registry_bytes(value) for value in (DIGEST, DIGEST, CHANGED_DIGEST, CHANGED_DIGEST)])
         with self.assertRaisesRegex(s.Blocked, 'updater terminal cleanup receipt missing'):
             self.refresh(None, runner=runner, registry=registry)
         self.assertEqual(pin_path.read_bytes() if pin_path.exists() else None, before)
@@ -1406,7 +1324,7 @@ class DatabaseTests(Fixture):
         self.assertEqual({p.name for p in self.store.iterdir() if s.SHA.fullmatch(p.name)},
                          {old['snapshot']} if old else set())
         pin = self.refresh(None, runner=runner, registry=registry)
-        self.assertEqual(pin['digest'], CHANGED_DIGEST)
+        self.assertEqual(pin['manifest_digest'], manifest_digest_for(CHANGED_DIGEST))
         self.assertEqual(s.read_json(pin_path), pin)
         self.assertFalse((self.store / '.update-lease').exists())
         self.assertEqual(runner.call_count, 2)
@@ -1439,9 +1357,9 @@ class DatabaseTests(Fixture):
                 raise OSError('fixture receipt directory close failure')
 
         with patch.object(h.os, 'close', side_effect=fail_directory_close):
-            h.complete_update(self.store, work, TOKEN, self.manifest, s.DB_REPOSITORIES[0] + '@' + DIGEST, proof=cid + ':17')
+            h.complete_update(self.store, work, TOKEN, self.manifest, s.DB_DOWNLOAD_REPOSITORY + '@' + manifest_digest_for(DIGEST), proof=cid + ':17')
         self.assertEqual(len(closed), 2)
-        result = h.release_lease(self.store, TOKEN, work, s.DB_REPOSITORIES[0] + '@' + DIGEST, cid + ':17')
+        result = h.release_lease(self.store, TOKEN, work, s.DB_DOWNLOAD_REPOSITORY + '@' + manifest_digest_for(DIGEST), cid + ':17')
         self.assertEqual(result['status'], 'DOWNLOAD_FAILED')
         self.assertFalse(lease.exists())
 
@@ -1464,7 +1382,7 @@ class DatabaseTests(Fixture):
                 self.put(work / 'updater-terminal.json', [dict(terminal, **changes)])
                 (work / 'updater-removed').write_text(removed)
                 with self.assertRaisesRegex(s.Blocked, reason):
-                    h.complete_update(self.store, work, TOKEN, self.manifest, s.DB_REPOSITORIES[0] + '@' + DIGEST, proof=cid + ':17')
+                    h.complete_update(self.store, work, TOKEN, self.manifest, s.DB_DOWNLOAD_REPOSITORY + '@' + manifest_digest_for(DIGEST), proof=cid + ':17')
                 self.assertFalse((work / 'update-result.json').exists())
                 self.assertEqual(h.check_lease(self.store, TOKEN), self.store / '.update-lease')
 
@@ -1476,7 +1394,7 @@ class DatabaseTests(Fixture):
         spec = service()
         spec['image'] = s.load_manifest()['engines']['trivy']['image']
         cache = '/host/store/download-' + TOKEN + '/cache'
-        source = s.DB_REPOSITORIES[0] + '@' + DIGEST
+        source = s.DB_DOWNLOAD_REPOSITORY + '@' + manifest_digest_for(DIGEST)
         spec['command'] = ['fs', '--download-db-only', '--db-repository', source,
                            '--cache-dir', '/cache', '--disable-telemetry']
         spec['volumes'][0].update(source=cache, target='/cache', read_only=False)
@@ -1502,7 +1420,7 @@ class DatabaseTests(Fixture):
         work.mkdir()
         cid = '3' * 64
         lease = h.acquire_lease(self.store, TOKEN, {'container_name': 'factory-db-' + TOKEN[:32]})
-        source = s.DB_REPOSITORIES[0] + '@' + DIGEST
+        source = s.DB_DOWNLOAD_REPOSITORY + '@' + manifest_digest_for(DIGEST)
         database = self.store / ('download-' + TOKEN) / 'cache/db'
         database.mkdir(parents=True)
         (database / 'trivy.db').write_bytes(b'fixture database')
@@ -1570,7 +1488,7 @@ class DatabaseTests(Fixture):
         candidate = self.snapshot(age=0)
         runner = self.update_engine(candidate)
         with self.assertRaisesRegex(s.Blocked, 'registries disagree'):
-            self.refresh(candidate, registry=Mock(side_effect=[DIGEST, 'sha256:' + 'b'*64]), runner=runner)
+            self.refresh(candidate, registry=Mock(side_effect=[registry_bytes(), registry_bytes('sha256:' + 'b'*64)]), runner=runner)
         runner.assert_not_called()
         self.assertEqual((self.private_home / 'db-pin.json').read_bytes(), before)
 
@@ -1603,10 +1521,10 @@ class DatabaseTests(Fixture):
         before = path.read_bytes()
         candidate = self.snapshot(age=0, fill=b'y')
         runner = self.update_engine(candidate)
-        registry = Mock(return_value=DIGEST)
+        registry = Mock(return_value=registry_bytes())
         self.assertEqual(self.refresh(candidate, runner=runner, registry=registry), pin)
-        self.assertEqual([call.args for call in registry.call_args_list],
-                         [(repo, '2') for repo in s.DB_REPOSITORIES])
+        self.assertEqual([call.args[-1] for call in registry.call_args_list],
+                         [repo + ':2' for repo in s.DB_REPOSITORIES])
         runner.assert_not_called()
         self.assertEqual(path.read_bytes(), before)
         self.snapshot(age=25, activate=True)
@@ -1621,13 +1539,13 @@ class DatabaseTests(Fixture):
                 self.assertEqual(self.scan(self.scan_engine(), registry=registry), 0)
                 registry.assert_not_called()
         old = self.snapshot(age=25, activate=True)
-        registry = Mock(side_effect=[DIGEST, 'sha256:' + 'b'*64])
+        registry = Mock(side_effect=[registry_bytes(), registry_bytes('sha256:' + 'b'*64)])
         self.assertEqual(self.scan(self.scan_engine(), registry=registry), 3)
         self.assertEqual(s.read_json(self.private_home / 'db-pin.json'), old)
         candidate = self.snapshot(age=1, fill=b'y')
         scan = self.scan_engine()
         update = self.update_engine(candidate)
-        registry = Mock(return_value=DIGEST)
+        registry = Mock(return_value=registry_bytes())
         self.assertEqual(self.scan(lambda mode, *args: (scan if mode == 'scan' else update)(mode, *args),
                                    registry=registry), 0)
         update.assert_called_once()
@@ -1637,28 +1555,13 @@ class DatabaseTests(Fixture):
         self.snapshot(age=25, activate=True)
         path = self.private_home / 'db-pin.json'
         old = path.read_bytes()
-        host = s.DB_REPOSITORIES[0].split('/')[0]
-        token_response = io.BytesIO(b'[]')
-        token_response.status = 200
-        fields = Message()
-        fields['WWW-Authenticate'] = f'Bearer realm="https://{host}/token",service="{host}"'
-        challenge = r.urllib.error.HTTPError(
-            'https://' + host, 401, 'fixture',
-            fields, io.BytesIO())
-        incomplete = Mock()
-        incomplete.__enter__ = Mock(return_value=incomplete)
-        incomplete.__exit__ = Mock(return_value=False)
-        incomplete.read.side_effect = http.client.IncompleteRead(b'private-response-fixture', 100)
-        for responses, reason in (
-                ([challenge, token_response], 'invalid registry token response'),
-                ([incomplete], 'registry protocol or transport failure')):
+        for raw, reason in ((b'[]', 'single OCI registry manifest required'),
+                            (b'x' * (s.MANIFEST_BYTES + 1), 'registry manifest exceeds byte bound')):
             with self.subTest(reason=reason):
-                opener = Mock()
-                opener.open.side_effect = responses
+                registry = Mock(side_effect=[raw, registry_bytes()])
                 runner = Mock()
-                with patch.object(r.urllib.request, 'build_opener', return_value=opener):
-                    self.assertEqual(self.scan_command(runner), 3)
-                self.assertEqual(opener.open.call_count, len(responses))
+                self.assertEqual(self.scan_command(runner, registry=registry), 3)
+                self.assertEqual(registry.call_count, 2)
                 runner.assert_not_called()
                 self.assertEqual(path.read_bytes(), old)
                 self.assertEqual(self.latest()['code'], 3)
@@ -1725,7 +1628,7 @@ class DatabaseTests(Fixture):
 
         with patch.object(r.s, 'load_manifest', return_value=self.manifest), patch.object(
                 r, 'update_db', side_effect=lambda private, manifest: update_db(
-                    private, manifest, registry=Mock(return_value=candidate['digest']),
+                    private, manifest, registry=Mock(return_value=registry_bytes(candidate['layer_digest'])),
                     runner=runner, runtime=self.runtime, now=self.now)), patch.object(
                 r.os, 'unlink', side_effect=unlink_unconsumed), redirect_stderr(io.StringIO()):
             code = r.main(['update-db'])
@@ -1790,7 +1693,7 @@ class DatabaseTests(Fixture):
             r.write_at(fd, 'config.json', r.encode({
                 'root': str(parent / 'projection'), 'reports': str(work / 'reports'), 'db_store': str(self.store),
                 'db_pin': str(self.private_home / 'db-pin.json'), 'rules_root': str(self.rules),
-                'db_snapshot': candidate['snapshot'], 'db_source': s.DB_REPOSITORIES[0] + '@' + CHANGED_DIGEST}))
+                'db_snapshot': candidate['snapshot'], 'db_source': s.DB_DOWNLOAD_REPOSITORY + '@' + manifest_digest_for(CHANGED_DIGEST)}))
             with self.assertRaisesRegex(s.Blocked, 'accepted DB pin'):
                 r.guard(private, 'scan', parent / 'config.json', work, self.manifest, now=self.now)
             config = s.read_json(parent / 'config.json')
@@ -1806,17 +1709,17 @@ class DatabaseTests(Fixture):
             args = ['plan', '--host-work', str(work), '--compose-sha', s.sha(compose)]
             with patch.object(h, 'Path', side_effect=lambda value: mounts.get(value, Path(value))), \
                     patch.object(s, 'load_manifest', return_value=self.manifest):
-                for changes in ({}, {'db_snapshot': old['snapshot'], 'db_source': s.DB_REPOSITORIES[1] + '@' + DIGEST}):
+                for changes in ({}, {'db_snapshot': old['snapshot'], 'db_source': s.DB_REPOSITORIES[0] + '@' + manifest_digest_for(DIGEST)}):
                     self.put(mounts['/config'], dict(config, **changes))
                     with self.assertRaisesRegex(s.Blocked, 'accepted DB pin'):
                         h.cli(args)
                     self.assertFalse((helper_work / 'plan.json').exists())
                 self.put(mounts['/config'], dict(config, db_snapshot=old['snapshot'],
-                                                db_source=s.DB_REPOSITORIES[0] + '@' + DIGEST))
+                                                db_source=s.DB_DOWNLOAD_REPOSITORY + '@' + manifest_digest_for(DIGEST)))
                 self.assertEqual(h.cli(args), 0)
                 self.assertEqual(s.read_json(helper_work / 'plan.json')['config']['db_snapshot'], old['snapshot'])
             changed = s.read_json(parent / 'config.json')
-            changed.update(db_snapshot=old['snapshot'], db_source=s.DB_REPOSITORIES[1] + '@' + DIGEST)
+            changed.update(db_snapshot=old['snapshot'], db_source=s.DB_REPOSITORIES[0] + '@' + manifest_digest_for(DIGEST))
             self.put(parent / 'config.json', changed)
             with self.assertRaisesRegex(s.Blocked, 'accepted DB pin'):
                 r.guard(private, 'scan', parent / 'config.json', work, self.manifest, now=self.now)
@@ -2511,10 +2414,12 @@ def runner(mode, store, work, runtime, home, source):
     malformed = b'[]'
     (work / 'update-result.json').write_bytes(malformed)
     return 0, hashlib.sha256(malformed).hexdigest(), True
-scanner.update_db = partial(original, registry=lambda *_: 'sha256:' + 'a' * 64,
+raw = bytes.fromhex(MANIFEST_HEX)
+scanner.update_db = partial(original, registry=lambda *_: raw,
                             runner=runner, runtime=('fixture',) * 3)
 raise SystemExit(scanner.main())
 '''
+        driver = driver.replace('MANIFEST_HEX', repr(registry_bytes().hex()))
         pin_path = self.private_home / 'db-pin.json'
         pin_path.unlink()
         self.scanner_cli(['update-db'], 3, driver=driver)

@@ -37,3 +37,13 @@ package contents and keeps a rejected DB candidate from changing the accepted pi
 - The design cannot detect hostile same-user races, checkout changes between probes that are reversed before a
   later probe, unknown embedded secrets, all transitive dependency issues, or identical compromised bytes served
   by both registries.
+
+## Amendment 2026-12-15
+
+Live kiri A1 found separate pushes with different `org.opencontainers.image.created` annotations and
+matching DB content. The tag-2 registries now agree when both return a single OCI image manifest with the
+same config digest and the same single layer digest, size, media type and optional title. Other manifest
+annotations are ignored. Crane reads each response in a hardened bridge container with no host mounts.
+The downloader uses the ghcr manifest digest computed from the exact captured bytes. The pin keeps that
+digest and the config and layer digests. A fresh pin is reused when both content digests match. The
+UpdatedAt, age and size gates continue to apply. Both registries can still serve identical compromised bytes.

@@ -474,9 +474,10 @@ def cli(argv=None):
         import shutil
         s.need(shutil.disk_usage(store).free >= 10*1024**3,'10GiB store reserve missing')
         s.need(args.token and s.SHA.fullmatch(args.token),'invalid token')
+        s.db_policy(m)
         source = args.db_source
         s.need(isinstance(source, str) and s.PIN.fullmatch(source)
-               and source.split('@')[0] == s.db_policy(m)[0], 'invalid updater digest argument')
+               and source.split('@')[0] == s.DB_DOWNLOAD_REPOSITORY, 'invalid updater digest argument')
         acquire_lease(store,args.token,{'container_name':'factory-db-'+args.token[:32]})
         cache=store/('download-'+args.token)/'cache';cache.mkdir(parents=True,mode=0o700)
         dump(work / 'updater.json', updater_record(m, args.host_store, args.token, source))

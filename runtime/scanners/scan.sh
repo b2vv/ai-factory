@@ -4,8 +4,8 @@ set -u
 umask 077
 MODE=${1-}; CONFIG=${2-}; WORK=${3-}; SOCKET=${4-}; COMPOSE=${5-}; COMPOSE_SHA=${6-}; DB_SOURCE=${7-}
 { [ "$MODE" = scan ] && [ "$#" -eq 6 ]; } ||
-    { [ "$MODE" = update-db ] && [ "$#" -eq 7 ]; } ||
-    { echo 'usage: scan.sh scan|update-db CONFIG_OR_STORE NEW_WORK SOCKET COMPOSE_BINARY COMPOSE_SHA [DB_SOURCE]' >&2; exit 3; }
+    { { [ "$MODE" = update-db ] || [ "$MODE" = registry ]; } && [ "$#" -eq 7 ]; } ||
+    { echo 'usage: scan.sh scan|update-db|registry CONFIG_OR_STORE NEW_WORK SOCKET COMPOSE_BINARY COMPOSE_SHA [DB_SOURCE_OR_REFERENCE]' >&2; exit 3; }
 FACTORY=$(CDPATH= cd -P "$(dirname "$0")" && pwd -P) || exit 3
 . "$FACTORY/container_control.sh"
 SCANNER_HOME=${SCANNER_HOME:-"$HOME/.ai-factory/scanner"}
@@ -25,11 +25,17 @@ unset DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH COMPOSE_FILE COMPOSE_PRO
 HELPER=python@sha256:4cea12ab7d78a3312c85f8cab19b6971d4fe9704da25443986c0bc20a6678850
 HELPER_ID=sha256:4412cecc4af63502bd64d4b862be90b306d4134759d45cde783514dafdd6d03c
 # No host hash utility required.32 random bytes are data; all digest checks run in helper.
-TOKEN=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+if [ "$MODE" = registry ]; then
+    TOKEN=$RULES
+else
+    TOKEN=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+fi
 case "$TOKEN" in ''|*[!a-f0-9]*) exit 3;; esac
 [ "${#TOKEN}" -eq 64 ] || exit 3
 PROJECT=factory-scan-$(printf %.32s "$TOKEN")
 HSEQ=0
+CONTROL_SECONDS=600
+[ "$MODE" != registry ] || CONTROL_SECONDS=30
 CONTAINER_INTENTS=
 INTENT_APPEND_FAILED=0
 KEEP_UNKNOWN=0
@@ -64,6 +70,9 @@ EOF
         id=$(cat "$CONTROL_OUT") || { failed=1; continue; }
         case "$id" in ''|*[!a-f0-9]*) failed=1; continue;; esac
         [ "${#id}" -eq 64 ] || { failed=1; continue; }
+        if [ "${MODE-}" = registry ] && [ -n "${registry_cid:-}" ] && [ "$id" != "$registry_cid" ]; then
+            KEEP_UNKNOWN=1; failed=1; continue
+        fi
         control_call docker inspect --format '{{.Id}}|{{.Name}}|{{index .Config.Labels "ai-factory.run"}}' "$id" ||
             { failed=1; continue; }
         owner=$(cat "$CONTROL_OUT") || { failed=1; continue; }
@@ -170,6 +179,38 @@ image_check() {
     checked docker image inspect "$HELPER"
     control_inspect "$FACTORY" image "$CONTROL_OUT" "$HELPER" "$HELPER_ID" || finish 3
 }
+if [ "${MODE-}" = registry ]; then
+    KEEP_UNKNOWN=1
+    name=factory-db-$(printf %.32s "$TOKEN")
+    append_intent "$name" || blocked_evidence
+    pin=$(control_inspect "$FACTORY" registry-pin) || blocked_evidence
+    checked docker image inspect "$pin"
+    image_id=$(control_inspect "$FACTORY" registry-image "$CONTROL_OUT") || blocked_evidence
+    checked docker create --pull never --label "ai-factory.run=$TOKEN" --name "$name" --platform linux/arm64 --network bridge --read-only --cap-drop ALL --security-opt no-new-privileges --cpus 2 --memory 2g --memory-swap 2g --pids-limit 128 --user "$USER_SPEC" --tmpfs /tmp:rw,noexec,nosuid,size=16m --env HOME=/tmp --log-driver local --log-opt max-size=1m --log-opt max-file=1 --log-opt compress=false --entrypoint /ko-app/crane "$pin" manifest "$DB_SOURCE"
+    read_required "$CONTROL_OUT"; registry_cid=$FILE_VALUE
+    valid_digest "$registry_cid" || blocked_evidence
+    printf '%s\n' "$registry_cid" > "$WORK/registry.cid" || blocked_evidence
+    checked docker inspect "$registry_cid"
+    control_inspect "$FACTORY" registry-created "$CONTROL_OUT" "$DB_SOURCE" "$registry_cid" "$name" "$TOKEN" "$image_id" "$USER_SPEC" || blocked_evidence
+    capture=$WORK/registry-manifest.json
+    CONTROL_CAPTURE=$capture
+    if control_call docker start --attach "$registry_cid"; then attach=0; else attach=$?; fi
+    CONTROL_CAPTURE=
+    checked docker inspect "$registry_cid"
+    code=$(control_inspect "$FACTORY" registry-terminal "$CONTROL_OUT" "$registry_cid" "$name" "$TOKEN") || blocked_evidence
+    [ "$attach" = "$code" ] || blocked_evidence
+    registry_result=3
+    if [ "$code" = 0 ]; then
+        manifest_digest=$(control_inspect "$FACTORY" registry-digest "$capture") || blocked_evidence
+        valid_digest "$manifest_digest" || blocked_evidence
+        COMPLETION_PROOF="registry|$manifest_digest"
+        registry_result=0
+    fi
+    checked docker rm "$registry_cid"
+    run_objects_absent || blocked_evidence
+    KEEP_UNKNOWN=0
+    finish "$registry_result"
+fi
 image_check
 # hrun PHASE receives only host/target/ro triplets, never arbitrary Docker options.
 hrun() {

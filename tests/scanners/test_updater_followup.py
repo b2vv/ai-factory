@@ -67,7 +67,7 @@ class FollowupTests(unittest.TestCase):
             return Path(value,*args)
         import shutil
         db = dict(self.m['db'], repositories=list(h.s.DB_REPOSITORIES), tag='2')
-        source = h.s.DB_REPOSITORIES[0] + '@sha256:' + 'b'*64
+        source = h.s.DB_DOWNLOAD_REPOSITORY + '@sha256:' + 'b'*64
         with patch.object(h,'Path',side_effect=mapped),patch.object(h,'budget'),patch.object(h.s,'load_manifest',return_value=dict(self.m, db=db)),patch.object(shutil,'disk_usage',return_value=SimpleNamespace(free=12*1024**3)):
             self.assertEqual(h.cli(['lease','--host-work','/host/run','--host-store','/host/store','--token','c'*64,'--db-source',source]),0)
         self.assertEqual(json.loads((work/'updater.json').read_text())['command'],['fs','--download-db-only','--db-repository',source,'--cache-dir','/cache','--disable-telemetry'])

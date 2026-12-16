@@ -40,7 +40,7 @@ class UpdateDispatchTests(unittest.TestCase):
         end = script.index('\n    esac', start) + len('\n    esac')
         helper_status = script[start:end]
         manifest = h.s.load_manifest()
-        source = h.s.DB_REPOSITORIES[0] + '@sha256:' + 'd' * 64
+        source = h.s.DB_DOWNLOAD_REPOSITORY + '@sha256:' + 'd' * 64
         driver = r"""
 import datetime as dt
 import shutil

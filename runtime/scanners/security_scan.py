@@ -7,7 +7,6 @@ import datetime as dt
 import errno
 import fcntl
 import hashlib
-import http.client
 import importlib.util
 import json
 import os
@@ -18,9 +17,7 @@ import signal
 import stat
 import subprocess
 import sys
-import urllib.error
 import urllib.parse
-import urllib.request
 
 HERE = Path(__file__).resolve().parent
 KIT = HERE.parent.parent
@@ -618,15 +615,26 @@ def guard(private, mode, config, work, m, db_source=None, *, now=None, runtime_a
         private.walk(('store',))
         pin = s.strict_json(read_at(private.fd, 'db-pin.json'))
         source, _ = s.pin_fields(pin, m)
+        s.need(not s.legacy_pin(pin), 'legacy DB pin requires refresh')
         s.need(c.get('db_source') == source and c.get('db_snapshot') == pin['snapshot'],
                'scan config disagrees with accepted DB pin')
         s.validate_pin(expected['db_store'], pin, m, now)
         rule_root = expected['rules_root']
+    elif mode == 'registry':
+        from container_helper import check_lease
+        s.need(work.name == 'registry' and config == private.path / 'store', 'fixed registry work/store required')
+        s.registry_reference(m, db_source)
+        require_held_lock(private.fd, 'update.lock')
+        token = read_at(fd, 'registry-token', 64).decode('ascii')
+        lease = check_lease(config, token)
+        s.need(s.read_json(lease / 'owner.json') == registry_owner(token), 'registry lease intent mismatch')
+        rule_root = token
     else:
         s.need(work.name == 'update-db' and config == private.path / 'store', 'fixed update work/store required')
         private.walk(('store',))
+        s.db_policy(m)
         s.need(isinstance(db_source, str) and s.PIN.fullmatch(db_source) and
-               db_source.split('@')[0] == s.db_policy(m)[0], 'invalid updater digest argument')
+               db_source.split('@')[0] == s.DB_DOWNLOAD_REPOSITORY, 'invalid updater digest argument')
         require_held_lock(private.fd, 'update.lock')
         rule_root = (private.path / 'db-pin.json'
                      if optional_at(private.fd, 'db-pin.json') is not None else None)
@@ -638,143 +646,60 @@ def guard(private, mode, config, work, m, db_source=None, *, now=None, runtime_a
     return rule_root
 
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-REGISTRY_AUTH = {
-    s.DB_REPOSITORIES[0]: ('https://mirror.gcr.io/token', 'mirror.gcr.io'),
-    s.DB_REPOSITORIES[1]: ('https://ghcr.io/token', 'ghcr.io'),
-}
-MANIFEST_TYPES = ('application/vnd.oci.image.manifest.v1+json',
-                  'application/vnd.docker.distribution.manifest.v2+json')
-INDEX_TYPES = ('application/vnd.oci.image.index.v1+json',
-               'application/vnd.docker.distribution.manifest.list.v2+json')
-HTTP_TOKEN = r"[!#$%&'*+.^_\x60|~0-9A-Za-z-]+"
-QUOTED_STRING = r'"(?:[\t !#-\[\]-~\x80-\xff]|\\[\t -~\x80-\xff])*"'
-AUTH_PARAM = re.compile(rf'({HTTP_TOKEN})[ \t]*=[ \t]*({HTTP_TOKEN}|{QUOTED_STRING})')
-
-
-def bearer_parameters(headers):
-    """Read HTTP challenge lists without treating quoted commas as separators."""
-    value = ','.join(headers)
-    bearer = None
-    active = False
-    position = 0
-    for separator in re.finditer(rf'{QUOTED_STRING}|,|"|\Z', value):
-        if separator.group() not in (',', ''):
-            s.need(separator.group() != '"', 'invalid registry authentication challenge')
-            continue
-        item = value[position:separator.start()].strip(' \t')
-        position = separator.end()
-        if not item:
-            continue
-        param = AUTH_PARAM.fullmatch(item)
-        if not param:
-            challenge = re.fullmatch(rf'({HTTP_TOKEN})(?:[ \t]+(.+))?', item)
-            s.need(challenge is not None, 'invalid registry authentication challenge')
-            active = challenge[1].lower() == 'bearer'
-            if not active:
-                continue
-            s.need(bearer is None and challenge[2] is not None, 'ambiguous registry Bearer challenge')
-            bearer = {}
-            param = AUTH_PARAM.fullmatch(challenge[2])
-            s.need(param is not None, 'invalid registry Bearer parameter')
-        if active:
-            name, content = param.groups()
-            name = name.lower()
-            s.need(name not in bearer, 'duplicate registry Bearer parameter')
-            bearer[name] = re.sub(r'\\(.)', r'\1', content[1:-1]) if content.startswith('"') else content
-    s.need(bearer is not None, 'registry refused anonymous manifest resolution')
-    return bearer
-
-
-def validate_registry_manifest(media_type, obj):
-    def descriptor(value):
-        return (isinstance(value, dict) and isinstance(value.get('mediaType'), str)
-                and value['mediaType'] and type(value.get('size')) is int and value['size'] >= 0
-                and isinstance(value.get('digest'), str)
-                and re.fullmatch(r'[a-z0-9]+(?:[+._-][a-z0-9]+)*:[A-Za-z0-9=_-]+', value['digest']))
-
-    s.need(not (isinstance(obj, dict) and (obj.get('mediaType') in INDEX_TYPES or 'manifests' in obj)),
-           'registry index or manifest list refused: child selection has not been reviewed')
+def manifest_content(raw):
+    s.need(type(raw) is bytes and len(raw) <= s.MANIFEST_BYTES, 'registry manifest exceeds byte bound')
+    obj = s.strict_json(raw.decode('utf-8'))
     s.need(isinstance(obj, dict) and type(obj.get('schemaVersion')) is int and obj['schemaVersion'] == 2
-           and obj.get('mediaType', media_type) == media_type and descriptor(obj.get('config'))
-           and isinstance(obj.get('layers'), list) and all(map(descriptor, obj['layers'])),
-           'invalid registry manifest envelope')
+           and obj.get('mediaType') == s.OCI_MANIFEST and 'manifests' not in obj,
+           'single OCI registry manifest required')
+    layers = obj.get('layers')
+    s.need(type(layers) is list and len(layers) == 1, 'exactly one DB layer required')
+
+    def descriptor(value):
+        s.need(isinstance(value, dict) and type(value.get('digest')) is str
+               and s.DIGEST.fullmatch(value['digest']) and type(value.get('size')) is int and value['size'] >= 0
+               and type(value.get('mediaType')) is str and value['mediaType'],
+               'invalid OCI descriptor')
+        return value['digest'], value['size'], value['mediaType']
+
+    config_digest, _, _ = descriptor(obj.get('config'))
+    layer = layers[0]
+    layer_content = descriptor(layer)
+    annotations = layer.get('annotations', {})
+    s.need(type(annotations) is dict and all(type(value) is str for value in annotations.values()),
+           'invalid DB layer annotations')
+    return (config_digest, *layer_content, annotations.get('org.opencontainers.image.title'))
 
 
-def registry_digest(repository, tag):
-    def expired(number, frame):
-        raise s.Blocked('registry resolution timed out')
-
-    previous = signal.signal(signal.SIGALRM, expired)
-    try:
-        signal.setitimer(signal.ITIMER_REAL, 30)
-        try:
-            return resolve_registry_digest(repository, tag)
-        except (http.client.HTTPException, OSError) as error:
-            raise s.Blocked('registry protocol or transport failure') from error
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGALRM, previous)
+def registry_owner(token):
+    return {'token': token, 'intent': {'container_name': 'factory-db-' + token[:32]}}
 
 
-def resolve_registry_digest(repository, tag):
-    s.need(repository in REGISTRY_AUTH, 'unreviewed DB registry repository')
-    approved_realm, service = REGISTRY_AUTH[repository]
-    host, name = repository.split('/', 1)
-    url = f'https://{host}/v2/{name}/manifests/{tag}'
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-    accept = ', '.join(MANIFEST_TYPES + INDEX_TYPES)
-    import time
-    deadline = time.monotonic() + 30
-
-    def open_url(target, headers):
-        remaining = deadline - time.monotonic()
-        s.need(remaining > 0, 'registry resolution timed out')
-        return opener.open(urllib.request.Request(target, headers=headers), timeout=remaining)
-
-    headers = {'Accept': accept}
-    try:
-        response = open_url(url, headers)
-    except urllib.error.HTTPError as error:
-        with error:
-            s.need(error.code == 401,
-                   'registry refused anonymous manifest resolution')
-            challenge = bearer_parameters(error.headers.get_all('WWW-Authenticate', []))
-            scope = f'repository:{name}:pull'
-            s.need(challenge.get('realm') == approved_realm, 'untrusted registry token realm')
-            s.need(challenge.get('service') == service, 'unexpected registry token service')
-            s.need(challenge.get('scope', scope) == scope, 'unexpected registry token scope')
-            query = urllib.parse.urlencode({'service': service, 'scope': scope})
-            with open_url(approved_realm + '?' + query, {}) as token_response:
-                s.need(token_response.status == 200, 'registry token response must be HTTP 200')
-                data = token_response.read(65537)
-            s.need(len(data) <= 65536, 'registry token response too large')
-            obj = s.strict_json(data)
-            s.need(isinstance(obj, dict), 'invalid registry token response')
-            token = obj.get('token') or obj.get('access_token')
-            s.need(isinstance(token, str) and re.fullmatch(r'[A-Za-z0-9._~+/=-]+', token),
-                   'invalid anonymous registry token')
-        response = open_url(url, dict(headers, Authorization='Bearer ' + token))
-    with response:
-        blob = response.read(s.MAX_FILE + 1)
-        digest = response.headers.get('Docker-Content-Digest')
-        content_type = response.headers.get('Content-Type', '').partition(';')[0].strip().lower()
-        s.need(response.status == 200, 'registry manifest response must be HTTP 200')
-    s.need(time.monotonic() <= deadline and len(blob) <= s.MAX_FILE
-           and digest == 'sha256:' + hashlib.sha256(blob).hexdigest(), 'registry manifest digest mismatch')
-    s.need(content_type not in INDEX_TYPES,
-           'registry index or manifest list refused: child selection has not been reviewed')
-    s.need(content_type in MANIFEST_TYPES, 'unsupported registry manifest Content-Type')
-    try:
-        obj = s.strict_json(blob)
-    except ValueError as error:
-        raise s.Blocked('invalid registry manifest envelope') from error
-    validate_registry_manifest(content_type, obj)
-    return digest
+def read_registry_manifest(private, m, runtime, reference):
+    from container_helper import acquire_lease, check_lease
+    s.registry_reference(m, reference)
+    s.registry_reader(m)
+    store = private.path / 'store'
+    run, fd = create_run(private)
+    work = private.path / 'work' / run / 'registry'
+    token = secrets.token_hex(32)
+    write_at(fd, 'registry-token', token.encode('ascii'))
+    owner = registry_owner(token)
+    acquire_lease(store, token, owner['intent'])
+    rc, proof, confirmed = run_container('registry', store, work, runtime, private.path, reference)
+    s.need(rc in (0, 3) and confirmed and terminal_receipt(work, rc),
+           'registry reader cleanup or terminal state unconfirmed')
+    if rc == 0:
+        work_fd = private.walk(('work', run, 'registry'))
+        data = read_at(work_fd, 'registry-manifest.json', s.MANIFEST_BYTES)
+        s.need(hashlib.sha256(data).hexdigest() == proof, 'registry manifest changed after capture')
+    lease = check_lease(store, token)
+    s.need(s.read_json(lease / 'owner.json') == owner, 'registry lease intent changed')
+    (lease / 'owner.json').unlink()
+    lease.rmdir()
+    cleanup_run(private, run)
+    s.need(rc == 0, 'registry reader exited unsuccessfully')
+    return data
 
 
 def approved_url(url):
@@ -907,7 +832,7 @@ def run_container(mode, config, work, runtime, home, source=None):
     if interrupted or code not in s.EXIT.values():
         return 2, None, False
     if code in (0, 1):
-        prefix = b'scan' if mode == 'scan' else b'update'
+        prefix = {'scan': b'scan', 'update-db': b'update', 'registry': b'registry'}[mode]
         match = re.fullmatch(prefix + rb'\|([a-f0-9]{64})\n', output)
         return (code, match[1].decode(), True) if match else (3, None, False)
     return code, None, output == b'cleanup|confirmed\n'
@@ -938,7 +863,7 @@ def reconcile(private):
             continue
         with ExitStack() as stack:
             run_fd = open_dir(stack, fd, run)
-            for mode in ('scan', 'update-db'):
+            for mode in ('scan', 'update-db', 'registry'):
                 try:
                     work = open_dir(stack, run_fd, mode)
                 except FileNotFoundError:
@@ -1021,7 +946,7 @@ def cleanup_run(private, run):
         private.entries = [entry for entry in private.entries if entry[2] not in subtree]
 
 
-def update_db(private, m, *, registry=registry_digest, runner=run_container, now=None,
+def update_db(private, m, *, registry=read_registry_manifest, runner=run_container, now=None,
               stale_only=False, runtime=None):
     private.layout()
     private.walk(('store',))
@@ -1033,15 +958,18 @@ def update_db(private, m, *, registry=registry_digest, runner=run_container, now
         old = None if raw is None else s.strict_json(raw)
         if raw is not None:
             previous, _ = s.validate_pin(store, old, m, now, allow_expired=True)
-            if stale_only and fresh(old, m, now):
+            if stale_only and not s.legacy_pin(old) and fresh(old, m, now):
                 return old
         runtime = runtime or socket_settings(settings(private))
-        digest = registry(repos[0], m['db']['tag'])
-        s.need(isinstance(digest, str) and re.fullmatch(r'sha256:[0-9a-f]{64}', digest)
-               and digest == registry(repos[1], m['db']['tag']), 'DB registries disagree')
-        if old is not None and old['digest'] == digest and fresh(old, m, now):
+        mirror, ghcr = (registry(private, m, runtime, repo + ':' + m['db']['tag']) for repo in repos)
+        agreed = manifest_content(ghcr)
+        s.need(manifest_content(mirror) == agreed, 'DB registries disagree')
+        config_digest, layer_digest, *_ = agreed
+        if (old is not None and old.get('layer_digest') == layer_digest
+                and old.get('config_digest') == config_digest and fresh(old, m, now)):
             return old
-        source = repos[0] + '@' + digest
+        digest = 'sha256:' + hashlib.sha256(ghcr).hexdigest()
+        source = s.DB_DOWNLOAD_REPOSITORY + '@' + digest
         run, _ = create_run(private)
         work = private.path / 'work' / run / 'update-db'
         rc, proof, cleanup_confirmed = completion(runner('update-db', store, work, runtime, private.path, source))
@@ -1071,7 +999,8 @@ def update_db(private, m, *, registry=registry_digest, runner=run_container, now
         except (OSError, ValueError, KeyError, TypeError):
             mark_unknown(private, run, 'update-db')
             raise
-        pin = {'digest': digest, 'repositories': list(repos), 'snapshot': snapshot, 'UpdatedAt': updated}
+        pin = {'manifest_digest': digest, 'layer_digest': layer_digest, 'config_digest': config_digest,
+               'repositories': list(repos), 'snapshot': snapshot, 'UpdatedAt': updated}
         try:
             s.need(fresh(pin, m, now), 'DB stale or timestamp in future')
             if old is not None and pin != old:
@@ -1117,7 +1046,7 @@ def verify_scan_receipt(work, code, pin, map_digest, confirmed, proof):
     return hashes
 
 
-def scan(private, m, project, *, runner=run_container, registry=registry_digest, runtime=None,
+def scan(private, m, project, *, runner=run_container, registry=read_registry_manifest, runtime=None,
          env=None, now=None):
     private.layout()
     repo = checkout(project)
@@ -1154,7 +1083,7 @@ def scan(private, m, project, *, runner=run_container, registry=registry_digest,
             pin = None if raw is None else s.strict_json(raw)
             if raw is not None:
                 s.validate_pin(store, pin, m, now, allow_expired=True)
-            if pin is None or not fresh(pin, m, now):
+            if pin is None or s.legacy_pin(pin) or not fresh(pin, m, now):
                 pin = update_db(private, m, registry=registry, runner=runner, now=now,
                                 stale_only=True, runtime=runtime)
             s.validate_pin(store, pin, m, now)
@@ -1244,7 +1173,7 @@ def main(argv=None):
     commands.add_parser('update-db')
     commands.add_parser('rules-fetch').add_argument('--verify', action='store_true')
     shell = commands.add_parser('_guard')
-    shell.add_argument('mode', choices=('scan', 'update-db'))
+    shell.add_argument('mode', choices=('scan', 'update-db', 'registry'))
     shell.add_argument('config')
     shell.add_argument('work')
     shell.add_argument('socket')

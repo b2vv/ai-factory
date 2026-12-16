@@ -19,6 +19,17 @@
       "license_review": "ACCEPTED"
     }
   },
+  "tools": {
+    "registry_reader": {
+      "image": "gcr.io/go-containerregistry/crane@sha256:8ded7b0344751259e3b43b7bdf2b655ba1d2d270cf25b1a0ee8f6f466d13e340",
+      "version": "v0.22.1",
+      "platform": "linux/arm64",
+      "license": "Apache-2.0",
+      "provenance": "google/go-containerregistry release v0.22.1 published 2026-09-04: https://github.com/google/go-containerregistry/releases/tag/v0.22.1",
+      "provenance_review": "OWNER_PENDING",
+      "license_review": "OWNER_PENDING"
+    }
+  },
   "rules": {
     "scope": "Reviewed baseline of two original direct-eval rules; external selection pending local acquisition",
     "review": "ACCEPTED",

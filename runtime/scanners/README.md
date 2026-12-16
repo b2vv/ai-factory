@@ -22,7 +22,14 @@ Set `SCANNER_HOME` to a private directory outside any Git checkout and the kit, 
 
 With `SCANNER_HOME` set to the chosen directory, initialize the dedicated store once with `python3 -I -B update_db.py init-store --store "$SCANNER_HOME/store" --execute`.
 Image setup uses the digest pins independently of the scan. The current Docker context and account credentials are
-excluded from runtime orchestration.
+excluded from runtime orchestration. Pull the Semgrep, Trivy and helper images by their recorded digests before
+use. On the owner-configured kiri context, pull the crane ARM64 child separately before a DB refresh:
+
+```sh
+docker --context kiri pull --platform linux/arm64 gcr.io/go-containerregistry/crane@sha256:8ded7b0344751259e3b43b7bdf2b655ba1d2d270cf25b1a0ee8f6f466d13e340
+```
+
+Crane's provenance and license review are owner-pending. The scanner starts only pre-pulled images.
 
 ```sh
 python3 -I -B security_scan.py scan --project /path/to/project
@@ -87,6 +94,23 @@ seals the mapped files (0444) and discards the clone. Existing valid selections 
 Semgrep configs.
 
 ## DB freshness and limits
+
+### Amendment 2026-12-15
+
+Live kiri A1 found matching DB bytes in separate pushes with different `org.opencontainers.image.created`
+annotations. The two tag-2 registries now agree on the config digest and the one DB layer's digest, size,
+media type and optional title. Both responses must be single OCI image manifests. OCI indexes, Docker
+manifest lists and other manifest types are refused. Other manifest annotations are ignored.
+
+Crane reads each manifest through the configured kiri socket in a separate hardened bridge container
+with bounded byte capture and no host mounts. The host checks the exact container identity and command
+before start and verifies its terminal state and removal. An uncertain reader retains the lease and work
+for reconciliation. Once both reads are confirmed, the host hashes the exact ghcr manifest bytes and
+hands that immutable ghcr reference to the existing Trivy downloader. A fresh pin skips the download
+when both recorded content digests match. The pin also records the manifest digest used to download.
+Legacy pins refresh before scan use. Identical compromised bytes at both registries evade agreement checks.
+
+### Original policy before the amendment
 
 Refresh takes an exclusive lock and requires anonymous HTTPS resolution of tag `2` at
 `mirror.gcr.io/aquasec/trivy-db` and `ghcr.io/aquasecurity/trivy-db` to yield the same digest.

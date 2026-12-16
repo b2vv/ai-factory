@@ -6,7 +6,7 @@ import shutil
 import subprocess
 from unittest.mock import Mock, patch
 
-from test_security_scan import Fixture, RUNTIME, TOKEN, h, r
+from test_security_scan import Fixture, RUNTIME, TOKEN, h, r, registry_bytes
 
 
 def section(start, end):
@@ -391,7 +391,7 @@ printf() {{
             if not updater:
                 return self.scan(runner)
             with patch.object(r, 'update_db', side_effect=lambda private, manifest: update_db(
-                    private, manifest, registry=Mock(return_value=candidate['digest']),
+                    private, manifest, registry=Mock(return_value=registry_bytes(candidate['layer_digest'])),
                     runner=runner, runtime=self.runtime, now=self.now)), patch.object(
                     r.s, 'load_manifest', return_value=self.manifest):
                 return r.main(['update-db'])

@@ -8,7 +8,7 @@ class LogDriverTests(unittest.TestCase):
     def test_helper_and_updater_create_disable_compression_keep_limits(self):
         shell=(ROOT/'runtime/scanners/scan.sh').read_text()
         commands=[x for x in shell.splitlines() if 'docker create ' in x]
-        self.assertEqual(len(commands),2)
+        self.assertEqual(len(commands),3)
         for command in commands:self.assertIn('--log-driver local --log-opt max-size=1m --log-opt max-file=1 --log-opt compress=false',command)
     def test_engine_render_and_inspect_guards_use_exact_log_options(self):
         scanner = (ROOT / 'runtime/scanners/scanner.py').read_text()

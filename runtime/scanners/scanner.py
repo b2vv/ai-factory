@@ -25,6 +25,16 @@ MAX_INPUTS = 10000
 EXTERNAL = 'semgrep-rules/'
 REVISION = re.compile(r'[0-9a-f]{40}')
 DB_REPOSITORIES = ('mirror.gcr.io/aquasec/trivy-db', 'ghcr.io/aquasecurity/trivy-db')
+DB_DOWNLOAD_REPOSITORY = DB_REPOSITORIES[1]
+CRANE_IMAGE = ('gcr.io/go-containerregistry/crane@sha256:'
+               '8ded7b0344751259e3b43b7bdf2b655ba1d2d270cf25b1a0ee8f6f466d13e340')
+CRANE_PLATFORM = 'linux/arm64'
+CRANE_ENTRYPOINT = '/ko-app/crane'
+MANIFEST_BYTES = 1024 * 1024
+OCI_MANIFEST = 'application/vnd.oci.image.manifest.v1+json'
+DIGEST = re.compile(r'sha256:[0-9a-f]{64}')
+LEGACY_PIN_FIELDS = {'digest', 'repositories', 'snapshot', 'UpdatedAt'}
+CONTENT_PIN_FIELDS = {'manifest_digest', 'layer_digest', 'config_digest', 'repositories', 'snapshot', 'UpdatedAt'}
 SENSITIVE = re.compile(r'(?i)(secret|credential|token|private[ _-]?key)')
 CREDENTIAL = re.compile(rb'-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:ghp_|github_pat_|AKIA)[A-Za-z0-9]{16,}')
 SAFE_IMAGE_ENV = {'PATH', 'LANG', 'LC_ALL', 'SSL_CERT_FILE', 'SSL_CERT_DIR',
@@ -122,10 +132,10 @@ def strict_json(data):
     return json.loads(data, object_pairs_hook=unique, parse_constant=invalid)
 
 
-def bounded_bytes(path):
-    with regular(path, MAX_FILE).open('rb') as stream:
-        data = stream.read(MAX_FILE + 1)
-    need(len(data) <= MAX_FILE, 'input too large')
+def bounded_bytes(path, limit=MAX_FILE):
+    with regular(path, limit).open('rb') as stream:
+        data = stream.read(limit + 1)
+    need(len(data) <= limit, 'input too large')
     return data
 
 
@@ -383,13 +393,44 @@ def db_policy(m):
     return DB_REPOSITORIES
 
 
+def legacy_pin(pin):
+    return isinstance(pin, dict) and set(pin) == LEGACY_PIN_FIELDS
+
+
 def pin_fields(pin, m):
     repos = db_policy(m)
-    need(isinstance(pin, dict) and set(pin) == {'digest', 'repositories', 'snapshot', 'UpdatedAt'}
+    legacy = legacy_pin(pin)
+    fields = ('digest',) if legacy else ('manifest_digest', 'layer_digest', 'config_digest')
+    need(isinstance(pin, dict) and (legacy or set(pin) == CONTENT_PIN_FIELDS)
          and pin['repositories'] == list(repos)
-         and re.fullmatch(r'sha256:[0-9a-f]{64}', pin['digest'])
-         and SHA.fullmatch(pin['snapshot']), 'invalid DB pin')
-    return repos[0] + '@' + pin['digest'], timestamp(pin['UpdatedAt'])
+         and all(type(pin[key]) is str and DIGEST.fullmatch(pin[key]) for key in fields)
+         and type(pin['snapshot']) is str and SHA.fullmatch(pin['snapshot']), 'invalid DB pin')
+    repository = repos[0] if legacy else DB_DOWNLOAD_REPOSITORY
+    return repository + '@' + pin[fields[0]], timestamp(pin['UpdatedAt'])
+
+
+def registry_reader(m):
+    reader = m['tools']['registry_reader']
+    need(reader['image'] == CRANE_IMAGE and reader['platform'] == CRANE_PLATFORM
+         and reader['version'] == 'v0.22.1', 'unreviewed registry reader')
+    return reader['image']
+
+
+def registry_reference(m, reference):
+    need(reference in tuple(repo + ':' + m['db']['tag'] for repo in db_policy(m)),
+         'unreviewed DB registry reference')
+    return reference
+
+
+def registry_service(m, reference, user):
+    return {'image': registry_reader(m), 'user': user, 'entrypoint': [CRANE_ENTRYPOINT],
+            'command': ['manifest', registry_reference(m, reference)],
+            'environment': {
+                'HOME': '/tmp',
+                'PATH': '/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/sbin:/bin:/ko-app',
+                'SSL_CERT_FILE': '/etc/ssl/certs/ca-certificates.crt',
+                'KO_DATA_PATH': '/var/run/ko',
+            }, 'volumes': []}
 
 
 def validate_pin(store, pin, m, now=None, *, allow_expired=False):
@@ -593,9 +634,9 @@ def inspect_exit_code(state):
     return inspect_fields(state, state_fields(), 'inspect.State')['ExitCode']
 
 
-def inspect_terminal(obj, cid, *, owner=None):
+def inspect_terminal(obj, cid, *, owner=None, name=None):
     need(type(cid) is str and SHA.fullmatch(cid), 'full terminal container ID required')
-    schema = identity_fields(cid, owner=owner)
+    schema = identity_fields(cid, name=name, owner=owner)
     schema['State'] = state_fields()
     return inspect_fields(obj, schema)['State']['ExitCode']
 
@@ -637,6 +678,7 @@ def verify_container(obj, service, image_id, *, path_identity=None, route='engin
     identify = canonical if path_identity is None else path_identity
     helper = route == 'helper'
     updater = route == 'updater'
+    registry = route == 'registry'
     targets = {v['target'] for v in service['volumes']}
     # The renderer pins access per destination. Reject malformed expectation
     # evidence before deriving any writable flags from it.
@@ -658,7 +700,8 @@ def verify_container(obj, service, image_id, *, path_identity=None, route='engin
         return len(binds) == len(expected) and actual == expected
 
     def scratch(tmpfs):
-        verify_tmpfs(tmpfs, max_bytes=(1024 if updater else 256) * 1024**2)
+        max_mib = 16 if registry else (1024 if updater else 256)
+        verify_tmpfs(tmpfs, max_bytes=max_mib * 1024**2)
         return True
 
     schema = identity_fields(cid, name, owner)
@@ -669,13 +712,16 @@ def verify_container(obj, service, image_id, *, path_identity=None, route='engin
         'Entrypoint': (list, lambda values: strings(values) and values == service['entrypoint']),
         'Cmd': (list, lambda values: strings(values) and values == service['command']),
         'Env': (list, lambda values: inspect_environment(
-            values, service['environment'], set() if helper else SAFE_IMAGE_ENV)),
+            values, service['environment'], set() if helper or registry else SAFE_IMAGE_ENV)),
     })
     # Only the helper and engines set an explicit working directory.
-    if not updater:
+    if not (updater or registry):
         config['WorkingDir'] = ('/src',)
     tmpfs = ({'/tmp': 'rw,noexec,nosuid,size=256m'},) if helper else (dict, scratch)
-    host = dict(ISOLATION_FIELDS, NetworkMode=('bridge' if updater else 'none',), Tmpfs=tmpfs)
+    host = dict(ISOLATION_FIELDS, NetworkMode=('bridge' if updater or registry else 'none',), Tmpfs=tmpfs)
+    if registry:
+        config.update(Tty=(False,), Volumes=(ABSENT, None, {}), WorkingDir=('',))
+        host.update(Binds=(ABSENT, None, []), Mounts=(ABSENT, None, []), AutoRemove=(False,))
     if log:
         host['LogConfig'] = {'Type': ('local',), 'Config': (LOG_OPTIONS,)}
     schema.update(Image=(str, lambda value: value == image_id), HostConfig=host, Mounts=(list, matching_binds))
