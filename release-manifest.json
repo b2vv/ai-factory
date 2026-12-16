@@ -935,7 +935,7 @@
     },
     {
       "path": "runtime/scanners/container_helper.py",
-      "sha256": "20c92bd08648327e88ec5854aac98653e67dc354108634a2036d4e961b8df5f9",
+      "sha256": "3b8a761728aac816aea169297c74659857796cda049afb09a793094170cdd55e",
       "component": "scanners"
     },
     {
@@ -960,7 +960,7 @@
     },
     {
       "path": "runtime/scanners/scan.sh",
-      "sha256": "b8fb98169880bda57b18ab428a65bbc38f6a251f5dd825dccf855ba16f6f7212",
+      "sha256": "cb59a2b7eea00a4a35a22baab01178a54b0b4bd127431df046e6ef7d99193b37",
       "component": "scanners"
     },
     {
@@ -4905,12 +4905,12 @@
     },
     {
       "path": "tests/scanners/test_security_scan.py",
-      "sha256": "35d92dab28d78a82eaf6d1782d5ef632edfafb23e5eb9daae67c0316b3969159",
+      "sha256": "b18431ea30af6518a08657f851e3e567930c68d4c59656a124f748f1c9124f2f",
       "component": "core"
     },
     {
       "path": "tests/scanners/test_shell_io.py",
-      "sha256": "b69a26d77477230f1f0dc9ccc3c7fa376523229c82fe5f7c7baabcb93cdc1abf",
+      "sha256": "7af38448863b154f8d5e6fb2dccd9eb6222ec649c0dd0822be5412c431e5f8cb",
       "component": "core"
     },
     {

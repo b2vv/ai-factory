@@ -388,7 +388,7 @@ def cli(argv=None):
     import argparse
     ap=argparse.ArgumentParser();ap.add_argument('phase',choices=['plan','stage','verify','finalize','verify-result','lease','update-verify','publish','release'])
     ap.add_argument('--db-source');ap.add_argument('--proof')
-    ap.add_argument('--host-work',required=True);ap.add_argument('--host-store');ap.add_argument('--compose-sha');ap.add_argument('--token')
+    ap.add_argument('--host-work',required=True);ap.add_argument('--host-store');ap.add_argument('--token')
     args=ap.parse_args(argv);hw=host_path(args.host_work);work=Path('/work');m=s.load_manifest();budget(work)
     user=identity(os.getuid(),os.getgid())
     if args.phase=='plan':
@@ -400,7 +400,6 @@ def cli(argv=None):
         source, _ = s.pin_fields(pin, m)
         s.need(c['db_source'] == source and c['db_snapshot'] == pin['snapshot'],
                'scan config disagrees with accepted DB pin')
-        s.need(args.compose_sha and s.SHA.fullmatch(args.compose_sha) and s.sha(s.regular(Path('/compose-bin'),64*1024**2))==args.compose_sha,'Compose binary hash mismatch')
         dump(work/'plan.json',{'config':c,'mapping':mapping,'host_work':hw,'user':user})
     elif args.phase=='stage':
         c = guarded_plan(work, s.read_json(Path('/config')), hw, os.getuid(), os.getgid())

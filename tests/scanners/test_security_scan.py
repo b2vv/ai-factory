@@ -1702,11 +1702,9 @@ class DatabaseTests(Fixture):
                           map_digest=s.map_digest(files))
             helper_work = self.root / 'helper-work'
             helper_work.mkdir()
-            compose = self.root / 'compose-bin'
-            compose.write_bytes(b'fixture binary')
             mounts = {'/work': helper_work, '/config': parent / 'config.json',
-                      '/pin': self.private_home / 'db-pin.json', '/compose-bin': compose}
-            args = ['plan', '--host-work', str(work), '--compose-sha', s.sha(compose)]
+                      '/pin': self.private_home / 'db-pin.json'}
+            args = ['plan', '--host-work', str(work)]
             with patch.object(h, 'Path', side_effect=lambda value: mounts.get(value, Path(value))), \
                     patch.object(s, 'load_manifest', return_value=self.manifest):
                 for changes in ({}, {'db_snapshot': old['snapshot'], 'db_source': s.DB_REPOSITORIES[0] + '@' + manifest_digest_for(DIGEST)}):

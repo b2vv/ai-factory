@@ -261,9 +261,10 @@ class ShellIOTests(Fixture):
         work.mkdir()
         setup = '''
 CONFIG=$WORK; STORE=$WORK; PROJECTION=$WORK; RULES=$WORK; PIN_FILE=$WORK
-COMPOSE=fixture-compose; FACTORY=$WORK; MODE=scan; HSEQ=0
+COMPOSE=$WORK/fixture-compose; FACTORY=$WORK; MODE=scan; HSEQ=0
 control_inspect() { case "$2" in compose) echo '{}';; engine-pin) echo fixture-image;; esac; }
 USER_SPEC=501:20; HELPER=fixture-image; COMPOSE_SHA=fixture; DB_SOURCE=fixture-db
+: > "$COMPOSE"
 printf 'fixture-image\n' > "$WORK/trivy-pin.txt"
 control_init "$WORK" || exit 98
 # Record dispatch before the stub can do any real work.
@@ -273,7 +274,11 @@ checked() {
 }
 '''
         if site == 'helper':
-            dispatch = section('hrun() {', '# All parameters embedded') + '\nhrun plan "$WORK" /config ro\n'
+            dispatch = section('hrun() {', '# All parameters embedded')
+            if fault == 'compose-mount':
+                dispatch += '\nhrun plan "$COMPOSE" /compose-bin ro\n'
+            else:
+                dispatch += section('    hrun plan ', '    hrun stage ')
         else:
             setup += '''
 hrun() { append_intent "$PROJECT-helper-1" || exit 98; }
@@ -303,11 +308,19 @@ esac
         if fault == 'second':
             self.assertTrue((work / 'fault-fired').is_file())
             expected.append(prefix + '-semgrep')
-        if fault == 'writable':
+        if fault == 'compose-mount':
+            expected.append(prefix + '-helper-1')
+            self.assertEqual(run.returncode, 3, run.stderr)
+            self.assertFalse((work / 'create-calls').exists())
+        elif fault == 'writable':
             expected += {'helper': [prefix + '-helper-1'], 'engines': [prefix + '-semgrep', prefix + '-trivy'],
                          'updater': ['factory-db-' + TOKEN[:32]]}[site]
             self.assertEqual(run.returncode, 7, run.stderr)
-            self.assertEqual(len((work / 'create-calls').read_text().splitlines()), 1)
+            calls = (work / 'create-calls').read_text().splitlines()
+            self.assertEqual(len(calls), 1)
+            if site == 'helper':
+                self.assertNotIn('/compose-bin', calls[0])
+                self.assertNotIn('--compose-sha', calls[0])
         else:
             self.assertIn(run.returncode, (2, 3), run.stderr)
             self.assertFalse((work / 'create-calls').exists())
@@ -322,6 +335,9 @@ esac
 
     def test_second_engine_intent_failure_blocks_compose(self):
         self.check_create('engines', 'second')
+
+    def test_helper_refuses_compose_binary_mount(self):
+        self.check_create('helper', 'compose-mount')
 
     def test_failed_intents_survive_wrapper_and_block_retry(self):
         self.snapshot(activate=True)

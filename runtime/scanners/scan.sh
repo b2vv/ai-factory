@@ -24,7 +24,7 @@ DOCKER_HOST=unix://$SOCKET; COMPOSE_DISABLE_ENV_FILE=1; export DOCKER_HOST COMPO
 unset DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH COMPOSE_FILE COMPOSE_PROFILES COMPOSE_PROJECT_NAME
 HELPER=python@sha256:4cea12ab7d78a3312c85f8cab19b6971d4fe9704da25443986c0bc20a6678850
 HELPER_ID=sha256:4412cecc4af63502bd64d4b862be90b306d4134759d45cde783514dafdd6d03c
-# No host hash utility required.32 random bytes are data; all digest checks run in helper.
+# Use 32 random bytes for a non-registry run token.
 if [ "$MODE" = registry ]; then
     TOKEN=$RULES
 else
@@ -223,7 +223,7 @@ $WORK|/work|true"
     while [ "$mount_args" -gt 0 ]; do
         [ "$mount_args" -ge 3 ] || finish 3
         host_path_check "$1" || finish 3
-        case "$2:$3" in /config:ro|/compose-bin:ro|/store:ro|/store:rw|/pin:ro|/input/*:ro) ;; *) finish 3;; esac
+        case "$2:$3" in /config:ro|/store:ro|/store:rw|/pin:ro|/input/*:ro) ;; *) finish 3;; esac
         suffix=;rw=true; [ "$3" != ro ] || { suffix=,readonly;rw=false; }
         expected_mounts="$expected_mounts
 $1|$2|$rw"
@@ -232,7 +232,7 @@ $1|$2|$rw"
         mount_args=$((mount_args - 3))
     done
     set -- docker create --pull never --label "ai-factory.run=$TOKEN" --name "$name" --platform linux/amd64 --network none --read-only --cap-drop ALL --security-opt no-new-privileges --cpus 2 --memory 2g --memory-swap 2g --pids-limit 128 --user "$USER_SPEC" --workdir /src --tmpfs /tmp:rw,noexec,nosuid,size=256m --log-driver local --log-opt max-size=1m --log-opt max-file=1 --log-opt compress=false --env HOME=/tmp --env PYTHONDONTWRITEBYTECODE=1 --mount "type=bind,src=$FACTORY,dst=/factory,readonly" --mount "type=bind,src=$WORK,dst=/work" --entrypoint python3 "$@"
-    set -- "$@" "$HELPER" -I -B /factory/container_helper.py "$phase" --host-work "$WORK" --compose-sha "$COMPOSE_SHA" --token "$TOKEN"
+    set -- "$@" "$HELPER" -I -B /factory/container_helper.py "$phase" --host-work "$WORK" --token "$TOKEN"
     [ "$MODE" != update-db ] || set -- "$@" --host-store "$CONFIG" --db-source "$DB_SOURCE"
     [ -z "$PHASE_PROOF" ] || set -- "$@" --proof "$PHASE_PROOF"
     checked "$@"
@@ -266,7 +266,7 @@ EOF_ENV
 $expected_mounts
 EOF_MOUNTS
     # Paths disallow JSON metacharacter quote/backslash through entry validation below.
-    expected_cmd="[\"-I\",\"-B\",\"/factory/container_helper.py\",\"$phase\",\"--host-work\",\"$WORK\",\"--compose-sha\",\"$COMPOSE_SHA\",\"--token\",\"$TOKEN\""
+    expected_cmd="[\"-I\",\"-B\",\"/factory/container_helper.py\",\"$phase\",\"--host-work\",\"$WORK\",\"--token\",\"$TOKEN\""
     [ "$MODE" != update-db ] || expected_cmd="$expected_cmd,\"--host-store\",\"$CONFIG\",\"--db-source\",\"$DB_SOURCE\""
     [ -z "$PHASE_PROOF" ] || expected_cmd="$expected_cmd,\"--proof\",\"$PHASE_PROOF\""
     expected_cmd="$expected_cmd]"
@@ -304,9 +304,9 @@ EOF_MOUNTS
     checked docker rm "$cid"
 }
 # All parameters embedded in literal JSON are restricted before use.
-for value in "$WORK" "$CONFIG" "$COMPOSE_SHA"; do case "$value" in *'"'*|*'\'*) finish 3;; esac; done
+for value in "$WORK" "$CONFIG"; do case "$value" in *'"'*|*'\'*) finish 3;; esac; done
 if [ "$MODE" = scan ]; then
-    hrun plan "$CONFIG" /config ro "$COMPOSE" /compose-bin ro "$PIN_FILE" /pin ro
+    hrun plan "$CONFIG" /config ro "$PIN_FILE" /pin ro
     hrun stage "$STORE" /store ro "$PROJECTION" /input/projection ro "$RULES" /input/rules-ext ro "$CONFIG" /config ro
     for engine in semgrep trivy; do
         append_intent "$PROJECT-$engine" || finish 3
