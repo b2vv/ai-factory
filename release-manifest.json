@@ -910,7 +910,7 @@
     },
     {
       "path": "runtime/scanners/README.md",
-      "sha256": "0f427aeba4493af8501e40142cec8250442c6d745ac009027b757d0ab863c43b",
+      "sha256": "82071465c15d32f32dc7bbef52345243aaffa2f00e325aa4eff9516c7afeec9b",
       "component": "scanners"
     },
     {
@@ -960,7 +960,7 @@
     },
     {
       "path": "runtime/scanners/scan.sh",
-      "sha256": "cb59a2b7eea00a4a35a22baab01178a54b0b4bd127431df046e6ef7d99193b37",
+      "sha256": "27598394b860ed20e8717aabbaf016745419b1a0ab759636c9b104517685c414",
       "component": "scanners"
     },
     {
@@ -970,7 +970,7 @@
     },
     {
       "path": "runtime/scanners/security_scan.py",
-      "sha256": "7e730c682cc09ac91f3fb6844bb196fc7721624119093198850e174edbd5d2fa",
+      "sha256": "98c3118b3bda1572e9e5acb71b1f46b228e957d4ae967d27dbbe3bc845394500",
       "component": "scanners"
     },
     {
@@ -4905,7 +4905,7 @@
     },
     {
       "path": "tests/scanners/test_security_scan.py",
-      "sha256": "7d78ff3c60271448d47091dd407bd2797f3949b3e2cd831c754c4fceaae96bc6",
+      "sha256": "e109511de13640ce561ef39ff8ab2722c809d28472d1ac4967452eb0817d828a",
       "component": "core"
     },
     {

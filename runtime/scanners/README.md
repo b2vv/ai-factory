@@ -58,7 +58,7 @@ single-link `result.json` because an interrupted fallback can leave two names fo
 The result records the commit, map digests, DB source and snapshot, and exclusions and refusals. CLEAN=0,
 FINDINGS=1, ERROR=2 and BLOCKED=3. A report above 10 MiB blocks, and malformed JSON errors. A clean or findings
 result requires the helper's verified classification and confirmed container cleanup. The C4b check budget defaults
-to 1,800 s. The shell has a 600 s operation deadline, a 15 s cleanup budget and exact container intents.
+to 1,800 s. The shell has a 1500 s operation deadline, a 15 s cleanup budget and exact container intents.
 Retain uncertain work and reconcile the exact names in `container-intents`. After confirming cleanup,
 move the resolved run within the private store out of `work/` before retry.
 For an interrupted DB update, hold the exclusive update lock during recovery. Match the token and exact

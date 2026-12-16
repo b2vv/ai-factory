@@ -35,6 +35,7 @@ case "$TOKEN" in ''|*[!a-f0-9]*) exit 3;; esac
 PROJECT=factory-scan-$(printf %.32s "$TOKEN")
 HSEQ=0
 CONTROL_SECONDS=600
+[ "$MODE" != scan ] || CONTROL_SECONDS=1500
 [ "$MODE" != registry ] || CONTROL_SECONDS=30
 CONTAINER_INTENTS=
 INTENT_APPEND_FAILED=0

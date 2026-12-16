@@ -2630,6 +2630,12 @@ raise SystemExit(scanner.main())
             self.assertEqual(r.run_container('scan', self.root / 'cfg', self.root / 'run',
                                              self.runtime, self.private_home), (2, None, False))
             process.terminate.assert_called_once()
+            shell = (RUNTIME / 'scan.sh').read_text()
+            deadline = re.search(r'^\[ "\$MODE" != scan \] \|\| CONTROL_SECONDS=(\d+)$', shell, re.M)
+            self.assertIsNotNone(deadline)
+            shell_seconds = int(deadline[1])
+            self.assertGreaterEqual(shell_seconds, 1500)
+            self.assertGreater(process.communicate.call_args.kwargs['timeout'], shell_seconds)
 
     def test_database_expiry_during_scan(self):
         self.snapshot(age=24, activate=True)

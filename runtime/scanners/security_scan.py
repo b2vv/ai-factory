@@ -817,7 +817,7 @@ def run_container(mode, config, work, runtime, home, source=None):
             for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
                 previous[number] = signal.signal(number, relay)
             try:
-                output, _ = process.communicate(timeout=625)
+                output, _ = process.communicate(timeout=1525 if mode == 'scan' else 625)
                 code = process.returncode
             except subprocess.TimeoutExpired:
                 process.terminate()
