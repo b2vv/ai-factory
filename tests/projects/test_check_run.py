@@ -806,7 +806,10 @@ original = m.subprocess.Popen
 def pause(argv, *args, **kwargs):
     process = original(argv, *args, **kwargs)
     if kwargs.get('start_new_session'):
-        Path({str(ready)!r}).write_text(str(process.pid))
+        ready = Path({str(ready)!r})
+        temp = ready.with_suffix('.tmp')
+        temp.write_text(str(process.pid))
+        temp.rename(ready)
         m.time.sleep(12)
     return process
 m.subprocess.Popen = pause

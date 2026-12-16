@@ -791,6 +791,7 @@ def docker_call(prefix, args, env, timeout=600):
 
 
 def run_scan(config, m, socket):
+    need(config.get('compose_plugin') is not None, 'scan needs a pinned compose_plugin')
     root, reports, db, selected, locks, snapshot = prepare(config, m)
     need(str(socket).startswith('/'), 'explicit local Docker socket required')
     # No Docker call happens before all validation. Never pull or build.

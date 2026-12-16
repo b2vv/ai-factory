@@ -469,7 +469,23 @@ class Contracts(unittest.TestCase):
         (self.here / 'rules/baseline.yaml').write_text('{}')
         with self.assertRaises(s.Blocked): s.rules_files(self.m)
 
+    def pin_compose_plugin(self):
+        plugin = self.base / 'authored-compose'
+        plugin.write_bytes(b'fixture not executed')
+        plugin.chmod(0o500)
+        self.config['compose_plugin'] = {'path': str(plugin), 'sha256': s.sha(plugin)}
+        return plugin
+
+    def test_legacy_scan_requires_pinned_compose_before_docker(self):
+        with patch.object(s, 'docker_call') as docker, patch.object(subprocess, 'run') as run:
+            with self.assertRaisesRegex(s.Blocked, 'scan needs a pinned compose_plugin'):
+                s.run_scan(self.config, self.m, Path('/synthetic/socket'))
+            docker.assert_not_called()
+            run.assert_not_called()
+        self.assertFalse(Path(self.config['reports']).exists())
+
     def test_mock_full_scan_never_exposes_product_mount(self):
+        plugin = self.pin_compose_plugin()
         services = {}; calls = []
         started = set()
         reject = False
@@ -485,6 +501,8 @@ class Contracts(unittest.TestCase):
             if args[:2] == ['image', 'inspect']:
                 return subprocess.CompletedProcess(args, 0, json.dumps([{'RepoDigests': [args[2]], 'Id': ('sha256:'+'f'*64), 'Os': 'linux', 'Architecture': 'arm64', 'Size': 1}]), '')
             if args[0] == 'compose':
+                staged = Path(env['DOCKER_CONFIG']) / 'cli-plugins/docker-compose'
+                self.assertEqual(s.sha(staged), s.sha(plugin))
                 doc = json.loads(Path(args[args.index('-f') + 1]).read_text()); services.update(doc['services'])
                 if 'ps' in args:
                     next_engine = args[-1]
@@ -530,6 +548,8 @@ class Contracts(unittest.TestCase):
         self.assertEqual(started, set())
 
     def test_legacy_scan_waits_for_temp_cleanup_before_publishing(self):
+        self.pin_compose_plugin()
+
         class FailingCleanup(tempfile.TemporaryDirectory):
             def __exit__(self, *exc):
                 super().__exit__(*exc)
