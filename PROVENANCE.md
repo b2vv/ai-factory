@@ -106,6 +106,13 @@ It includes no standard text or MISRA material. The versioned coder prompt is
 first-party guidance. Source-map transformations record the adapted workflow,
 review skills and rule links while preserving original source identities.
 
+Factory authored the plain-English reference and its examples independently. Its
+ideas draw on [Dodaios/ste80-humanizer](https://github.com/Dodaios/ste80-humanizer/tree/dc94757522792c4af70371a81a01465a6079ec28),
+[blader/humanizer](https://github.com/blader/humanizer/tree/a7d8ee075f06e624024beac0d4485b179a5e16ab)
+and the [public overview of ASD-STE100 Issue 9](https://www.asd-ste100.org/about_STE.html).
+It includes no upstream wording, examples, rule tables or dictionary entries and makes
+no claim of ASD endorsement or STE compliance.
+
 ## Complete current-tree English adaptation
 
 The owner authorized an English adaptation of all remaining current text, including historical documents at their current repository paths, trigger aliases, protocol labels, examples and synthetic fixtures. The current historical documents and their English copies are authored derivatives; the original source commits, hashes and prior review evidence remain immutable in Git and separately retained review snapshots. Older release narratives above describe their historical states and do not claim that these newly adapted files retain original bytes.

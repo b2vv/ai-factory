@@ -33,6 +33,8 @@ Before work, record in the current primary record and show the user: purpose →
 
 The package and verdict follow [review handoff](review-handoff.md): task/session IDs, root/base/HEAD, scoped dirty/untracked hashes and diff, pinned acceptance/contracts, raw evidence/commands/exits, constraints. The reviewer is read-only and verifies sources independently; tests with shared side effects require coordination. Findings: file:line + impact + verification. PASS is bound to a snapshot; after changes, perform a proportional final-delta review. Missing response/evidence → NOT_TESTED/BLOCKED. Small keeps one primary record, without a second tracker.
 
+When writing a finding in English, use the [plain-English reference](../skills/utils/writing-for-agents/PLAIN-ENGLISH.md) when available to state what you observed, separate the inferred impact and keep the evidence locator.
+
 ## Entering a project
 
 | Situation | First step | Continuation |
@@ -131,6 +133,8 @@ index to the primary task/phase record. Reconcile pointers at start, handoff and
 closeout. Agenda prioritization, per-task READY, delivery state and final verdict
 remain distinct; no new tracker or automatic task executor is introduced.
 
+When writing an English task record or handoff brief, use the [plain-English reference](../skills/utils/writing-for-agents/PLAIN-ENGLISH.md) when available to make the next action, executor and conditions explicit.
+
 When the owner enables the local dashboard, include the
 [shared publication step](../runtime/checkpoint/dashboard-status.md) after
 reconciling the selected primary record and its pointer at start, each meaningful
@@ -209,7 +213,7 @@ This is the agreed documentation direction; integration into a specific reposito
 4. During implementation, update facts in affected docs/ADRs alongside code. Classify a new decision, a factual correction and deferred work separately. Record in the journal every decision the code makes that the accepted contract did not ask for, including those below the ADR threshold. In final review, the reviewer checks that list against the diff. After merge, check incoming ADRs for contradictions and number collisions; the local rule determines re-review scope.
 5. Follow **implementation → codify → final review → owner decision → commit**. When closing a feature, [prepare and check its archive](#close-a-feature-and-archive-its-task-records) between codify and final review. To codify, walk the decision journal and diff, and record each candidate as `ADR draft <path>` or `rejected: <reason>`. The agent drafts unless local rules assign drafting elsewhere. Write each draft in the mapped ADR directory beside the uncommitted change, in the local style with `Status: Proposed`. Assign numbers sequentially within the run, counting existing `Proposed` files. If the `adr` role is unmapped, put the draft in the task record and ask the owner to map it. If the local ADR format has no proposed status, keep the draft in the task record until the owner accepts it. Work, specs and tasks may link to a permanent ADR. A permanent ADR must stand on its own.
 
-   The independent reviewer checks code, gates, documentation integrity and the drafts together. A missed candidate promoted in final review becomes a finding to draft in the [fix round](review-handoff.md#fix-round).
+   The independent reviewer checks code, gates, documentation integrity and the drafts together. A missed candidate promoted in final review becomes a finding to draft in the [fix round](review-handoff.md#fix-round). When reviewing changed sentences in English documentation, use the [plain-English reference](../skills/utils/writing-for-agents/PLAIN-ENGLISH.md) when available to compare obligations and claim support with the decision and flag altered obligations or unsupported claims.
 
    After approval and before commit, use the existing checks record when a behavior can only be
    demonstrated in a live or staging environment. Record the authorized environment, candidate

@@ -46,6 +46,11 @@
   "added_skill": "skills/constraint-driven-development/SKILL.md",
   "files": [
     {
+      "destination": "skills/utils/writing-for-agents/PLAIN-ENGLISH.md",
+      "sha256": "83dabd1f61394b28f03bfce8333fa7bd0d249492b9b538ac22406910fd339855",
+      "kind": "Owner-authorized authored reference"
+    },
+    {
       "destination": "skills/constraint-driven-development/LICENSE.addyosmani",
       "sha256": "6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
       "kind": "selective authored adaptation with retained MIT notice"

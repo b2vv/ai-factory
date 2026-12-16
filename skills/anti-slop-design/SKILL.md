@@ -122,6 +122,7 @@ This pre-flight is also applied **before implementation** to a variant shown for
 - [ ] **Design read** announced (§0)?
 - [ ] **Dials** explicit and justified by the brief, not a silent baseline (N/A for a design-pass Targeted change, which keeps the existing style)?
 - [ ] **Punctuation and typography** follow the project voice and content; no universal zero-em-dash rule?
+  For English project prose, use the [plain-English reference](../utils/writing-for-agents/PLAIN-ENGLISH.md) to check sentence clarity.
 - [ ] **Theme coherence** follows supported project themes/reference; deliberate section inversion is allowed when justified?
 - [ ] **Color/shape coherence**: accents, semantic colors and radius variants follow the established system?
 - [ ] **CTA legibility and intent**: applicable contrast threshold/source and measured paint recorded (normal/large text, target level and legitimate exceptions distinguished); wrapping fits the agreed layout; repeated actions serve the journey?

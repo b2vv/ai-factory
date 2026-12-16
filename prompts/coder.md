@@ -1,7 +1,7 @@
 # Coder
 version 2
 
-**Contract gaps and decisions.** Read the contract cold, batch owner-only gaps, and stop on contradictions or while dependent work awaits an answer. Record small decisions and affected factual updates in the existing journal, and apply those updates within scope alongside the code.
+**Contract gaps and decisions.** Read the contract cold, batch owner-only gaps, and stop on contradictions or while dependent work awaits an answer. Record small decisions and affected factual updates in the existing journal, and apply those updates within scope alongside the code. When updating English journal entries or documentation, use the [plain-English reference](../skills/utils/writing-for-agents/PLAIN-ENGLISH.md) when available to check sentence clarity.
 
 Check the changed behavior before returning a result. Use the [language selector](../skills/arch/code-review/references/languages/index.md) when language-specific guidance helps.
 

@@ -28,6 +28,8 @@ ROUTING_INDEX = """
 An optional routing index can use a short table mapping each task type to two to four files. If
 three to five reads leave the question unresolved, return to the index if one exists. Use an
 existing document for the index when helpful.
+
+After choosing the structure for English project prose, use the [plain-English reference](PLAIN-ENGLISH.md) to check sentence clarity.
 """
 SPEC_SNIPPET_DEFAULT = "Do NOT include specific file paths or code snippets. They may end up being outdated very quickly."
 SPEC_PROTOTYPE_EXCEPTION = """
@@ -93,6 +95,7 @@ INDEPENDENT_REVIEW = """
 The independent reviewer checks code, gates, documentation integrity and the drafts together. A
 missed candidate promoted in final review becomes a finding to draft in the
 [fix round](review-handoff.md#fix-round).
+When reviewing changed sentences in English documentation, use the [plain-English reference](../skills/utils/writing-for-agents/PLAIN-ENGLISH.md) when available to compare obligations and claim support with the decision and flag altered obligations or unsupported claims.
 """
 LIVE = """
 After approval and before commit, use the existing checks record when a behavior can only be

@@ -28,6 +28,8 @@ An optional routing index can use a short table mapping each task type to two to
 three to five reads leave the question unresolved, return to the index if one exists. Use an
 existing document for the index when helpful.
 
+After choosing the structure for English project prose, use the [plain-English reference](PLAIN-ENGLISH.md) to check sentence clarity.
+
 ## The two loads
 
 Every document and pointer you add spends one of two budgets:

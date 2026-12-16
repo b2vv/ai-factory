@@ -974,7 +974,7 @@
       "source": "~/.agents/skills/anti-slop-design/SKILL.md",
       "destination": "skills/anti-slop-design/SKILL.md",
       "source_sha256": "feeaa8863d5e41439dd574a10bf23d1ec08d09d679822c9cb2c905553396f571",
-      "sha256": "09f1c18ce613364c311f7fcb66ca5acae16f283cb46eb4a2c38ac28f1cbe3b55",
+      "sha256": "2e1bd0b12d93175965c478c3355b64916b9fc11b1da60315f893cf893ae90b59",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -988,7 +988,8 @@
         "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
         "Owner-authorized (T10, 2026-11-23): design-skill vocabulary aligned (one severity scale, gate owners named consistently, Targeted dials N/A, concept-fit storage without a task record); no rule removed.",
         "Owner-authorized (T11, 2026-11-23): trigger \"critique the design\" removed so a screen critique routes to interface-review; no rule removed.",
-        "Owner-authorized (L16a, 2026-11-23, revised): the agent offers the owner a ui-measurements contrast run (also beside an existing project measurement, as a cross-check) and runs it after a yes; both measurements recorded, a disagreement is a finding, neither means NOT_TESTED; no rule removed."
+        "Owner-authorized (L16a, 2026-11-23, revised): the agent offers the owner a ui-measurements contrast run (also beside an existing project measurement, as a cross-check) and runs it after a yes; both measurements recorded, a disagreement is a finding, neither means NOT_TESTED; no rule removed.",
+        "Link the punctuation checklist to the optional plain-English prose reference."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/anti-slop-design/SKILL.md"
@@ -3991,13 +3992,14 @@
       "source": "~/.agents/skills/utils/writing-for-agents/SKILL.md",
       "destination": "skills/utils/writing-for-agents/SKILL.md",
       "source_sha256": "4eb332441e49c1daae380efdcd938e8777bea7b2eefabe8e78fa71f833373735",
-      "sha256": "fc0d6dee4374313f1da4be1eb9267746724672b5f4de9cf7785d23d15fe00612",
+      "sha256": "ec454b06b53a6d74254c66eba5ea029ab684b222d667e7d0a535e05d0ff243d1",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
         "Inherited WIP adaptation reviewed under current user-authorized takeover; historical date/authorship unverified. Portable anti-pattern/process guidance; immutable source identity preserved.",
         "Inherited historical attribution remains unverified; reviewed current takeover qualifies the portable adaptation.",
-        "Add durable references and optional task routing guidance."
+        "Add durable references and optional task routing guidance.",
+        "Link context pointers to the optional plain-English prose reference after structure selection."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/utils/writing-for-agents/SKILL.md"
@@ -4386,7 +4388,7 @@
       "source": "~/.agents/ai-factory/workflow.md",
       "destination": "ai-factory/workflow.md",
       "source_sha256": "486bedd21354d25a766a1e7b8577d0ab5d055621e7ad0ce62ae8f7238be961b7",
-      "sha256": "df921e633dddb29da030fa287a3de451b0063d7a9af0bd319766b4a116822836",
+      "sha256": "d668c98981f3a994985312e7f0bd0b9bccb7bd48f3f7cdcb9fa43b46468bf57c",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4410,7 +4412,8 @@
         "Owner-authorized (T48 C17 follow-up, 2026-12-13): commit SHAs come from git (recorded at landing), the archive helper no longer parses SHAs from text; tests run before merging into main.",
         "Add the local base comparison and conditional live verification guidance.",
         "Owner-authorized original guidance: Route Java, C, C++, Shell and SQL through the language selector and link coder briefs to launch instructions.",
-        "Link both base comparisons to the conditional QA and landing row."
+        "Link both base comparisons to the conditional QA and landing row.",
+        "Link handoff, findings and documentation review to the optional plain-English prose reference."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/workflow.md"

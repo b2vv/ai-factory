@@ -155,7 +155,7 @@
     },
     {
       "path": "PROVENANCE.md",
-      "sha256": "eab1d65f69166bc58b5055f39bc8bbf369af087c638a6c94580d6e8abf9fa7eb",
+      "sha256": "4bc30e5c2de532c6413a6501a194ff76fba624404923327b81ae4d76f0a0db49",
       "component": "core"
     },
     {
@@ -270,7 +270,7 @@
     },
     {
       "path": "ai-factory/workflow.md",
-      "sha256": "df921e633dddb29da030fa287a3de451b0063d7a9af0bd319766b4a116822836",
+      "sha256": "d668c98981f3a994985312e7f0bd0b9bccb7bd48f3f7cdcb9fa43b46468bf57c",
       "component": "core"
     },
     {
@@ -555,7 +555,7 @@
     },
     {
       "path": "prompts/coder.md",
-      "sha256": "130906f83d75296b715da482696d3bdb95e6d4e3921701bba93e4d407bb33476",
+      "sha256": "0770278ff01bd20e07a54fa19aeacc69aa479fb96a8e57d7115dd4425fe8520e",
       "component": "core"
     },
     {
@@ -570,7 +570,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "5d138ab939857c64ffbe961f5f3fbd6683e34dbe59b4e3657b132e60cc4b7f90",
+      "sha256": "2a5d992f76e83a858275b58f0a7d02db8f466c700107f8971c2516fa9c0af695",
       "component": "core"
     },
     {
@@ -640,7 +640,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "eb9e18d077febb9e339e714eeab27ee879dcca0ab53fb374185f48e4a0d5ec6e",
+      "sha256": "2e119163f00a2d40a56a3736d1399ef1e4fd1996455a6b7e26fe99f88a63643f",
       "component": "core"
     },
     {
@@ -3050,7 +3050,7 @@
     },
     {
       "path": "skills/anti-slop-design/SKILL.md",
-      "sha256": "09f1c18ce613364c311f7fcb66ca5acae16f283cb46eb4a2c38ac28f1cbe3b55",
+      "sha256": "2e1bd0b12d93175965c478c3355b64916b9fc11b1da60315f893cf893ae90b59",
       "component": "skills"
     },
     {
@@ -4569,13 +4569,18 @@
       "component": "skills"
     },
     {
+      "path": "skills/utils/writing-for-agents/PLAIN-ENGLISH.md",
+      "sha256": "83dabd1f61394b28f03bfce8333fa7bd0d249492b9b538ac22406910fd339855",
+      "component": "skills"
+    },
+    {
       "path": "skills/utils/writing-for-agents/SKILL-MECHANICS.md",
       "sha256": "c768e6307c7c10728c401c213f2c4ba71c542127eeb7ad2956aabd15a0fa0059",
       "component": "skills"
     },
     {
       "path": "skills/utils/writing-for-agents/SKILL.md",
-      "sha256": "fc0d6dee4374313f1da4be1eb9267746724672b5f4de9cf7785d23d15fe00612",
+      "sha256": "ec454b06b53a6d74254c66eba5ea029ab684b222d667e7d0a535e05d0ff243d1",
       "component": "skills"
     },
     {
@@ -5230,7 +5235,12 @@
     },
     {
       "path": "tests/collection/test_b6_small_items.py",
-      "sha256": "75ae3f45f8fb1d611304132a583b4d00103fc381f319d812a5e074e5f28b5ff4",
+      "sha256": "453f52ecd72e5751c58325a6995ee1dd6a5d6b1f4f85c2f086badbb71d242bb9",
+      "component": "core"
+    },
+    {
+      "path": "tests/collection/test_c1_plain_english.py",
+      "sha256": "52a7e599e5fcf8ad52f96cac48d6a6ea5420fe15bec110518fbe83d48136026b",
       "component": "core"
     },
     {
