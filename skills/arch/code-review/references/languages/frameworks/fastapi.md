@@ -1,5 +1,7 @@
 # Optional FastAPI
 
+Extends: [Python](../python.md)
+
 Select with [Python](../python.md) only for confirmed FastAPI. Check the actual
 FastAPI, Pydantic, httpx, ASGI test tooling and pytest-asyncio versions; validation
 and testing APIs vary. Do not assume Pydantic major versions are interchangeable.
@@ -18,7 +20,9 @@ actual storage/authentication implementation.
 
 An httpx ASGITransport alone does not run application lifespan events. When startup
 or shutdown matters, use the project's version-compatible lifespan-aware fixture
-and assert resource initialization/cleanup explicitly. State which lifespan events
+and assert resource initialization/cleanup explicitly. Trace dependency overrides
+and observe who owns and joins tasks after partial startup failure, request timeout
+and shutdown (R3, R4, R5, R8). State which lifespan events
 actually ran; do not label a transport-only test an application lifecycle test.
 Match async fixtures/markers to configured strict/auto mode and avoid sharing
 mutable application state or incompatible event loops across tests.

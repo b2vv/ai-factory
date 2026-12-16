@@ -98,6 +98,12 @@ with stdin closed. When the target profile has no template, prepare the brief
 and ask the owner to start the session. The file stores candidates and fallback
 policy. Launching is the job of the dispatching executor.
 
+For every coder brief (initial, ticket, fix round or retry on any host), the
+dispatcher supplies the resolved managed-kit path to [prompts/coder.md](../prompts/coder.md),
+version 1, requires the coder to read it, and names where to return its R1–R10
+result block. Put the complete block from the current delta in the reviewer's
+package. Return a missing or incomplete block to the writer before completion.
+
 `show` reports each candidate's validation status in assignment order and the
 first candidate's status at role level. Missing or corrupt state, a routing file
 whose mode differs from 0600, a role without an assignment, an unknown vendor,

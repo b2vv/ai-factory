@@ -1009,7 +1009,7 @@
       "source": "~/.agents/skills/arch/code-review/SKILL.md",
       "destination": "skills/arch/code-review/SKILL.md",
       "source_sha256": "099e5d787801566f9cd81f2fab4a80e5f9dcda4d13c17b024989920e15cea9c1",
-      "sha256": "e15f440d9c63e9fa793c922a5366869ef8a7f131bf153f27881fea27fb4d948b",
+      "sha256": "2a546cff3473df651a3604cf53154c286d8997bdd0188ea68fd8394e747fba09",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized mandatory behavior-coverage reference: individual scoped mutations and CI-running plain tests; existing workflow preserved.",
@@ -1020,7 +1020,8 @@
         "Owner-authorized authored final-review coverage mapping and explicit existing-ADR/material-decision assessments; local thresholds and independent axes preserved; no runtime enforcement claimed.",
         "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
         "Owner-authorized T23 (2026-11-22): appended the conditional 'Dashboard status' section (publish the primary task's status via the managed-block command, evidence only from the task record); existing text unchanged.",
-        "Owner-authorized (T24, 2026-11-23): the dashboard section also publishes the project's open-task list (`kit.py project queue`) from the task index; no other behavior change."
+        "Owner-authorized (T24, 2026-11-23): the dashboard section also publishes the project's open-task list (`kit.py project queue`) from the task index; no other behavior change.",
+        "Owner-authorized original guidance: Select inherited code guidance, qualify seven smell remedies, preserve advisory findings through disposition and convey resolved critical scope to Standards."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/arch/code-review/SKILL.md"
@@ -1324,13 +1325,14 @@
       "source": "~/.agents/skills/deliver/implement-spec/SKILL.md",
       "destination": "skills/deliver/implement-spec/SKILL.md",
       "source_sha256": "929d7bbac4601276ec84038ce4ed925592bb82bc56f576a0337b5cd60dfec4ba",
-      "sha256": "5541506a66600c4de7cb550d78627ce7f32248831d7c153b0fc843f4bc31d1e3",
+      "sha256": "05d23f05806afaa5e8305eb35716c2c1343fa09388608e4b31f1d3d55f0a5bbf",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
         "Inherited WIP adaptation reviewed under current user-authorized takeover; historical date/authorship unverified. Portable anti-pattern/process guidance; immutable source identity preserved.",
         "Inherited historical attribution remains unverified; reviewed current takeover qualifies the portable adaptation.",
-        "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained."
+        "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
+        "Owner-authorized original guidance: Route ticket implementers and fix/retry briefs through the versioned coder checklist and send required fixes while preserving reviewer dispositions."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/deliver/implement-spec/SKILL.md"
@@ -1787,12 +1789,13 @@
       "source": "~/.agents/skills/pattern-architecture-review/SKILL.md",
       "destination": "skills/pattern-architecture-review/SKILL.md",
       "source_sha256": "ea547aa56bd0af1ecadd26fb206134cc17f2a2dd8e8aea50ceaa6253b9a55966",
-      "sha256": "b3d1e4ff1f133b6d191464a73f212e015ca853acff9cdf077f2ea86fe96bf5ae",
+      "sha256": "2b378cac3d1c10007b9751958dd1978892ab5cc8546e03f1fa7fd47beeeda612",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
         "Owner-authorized English section-anchor migration: redundant Cyrillic compatibility anchors removed and actual internal fragments migrated to existing English heading IDs; immutable original identities and prior adaptation history retained. See english-translations.json anchor_migration for exact source-bound mappings and removed historical literal records.",
-        "Owner-authorized original architecture-review guidance: record boundary rules, actual check coverage, exceptions and revision-bound execution evidence; inspect uncovered areas separately without inferring violations from missing coverage. No project source or third-party text copied; original source identity is unchanged."
+        "Owner-authorized original architecture-review guidance: record boundary rules, actual check coverage, exceptions and revision-bound execution evidence; inspect uncovered areas separately without inferring violations from missing coverage. No project source or third-party text copied; original source identity is unchanged.",
+        "Owner-authorized original guidance: Keep dispatch targets, fallback and resource/deadline ownership visible during pattern assessment."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/pattern-architecture-review/SKILL.md"
@@ -4122,7 +4125,7 @@
       "source": "~/.agents/ai-factory/models.md",
       "destination": "ai-factory/models.md",
       "source_sha256": "c6be2aecf00624d04155b0ecc3fff34501518faa1e771da7850ecee462fc5878",
-      "sha256": "2a28665787f2da693ecddbf81e473a2ea272c15c71c46fa7709d01dc2ffdbdf1",
+      "sha256": "8d46df6a99645829a0570e08560a6a78f51e630770a4b566d275dd5161e6ea13",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4131,7 +4134,8 @@
         "Owner-authorized English section-anchor migration: redundant Cyrillic compatibility anchors removed and actual internal fragments migrated to existing English heading IDs; immutable original identities and prior adaptation history retained. See english-translations.json anchor_migration for exact source-bound mappings and removed historical literal records.",
         "Owner-authorized independence through clean context and adequate capability; same-model review allowed, mandatory tier inequality and guessed author tier removed; historical source digests preserved.",
         "Owner-authorized (T48 B2 release A, 2026-12-12): work limits point to the review fix round",
-        "Owner-authorized (T48 B2 release B, 2026-12-12): six-role table with write rights and default tier/effort (coder medium), vendor profiles and `kit.py vendor` routing, UNBOUND rules"
+        "Owner-authorized (T48 B2 release B, 2026-12-12): six-role table with write rights and default tier/effort (coder medium), vendor profiles and `kit.py vendor` routing, UNBOUND rules",
+        "Owner-authorized original guidance: Supply the resolved versioned coder checklist and current result block through every coder dispatch."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/models.md"
@@ -4309,7 +4313,7 @@
       "source": "~/.agents/ai-factory/review-handoff.md",
       "destination": "ai-factory/review-handoff.md",
       "source_sha256": "d8dd6d8fbabac2e80f02a4525af328a6711b448ad756eee318af1b12fc5d8a6c",
-      "sha256": "ca7621ba4e14974d37eb54e7c6b90c07c9914b7b2d73c9be9f5248a6854ab996",
+      "sha256": "d25c763da86b2c5c5605ed9075e33d9532e3afddbace5646835f5b4155982680",
       "source_mode": "0o644",
       "transformations": [
         "0.4 layout relocation: package links/test imports updated; see layout migration map",
@@ -4324,7 +4328,8 @@
         "Owner-authorized (T48 B2 release B, 2026-12-12): scan of changed rule and ADR documents against neighbours; existing-ADR list from mapped paths",
         "Owner-authorized documentation validation: require a report-only corpus scan for applicable rule-document changes.",
         "Owner-authorized T48 B4 follow-up: enable the orphan check only when a reviewer supplies an explicit index.",
-        "Owner-authorized owner request and promises: Pin request and agreed promise routes and check each pair on initial review and completed fixes."
+        "Owner-authorized owner request and promises: Pin request and agreed promise routes and check each pair on initial review and completed fixes.",
+        "Owner-authorized original guidance: Require the coder result block at review, carry advisory findings until reviewer disposition and include critical scope evidence in the Standards package."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/review-handoff.md"
@@ -4371,7 +4376,7 @@
       "source": "~/.agents/ai-factory/workflow.md",
       "destination": "ai-factory/workflow.md",
       "source_sha256": "486bedd21354d25a766a1e7b8577d0ab5d055621e7ad0ce62ae8f7238be961b7",
-      "sha256": "296d84b5e8e019ec62e6394b0e28af03197c74f63927d6e45495bf55c3e10d8d",
+      "sha256": "fd2c76287c25b3dc789d6fba11c6e4925f2e61113f90ba489f9c9ade2c609f91",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4393,7 +4398,8 @@
         "Owner-authorized (T48 B2 release B, 2026-12-12): six role ids (orchestrator, author, reviewer, coder, helper, mechanical) replace the three-role names",
         "Owner-authorized (T48 C17, 2026-12-13): feature close archives journal/plan/review into the tracked task archive after code is merged into main and tests pass; temporary tickets and working files stay in .scratch/ until verified publication.",
         "Owner-authorized (T48 C17 follow-up, 2026-12-13): commit SHAs come from git (recorded at landing), the archive helper no longer parses SHAs from text; tests run before merging into main.",
-        "Add the local base comparison and conditional live verification guidance."
+        "Add the local base comparison and conditional live verification guidance.",
+        "Owner-authorized original guidance: Route Java, C, C++, Shell and SQL through the language selector and link coder briefs to launch instructions."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/workflow.md"
@@ -4402,7 +4408,7 @@
       "source": "~/.agents/rules/README.md",
       "destination": "rules/README.md",
       "source_sha256": "645b0ee343fa2d9ab8184854c78a589dc9a1b65ee7b5f36ff3da1f2a73e892eb",
-      "sha256": "46e4d64c09e36dd044edc2fb51592d2690dfa0dbb8764cc7428d6099135ed472",
+      "sha256": "fa1312d8199f45390e7f481a696ad183626306fa86100052a322dcdec5dad08d",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4410,7 +4416,8 @@
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
         "Owner-authorized English section-anchor migration: redundant Cyrillic compatibility anchors removed and actual internal fragments migrated to existing English heading IDs; immutable original identities and prior adaptation history retained. See english-translations.json anchor_migration for exact source-bound mappings and removed historical literal records.",
         "Owner-authorized canonical read-only archive routing; immutable upstream/source identity retained.",
-        "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained."
+        "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained.",
+        "Owner-authorized original guidance: Route current TypeScript review through the selector and label the Pocock file historical."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/rules/README.md"
@@ -4450,12 +4457,13 @@
       "source": "~/.agents/rules/repo-standards-manifest.md",
       "destination": "rules/repo-standards-manifest.md",
       "source_sha256": "fe4c59fa3705145be5d197e031a301274a0c00d1ad5d8d64cbba3c19d6b87b82",
-      "sha256": "d785bb74006a4c7ed3e8852e6a09a95f3f8e0156ed3af7000143bbc6f3d43236",
+      "sha256": "4bf7b0f4719966f338bd37691f2cb590de254f3ee9ee795794d7f87fcec87307",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized complete English adaptation: current historical documents, aliases, protocol labels and examples use English; immutable source identities and prior transformation history are retained in authenticated external evidence. See residual-english.json and english-translations.json schema 2.",
         "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained.",
-        "Owner-authorized (T48 C17, 2026-12-13): feature close archives journal/plan/review into the tracked task archive after code is merged into main and tests pass; temporary tickets and working files stay in .scratch/ until verified publication."
+        "Owner-authorized (T48 C17, 2026-12-13): feature close archives journal/plan/review into the tracked task archive after code is merged into main and tests pass; temporary tickets and working files stay in .scratch/ until verified publication.",
+        "Owner-authorized original guidance: Route machine-gate inventory through the selector, qualify adoption and evidence, and label Pocock guidance historical."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/rules/repo-standards-manifest.md"

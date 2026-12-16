@@ -87,52 +87,82 @@
     },
     {
       "destination": "skills/arch/code-review/references/languages/frameworks/django.md",
-      "sha256": "a796265a41e2b2c161bd8cbb26fc9465e214d7b7ae005a1506c885f1dafda2ad",
+      "sha256": "7732dcf4813b2a4d872bc52bd7ec6d41a41e8ce5291432976426aa93cdd33f20",
       "kind": "Owner-authorized authored language reference; distinct from upstream MIT adaptation; see provenance/language-reference-origins.json"
     },
     {
       "destination": "skills/arch/code-review/references/languages/frameworks/fastapi.md",
-      "sha256": "1c1d08717cea77a31f81be71344baebdfbef8ae9787137e0d4770b2164b8e7c9",
+      "sha256": "fa21501b7a3cf97b298a92304c3364a6bf1ce9b5619ff999c28bb26335fe4ec3",
       "kind": "Owner-authorized authored language reference; distinct from upstream MIT adaptation; see provenance/language-reference-origins.json"
     },
     {
       "destination": "skills/arch/code-review/references/languages/frameworks/laravel.md",
-      "sha256": "83a25b5889d5a6b3515ccd1e151d8f8558926978e342437e60c96617f926986e",
+      "sha256": "ceaf88b5ced31ce3cd96a80a49e5981b9088c8f19bccb94ac145050b5b6c302b",
       "kind": "Owner-authorized authored language reference; distinct from upstream MIT adaptation; see provenance/language-reference-origins.json"
     },
     {
       "destination": "skills/arch/code-review/references/languages/frameworks/react.md",
-      "sha256": "e09ad7fff8f6acf07d0025dc9faed6c49b5a5becc9a81d6b3d478c2613f2b4b0",
+      "sha256": "2e48a0d2ea6da3f309e4a42c370064d261807e695213ecfe9833b401cf9c868e",
       "kind": "Owner-authorized authored language reference; distinct from upstream MIT adaptation; see provenance/language-reference-origins.json"
     },
     {
       "destination": "skills/arch/code-review/references/languages/go.md",
-      "sha256": "b0db2d674402ecb99c260fc99f39dd1afac2a03fa2410d20e1cfa273c1c6d9fd",
+      "sha256": "16af61d0fe1e39f57f53c5d2d2c67fdc329dd91d484fc02bff485d9b04b2bd13",
       "kind": "Owner-authorized authored language reference; distinct from upstream MIT adaptation; see provenance/language-reference-origins.json"
     },
     {
       "destination": "skills/arch/code-review/references/languages/index.md",
-      "sha256": "776787c102925bc66db4daa18fdf2ae4e535fd3cda0f5dd18f78524b3838130b",
+      "sha256": "85cc0d1b0793f5b329212f5b3fb7f06e83fac64f9b368c4e1088c0da64f3e2ce",
       "kind": "Owner-authorized authored language reference; distinct from upstream MIT adaptation; see provenance/language-reference-origins.json"
     },
     {
       "destination": "skills/arch/code-review/references/languages/php.md",
-      "sha256": "54f5860c99fdb53fd6814b02c35bff35a69582c4761abc1f19281f59e82c98b6",
+      "sha256": "7a421418058d505fab60a200eba3b65cb0faa10b447058f9f9b5da9ea28e882b",
       "kind": "Owner-authorized authored language reference; distinct from upstream MIT adaptation; see provenance/language-reference-origins.json"
     },
     {
       "destination": "skills/arch/code-review/references/languages/python.md",
-      "sha256": "ad0fa778377b822bcad71e37f5ae5ed4cf077f2fd92acb0c6a03a940c4a43d14",
+      "sha256": "f66b44b898a5e8c32a56122053ac85637682d2d6490c465f7bf3ec51a0c9a3ec",
       "kind": "Owner-authorized authored language reference; distinct from upstream MIT adaptation; see provenance/language-reference-origins.json"
     },
     {
       "destination": "skills/arch/code-review/references/languages/rust.md",
-      "sha256": "c76ef283d245ebd3e16cfd3f790046804885411424403d885459f492a7fa470b",
+      "sha256": "595de196b4a3de2dbdd135ef872a6cdcdce106cdb684570b887c7b028746c399",
       "kind": "Owner-authorized authored language reference; distinct from upstream MIT adaptation; see provenance/language-reference-origins.json"
     },
     {
       "destination": "skills/arch/code-review/references/languages/typescript.md",
-      "sha256": "15cff4a66987a902c7d1fd1eb4150692af163032bfda09204ba5db6cf2b817ba",
+      "sha256": "4b0e56d272733bfd451306037b1facb0c08fad35f09d1f90b28fadedf772d0ee",
+      "kind": "Owner-authorized authored language reference; distinct from upstream MIT adaptation; see provenance/language-reference-origins.json"
+    },
+    {
+      "destination": "skills/arch/code-review/references/languages/base.md",
+      "sha256": "2ce3dbdd5058c3831c3e0da10a1d91b4d6b9a60ad9e57c3e4da96cb0aaad59fb",
+      "kind": "Owner-authorized authored language reference; distinct from upstream MIT adaptation; see provenance/language-reference-origins.json"
+    },
+    {
+      "destination": "skills/arch/code-review/references/languages/java.md",
+      "sha256": "1b2284bbcc371d88576a7a18eac50dd9205df0e45b3d6700c149ff97194515e4",
+      "kind": "Owner-authorized authored language reference; distinct from upstream MIT adaptation; see provenance/language-reference-origins.json"
+    },
+    {
+      "destination": "skills/arch/code-review/references/languages/c.md",
+      "sha256": "e187856c410f4ec36420dc42f7e376ca2ffa0d9f7ef91c0c595b4c896f8a8b86",
+      "kind": "Owner-authorized authored language reference; distinct from upstream MIT adaptation; see provenance/language-reference-origins.json"
+    },
+    {
+      "destination": "skills/arch/code-review/references/languages/cpp.md",
+      "sha256": "ac2e03ae6f418ec2bd5dbab6ccece80de242e98076226ce5ac48350bfdb23644",
+      "kind": "Owner-authorized authored language reference; distinct from upstream MIT adaptation; see provenance/language-reference-origins.json"
+    },
+    {
+      "destination": "skills/arch/code-review/references/languages/shell.md",
+      "sha256": "de597f3d5fa744cf8b681233de539b0e89126fae7e8578ba8c6c6d458b49bd56",
+      "kind": "Owner-authorized authored language reference; distinct from upstream MIT adaptation; see provenance/language-reference-origins.json"
+    },
+    {
+      "destination": "skills/arch/code-review/references/languages/sql.md",
+      "sha256": "2eb13ea64c28ab7e1bf7f4d9a4c0254fbc2ea862f8da5798bed45f3143386be9",
       "kind": "Owner-authorized authored language reference; distinct from upstream MIT adaptation; see provenance/language-reference-origins.json"
     },
     {

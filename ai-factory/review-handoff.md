@@ -17,6 +17,7 @@ Minimal self-contained package in the existing evidence location:
 - task ID, author session ID, selected route/owner/reviewer reference and transfer status `prepared/sent/acknowledged/verdict_received` in the primary record;
 - exact repo/root, branch, resolved base commit, HEAD; explicit file scope with tracked dirty and relevant untracked files, SHA-256 of current and baseline bytes, exact diff;
 - acceptance and relevant contracts: exact path + SHA-256 + snapshot copy of the required document (or a self-contained excerpt with provenance), not just the author's paraphrase;
+- for a critical-scope decision, include its locator, matching scope and initialization boundary in the Standards package;
 - the pinned request section and its revision plus the agreed promise × route table, linked from the existing acceptance package; carry over acceptance IDs and evidence references;
 - evidence: command/scenario, exit code, PASS/FAIL/BLOCKED/NOT_TESTED/N/A, scope/revision, raw artifact/hash, limitation; an unrun check does not become PASS;
 - constraints, non-goals, permissions, resource limits, unresolved decisions, next owner.
@@ -81,6 +82,13 @@ Each finding: `file:line`, specific consequence, evidence/reproduction or verifi
 ### Fix round
 
 A changes-needed verdict ends with a self-contained fix brief. Give the location, expected result and proving check for every blocking finding. A fresh writer in a separate context applies the brief and records a fix or rejection with a reason for each non-blocking finding. Use the authorized independent route for a fresh review of the complete delta.
+Follow the [coder launch instructions](models.md#route-and-fallback-at-launch) for every fresh writer and retry, including the new result block.
+
+Carry each advisory finding forward by location and R ID until the reviewer
+records a disposition: fixed (verified on the new diff), rejected (reason and
+evidence checked), or N/A (reason). Missing or inadequate dispositions keep
+review open. The underlying issue blocks if it violates an adopted rule or
+demonstrates a requirement failure.
 
 Run one automatic fix round under current authorization. The owner arbitrates remaining findings after that round. A writer who fails to return or leaves the brief partly applied does not consume the round. Allow one bounded retry in a fresh context using the writer's working file. If the delta is still incomplete, record the block for the owner. Re-review starts only once the delta is complete.
 
@@ -97,6 +105,9 @@ and Spec owns acceptance/plan behavior; both may flag evidence crossing that
 boundary. Keep their verdicts separate and reuse executed evidence, not duplicate
 runs. Local review contracts take precedence; record coverage in their existing
 report with evidence or explicit N/A and a reason. An omitted question is not N/A.
+Check the [required coder result block](models.md#route-and-fallback-at-launch)
+against the current diff and apply the reviewer disposition above to every
+base/language finding.
 
 | Coverage question | Existing route / required evidence |
 |---|---|

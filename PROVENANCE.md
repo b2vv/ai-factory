@@ -95,7 +95,16 @@ Existing preflight, global copies, session monitoring, permissions and consumer 
 
 ## Owner-authored language references
 
-Ten optional review/testing references preserve the existing core authority and all SKILL.md bodies. TypeScript uses sanitized user-designated reference-project rule intent; ECC is a pinned conceptual audit input, not a copied implementation. Per-file sources, digests and adaptation limits are recorded in [language origins](provenance/language-reference-origins.json). New files are first-party authorized additions distinct from upstream MIT adaptations. No project code/private source, host configuration or runtime recipe was imported; native activation and consumer execution remain NOT_TESTED.
+The optional review/testing references preserve the existing core authority. TypeScript uses sanitized user-designated reference-project rule intent; ECC is a pinned conceptual audit input, not a copied implementation. Per-file sources, digests and adaptation limits are recorded in [language origins](provenance/language-reference-origins.json). New files are first-party authorized additions distinct from upstream MIT adaptations. No project code/private source, host configuration or runtime recipe was imported; native activation and consumer execution remain NOT_TESTED.
+
+The sixteen references share one base and include Java, C, C++, Shell and SQL.
+C and C++ questions and the scoped Rust resource checks are original adaptations.
+The C and C++ references credit CMU SEI and link to CERT rule group locators.
+Shell and SQL use original review prompts and link to dialect, utility and check documentation.
+The common guidance draws on the cited Power of Ten, JPL and NASA publications.
+It includes no standard text or MISRA material. The versioned coder prompt is
+first-party guidance. Source-map transformations record the adapted workflow,
+review skills and rule links while preserving original source identities.
 
 ## Complete current-tree English adaptation
 

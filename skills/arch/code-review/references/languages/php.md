@@ -1,9 +1,33 @@
 # PHP: explicit boundaries and isolated tests
 
+Extends: [base](base.md)
+
 Select for actual PHP work through the [shared index](index.md). Confirm PHP,
 Composer lockfile, PHPUnit or Pest version and the existing test configuration.
 Composer install/update, application boot, cache and database commands can mutate
 state; selecting this reference does not authorize them. No framework is inferred.
+
+## Base rules
+
+- R1: Trace false, exceptions and counts, including short writes and a zero-byte write with input remaining. Check reporting suppressed by `@`.
+- R2: Review caller-side scalar coercion under `strict_types`, loose comparisons of numeric strings and the rounding/scale used at the wire boundary.
+- R3: Budget pagination, worker attempts, lease duration, pending jobs and dependency timeouts together.
+- R4: Interrupt after database commit but before worker acknowledgement. Replay on the actual isolated adapter and inspect durable and upstream deduplication.
+- R5: Trace competing workers after lease loss and release of resources in shutdown and exception paths.
+- R6: Use the boundary and real-adapter cases below, with outcomes independent of mock invocation order.
+- R7: Trace truthiness and mixed comparisons before extracting branches or moving mutations into conditionals.
+- R8: Resolve runtime includes, autoload entries and callable selections under the deployed configuration.
+- R9: Check framework discovery, callbacks and Composer autoload before removing apparently unused methods or files.
+- R10: Record PHP, analyzer level, baseline, extensions and test paths. Verify that the production profile matches the claimed coverage.
+
+### Machine checks for project gates
+
+Candidates for [owner-approved project gates](../../../../../rules/repo-standards-manifest.md#machine-gates).
+Selecting this reference installs and runs nothing.
+
+- [PHPCS](https://github.com/PHPCSStandards/PHP_CodeSniffer/wiki/Customisable-Sniff-Properties) `Generic.PHP.NoSilencedErrors` and `Generic.Metrics.CyclomaticComplexity` cover syntax and a complexity signal. The optional [Slevomat](https://github.com/slevomat/coding-standard/blob/master/doc/type-hints.md) `SlevomatCodingStandard.TypeHints.DeclareStrictTypes` checks declarations.
+- [PHPStan](https://phpstan.org/user-guide/rule-levels) levels 7–10 cover selected union, nullable and mixed cases (confirm version). [`equal.notAllowed`](https://phpstan.org/error-identifiers/equal.notAllowed) requires strict rules, and [`method.unused`](https://phpstan.org/error-identifiers/method.unused) is scoped to the analyzed code.
+- [Psalm](https://psalm.dev/docs/running_psalm/issues/) `PossiblyFalseArgument`, `PossiblyFalseOperand`, `TaintedInclude`, `UnresolvableInclude` and `UnusedMethod`. Check the corresponding taint/dead-code mode before using those results.
 
 ## Review
 

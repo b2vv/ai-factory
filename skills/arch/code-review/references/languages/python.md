@@ -1,17 +1,39 @@
 # Python: fixture ownership, ports and async assertions
 
+Extends: [base](base.md)
+
 Select via the [shared index](index.md) for actual Python work. Confirm interpreter,
 lockfile, pytest/plugin versions and project configuration. Formatting, linting and
 typechecking are separate checks; `ruff format` does not establish `ruff check` or
 mypy success. Unknown tooling is reported, not silently installed or marked PASS.
 
+## Base rules
+
+- R1: Observe task exceptions and failed output finalization at the caller or process exit. Keep validation effective under `python -O`.
+- R2: Check finite floats, decimal precision, sign and fixed-width wire ranges. An integer accepted in Python may be too large for a consumer.
+- R3: Cap endless page iterators and buffered bytes, and pass remaining time to blocking I/O. Check the number of scheduled tasks as well as queue size.
+- R4: Interrupt a staged file write before replacement and exercise reruns on the intended filesystem. Inspect previous output and exit status.
+- R5: Keep thread and event-loop synchronization distinct. Observe child exceptions and task termination, and check that cleanup handles cancellation.
+- R6: Use the parameterized fixture and async cases below. Inspect the actual result rather than mock invocation counts.
+- R7: Narrow exception scopes and isolate decisions that combine truthiness, short-circuiting and mutations.
+- R8: Trace import hooks, descriptors, dynamic configuration and native boundaries to their configured targets.
+- R9: Check CLI entry points, decorators and import-time framework registration before acting on unused-code reports.
+- R10: Record interpreter, enabled lint IDs, typing and plugin settings, imports, exclusions and test discovery.
+
+### Machine checks for project gates
+
+Candidates for [owner-approved project gates](../../../../../rules/repo-standards-manifest.md#machine-gates).
+Selecting this reference installs and runs nothing.
+
+- [Ruff](https://docs.astral.sh/ruff/rules/) `BLE001`, `E722`, `S101`, `S113`, `ASYNC210`, `RUF006`, `C901`, `PLR0912`, `PLR0915`, `S102`, `S307` and `F841` flag specific patterns. Avoid double-counting overlapping Bandit rules.
+- [mypy](https://mypy.readthedocs.io/en/stable/command_line.html) `--strict --warn-unreachable` or [Pyright](https://github.com/microsoft/pyright/blob/main/docs/configuration.md) `typeCheckingMode` strict with checks such as `reportUnusedCoroutine` and `reportUnusedFunction` where configured.
+- [coverage.py](https://coverage.readthedocs.io/en/latest/branch.html) `coverage run --branch` observes line transitions. Review individual condition effects separately.
+
 ## Review
 
-Keep validation at external boundaries and make failure behavior visible. Protocols
-can express consumer-owned collaborator contracts without forcing inheritance;
+Protocols can express consumer-owned collaborator contracts without forcing inheritance;
 type annotations alone do not perform runtime validation. Use context managers or
-explicit ownership for files, connections and cleanup. Ensure cancellation and
-exception paths release resources, not just successful returns.
+explicit ownership for files and connections (R5).
 
 Review mutable defaults, shared fixture state and implicit environment dependencies.
 Do not log arbitrary arguments, keyword arguments, tokens or payloads to improve

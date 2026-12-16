@@ -104,7 +104,7 @@ of actual project readiness. The examples are synthetic, not product measurement
 | Product understanding is needed / the briefing is stale | [cto-research](../skills/plan/cto-research/SKILL.md) | Update the existing briefing, not contractual instructions; base + dirty state + sources |
 | The next work needs to be selected | [cto-agenda](../skills/plan/cto-agenda/SKILL.md) | A reasoned candidate; product decisions remain with the user |
 | Substantial implementation without an appropriate local process | [spec-flow](../skills/deliver/spec-flow/SKILL.md); acceptance-spec, plan-critique, plan-defense at its stages | Agreed plan and criteria; GATE 2: critique + defense + constitution; independent verdict |
-| Language review/testing questions in the current task | [Selective language references](../skills/arch/code-review/references/languages/index.md): TS, PHP, Python, Rust, Go; frameworks only for the actual stack | The existing TDD/review core stays unchanged; selected paths, applicability and versions go in the existing task record. For TS, the new reference explicitly states the historical boundary of the old Pocock rule; native activation NOT_TESTED |
+| Language review/testing questions in the current task | [Selective language references](../skills/arch/code-review/references/languages/index.md): Java, TS, PHP, Python, Rust, Go, C, C++, Shell, SQL; frameworks only for the actual stack | The existing TDD/review core stays unchanged; selected paths, applicability and versions go in the existing task record. For TS, the new reference explicitly states the historical boundary of the old Pocock rule; native activation NOT_TESTED |
 | UI | [design-pass](../skills/design-pass/SKILL.md) and [UI criteria](#ui) | Actual rendering, interaction, fixes, rechecking |
 | A new lasting decision / change to an old one | Local ADR rules; if absent, propose [four-gate criteria](repo-evidence.md#adr-gates) | The agent drafts unless local rules assign drafting elsewhere. The owner accepts, tightens or rejects the draft after final review. |
 | A fact in an existing ADR is stale | The local currency/supersession rule | Separate a fact from a decision change, verify code and links; do not mechanically create an ADR |
@@ -177,6 +177,7 @@ repeat the comparison, required tests and any affected evidence checks.
 ### Model roles and CRG
 
 For the current manual route, use the [model roles](models.md) (`orchestrator`, `author`, `reviewer`, `coder`, `helper`, `mechanical`). Assign one role per necessary step, confirm the binding, bound retries and give each reviewer an independent context. This is not an automatic router or permission for new paid access; local gates remain in effect.
+Use the [launch instructions](models.md#route-and-fallback-at-launch) for every coder brief and its result block.
 
 CRG provides context candidates, not a verdict. Before trusting the graph, check [root/branch/revision, hashes and coverage](crg.md), including untracked files; after unsuccessful bounded recovery, work through files and deterministic checks. Build/test/browser QA is not replaced by a graph score or a model's opinion.
 

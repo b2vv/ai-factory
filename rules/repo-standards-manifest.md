@@ -56,12 +56,21 @@ Machine gates. Command · exactly what it catches. Separately — **what they do
 and measurement method (“measured by `tools/lint-contract/lint-contract.test.ts`, 2026-08-14”). A measured
 list is more valuable than a declared one: review pays off precisely where machines cannot see.
 
+Use the [language selector](../skills/arch/code-review/references/languages/index.md)
+to inventory candidate checks. Adoption requires owner approval. Record the command,
+version, scope, exclusions and actual detections and misses, including a deliberate
+failure and a near miss. Skip only an exact verified observation of an adopted
+gate and record unrun checks as NOT_TESTED. The optional ignored
+`.ai-factory/checks.json` list holds owner-approved named argv checks with optional
+JUnit configuration under [ADR 0005](../docs/adr/0005-check-run-store.md). Selecting a
+reference does not write project configuration or run checks.
+
 ### Constitution
 
 Manifest section heading: `## Constitution`.
 
 Constitution. Rules whose violation means stop, not a comment. Each links to its source (`AGENT.md §11`)
-and notes whether a linter already enforces it — enforced rules are not repeated in review.
+and notes the exact observation verified by an adopted gate. Manual review covers the remaining scope.
 
 ### Pipeline threshold
 
@@ -134,4 +143,5 @@ the same, but its basis differs.
 
 - `~/.agents/skills/spec-flow/SKILL.md` — the process that reads this manifest
 - `~/.agents/skills/code-review/SKILL.md` §3 — the step this manifest frees from guesswork
-- `~/.agents/rules/typescript-pocock-idioms.md` — the TS idioms themselves (scope: TypeScript)
+- [Language selector](../skills/arch/code-review/references/languages/index.md) for active TypeScript review.
+- [Pocock idioms](typescript-pocock-idioms.md) preserves historical guidance.

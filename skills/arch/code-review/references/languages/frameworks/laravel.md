@@ -1,5 +1,7 @@
 # Optional Laravel
 
+Extends: [PHP](../php.md)
+
 Select with [PHP](../php.md) only when Laravel is confirmed. This is not a default
 for Symfony or plain PHP. Inspect framework, PHP, PHPUnit/Pest and authentication
 package versions. Follow the project's application structure and authorization
@@ -20,7 +22,10 @@ Use existing Http, Queue, Mail and Storage fakes to isolate effects where suppor
 then assert meaningful payload, destination, authorization and failure behavior.
 A queued/faked dispatch does not prove a worker executed or a real delivery
 succeeded. Retain scoped integration coverage for touched database constraints,
-transactions and actual external adapters when available.
+transactions and actual external adapters when available. Resolve the real job,
+check the worker's retry/backoff budget (R3), then interrupt after commit but
+before acknowledgement and inspect redelivery, deduplication and restored state
+(R4, R5, R8).
 
 Exercise failed validation without side effects, cross-owner denial, retry behavior
 and rollback. Keep fixtures isolated and tear them down reliably. Traditional

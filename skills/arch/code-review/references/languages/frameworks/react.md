@@ -1,5 +1,7 @@
 # Optional React with TypeScript
 
+Extends: [TypeScript](../typescript.md)
+
 Select only when the task actually touches React with TS/TSX, alongside
 [TypeScript](../typescript.md). React JS-only does not imply TypeScript and is
 outside this reference scope. Confirm React, runner, Testing Library, userEvent,
@@ -10,10 +12,15 @@ Test interactions through accessible controls and observable results. Use realis
 keyboard/userEvent interactions and awaited assertions rather than forcing internal
 state. At the network boundary, use the project's MSW setup if present, fail on
 unhandled requests, and reset handlers between tests. Keep query/cache clients
-isolated per test with the project's retry policy made explicit; stale cached
+isolated per test with the project's retry policy made explicit (R3).
+Navigate away or change the query while it is pending, then resolve the older
+response last. Check that the stale completion cannot update current state,
+verify cancellation/teardown and assert provider effect counts (R5, R8). Stale cached
 success must not conceal a failing request. Test request payloads as well as UI.
 
-For a touched form, exercise server validation, forbidden access and server failure;
+For component contracts, verify accepted children, borrowed props and the actual
+ref target against the installed React declarations. For a touched form, exercise
+server validation, forbidden access and server failure;
 inputs should survive recoverable failures and retry should work. Cover duplicate
 submission behavior, dependent queries and permission changes where relevant.
 Distinguish loading, empty, partial, success, error and permission states using real

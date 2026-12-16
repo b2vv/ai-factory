@@ -2,8 +2,40 @@
   "schema_version": 1,
   "records": [
     {
+      "destination": "skills/arch/code-review/references/languages/base.md",
+      "sha256": "2ce3dbdd5058c3831c3e0da10a1d91b4d6b9a60ad9e57c3e4da96cb0aaad59fb",
+      "origin_kind": "owner-authored",
+      "conceptual_sources": [
+        {
+          "title": "The Power of 10: Rules for Developing Safety-Critical Code",
+          "url": "https://spinroot.com/gerard/pdf/P10.pdf",
+          "locator": "Author version, P1–P10",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "JPL D-60411, Institutional Coding Standard for the C Programming Language",
+          "url": "https://ldra.com/wp-content/uploads/2021/06/JPL_Coding_Standard_C.pdf",
+          "locator": "External edition v1.0 (2009), J1–J31 and rationale",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "NASA NPR 7150.2D",
+          "url": "https://nodis3.gsfc.nasa.gov/npg_img/N_PR_7150_002D_/N_PR_7150_002D_.pdf",
+          "locator": "SWE-052, 060, 061, 066, 088, 134, 135, 146, 186, 189, 190, 192, 219 and 220",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "NASA-STD-8739.8B",
+          "url": "https://standards.nasa.gov/sites/default/files/standards/NASA/B/0/NASA-STD-87398RevB.pdf",
+          "locator": "§4.4.2.39 and Appendix A, Table 2, coding group p. 61 for items 4, 8 and 30",
+          "date_checked": "2026-12-16"
+        }
+      ],
+      "adaptation_notes": "Original language-neutral review prompts informed by the cited engineering ideas. No rule wording, tables, examples, MISRA material or compliance claim. The R2 citation identifies the coding group and page."
+    },
+    {
       "destination": "skills/arch/code-review/references/languages/frameworks/django.md",
-      "sha256": "a796265a41e2b2c161bd8cbb26fc9465e214d7b7ae005a1506c885f1dafda2ad",
+      "sha256": "7732dcf4813b2a4d872bc52bd7ec6d41a41e8ce5291432976426aa93cdd33f20",
       "origin_kind": "owner-authored",
       "conceptual_sources": [
         {
@@ -22,11 +54,11 @@
           "path": "skills/django-celery/SKILL.md"
         }
       ],
-      "adaptation_notes": "Original review/test obligations, not copied source bodies or executable recipes. Known unsafe examples excluded; no native activation or runtime execution claim. Project-specific rules remain local."
+      "adaptation_notes": "Original review/test obligations, not copied source bodies or executable recipes. Known unsafe examples excluded; no native activation or runtime execution claim. Project-specific rules remain local. Adds an inheritance link and framework-specific lifecycle evidence."
     },
     {
       "destination": "skills/arch/code-review/references/languages/frameworks/fastapi.md",
-      "sha256": "1c1d08717cea77a31f81be71344baebdfbef8ae9787137e0d4770b2164b8e7c9",
+      "sha256": "fa21501b7a3cf97b298a92304c3364a6bf1ce9b5619ff999c28bb26335fe4ec3",
       "origin_kind": "owner-authored",
       "conceptual_sources": [
         {
@@ -35,11 +67,11 @@
           "path": "skills/fastapi-patterns/SKILL.md"
         }
       ],
-      "adaptation_notes": "Original review/test obligations, not copied source bodies or executable recipes. Known unsafe examples excluded; no native activation or runtime execution claim. Project-specific rules remain local."
+      "adaptation_notes": "Original review/test obligations, not copied source bodies or executable recipes. Known unsafe examples excluded; no native activation or runtime execution claim. Project-specific rules remain local. Adds an inheritance link and framework-specific lifecycle evidence."
     },
     {
       "destination": "skills/arch/code-review/references/languages/frameworks/laravel.md",
-      "sha256": "83a25b5889d5a6b3515ccd1e151d8f8558926978e342437e60c96617f926986e",
+      "sha256": "ceaf88b5ced31ce3cd96a80a49e5981b9088c8f19bccb94ac145050b5b6c302b",
       "origin_kind": "owner-authored",
       "conceptual_sources": [
         {
@@ -53,11 +85,11 @@
           "path": "skills/laravel-tdd/SKILL.md"
         }
       ],
-      "adaptation_notes": "Original review/test obligations, not copied source bodies or executable recipes. Known unsafe examples excluded; no native activation or runtime execution claim. Project-specific rules remain local."
+      "adaptation_notes": "Original review/test obligations, not copied source bodies or executable recipes. Known unsafe examples excluded; no native activation or runtime execution claim. Project-specific rules remain local. Adds an inheritance link and framework-specific lifecycle evidence."
     },
     {
       "destination": "skills/arch/code-review/references/languages/frameworks/react.md",
-      "sha256": "e09ad7fff8f6acf07d0025dc9faed6c49b5a5becc9a81d6b3d478c2613f2b4b0",
+      "sha256": "2e48a0d2ea6da3f309e4a42c370064d261807e695213ecfe9833b401cf9c868e",
       "origin_kind": "owner-authored",
       "conceptual_sources": [
         {
@@ -71,11 +103,11 @@
           "path": "skills/frontend-a11y/SKILL.md"
         }
       ],
-      "adaptation_notes": "Original review/test obligations, not copied source bodies or executable recipes. Known unsafe examples excluded; no native activation or runtime execution claim. Project-specific rules remain local."
+      "adaptation_notes": "Original review/test obligations, not copied source bodies or executable recipes. Known unsafe examples excluded; no native activation or runtime execution claim. Project-specific rules remain local. Adds an inheritance link and framework-specific lifecycle evidence."
     },
     {
       "destination": "skills/arch/code-review/references/languages/go.md",
-      "sha256": "b0db2d674402ecb99c260fc99f39dd1afac2a03fa2410d20e1cfa273c1c6d9fd",
+      "sha256": "16af61d0fe1e39f57f53c5d2d2c67fdc329dd91d484fc02bff485d9b04b2bd13",
       "origin_kind": "owner-authored",
       "conceptual_sources": [
         {
@@ -89,11 +121,11 @@
           "path": "skills/golang-patterns/SKILL.md"
         }
       ],
-      "adaptation_notes": "Original review/test obligations, not copied source bodies or executable recipes. Known unsafe examples excluded; no native activation or runtime execution claim. Project-specific rules remain local."
+      "adaptation_notes": "Original review/test obligations, not copied source bodies or executable recipes. Known unsafe examples excluded; no native activation or runtime execution claim. Project-specific rules remain local. Adds language-specific deltas to the common parent and limited owner-approved machine-check candidates."
     },
     {
       "destination": "skills/arch/code-review/references/languages/index.md",
-      "sha256": "776787c102925bc66db4daa18fdf2ae4e535fd3cda0f5dd18f78524b3838130b",
+      "sha256": "85cc0d1b0793f5b329212f5b3fb7f06e83fac64f9b368c4e1088c0da64f3e2ce",
       "origin_kind": "owner-authored",
       "conceptual_sources": [
         {
@@ -105,13 +137,87 @@
           "repository": "https://github.com/affaan-m/ECC",
           "commit": "90606c8315ee09cafc303515c5f33024db6b9882",
           "path": "skills/change-impact/SKILL.md"
+        },
+        {
+          "title": "GCC input selection",
+          "url": "https://gcc.gnu.org/onlinedocs/gcc/Overall-Options.html",
+          "locator": "Overall options, language selection",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "Bash Reference Manual",
+          "url": "https://www.gnu.org/software/bash/manual/html_node/Shell-Scripts.html",
+          "locator": "Shell Scripts and launcher selection",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "Prisma Raw queries",
+          "url": "https://www.prisma.io/docs/orm/prisma-client/using-raw-sql/raw-queries",
+          "locator": "Raw query entry points",
+          "date_checked": "2026-12-16"
         }
       ],
-      "adaptation_notes": "Original review/test obligations, not copied source bodies or executable recipes. Known unsafe examples excluded; no native activation or runtime execution claim. Project-specific rules remain local."
+      "adaptation_notes": "Original review/test obligations, not copied source bodies or executable recipes. Known unsafe examples excluded; no native activation or runtime execution claim. Project-specific rules remain local. Routes to the common parent and each touched language and confirmed framework, including Java. C, C++, Shell and SQL routes use task and target evidence. Critical scope and the initialization boundary use the existing project decision channels."
+    },
+    {
+      "destination": "skills/arch/code-review/references/languages/java.md",
+      "sha256": "1b2284bbcc371d88576a7a18eac50dd9205df0e45b3d6700c149ff97194515e4",
+      "origin_kind": "owner-authored",
+      "conceptual_sources": [
+        {
+          "title": "Java Language Specification, Java SE 21",
+          "url": "https://docs.oracle.com/javase/specs/jls/se21/html/",
+          "locator": "Chapters 11 and 17, §14.20.3",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "Java SE 21 API",
+          "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/module-summary.html",
+          "locator": "Math, ObjectInputFilter, ThreadPoolExecutor and ExecutorService",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "javac",
+          "url": "https://docs.oracle.com/en/java/javase/21/docs/specs/man/javac.html",
+          "locator": "-Xlint and -Werror",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "Error Prone bug patterns",
+          "url": "https://errorprone.info/bugpatterns",
+          "locator": "CheckReturnValue and FutureReturnValueIgnored",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "NullAway configuration",
+          "url": "https://github.com/uber/NullAway/wiki/Configuration",
+          "locator": "AnnotatedPackages",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "SpotBugs bug descriptions",
+          "url": "https://spotbugs.readthedocs.io/en/stable/bugDescriptions.html",
+          "locator": "ICAST_INTEGER_MULTIPLY_CAST_TO_LONG, IL_INFINITE_LOOP, IS2_INCONSISTENT_SYNC and UPM_UNCALLED_PRIVATE_METHOD",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "PMD Java Error Prone rules",
+          "url": "https://pmd.github.io/pmd/pmd_rules_java_errorprone.html",
+          "locator": "EmptyCatchBlock and CloseResource",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "Checkstyle CyclomaticComplexity",
+          "url": "https://checkstyle.org/checks/metrics/cyclomaticcomplexity.html",
+          "locator": "CyclomaticComplexity",
+          "date_checked": "2026-12-16"
+        }
+      ],
+      "adaptation_notes": "Original Java deltas under the common base. Language and diagnostic references are conceptual inputs. No copied recipes, tool adoption or execution evidence."
     },
     {
       "destination": "skills/arch/code-review/references/languages/php.md",
-      "sha256": "54f5860c99fdb53fd6814b02c35bff35a69582c4761abc1f19281f59e82c98b6",
+      "sha256": "7a421418058d505fab60a200eba3b65cb0faa10b447058f9f9b5da9ea28e882b",
       "origin_kind": "owner-authored",
       "conceptual_sources": [
         {
@@ -120,11 +226,11 @@
           "path": "rules/php/patterns.md"
         }
       ],
-      "adaptation_notes": "Original review/test obligations, not copied source bodies or executable recipes. Known unsafe examples excluded; no native activation or runtime execution claim. Project-specific rules remain local."
+      "adaptation_notes": "Original review/test obligations, not copied source bodies or executable recipes. Known unsafe examples excluded; no native activation or runtime execution claim. Project-specific rules remain local. Adds language-specific deltas to the common parent and limited owner-approved machine-check candidates."
     },
     {
       "destination": "skills/arch/code-review/references/languages/python.md",
-      "sha256": "ad0fa778377b822bcad71e37f5ae5ed4cf077f2fd92acb0c6a03a940c4a43d14",
+      "sha256": "f66b44b898a5e8c32a56122053ac85637682d2d6490c465f7bf3ec51a0c9a3ec",
       "origin_kind": "owner-authored",
       "conceptual_sources": [
         {
@@ -138,11 +244,11 @@
           "path": "skills/python-patterns/SKILL.md"
         }
       ],
-      "adaptation_notes": "Original review/test obligations, not copied source bodies or executable recipes. Known unsafe examples excluded; no native activation or runtime execution claim. Project-specific rules remain local."
+      "adaptation_notes": "Original review/test obligations, not copied source bodies or executable recipes. Known unsafe examples excluded; no native activation or runtime execution claim. Project-specific rules remain local. Adds language-specific deltas to the common parent and limited owner-approved machine-check candidates."
     },
     {
       "destination": "skills/arch/code-review/references/languages/rust.md",
-      "sha256": "c76ef283d245ebd3e16cfd3f790046804885411424403d885459f492a7fa470b",
+      "sha256": "595de196b4a3de2dbdd135ef872a6cdcdce106cdb684570b887c7b028746c399",
       "origin_kind": "owner-authored",
       "conceptual_sources": [
         {
@@ -159,13 +265,25 @@
           "repository": "https://github.com/affaan-m/ECC",
           "commit": "90606c8315ee09cafc303515c5f33024db6b9882",
           "path": "agents/rust-reviewer.md"
+        },
+        {
+          "title": "The Power of 10: Rules for Developing Safety-Critical Code",
+          "url": "https://spinroot.com/gerard/pdf/P10.pdf",
+          "locator": "Author version, P1–P10",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "JPL D-60411, Institutional Coding Standard for the C Programming Language",
+          "url": "https://ldra.com/wp-content/uploads/2021/06/JPL_Coding_Standard_C.pdf",
+          "locator": "External edition v1.0 (2009), J1–J31 and rationale",
+          "date_checked": "2026-12-16"
         }
       ],
-      "adaptation_notes": "Original review/test obligations, not copied source bodies or executable recipes. Known unsafe examples excluded; no native activation or runtime execution claim. Project-specific rules remain local."
+      "adaptation_notes": "Original review/test obligations, not copied source bodies or executable recipes. Known unsafe examples excluded; no native activation or runtime execution claim. Project-specific rules remain local. Adds language-specific deltas to the common parent and limited owner-approved machine-check candidates. Real-time and no_std context adds stack and panic review. Strict resource limits draw on the C sources and require resolved project scope."
     },
     {
       "destination": "skills/arch/code-review/references/languages/typescript.md",
-      "sha256": "15cff4a66987a902c7d1fd1eb4150692af163032bfda09204ba5db6cf2b817ba",
+      "sha256": "4b0e56d272733bfd451306037b1facb0c08fad35f09d1f90b28fadedf772d0ee",
       "origin_kind": "owner-authored",
       "conceptual_sources": [
         {
@@ -181,7 +299,207 @@
           "path": "skills/contract-first/SKILL.md"
         }
       ],
-      "adaptation_notes": "Original review/test obligations, not copied source bodies or executable recipes. Known unsafe examples excluded; no native activation or runtime execution claim. Project-specific rules remain local."
+      "adaptation_notes": "Original review/test obligations, not copied source bodies or executable recipes. Known unsafe examples excluded; no native activation or runtime execution claim. Project-specific rules remain local. Adds language-specific deltas to the common parent and limited owner-approved machine-check candidates."
+    },
+    {
+      "destination": "skills/arch/code-review/references/languages/c.md",
+      "sha256": "e187856c410f4ec36420dc42f7e376ca2ffa0d9f7ef91c0c595b4c896f8a8b86",
+      "origin_kind": "owner-authored",
+      "conceptual_sources": [
+        {
+          "title": "The Power of 10: Rules for Developing Safety-Critical Code",
+          "url": "https://spinroot.com/gerard/pdf/P10.pdf",
+          "locator": "Author version, P1–P10",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "JPL D-60411, Institutional Coding Standard for the C Programming Language",
+          "url": "https://ldra.com/wp-content/uploads/2021/06/JPL_Coding_Standard_C.pdf",
+          "locator": "External edition v1.0 (2009), J1–J31 and rationale",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "WG14 N1570",
+          "url": "https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf",
+          "locator": "C11 clauses 6.2–6.5, 6.10, 7.2, 7.5, 7.13, 7.21–7.22",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "CMU SEI CERT C",
+          "url": "https://cmu-sei.github.io/secure-coding-standards/sei-cert-c-coding-standard/",
+          "locator": "ERR33-C, INT30/31/32-C, MEM31/35-C, CON43-C, PRE31-C and EXP37-C",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "GCC Static Analyzer Options",
+          "url": "https://gcc.gnu.org/onlinedocs/gcc/Static-Analyzer-Options.html",
+          "locator": "-fanalyzer and scoped diagnostics",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "Clang-Tidy checks",
+          "url": "https://clang.llvm.org/extra/clang-tidy/checks/list.html",
+          "locator": "C status, macro, size and recursion checks",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "Frama-C Eva",
+          "url": "https://www.frama-c.com/fc-plugins/eva.html",
+          "locator": "Sequential C models and limits",
+          "date_checked": "2026-12-16"
+        }
+      ],
+      "adaptation_notes": "Original C deltas with critical-only recursion and post-init allocation restrictions and scoped stack review. CERT rule group identifiers are credited to CMU SEI. Sources are conceptual locators. No copied standards or examples, tool adoption or compliance claim."
+    },
+    {
+      "destination": "skills/arch/code-review/references/languages/cpp.md",
+      "sha256": "ac2e03ae6f418ec2bd5dbab6ccece80de242e98076226ce5ac48350bfdb23644",
+      "origin_kind": "owner-authored",
+      "conceptual_sources": [
+        {
+          "title": "The Power of 10: Rules for Developing Safety-Critical Code",
+          "url": "https://spinroot.com/gerard/pdf/P10.pdf",
+          "locator": "Author version, P1–P10",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "JPL D-60411, Institutional Coding Standard for the C Programming Language",
+          "url": "https://ldra.com/wp-content/uploads/2021/06/JPL_Coding_Standard_C.pdf",
+          "locator": "External edition v1.0 (2009), J1–J31 and rationale",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "JSF AV C++ Rev C",
+          "url": "https://www.stroustrup.com/JSF-AV-rules.pdf",
+          "locator": "AV 119, 206 and 208",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "C++ Core Guidelines",
+          "url": "https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines",
+          "locator": "R.1, E.12, E.16, ES.46, C.146, CP.22 and CP.100",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "C++ working draft",
+          "url": "https://eel.is/c++draft/",
+          "locator": "Exception, lifetime, conversion, container, dispatch and thread clauses named in the reference",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "CMU SEI CERT C++",
+          "url": "https://cmu-sei.github.io/secure-coding-standards/sei-cert-cpp-coding-standard/",
+          "locator": "DCL57-CPP, CTR51-CPP and ERR55/56/58/59-CPP",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "Clang-Tidy checks",
+          "url": "https://clang.llvm.org/extra/clang-tidy/checks/list.html",
+          "locator": "C++ exceptions, moves, narrowing, ownership and scoped recursion checks",
+          "date_checked": "2026-12-16"
+        }
+      ],
+      "adaptation_notes": "Original C++ deltas adapted to project error handling and critical scope. CERT rule group identifiers are credited to CMU SEI. Sources are conceptual locators. No copied standards or examples, tool adoption or compliance claim."
+    },
+    {
+      "destination": "skills/arch/code-review/references/languages/shell.md",
+      "sha256": "de597f3d5fa744cf8b681233de539b0e89126fae7e8578ba8c6c6d458b49bd56",
+      "origin_kind": "owner-authored",
+      "conceptual_sources": [
+        {
+          "title": "POSIX.1-2024 Shell Command Language",
+          "url": "https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html",
+          "locator": "§§2.6, 2.9.2 and 2.9.4",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "Bash manual",
+          "url": "https://man7.org/linux/man-pages/man1/bash.1.html",
+          "locator": "Invocation, pipelines, command execution, shopt and builtins",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "Google Shell Style Guide",
+          "url": "https://google.github.io/styleguide/shellguide.html",
+          "locator": "Quoting and Eval concepts",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "ShellCheck wiki",
+          "url": "https://www.shellcheck.net/wiki/",
+          "locator": "SC2086, SC2155, SC2310, SC2311, SC3054 and other referenced IDs",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "GNU timeout",
+          "url": "https://www.gnu.org/software/coreutils/manual/html_node/timeout-invocation.html",
+          "locator": "Duration, kill grace and exit status",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "Open Group rename",
+          "url": "https://pubs.opengroup.org/onlinepubs/9799919799/functions/rename.html",
+          "locator": "Publication semantics and EXDEV",
+          "date_checked": "2026-12-16"
+        }
+      ],
+      "adaptation_notes": "Original POSIX sh and Bash deltas keyed to actual launch modes and existing tool evidence. R1 distinguishes foreground pipeline status from background completion under R5. ShellCheck IDs and style-guide concepts serve as locators. Sources are conceptual locators. No copied standards or examples, tool adoption or compliance claim."
+    },
+    {
+      "destination": "skills/arch/code-review/references/languages/sql.md",
+      "sha256": "2eb13ea64c28ab7e1bf7f4d9a4c0254fbc2ea862f8da5798bed45f3143386be9",
+      "origin_kind": "owner-authored",
+      "conceptual_sources": [
+        {
+          "title": "PostgreSQL 18 manual",
+          "url": "https://www.postgresql.org/docs/18/",
+          "locator": "Transactions, LIMIT and ordering, locking, types and concurrent index builds",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "MySQL 8.4 manual",
+          "url": "https://dev.mysql.com/doc/refman/8.4/en/",
+          "locator": "§§10.11.4, 14.3, 15.1.1 and 15.3.3",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "SQLite transactions",
+          "url": "https://www.sqlite.org/lang_transaction.html",
+          "locator": "§§2–2.3",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "ClickHouse transactional support",
+          "url": "https://clickhouse.com/docs/guides/developer/transactional",
+          "locator": "Experimental transactions and CREATE TABLE example",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "Prisma data migration",
+          "url": "https://www.prisma.io/docs/guides/data-migration",
+          "locator": "Expand and contract",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "GitLab batched background migrations",
+          "url": "https://docs.gitlab.com/development/database/batched_background_migrations/",
+          "locator": "Batching, idempotence and recovery",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "SQLFluff rules",
+          "url": "https://docs.sqlfluff.com/en/stable/reference/rules.html",
+          "locator": "CV05 and AM09",
+          "date_checked": "2026-12-16"
+        },
+        {
+          "title": "Squawk PostgreSQL migration rule",
+          "url": "https://squawkhq.com/docs/require-lock-timeout",
+          "locator": "require-lock-timeout and related candidate rules",
+          "date_checked": "2026-12-16"
+        }
+      ],
+      "adaptation_notes": "Original dialect-scoped migration and query review deltas. Includes tested forward repair and data restore evidence for irreversible steps. Sources are conceptual locators. No copied standards or examples, tool adoption or compliance claim."
     }
   ]
 }

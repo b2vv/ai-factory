@@ -41,6 +41,12 @@ Use the catalog of 23 classic GoF patterns as candidates, not a mandatory refact
 
 ### Fit assessment
 
+When Strategy, State, a Factory or a registry moves dispatch, trace the selector,
+permitted targets, registration owner and unknown case (including fallback or
+error). Preserve explicit owners for resources and deadlines through the refactor.
+Use [base rules R3, R5, R7 and R8](../arch/code-review/references/languages/base.md)
+to keep these risks visible alongside the fit score.
+
 Give each named pattern four scores from 0 to 5 and compute the weighted percentage:
 
 | Criterion | Weight | What is assessed |

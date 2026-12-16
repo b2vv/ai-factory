@@ -1,21 +1,34 @@
 # Go: cancellation, bounded work and regressions
 
+Extends: [base](base.md)
+
 Select via the [shared index](index.md) for actual Go work. Confirm toolchain,
 module/workspace, build tags and supported target before choosing package-scoped
 test, race or fuzz commands. No test-container dependency or runtime is supplied.
 
-## Review ownership and concurrency
+## Base rules
 
-Propagate request context to the actual blocking operation, including transport or
-storage APIs that support it. A wrapper accepting context while its inner fetch
-ignores cancellation is incomplete. Every goroutine needs an owner and termination
-condition. Bound fan-out before launching work, not only while collecting results.
+- R1: Trace `err`, comma-ok and short counts, including buffered flush and close failures. Preserve error identity across wrapping and check intentional blanks.
+- R2: Check signed/unsigned conversions, overflow before widening, narrowing and scaling before making a slice or indexing it.
+- R3: Propagate `context.Context` to the real transport/storage call. Budget queued and active work before starting goroutines and share the deadline across retrying layers.
+- R4: Check startup state before traffic and replay a write interrupted after publication with the same identity.
+- R5: Identify the closer and waiter on channel paths, including cancellation and a departed peer. Check mutable aliases after send, lock order and which work drains on shutdown.
+- R6: Use table cases and independent golden vectors as described below.
+- R7: Trace shadowed `err`, mixed conditions and mutations on short-circuit paths.
+- R8: Review tagged builds, reflection, `unsafe` and cgo callback targets, including Go pointer retention across foreign calls.
+- R9: Check commands, supported tags and callback registration before removal. An uncalled function and an overwritten variable are different observations.
+- R10: Record workspace, target, tags, resolved package list and exact analyzer selection. Avoid counting overlapping linters twice.
 
-Channel sends can block when the consumer exits. Make cancellation and closed-peer
-handling explicit on both send and receive paths. Define who closes a channel and
-who waits for workers. On sibling failure, cancel or drain according to the contract;
-do not leak background work. Graceful shutdown must say which work drains and which
-aborts within the deadline. Review shared state for synchronization and ownership.
+### Machine checks for project gates
+
+Candidates for [owner-approved project gates](../../../../../rules/repo-standards-manifest.md#machine-gates).
+Selecting this reference installs and runs nothing.
+
+- [errcheck](https://github.com/kisielk/errcheck) `-blank` and `-asserts` cover selected discards. [gosec](https://github.com/securego/gosec/blob/master/RULES.md) `G115` (conversions) and `G103` (unsafe) flag candidates.
+- [go vet](https://pkg.go.dev/cmd/vet) `lostcancel`, `copylocks`, `buildtag`, `unsafeptr` and `unreachable`. [Staticcheck](https://staticcheck.dev/docs/checks/) `SA2000`, `SA4006` and `SA5007` cover selected wait-group, unused assignment and infinite recursion patterns.
+- [`go test -race`](https://go.dev/doc/articles/race_detector) observes executed accesses. [deadcode](https://go.dev/blog/deadcode) reports reachability for the selected programs, and the optional [`shadow`](https://pkg.go.dev/golang.org/x/tools/go/analysis/passes/shadow) analyzer flags shadowed locals.
+
+## Review consumer seams
 
 Interfaces belong at meaningful consumer seams. A fake repository and actual
 adapter should meet the same observable contract: absence, ordering, errors,

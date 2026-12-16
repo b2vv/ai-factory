@@ -6,7 +6,7 @@
 The physical source of truth for **cross-project** agent rules/idioms (LLM + human).
 Alongside `~/.agents/skills/` (skills).
 
-- **Here** — rules shared by ALL projects (TS idioms, general architectural principles…).
+- **Here** — rules shared by all projects, including architectural principles and review routing.
 - **Project-specific** rules remain in the repo (`<repo>/.ai/rules/*.mdc`, `docs/agent/`).
 
 
@@ -19,7 +19,8 @@ Edit files **here** (the physical source); Obsidian displays them through the sy
 ## Files
 - [`archive-search.md`](archive-search.md) — scoped read-only historical lookup;
   bounded live pagination, no new grants or capture.
-- [`typescript-pocock-idioms.md`](typescript-pocock-idioms.md) — Matt Pocock / TotalTypeScript idioms (a distillation).
+- [`typescript-pocock-idioms.md`](typescript-pocock-idioms.md) — historical Matt Pocock / TotalTypeScript guidance.
+  For active advice use the [language selector](../skills/arch/code-review/references/languages/index.md).
 - [`subagent-orchestration-ledger.md`](subagent-orchestration-ledger.md) — durable ledger,
   4-status protocol, brief-file handoff.
 - [`multi-model-roles.md`](multi-model-roles.md) — which Claude tier fits each pipeline role
@@ -30,7 +31,7 @@ Edit files **here** (the physical source); Obsidian displays them through the sy
   (Claude Code global memory, read in every session). Without that link the rule remained
   unapplied: skills referenced it, but direct calls to the `Agent` tool bypassed it.
 - [`repo-standards-manifest.md`](repo-standards-manifest.md) — the `<repo>/.claude/standards.md` format: process in the skill, evaluation criteria in the repo.
-  §0 — binding the evaluation criteria to the language (Pocock applies only to TS).
+  §0 binds the evaluation criteria to the touched language and paths.
 
 > Adding a new shared rule → put its `.md` here; it will appear in Obsidian automatically through the symlink.
 

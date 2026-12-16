@@ -1,5 +1,7 @@
 # Optional Django / DRF
 
+Extends: [Python](../python.md)
+
 Select with [Python](../python.md) only for confirmed Django/DRF work. Confirm
 framework, runner, database and factory-library versions. Retain the existing app
 layout and model authority; this reference introduces no migrations or services.
@@ -26,6 +28,7 @@ included worker runtime. select_for_update requires an appropriate transaction o
 a backend that supports its intended semantics. A lock around a row does not make
 an external charge idempotent. Define a stable idempotency key or equivalent
 external deduplication contract and recovery after a crash between remote success
-and local commit. Test retries and reconciliation; eager/faked tasks do not prove
+and local commit (R4). Bound broker redelivery and exercise reconciliation (R3).
+Verify lock acquisition order on the intended backend (R5). Eager/faked tasks do not prove
 broker, worker or transaction timing. Never log raw task args/kwargs that may carry
 secrets or personal data. [Selection](../index.md).

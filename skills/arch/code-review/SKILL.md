@@ -37,24 +37,30 @@ Look for the originating spec, in this order:
 
 Read the [repository standards manifest](../../../rules/repo-standards-manifest.md) (`.claude/standards.md`) first when present: it names the repository's standards, constitution and review criteria. Then add anything else in the repo that documents how code should be written, such as `CODING_STANDARDS.md` or `CONTRIBUTING.md`. A missing manifest is not a finding; say which sources you used.
 
+For a code diff, use the [language selector](references/languages/index.md) to
+read the base once and select the touched languages and confirmed frameworks.
+Apply these advisory rules to changed behavior and record a disposition for
+every finding. Accepted project rules take precedence. An issue is blocking when
+it violates an adopted rule or demonstrates a requirement failure.
+
 On top of whatever the repo documents, the Standards axis always carries the **smell baseline** below: a fixed set of Fowler code smells (_Refactoring_, ch.3) that applies even when a repo documents nothing. Two rules bind it:
 
 - **The repo overrides.** A documented repo standard always wins; where it endorses something the baseline would flag, suppress the smell.
-- **Always a judgement call.** Each smell is a labelled heuristic ("possible Feature Envy"), never a hard violation. Like any standard here, skip anything tooling already enforces.
+- **Always a judgement call.** Each smell is a labelled heuristic ("possible Feature Envy"), never a hard violation. Skip a manual question only for the exact observation verified by an adopted machine gate in the reviewed scope. Record unrun checks as NOT_TESTED.
 
 Each smell reads *what it is* → *how to fix*; match it against the diff:
 
 - **Mysterious Name**: a function, variable, or type whose name doesn't reveal what it does or holds. → rename it; if no honest name comes, the design's murky.
-- **Duplicated Code**: the same logic shape appears in more than one hunk or file in the change. → extract the shared shape, call it from both.
-- **Feature Envy**: a method that reaches into another object's data more than its own. → move the method onto the data it envies.
-- **Data Clumps**: the same few fields or params keep travelling together (a type wanting to be born). → bundle them into one type, pass that.
+- **Duplicated Code**: the same logic shape appears in more than one hunk or file in the change. → extract after confirming shared knowledge and preserving independent test expectations.
+- **Feature Envy**: a method that reaches into another object's data more than its own. → consider moving it only after checking who has write authority.
+- **Data Clumps**: the same few fields or params keep travelling together (a type wanting to be born). → use a validated value when fields share units or an invariant, with each value and its ordering visible.
 - **Primitive Obsession**: a primitive or string standing in for a domain concept that deserves its own type. → give the concept its own small type.
-- **Repeated Switches**: the same `switch`/`if`-cascade on the same type recurs across the change. → replace with polymorphism, or one map both sites share.
+- **Repeated Switches**: the same `switch`/`if`-cascade on the same type recurs across the change. → compare an exhaustive switch, a closed map and polymorphism, checking every target and fallback.
 - **Shotgun Surgery**: one logical change forces scattered edits across many files in the diff. → gather what changes together into one module.
 - **Divergent Change**: one file or module is edited for several unrelated reasons. → split so each module changes for one reason.
-- **Speculative Generality**: abstraction, parameters, or hooks added for needs the spec doesn't have. → delete it; inline back until a real need shows.
-- **Message Chains**: long `a.b().c().d()` navigation the caller shouldn't depend on. → hide the walk behind one method on the first object.
-- **Middle Man**: a class or function that mostly just delegates onward. → cut it, call the real target direct.
+- **Speculative Generality**: abstraction, parameters, or hooks added for needs the spec doesn't have. → check public, generated, build-specific and registered callers before inlining.
+- **Message Chains**: long `a.b().c().d()` navigation the caller shouldn't depend on. → name the operation on the first object while preserving observable errors, I/O and ownership.
+- **Middle Man**: a class or function that mostly just delegates onward. → remove it only after checking for validation, deadline, authorization and recovery responsibilities.
 - **Refused Bequest**: a subclass or implementer that ignores or overrides most of what it inherits. → drop the inheritance, use composition.
 
 ### 3a. Behavior coverage
@@ -78,8 +84,13 @@ Give each sub-agent its own working file per [agent stream-to-file](../../../rul
 **Standards sub-agent prompt** should include:
 
 - The full diff command and commit list.
+- The resolved base, language and confirmed framework paths from step 3. Cover
+  the changed behavior, and include the rule ID (`R<k>`) and `disposition: pending`
+  on each finding under those references. Apply the advisory scope and blocking
+  criteria from step 3.
+- Any resolved [critical-scope decision](references/languages/index.md#critical-scope), with its source locator, matching scope and initialization boundary.
 - The list of standards-source files you found in step 3, **plus the smell baseline from step 3** pasted in full (the sub-agent has no other access to it).
-- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Assess test requirements per the behavior-coverage reference and report existing-ADR compliance and new decision-material disposition. One line per finding; no narrative."
+- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip only the exact verified observation of an adopted gate, and record unrun checks as NOT_TESTED. Assess test requirements per the behavior-coverage reference and report existing-ADR compliance and new decision-material disposition. One line per finding; no narrative."
 
 **Spec sub-agent prompt** should include:
 
@@ -94,6 +105,11 @@ If the spec is missing, skip the Spec sub-agent and note this in the final repor
 Count launched against returned axes numerically (`2 launched / N returned`) before aggregating. An axis that returned `null`, empty or a crash is NOT_TESTED, not clean: read its working file first, retry once in a fresh context (same model allowed; tell it to continue from the file when it holds partial findings), and if it is still empty report that axis BLOCKED.
 
 Present the two reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the two axes are deliberately separate (see _Why two axes_).
+
+Carry unresolved base/language findings forward by location and rule ID, keeping
+`disposition: pending` visible through aggregation and subsequent fix rounds.
+Apply the [reviewer disposition contract](../../../ai-factory/review-handoff.md#fix-round)
+before closing the review.
 
 Include the behavior-coverage inventory/evidence and remaining gaps without merging the two axes.
 
