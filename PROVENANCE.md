@@ -113,6 +113,9 @@ and the [public overview of ASD-STE100 Issue 9](https://www.asd-ste100.org/about
 It includes no upstream wording, examples, rule tables or dictionary entries and makes
 no claim of ASD endorsement or STE compliance.
 
+The owner authorized original guidance on remote operations and browser walkthroughs based on ideas from a private
+team, with no source text copied.
+
 ## Complete current-tree English adaptation
 
 The owner authorized an English adaptation of all remaining current text, including historical documents at their current repository paths, trigger aliases, protocol labels, examples and synthetic fixtures. The current historical documents and their English copies are authored derivatives; the original source commits, hashes and prior review evidence remain immutable in Git and separately retained review snapshots. Older release narratives above describe their historical states and do not claim that these newly adapted files retain original bytes.

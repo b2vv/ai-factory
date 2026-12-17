@@ -155,7 +155,7 @@
     },
     {
       "path": "PROVENANCE.md",
-      "sha256": "4bc30e5c2de532c6413a6501a194ff76fba624404923327b81ae4d76f0a0db49",
+      "sha256": "28b3bdc15f7b3fdd0b6fef1e14df739575841db6545f8904dbef2878f25f7951",
       "component": "core"
     },
     {
@@ -570,7 +570,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "2a5d992f76e83a858275b58f0a7d02db8f466c700107f8971c2516fa9c0af695",
+      "sha256": "f4276f5526dcb7067d3d1afd621f3ee53e4398383eb4647e5c72d5a6cf2edc74",
       "component": "core"
     },
     {
@@ -640,7 +640,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "2e119163f00a2d40a56a3736d1399ef1e4fd1996455a6b7e26fe99f88a63643f",
+      "sha256": "7551175f392ba4b23c0c0562891f4c128dacd19d195943ae8d9bdec721448cc0",
       "component": "core"
     },
     {
@@ -655,7 +655,7 @@
     },
     {
       "path": "rules/agent-entry.md",
-      "sha256": "ce6765fe6e7d2f1b90e61cec9f3044df7b59d76ec966b9c4b9178f7137159921",
+      "sha256": "cf726ead2e1febb38d92d3ad9e3778256af827b68d1daa515f483f5c7e246394",
       "component": "core"
     },
     {
@@ -3395,7 +3395,7 @@
     },
     {
       "path": "skills/design-pass/references/browser-state-evidence.md",
-      "sha256": "b42675c0906432ac3704755d409894c61e331a170b414a7eeb55363cc1d88e7e",
+      "sha256": "b07965aaf73e285bfcb05aacdbecc70fa908fbad8c32c83a68bf4d0f1b8e7a1b",
       "component": "skills"
     },
     {
@@ -5241,6 +5241,11 @@
     {
       "path": "tests/collection/test_c1_plain_english.py",
       "sha256": "52a7e599e5fcf8ad52f96cac48d6a6ea5420fe15bec110518fbe83d48136026b",
+      "component": "core"
+    },
+    {
+      "path": "tests/collection/test_m15_m16_channels.py",
+      "sha256": "5854b358767ea96b5adff1dbb5008f32eae6529bbcb57ea35f91a8972a916c17",
       "component": "core"
     },
     {

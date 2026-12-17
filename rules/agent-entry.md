@@ -27,6 +27,11 @@ The other rules in `rules/` arrive through skills — a skill loads, reads the r
 The following does **not work** that way: it is needed when no skill has been invoked yet.
 
 
+**Remote operations** — Read only within scope where the project permits it, and never treat access alone as
+write authority. Before a remote write, confirm explicit authority for that change and state the target, action
+and expected effects with secrets redacted. Narrower rules still apply, and if the action can destroy data, first
+verify a restorable backup or mark the action BLOCKED.
+
 ### 1. A subagent writes progress to its own file
 
 Before **every** subagent launch, give it a working-file path and a requirement to append as it proceeds.

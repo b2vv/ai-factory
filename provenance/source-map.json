@@ -4515,7 +4515,7 @@
       "source": "~/.agents/AGENTS.md",
       "destination": "rules/agent-entry.md",
       "source_sha256": "b7dffab20ba9d6cc341173912fe192e4df217023a922299f338b3407b915b4fa",
-      "sha256": "ce6765fe6e7d2f1b90e61cec9f3044df7b59d76ec966b9c4b9178f7137159921",
+      "sha256": "cf726ead2e1febb38d92d3ad9e3778256af827b68d1daa515f483f5c7e246394",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4533,7 +4533,8 @@
         "Owner-authorized (T34, 2026-11-25): new before-skill rule §6 'Small work leaves a record' so small multi-step work is recorded in the existing task record in every connected project; no other behavior change.",
         "Owner-authorized (T36, 2026-11-27): new before-skill rule §7 'Projects on the dashboard publish their status' so agents in dashboard projects publish after the commit that records a stage, with the kit's Stop reminder as the check; no other behavior change.",
         "Owner-authorized (T48 B2 release B, 2026-12-12): pre-launch model routing rule; working files under .scratch/agents/<run>/",
-        "Check the READY scope before starting or assigning added work."
+        "Check the READY scope before starting or assigning added work.",
+        "Require authority, notice and recovery checks for remote changes."
       ],
       "category": "canonical-instructions-and-guides",
       "previous_release_destination": "collection/agents/AGENTS.md"
