@@ -4388,7 +4388,7 @@
       "source": "~/.agents/ai-factory/workflow.md",
       "destination": "ai-factory/workflow.md",
       "source_sha256": "486bedd21354d25a766a1e7b8577d0ab5d055621e7ad0ce62ae8f7238be961b7",
-      "sha256": "d668c98981f3a994985312e7f0bd0b9bccb7bd48f3f7cdcb9fa43b46468bf57c",
+      "sha256": "c8cd8acc59e1c652ff19f05605e34265a3121fefc2aa0b4111401cb8aadc55a0",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4413,7 +4413,8 @@
         "Add the local base comparison and conditional live verification guidance.",
         "Owner-authorized original guidance: Route Java, C, C++, Shell and SQL through the language selector and link coder briefs to launch instructions.",
         "Link both base comparisons to the conditional QA and landing row.",
-        "Link handoff, findings and documentation review to the optional plain-English prose reference."
+        "Link handoff, findings and documentation review to the optional plain-English prose reference.",
+        "Document the shared commit helper and the fixed-branch protocol for multiple writers."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/workflow.md"

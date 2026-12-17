@@ -155,7 +155,7 @@
     },
     {
       "path": "PROVENANCE.md",
-      "sha256": "28b3bdc15f7b3fdd0b6fef1e14df739575841db6545f8904dbef2878f25f7951",
+      "sha256": "ae907700d8e0bf042f5f9b026b74c23bcf2bbc81035741fb07cd0de188ecd83c",
       "component": "core"
     },
     {
@@ -270,7 +270,7 @@
     },
     {
       "path": "ai-factory/workflow.md",
-      "sha256": "d668c98981f3a994985312e7f0bd0b9bccb7bd48f3f7cdcb9fa43b46468bf57c",
+      "sha256": "c8cd8acc59e1c652ff19f05605e34265a3121fefc2aa0b4111401cb8aadc55a0",
       "component": "core"
     },
     {
@@ -640,7 +640,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "7551175f392ba4b23c0c0562891f4c128dacd19d195943ae8d9bdec721448cc0",
+      "sha256": "4a4fa45db65ed1f69ef020f6d4737f53f1cc641e6e7bb0dc1eba30bdc66a7286",
       "component": "core"
     },
     {
@@ -5281,6 +5281,21 @@
     {
       "path": "tests/projects/test_check_run.py",
       "sha256": "ea5962062fad60b7288ae0b9bf9ff27012dbcedb7a16e3e6485870767bf01240",
+      "component": "core"
+    },
+    {
+      "path": "tests/collection/test_shared_commit_channels.py",
+      "sha256": "cd55ecd78f7cdaa9dfbceb348f243ad26aaa8b02e4d22e3c8d9da82ad0ed70da",
+      "component": "core"
+    },
+    {
+      "path": "tests/projects/test_shared_commit.py",
+      "sha256": "6ec461680f4783fa8333b3316186dd350e639e78042cc008df6ca2661b595926",
+      "component": "core"
+    },
+    {
+      "path": "tools/shared_commit.py",
+      "sha256": "5c6f0899e8bfaaec7dbb473985063d45c8d751cfe871e56e128f4ae455c87e4c",
       "component": "core"
     }
   ],
