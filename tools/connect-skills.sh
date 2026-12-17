@@ -11,6 +11,7 @@
 #
 # Safety contract (matches the reviewed connection procedure):
 #   - ADDITIVE by default: only skills ABSENT from the target are connected (new symlink).
+#   - Connected grouped skills get a relative flat alias when that name is free.
 #   - NEVER overwrites or deletes a local skill. A same-named target that differs in content is
 #     reported as CONFLICT and skipped (local customization preserved).
 #   - A same-named IDENTICAL target is reported and skipped unless --adopt-identical is given,
@@ -36,9 +37,39 @@ for arg in "$@"; do
   esac
 done
 
+newline='
+'
+resolve_directory() {
+  # Keep even a trailing newline in the resolved directory name.
+  resolved_dir=$(CDPATH= cd -P -- "$1" && pwd -P && printf '.') || return
+  resolved_dir=${resolved_dir%"$newline."}
+}
+
+check_target_path() {
+  python3 -I -c '
+import sys
+import unicodedata
+
+if any(unicodedata.category(char) == "Cc" for char in sys.argv[1]):
+    sys.exit("target path must not contain control characters")
+' "$1"
+}
+
+# Compare device and inode along a physical directory's ancestor chain.
+directory_within() {
+  ancestor=$1
+  while :; do
+    [ "$ancestor" -ef "$2" ] && return 0
+    [ "$ancestor" = / ] && return 1
+    ancestor=${ancestor%/*}
+    ancestor=${ancestor:-/}
+  done
+}
+
 # SOURCE: the kit's skills dir, relative to this script. No hardcoded machine path.
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-src=$(CDPATH= cd -- "$script_dir/../skills" && pwd)
+resolve_directory "$script_dir/../skills"
+src=$resolved_dir
 
 # TARGET discovery dir: arg > env > first existing default. Resolve through a dir symlink.
 if [ -z "$target" ]; then
@@ -50,8 +81,22 @@ if [ -z "$target" ]; then
   done
 fi
 [ -n "$target" ] || { echo "no TARGET discovery dir found; pass one explicitly" >&2; exit 2; }
+check_target_path "$target"
 # Follow a directory symlink to its real location so we add entries in the real tree.
-target=$(CDPATH= cd -- "$target" && pwd -P)
+resolve_directory "$target"
+if [ "$resolved_dir" != "$target" ]; then
+  check_target_path "$resolved_dir"
+fi
+target=$resolved_dir
+
+refuse_source_overlap() {
+  echo 'target links would overlap the kit skills source' >&2
+  exit 2
+}
+[ "$src" -ef "$src" ] || { echo 'cannot compare kit directory identity' >&2; exit 2; }
+if directory_within "$target" "$src"; then
+  refuse_source_overlap
+fi
 
 # One kit per home (T15 A17, T30 A6): skills of another kit than the one bound to this home are not connected.
 kit_root=$(CDPATH= cd -- "$script_dir/.." && pwd -P)
@@ -68,17 +113,108 @@ ts=$(date +%Y%m%d-%H%M%S)
 hold="$target/.superseded-$ts"
 connected=0; skipped_identical=0; conflicts=0; already=0
 
+# Validate complete path records before serializing them as lines for the shell.
+# A failure in any batch aborts the assignment before any links can be planned.
+skill_files=$(find "$src" \( -path "$src/synced" -o -name '.*' \) -prune \
+  -o -name SKILL.md -type f -exec python3 -I -c '
+import os
+import sys
+import unicodedata
+
+paths = sys.argv[1:]
+if any(unicodedata.category(char) == "Cc" for path in paths for char in path):
+    sys.exit("source skill paths must not contain control characters")
+sys.stdout.buffer.writelines(os.fsencode(path) + b"\n" for path in paths)
+' {} +)
+planned_aliases=$newline
+
+blocked_parent() {
+  parent_dir=${1%/*}
+  while [ "$parent_dir" != "$target" ]; do
+    if [ -L "$parent_dir" ] || { [ -e "$parent_dir" ] && [ ! -d "$parent_dir" ]; }; then
+      return 0
+    fi
+    parent_dir=${parent_dir%/*}
+  done
+  return 1
+}
+
+check_source_overlap() {
+  destination=$1
+  # These destinations are already preserved by the link loop.
+  if [ -L "$destination" ] || blocked_parent "$destination"; then
+    return 0
+  fi
+  existing=$destination
+  while [ ! -d "$existing" ]; do
+    existing=${existing%/*}
+  done
+  resolve_directory "$existing"
+  if directory_within "$resolved_dir" "$src" ||
+     { [ "$existing" = "$destination" ] && directory_within "$src" "$resolved_dir"; }; then
+    refuse_source_overlap
+  fi
+}
+
+# An ancestor target can be used when all its destinations are disjoint from
+# the source. Check the entire inventory before writing any unrelated links.
+if directory_within "$src" "$target"; then
+  while IFS= read -r skill_md; do
+    [ -n "$skill_md" ] || continue
+    rel=${skill_md#"$src"/}
+    rel_dir=${rel%/SKILL.md}
+    check_source_overlap "$target/$rel_dir"
+    if [ "$adopt_identical" = 1 ]; then
+      check_source_overlap "$hold/$rel_dir"
+    fi
+  done <<EOF
+$skill_files
+EOF
+fi
+
+connect_flat_alias() {
+  alias_name=${rel_dir##*/}
+  [ "$alias_name" != "$rel_dir" ] || return 0
+  alias_path="$target/$alias_name"
+
+  # Every source path reserves its first component, regardless of processing order.
+  case "$newline$skill_files" in
+    *"$newline$src/$alias_name/"*)
+      echo "CONFLICT $alias_name (flat alias for $rel_dir; name reserved by kit)"
+      return 0 ;;
+  esac
+  case "$planned_aliases" in
+    *"$newline$alias_name$newline"*)
+      echo "CONFLICT $alias_name (flat alias for $rel_dir; name already assigned)"
+      return 0 ;;
+  esac
+  if [ -L "$alias_path" ] && [ "$(readlink "$alias_path")" = "$rel_dir" ]; then
+    return 0
+  fi
+  if [ -e "$alias_path" ] || [ -L "$alias_path" ]; then
+    echo "CONFLICT $alias_name (flat alias for $rel_dir; existing entry preserved)"
+    return 0
+  fi
+  if [ "$dry_run" = 0 ]; then
+    # Create the link at this exact path, even if a directory appeared after the check.
+    python3 -I -c 'import os, sys; os.symlink(sys.argv[1], sys.argv[2])' "$rel_dir" "$alias_path"
+  fi
+  planned_aliases="$planned_aliases$alias_name$newline"
+  echo "ALIAS $alias_name -> $rel_dir"
+}
+
 # Iterate kit skills by their SKILL.md, deriving the skill directory (relative to src).
-# Skip snapshot/vendor and dot trees.
-find "$src" -name SKILL.md -type f | while IFS= read -r skill_md; do
+while IFS= read -r skill_md; do
+  [ -n "$skill_md" ] || continue
   rel=${skill_md#"$src"/}            # e.g. arch/code-review/SKILL.md
   rel_dir=${rel%/SKILL.md}           # e.g. arch/code-review
-  case "$rel_dir" in
-    synced/*|.trash/*|.*/*|.*) continue ;;
-  esac
   kit_dir="$src/$rel_dir"
   tgt_dir="$target/$rel_dir"
 
+  if blocked_parent "$tgt_dir"; then
+    echo "CONFLICT $rel_dir (target parent is a symlink or not a directory; preserved)"
+    conflicts=$((conflicts+1)); continue
+  fi
   if [ -L "$tgt_dir" ]; then
     if [ ! -d "$tgt_dir" ] || [ ! -f "$tgt_dir/SKILL.md" ]; then
       echo "CONFLICT $rel_dir (dangling or missing skill target; preserved)"; conflicts=$((conflicts+1)); continue
@@ -88,29 +224,41 @@ find "$src" -name SKILL.md -type f | while IFS= read -r skill_md; do
     if [ "$resolved" != "$expected" ]; then
       echo "CONFLICT $rel_dir (symlink targets another location; preserved)"; conflicts=$((conflicts+1)); continue
     fi
-    echo "ALREADY  $rel_dir -> $(readlink "$tgt_dir")"; already=$((already+1)); continue
+    echo "ALREADY  $rel_dir -> $(readlink "$tgt_dir")"; already=$((already+1))
+    connect_flat_alias
+    continue
   fi
   if [ ! -e "$tgt_dir" ]; then
     if [ "$dry_run" = 1 ]; then echo "CONNECT  $rel_dir (new)"; else
       mkdir -p "$(dirname -- "$tgt_dir")"; ln -s "$kit_dir" "$tgt_dir"; echo "CONNECT  $rel_dir"
     fi
-    connected=$((connected+1)); continue
+    connected=$((connected+1))
+    connect_flat_alias
+    continue
   fi
   # target exists as a real dir: compare the SKILL.md content
   if [ -f "$tgt_dir/SKILL.md" ] && cmp -s "$tgt_dir/SKILL.md" "$kit_dir/SKILL.md"; then
     if [ "$adopt_identical" = 1 ]; then
+      backup="$hold/$rel_dir"
+      if blocked_parent "$backup" || [ -e "$backup" ] || [ -L "$backup" ]; then
+        echo "CONFLICT $rel_dir (backup path unavailable; preserved)"
+        conflicts=$((conflicts+1)); continue
+      fi
       if [ "$dry_run" = 1 ]; then echo "ADOPT    $rel_dir (identical -> kit, move aside)"; else
-        mkdir -p "$(dirname -- "$hold/$rel_dir")"; mv "$tgt_dir" "$hold/$rel_dir"; ln -s "$kit_dir" "$tgt_dir"
+        mkdir -p "$(dirname -- "$backup")"; mv "$tgt_dir" "$backup"; ln -s "$kit_dir" "$tgt_dir"
         echo "ADOPT    $rel_dir (original kept in ${hold##*/})"
       fi
       connected=$((connected+1))
+      connect_flat_alias
     else
       echo "IDENTICAL $rel_dir (skipped; use --adopt-identical to point at kit)"; skipped_identical=$((skipped_identical+1))
     fi
     continue
   fi
   echo "CONFLICT $rel_dir (target differs; preserved, not overwritten)"; conflicts=$((conflicts+1))
-done
+done <<EOF
+$skill_files
+EOF
 
 echo "---"
 echo "source(kit): $src"

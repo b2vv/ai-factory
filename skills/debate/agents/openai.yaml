@@ -1,0 +1,5 @@
+interface:
+  display_name: "Debate"
+  short_description: "Debate an open question and record dissent"
+policy:
+  allow_implicit_invocation: false

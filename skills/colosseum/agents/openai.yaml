@@ -1,0 +1,5 @@
+interface:
+  display_name: "Colosseum"
+  short_description: "Pick one winner by judging bouts in both orders"
+policy:
+  allow_implicit_invocation: false

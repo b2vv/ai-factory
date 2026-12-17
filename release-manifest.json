@@ -145,7 +145,7 @@
     },
     {
       "path": ".gitignore",
-      "sha256": "1f63e0606a894472bd69928407ddce49851932c41ced81ab1f098f21d83fd930",
+      "sha256": "08188b2f96cda7da190d6707c2edc0bb87ffd08e5ebd3df3b668c9eab86baa8b",
       "component": "core"
     },
     {
@@ -570,7 +570,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "f4276f5526dcb7067d3d1afd621f3ee53e4398383eb4647e5c72d5a6cf2edc74",
+      "sha256": "624238ba39b61a865bb265da5382b9969b9cc23f73a64a7cfa0cadafa11646d7",
       "component": "core"
     },
     {
@@ -640,7 +640,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "4a4fa45db65ed1f69ef020f6d4737f53f1cc641e6e7bb0dc1eba30bdc66a7286",
+      "sha256": "5da3964192a6b3cf3aaf7755a85501fa14a4c5fdecec5084ecad6859f193c7af",
       "component": "core"
     },
     {
@@ -655,7 +655,7 @@
     },
     {
       "path": "rules/agent-entry.md",
-      "sha256": "cf726ead2e1febb38d92d3ad9e3778256af827b68d1daa515f483f5c7e246394",
+      "sha256": "e6e799f587f626097da4a7cd0a3ffae56380e0538a691e119d9be269d94ecda1",
       "component": "core"
     },
     {
@@ -3049,6 +3049,11 @@
       "component": "skills"
     },
     {
+      "path": "skills/adversarial/agents/openai.yaml",
+      "sha256": "5167070a17f3708854b2d908de4c7078d40ae607c28cd75d67259fdb24f87d3f",
+      "component": "skills"
+    },
+    {
       "path": "skills/anti-slop-design/SKILL.md",
       "sha256": "2e1bd0b12d93175965c478c3355b64916b9fc11b1da60315f893cf893ae90b59",
       "component": "skills"
@@ -3259,6 +3264,11 @@
       "component": "skills"
     },
     {
+      "path": "skills/colosseum/agents/openai.yaml",
+      "sha256": "bf880062b5bf9887e2f1a83b6d08d34f681aa1554dc57b42d5d149d2af297261",
+      "component": "skills"
+    },
+    {
       "path": "skills/constraint-driven-development/LICENSE.addyosmani",
       "sha256": "6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
       "component": "skills"
@@ -3284,6 +3294,11 @@
       "component": "skills"
     },
     {
+      "path": "skills/court/agents/openai.yaml",
+      "sha256": "b41e463c85b896dfa11594317f10058383a91993bbe0d76472a46b55c805e25c",
+      "component": "skills"
+    },
+    {
       "path": "skills/crg/crg-debug-issue/SKILL.md",
       "sha256": "40445b4a37d8b5e495db21ddd0d8aa63ff8eac81f4a40f12266122eacd319ead",
       "component": "skills"
@@ -3306,6 +3321,11 @@
     {
       "path": "skills/debate/SKILL.md",
       "sha256": "e0da1db6cbba73dadc8b24480223575b274f44facbd5c9c58e092800dcffe116",
+      "component": "skills"
+    },
+    {
+      "path": "skills/debate/agents/openai.yaml",
+      "sha256": "5dde793ea41cdf80525c7b0fa18d03f064d82104cf4eb38a343599be24126f9e",
       "component": "skills"
     },
     {
@@ -4655,7 +4675,7 @@
     },
     {
       "path": "tests/collection/test_adversarial_skills.py",
-      "sha256": "7f920c6e952e598d7e40ae4c3c87c98ca373ee019000d1bf400e1e0e96b99e2c",
+      "sha256": "d8265d2af7359928fd6b227ae1f6d7fd097caa3c48d6b442016c8c2d3f634e71",
       "component": "core"
     },
     {
@@ -4776,7 +4796,7 @@
     {
       "path": "tests/connect/test_connect_skills.py",
       "component": "core",
-      "sha256": "45a4a31aadec4f15009802aeec66a3a60dd09ce7fa917637336206ca02723b9c"
+      "sha256": "1985e376ec8807ef471a766cdd80e7deb79e4d5999c25fa9e6edf43893a93828"
     },
     {
       "path": "tests/constraints/test_evidence.py",
@@ -5100,7 +5120,7 @@
     },
     {
       "path": "tools/connect-skills.sh",
-      "sha256": "41dd9b1a2217cc506f5c55f10bd6ebbfb1974f118b3b19e4361cfb20523b0600",
+      "sha256": "481385b9617a2b2918e5bcfdb2c05e5a47f1c25396a6575650445f989c076938",
       "component": "core"
     },
     {

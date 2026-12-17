@@ -1,0 +1,5 @@
+interface:
+  display_name: "Adversarial"
+  short_description: "Choose and run colosseum, debate, or court"
+policy:
+  allow_implicit_invocation: false

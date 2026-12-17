@@ -2,9 +2,9 @@
 # AGENTS.md — entry point for `~/.agents`
 
 Vendor-neutral SSOT for agent work. Readable by any tool; for Claude Code,
-`~/.claude/CLAUDE.md` points here; for Cursor, `~/.cursor/` does so through symlinks to `skills/`.
+`~/.claude/CLAUDE.md` points here.
 
-**Edit here.** `~/.claude/skills` and `~/.cursor/skills` are symlinks to `~/.agents/skills`,
+**Edit here.** `~/.claude/skills` links to `~/.agents/skills` (if Cursor is used, link `~/.cursor/skills` the same way),
 and an optional notes-vault mirror may point to `~/.agents/rules`. An edit through any mirror changes the original.
 
 ---
@@ -15,7 +15,7 @@ and an optional notes-vault mirror may point to `~/.agents/rules`. An edit throu
 | Directory / file | What it is |
 |---|---|
 | [`rules/`](README.md) | cross-project rules: subagent orchestration, model roles, repo standards manifest format, TS idioms |
-| `skills/` | skills (54), the physical source for all tools; grouped into `plan/ deliver/ arch/ git/ crg/ ship/ utils/ pt/`; flat symlinks retained for backward compatibility |
+| `skills/` | skills, the physical source for all tools; grouped into `plan/ deliver/ arch/ git/ crg/ ship/ utils/ pt/`; flat symlinks retained for backward compatibility |
 | `ai-factory-plan.md` | development plan, not an operational document |
 
 ---

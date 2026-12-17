@@ -1,0 +1,5 @@
+interface:
+  display_name: "Court"
+  short_description: "Try an artifact against written law and rule per charge"
+policy:
+  allow_implicit_invocation: false

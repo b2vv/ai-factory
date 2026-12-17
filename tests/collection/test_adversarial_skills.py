@@ -28,6 +28,57 @@ def skill(name):
 
 
 class AdversarialSkills(unittest.TestCase):
+    def assert_manual_policy(self, text):
+        blocks = re.findall(
+            r'(?m)^policy:[ \t]*(?:#[^\n]*)?\n((?:[ \t]+[^\n]*\n|#[^\n]*\n|\n)*)',
+            text + '\n',
+        )
+        self.assertEqual(len(blocks), 1, 'Expected one top-level policy mapping')
+        children = [
+            line for line in blocks[0].splitlines()
+            if line.strip() and not line.lstrip().startswith('#')
+        ]
+        self.assertTrue(children, 'Expected children under policy')
+        self.assertTrue(all(line.startswith('  ') for line in children), 'Expected two-space indentation')
+        settings = [
+            line for line in children
+            if re.match(r'^  allow_implicit_invocation[ \t]*:', line)
+        ]
+        self.assertEqual(len(settings), 1, 'Expected one direct allow_implicit_invocation key')
+        self.assertRegex(
+            settings[0],
+            r'^  allow_implicit_invocation[ \t]*:[ \t]+false(?:[ \t]+#.*)?[ \t]*$',
+        )
+
+    def test_manual_policy_rejects_nested_or_duplicate_keys(self):
+        nested = '  extra:\n    allow_implicit_invocation: false\n'
+        direct = '  allow_implicit_invocation: false\n'
+        self.assert_manual_policy('policy:\n' + nested + direct)
+        for children in (
+            nested,
+            '  allow_implicit_invocation: true\n' + nested,
+            ' extra:\n  allow_implicit_invocation: false\n',
+            direct + direct,
+        ):
+            with self.subTest(children=children), self.assertRaises(AssertionError):
+                self.assert_manual_policy('policy:\n' + children)
+
+    def test_user_invoked_skills_disable_codex_implicit_invocation(self):
+        skills = ROOT / 'skills'
+        for path in sorted(skills.rglob('SKILL.md')):
+            if path.relative_to(skills).parts[0] == 'synced':
+                continue
+            frontmatter = re.match(r'^---\n(.*?)\n---\n', path.read_text(), re.S)
+            if not frontmatter or not re.search(
+                r'(?m)^disable-model-invocation:[ \t]+true[ \t]*(?:#.*)?$',
+                frontmatter.group(1),
+            ):
+                continue
+            policy = path.parent / 'agents' / 'openai.yaml'
+            with self.subTest(skill=path.relative_to(skills)):
+                self.assertTrue(policy.is_file(), f'Missing {policy.relative_to(ROOT)}')
+                self.assert_manual_policy(policy.read_text())
+
     def test_each_skill_exists_is_user_invoked_and_links_the_core(self):
         for name in MODES:
             fm = frontmatter(name)

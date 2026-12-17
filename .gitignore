@@ -10,5 +10,8 @@ evidence/
 CLAUDE.local.md
 AGENTS.local.md
 
+# Temporary agent working files at the project root.
+/.scratch/
+
 # Local search bindings contain host paths; never ship them.
 /runtime/storage/deploy/search-client/search-routes.json

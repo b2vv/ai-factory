@@ -236,9 +236,19 @@
       "kind": "Owner-authorized authored first-party skill (colosseum, T38); user-invoked; one winner among given candidates, bouts judged in both orders; shared rules in ai-factory/adversarial-core.md; see PROVENANCE.md"
     },
     {
+      "destination": "skills/colosseum/agents/openai.yaml",
+      "sha256": "bf880062b5bf9887e2f1a83b6d08d34f681aa1554dc57b42d5d149d2af297261",
+      "kind": "Owner-authorized authored first-party Codex skill policy (T52): disable implicit invocation."
+    },
+    {
       "destination": "skills/debate/SKILL.md",
       "sha256": "e0da1db6cbba73dadc8b24480223575b274f44facbd5c9c58e092800dcffe116",
       "kind": "Owner-authorized authored first-party skill (debate, T38); user-invoked; assigned advocates and a finalizer distinct from a judge, with dissent and open points; shared rules in ai-factory/adversarial-core.md; see PROVENANCE.md"
+    },
+    {
+      "destination": "skills/debate/agents/openai.yaml",
+      "sha256": "5dde793ea41cdf80525c7b0fa18d03f064d82104cf4eb38a343599be24126f9e",
+      "kind": "Owner-authorized authored first-party Codex skill policy (T52): disable implicit invocation."
     },
     {
       "destination": "skills/court/SKILL.md",
@@ -246,9 +256,19 @@
       "kind": "Owner-authorized authored first-party skill (court, T38); user-invoked; cited charges, defense per charge, per-charge rulings under law precedence with burden on the prosecution; shared rules in ai-factory/adversarial-core.md; see PROVENANCE.md"
     },
     {
+      "destination": "skills/court/agents/openai.yaml",
+      "sha256": "b41e463c85b896dfa11594317f10058383a91993bbe0d76472a46b55c805e25c",
+      "kind": "Owner-authorized authored first-party Codex skill policy (T52): disable implicit invocation."
+    },
+    {
       "destination": "skills/adversarial/SKILL.md",
       "sha256": "5ab6fd10b285f2d711da11ce462dabdd1de9022aee02099167855698d4ecba84",
       "kind": "Owner-authorized authored first-party skill (adversarial, T38); user-invoked entry that picks colosseum, debate or court, reads the chosen skill by its real path and chains modes on request; see PROVENANCE.md"
+    },
+    {
+      "destination": "skills/adversarial/agents/openai.yaml",
+      "sha256": "5167070a17f3708854b2d908de4c7078d40ae607c28cd75d67259fdb24f87d3f",
+      "kind": "Owner-authorized authored first-party Codex skill policy (T52): disable implicit invocation."
     },
     {
       "destination": "skills/plan/plan-critique/references/easier-routes.md",
