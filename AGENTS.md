@@ -7,3 +7,28 @@ Preserve the read-only contract of runtime/onboarding/preflight.py. Fixture succ
 The offline installer is implemented; preserve its explicit paths, default read-only behavior, component allowlist, baseline guards and rollback contract. Never run it against live host or product paths without separate authorization. Do not claim independent review when only author checks exist.
 
 Pre-implementation briefing: work/CTO-RESEARCH.md (cache of primary sources with a date + base-commit freshness header; the sources govern when they disagree).
+
+## Owner working rules
+
+### Language
+
+Reply to the owner only in Ukrainian in chat, questions and summaries. Use English for all project work, including new and revised text in code, comments, docs, task records, commit messages, skills, prompts and subagent working files. Use Ukrainian in project files only for quoted owner words or evaluation inputs. Keep existing Ukrainian records as history.
+
+### Tests before landing
+
+Before any merge or commit into `main`, run the project's tests. The configured pre-merge hook may run them. Land only when the tests pass. Close the task and archive its records only after its tested code is in `main`. Record the landed SHA from Git by running `git rev-parse HEAD` right after the merge. Never type the SHA by hand.
+
+`tools/task_archive.py check` is an advisory check for archive readiness and does not parse commit SHAs. These rules apply to GitHub, GitLab and Bitbucket projects.
+
+### Code and critique on Codex
+
+Use `codex exec` for coding, plan critique, review and verification. Use only `codex exec` for all Codex work. Keep the Codex Desktop queue and app-server proxy out of this workflow. A fresh coder writes each implementation and fix round.
+
+- Coder uses `codex exec -m gpt-6.2-sol -c model_reasoning_effort=medium --sandbox workspace-write "<prompt>" < /dev/null`.
+- Critic or verifier uses `codex exec -m gpt-6.3-astra -c model_reasoning_effort=high --sandbox workspace-write "<prompt>" < /dev/null`.
+
+These commands match the kit's `coder` (balanced tier, medium effort) and `reviewer` (deep tier, high effort) roles with the shipped [Codex profile](ai-factory/vendors/codex.json). Always close stdin. Give each run its own working file and check within minutes that it is filling. Never use a broad `pkill codex`. Claude orchestrates the work, writes briefs, reads results and decides. A cheap Claude subagent may do mechanical bookkeeping only.
+
+### Commit messages
+
+Task commits follow [`rules/agent-entry.md`](rules/agent-entry.md) §8. Non-task commits keep their usual form.

@@ -150,7 +150,7 @@
     },
     {
       "path": "AGENTS.md",
-      "sha256": "9ba06bc3176a9d10effd5bb1561bae72d4a5cb60947d770550a9fb5899a4473f",
+      "sha256": "46769846b1539693e44eed01a89f9e79164c4b64612ca364a2de1b5b1cee0de7",
       "component": "core"
     },
     {
@@ -4656,6 +4656,11 @@
     {
       "path": "tests/collection/test_adversarial_skills.py",
       "sha256": "7f920c6e952e598d7e40ae4c3c87c98ca373ee019000d1bf400e1e0e96b99e2c",
+      "component": "core"
+    },
+    {
+      "path": "tests/collection/test_agents_owner_rules.py",
+      "sha256": "fdf03814822035b180a21ef44b02f4ad2e81595fefdb851cbde32542e5ab3552",
       "component": "core"
     },
     {
