@@ -4811,7 +4811,7 @@
     {
       "path": "tests/install/test_capture_update.py",
       "component": "core",
-      "sha256": "a695e44df1993c85a9398314140f3fbc68daf9d9adfba377329505c1ca495023"
+      "sha256": "7bb4f6746fc230d78581b2dc4b6032a67fa24257c1113a9f4c8d59aa6489421b"
     },
     {
       "path": "tests/install/test_components.py",
@@ -5321,6 +5321,16 @@
     {
       "path": "tools/shared_commit.py",
       "sha256": "5c6f0899e8bfaaec7dbb473985063d45c8d751cfe871e56e128f4ae455c87e4c",
+      "component": "core"
+    },
+    {
+      "path": "tools/interpreter_trust.py",
+      "sha256": "bb3208b018681abebc55701e6f15642c9841a4fac8c623e3f0a68f0eb6e4c769",
+      "component": "core"
+    },
+    {
+      "path": "tests/install/test_interpreter_trust.py",
+      "sha256": "fd4ff7997a5af009d465c87b2114b6e2306e5c9e17eb5d121754007479931a0e",
       "component": "core"
     }
   ],

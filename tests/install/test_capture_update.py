@@ -38,7 +38,7 @@ class UpdateTests(unittest.TestCase):
         self.sp.write_bytes(k.encode(self.spec));self.sp.chmod(0o600)
     def release(self,version,dispatcher=True):
         shutil.rmtree(self.pkg);self.pkg.mkdir()
-        names=['tools/kit.py','tools/capture_update.py','tools/connect-capture.py','tools/connect-project.py',
+        names=['tools/kit.py','tools/capture_update.py','tools/connect-capture.py','tools/connect-project.py','tools/interpreter_trust.py',
                'runtime/storage/deploy/capture-bridge/capture_bridge.py',
                'runtime/storage/deploy/capture-bridge/capture_queue.py',
                'runtime/storage/deploy/capture-bridge/claude_capture_dispatcher.py']
