@@ -1,4 +1,4 @@
-"""Five exact legacy-instruction migrations, explicitly registered for normal update.
+"""Five exact legacy-instruction migrations and three persistent global seeds, explicitly registered for normal update.
 
 Public plans contain hashes only. Private durable preimages, lineage and delegated
 receipt correlation support guarded rollback; the group is not an atomic transaction.
@@ -42,6 +42,12 @@ KNOWN = {
     'legacy-agents-entry': 'a23de2cf90cca685bff8b9d10a5b6e2e8d9162bc58ebf6fa20b6fc6d258d5337',
     'legacy-claude-entry': 'c2f04a1c168518fa8df9d881a0d3423b23c8c5e41c0b29f00f0cfbf9354351f6',
 }
+SEED = {
+    'seed-agents-entry': '.agents/AGENTS.md',
+    'seed-claude-entry': '.claude/CLAUDE.md',
+    'seed-codex-entry': '.codex/AGENTS.md',
+}
+
 # Earlier recipe ids that existing registrations may still name. Only their
 # SHA256 is kept (no private names in the package); a registered spec is never
 # rewritten, so its stored id stays byte-identical across updates.
@@ -53,7 +59,7 @@ RETIRED_RECIPES = {
 
 def known_recipe(recipe):
     """Return the current KNOWN id for a recipe id, or None if unrecognized."""
-    if recipe in KNOWN: return recipe
+    if recipe in KNOWN or recipe in SEED: return recipe
     return RETIRED_RECIPES.get(hashlib.sha256(recipe.encode('utf-8')).hexdigest())
 
 # Conflict detection only, never broad regex rewriting of unrelated user prose.
@@ -88,7 +94,7 @@ def replacement(root, recipe):
                 'not a clean result. If a progress file is empty, one authorized retry in a fresh '
                 'context with a sufficiently strong reviewer is permitted; the same model may be used.\n'
                 'Use the canonical task-resume and archive-search routes, not stale copied rules.\n')
-        return text + (f'\n@{entry}\n' if recipe == 'legacy-claude-entry' else '')
+        return text + (f'\n@{entry}\n' if recipe in ('legacy-claude-entry', 'seed-claude-entry') else '')
     return (f'Session continuation follows the current shared rules at `{entry}`. '
             'Use the active task record and current host context-budget configuration; '
             'raw transcript bytes and compaction counts are not restart thresholds.')
@@ -127,6 +133,37 @@ def private_json(k, path, limit=None):
 def read_receipt(k, path):
     private_json(k, path)
     return k.read_tx(path)
+
+
+MOVE_RECORDS = 'move-records'  # written by kit_move.py; read here only to verify a moved lineage start
+
+
+def parent_receipt(k, root, parent, signature):
+    """The receipt that wrote `parent`, or {} for a verified move-created lineage start.
+
+    `kit.py move` gives the moved root a fresh lineage start (parent None) and records the
+    created file's signature in its move record; no instruction transaction created it, so
+    there is nothing to adopt. Every other parent must have its own receipt.
+    """
+    if parent is None: return {}
+    path = root/k.STATE/RECEIPTS/(parent['id']+'.json')
+    if os.path.lexists(path) or parent.get('parent') is not None or signature is None:
+        return read_receipt(k, path)
+    directory = root/k.STATE/MOVE_RECORDS
+    if os.path.lexists(directory):
+        s = directory.lstat()  # kit_move creates it with the default umask; each record is private
+        if not stat.S_ISDIR(s.st_mode) or s.st_uid != os.getuid(): raise ValueError('invalid move records directory')
+        records = sorted(directory.glob('*.json'))
+        if len(records) > MAX_RECEIPTS: raise ValueError('too many move records')
+        current = str(root/k.STATE/CURRENT)
+        for record in records:
+            data = private_json(k, record, k.MAX)
+            if not isinstance(data, dict) or data.get('to') != str(root): continue
+            for entry in data.get('entries') or []:
+                if (isinstance(entry, dict) and entry.get('path') == current
+                        and entry.get('before') is None and entry.get('after') == signature):
+                    return {}
+    raise ValueError('missing instruction parent receipt')
 
 
 def b64(raw):
@@ -179,12 +216,14 @@ def validate_spec(k, root, spec):
         if recipe is None or recipe in seen or not isinstance(fragment, str):
             raise ValueError('unknown instruction recipe')
         raw = fragment.encode('utf-8')
-        if (not raw and recipe != 'empty-codex-entry') or len(raw) > 16384 or k.digest(raw) != KNOWN[recipe]:
+        if recipe in SEED:
+            if raw: raise ValueError('seed recipe requires an empty fragment')
+        elif (not raw and recipe != 'empty-codex-entry') or len(raw) > 16384 or k.digest(raw) != KNOWN[recipe]:
             raise ValueError('unknown instruction fragment')
         seen.add(recipe)
         if recipe.endswith('-entry'):
             if target['project'] is not None: raise ValueError('global instruction has project')
-            path = home / {'legacy-agents-entry': '.agents/AGENTS.md', 'legacy-claude-entry': '.claude/CLAUDE.md', 'empty-codex-entry': '.codex/AGENTS.md'}[recipe]
+            path = home / {'legacy-agents-entry': '.agents/AGENTS.md', 'legacy-claude-entry': '.claude/CLAUDE.md', 'empty-codex-entry': '.codex/AGENTS.md', **SEED}[recipe]
         else:
             project = k.absolute(target['project'])
             if project == home or home not in project.parents or not project.is_dir() or not (project / '.git').is_dir():
@@ -195,7 +234,7 @@ def validate_spec(k, root, spec):
 
 
 def discovery_guard(k, home, targets):
-    if not any(target['recipe'] == 'empty-codex-entry' for target, _ in targets): return None
+    if not any(target['recipe'] in ('empty-codex-entry', 'seed-codex-entry') for target, _ in targets): return None
     default = k.absolute(home/'.codex')
     override = os.environ.get('CODEX_HOME')
     if override is not None and override != str(default):
@@ -232,19 +271,44 @@ def classify(raw, root, target):
     raise ValueError('unknown or ambiguous instruction content; preserved')
 
 
-def host_plan(k, root, targets):
+def writable(path):
+    """Preflight a planned write: the nearest existing ancestor must allow adding and syncing an entry."""
+    parent = Path(path).parent
+    while not os.path.lexists(parent): parent = parent.parent
+    if not os.access(parent, os.R_OK | os.W_OK | os.X_OK, follow_symlinks=False):
+        raise ValueError('instruction target parent not writable/readable')
+    fd = os.open(parent, os.O_RDONLY)
+    os.close(fd)
+
+
+def host_plan(k, root, targets, *, registered=False):
     entries = []
     for target, path in targets:
         before = k.signature(path); raw = k.regular(path)
-        if raw is None or before is None or len(raw) > MAX_DOCUMENT or k.digest(raw) != before['sha256']:
-            raise ValueError('missing, oversized or changing instruction target')
-        if path.stat().st_uid != os.getuid() or not before['mode'] & 0o444 or not os.access(path, os.R_OK):
-            raise ValueError('instruction target must be readable and owned')
-        desired = classify(raw, root, target)
+        recipe = target['recipe']
+        if raw is not None:
+            if before is None or len(raw) > MAX_DOCUMENT or k.digest(raw) != before['sha256']:
+                raise ValueError('oversized or changing instruction target')
+            if path.stat().st_uid != os.getuid() or not before['mode'] & 0o444 or not os.access(path, os.R_OK):
+                raise ValueError('instruction target must be readable and owned')
+        if recipe in SEED:
+            parent = path.parent
+            if parent.exists() and (not parent.is_dir() or parent.stat().st_uid != os.getuid()):
+                raise ValueError('invalid seed parent')
+            desired = replacement(root, recipe).encode('utf-8')
+            if registered and raw != desired:
+                observed = 'none' if raw is None else k.digest(raw)[:12]
+                raise ValueError(f'owned seed drift: recipe {recipe} sha256 {observed} expected {k.digest(desired)[:12]}')
+            if not registered and raw is not None and not (recipe == 'seed-codex-entry' and raw == b''):
+                raise ValueError('foreign seed target')
+        else:
+            if raw is None: raise ValueError('missing instruction target')
+            desired = classify(raw, root, target)
         if len(desired) > MAX_DOCUMENT: raise ValueError('instruction result too large')
+        if before is None or k.digest(desired) != before['sha256']: writable(path)
         if k.signature(path) != before: raise ValueError('instruction changed while planning')
-        entries.append({'path': str(path), 'recipe': target['recipe'], 'before': before,
-                        'after': {'sha256': k.digest(desired), 'mode': before['mode']},
+        entries.append({'path': str(path), 'recipe': recipe, 'before': before,
+                        'after': {'sha256': k.digest(desired), 'mode': before['mode'] if before else 0o644},
                         'old': b64(raw), 'new': b64(desired)})
     return entries
 
@@ -329,12 +393,25 @@ def plan(k, package, root, components=(), spec_path=None, capture_spec=None, *, 
     paths = [p for _, p in targets]; disjoint(paths)
     for path in paths:
         for other in extra: disjoint([path, other])
-    files = host_plan(k, root, targets)
+    if previous and any(t['recipe'] in SEED for t, _ in targets) and not (homedir/'owner.json').exists():
+        raise ValueError('seed owner binding missing')
+    files = host_plan(k, root, targets, registered=previous is not None)
     registration = {'schema': 1, 'spec': spec, 'spec_sha256': k.digest(k.encode(spec))}
     baseline = {name: metadata(k, state/name) for name in (REG, CURRENT)}
     current = private_json(k, state/CURRENT)
     if current and (current.get('root') != str(root) or not re.fullmatch('[a-f0-9]{32}', current.get('id', ''))):
         raise ValueError('invalid instruction lineage')
+    if previous and any(e['recipe'] in SEED for e in files):
+        if current is None: raise ValueError('seed current receipt missing')
+        prior = read_receipt(k, state/RECEIPTS/(current['id']+'.json'))
+        for entry in files:
+            if entry['recipe'] in SEED:
+                path = Path(entry['path'])
+                if prior.get('seed_ownership', {}).get(str(path)) != k.object_identity(path):
+                    raise ValueError('seed ownership changed')
+    for entry in files:
+        if entry['recipe'] in SEED and entry['before'] is not None:
+            entry['seed_identity'] = k.object_identity(Path(entry['path']))
     binding = {'base_plan_id': bp['plan_id'], 'capture': combined, 'files': files,
                'registration': registration, 'baseline': baseline, 'parent': current,
                'dependencies': fingerprint(k, root, context), 'inventory': inventory(k, root, combined),
@@ -353,6 +430,10 @@ def plan(k, package, root, components=(), spec_path=None, capture_spec=None, *, 
                 and baseline[REG]['signature'] == regafter):
             raise ValueError('instruction update cannot change capture configuration')
     noop = bp['status'] == 'NOOP' and all(e['before'] == e['after'] for e in files) and baseline[REG]['signature'] == regafter
+    if not noop:
+        for path in [state/CURRENT, state/REG, state/RECEIPTS/'receipt.json', homedir/'lock']:
+            # The receipt directory and home state may themselves be created and synced.
+            writable(path)
     result = {'status': 'NOOP' if noop else 'PLANNED', 'plan_id': k.digest(k.encode(binding)),
               'root': str(root), 'package': str(package), 'components': list(components), 'base': bp, '_instructions': binding}
     if len(k.encode(result)) > k.MAX - 65536: raise ValueError('instruction receipt preflight too large')
@@ -432,12 +513,20 @@ def apply(k, package, root, components, spec_path, capture_spec, expected, exclu
         for entry in b['files']:
             decode(k, entry['old'], entry['before']); decode(k, entry['new'], entry['after'])
         tx = {'id': ident, 'root': str(root), 'status': 'PREPARED', 'plan': p,
-              'base_result': None, 'post_dependencies': None}
+              'base_result': None, 'post_dependencies': None, 'creations': {}}
+        if b['parent'] is not None:
+            prior = parent_receipt(k, root, b['parent'], b['baseline'][CURRENT]['signature'])
+            record = prior.get('creations', {}).get(str(root/k.STATE/CURRENT))
+            if record is not None:
+                k.require_created(prior, root/k.STATE/CURRENT)
         save(k, root, tx)  # durable complete preimages BEFORE child mutation
         k.atomic(root/k.STATE/PENDING, k.encode({'id': ident}))
+        def remember(name, evidence):
+            tx['creations'][name] = evidence
+            save(k, root, tx)
         if not (homedir/'owner.json').exists():
             data = k.encode({'schema': 1, 'root': str(root)})
-            k.guarded_write(homedir/'owner.json', None, {'sha256': k.digest(data), 'mode': 0o600}, data)
+            k.guarded_write(homedir/'owner.json', None, {'sha256': k.digest(data), 'mode': 0o600}, data, remember)
         try:
             tx['status'] = 'DELEGATING'; save(k, root, tx)
             with delegate(k, root, ident):
@@ -454,18 +543,29 @@ def apply(k, package, root, components, spec_path, capture_spec, expected, exclu
             if discovery_guard(k, home, targets) != b['discovery']: raise ValueError('discovery changed during update')
             for entry in b['files']:
                 if k.signature(Path(entry['path'])) != entry['before']: raise ValueError('instruction concurrent edit')
+                if 'seed_identity' in entry and k.object_identity(Path(entry['path'])) != entry['seed_identity']:
+                    raise ValueError('seed ownership changed')
             tx['status'] = 'INSTRUCTIONS_APPLYING'; save(k, root, tx)
             for entry in b['files']:
                 if entry['before'] != entry['after']:
-                    k.guarded_write(Path(entry['path']), entry['before'], entry['after'], decode(k, entry['new'], entry['after']))
-            k.guarded_write(root/k.STATE/REG, b['baseline'][REG]['signature'], b['registration_after'], k.encode(b['registration']))
+                    k.guarded_write(Path(entry['path']), entry['before'], entry['after'], decode(k, entry['new'], entry['after']), remember)
+            if b['baseline'][REG]['signature'] != b['registration_after']:
+                k.guarded_write(root/k.STATE/REG, b['baseline'][REG]['signature'], b['registration_after'], k.encode(b['registration']), remember)
             current = {'id': ident, 'root': str(root), 'parent': (b['parent'] or {}).get('id'), 'dependencies': tx['post_dependencies']}
             raw = k.encode(current)
-            k.guarded_write(root/k.STATE/CURRENT, b['baseline'][CURRENT]['signature'], {'sha256': k.digest(raw), 'mode': 0o600}, raw)
+            k.guarded_write(root/k.STATE/CURRENT, b['baseline'][CURRENT]['signature'], {'sha256': k.digest(raw), 'mode': 0o600}, raw, remember)
             tx['current_after'] = metadata(k, root/k.STATE/CURRENT)
+            tx['seed_ownership'] = {e['path']: k.object_identity(Path(e['path']))
+                                    for e in b['files'] if e['recipe'] in SEED}
             for entry in b['files']:
-                if k.signature(Path(entry['path'])) != entry['after']:
+                path = Path(entry['path'])
+                if k.signature(path) != entry['after']:
                     raise ValueError('instruction changed before completion')
+                if entry['before'] is None:
+                    k.require_created(tx, path)
+                if entry['recipe'] in SEED and entry['before'] == entry['after']:
+                    if tx['seed_ownership'][str(path)] != entry['seed_identity']:
+                        raise ValueError('seed ownership changed')
             if k.signature(root/k.STATE/REG) != b['registration_after'] or tx['current_after']['signature']['sha256'] != k.digest(raw):
                 raise ValueError('instruction metadata changed before completion')
             if fingerprint(k, root, capture_context(p['base'], b['capture'])) != tx['post_dependencies']:
@@ -493,7 +593,8 @@ def recover_base(k, root, tx, *, unstarted=False):
         return None
     else:
         candidates = sorted(set(inventory(k, root, b['capture'])) - set(b['inventory']))
-        if not candidates and (tx['status'] == 'PREPARED' or unstarted) and fingerprint(k, root, capture_context(bp, b['capture'])) == b['dependencies']:
+        prepared = tx['status'] == 'PREPARED' or (tx.get('rollback_prepared') is True and tx['status'] in ('ROLLING_BACK', 'RESTORED'))
+        if not candidates and (prepared or unstarted) and fingerprint(k, root, capture_context(bp, b['capture'])) == b['dependencies']:
             return None
         if len(candidates) != 1: raise ValueError('uncertain delegated transaction; manual reconciliation required')
     directory = capture.RECEIPTS if b['capture'] else 'receipts'
@@ -602,18 +703,30 @@ def rollback_plan(k, root, ident):
         raise ValueError('rollback must target current instruction transaction')
     elif pending and current not in (b['parent'], None) and current.get('id') != ident:
         raise ValueError('instruction lineage changed during pending transaction')
+    allowed = {e['path'] for e in b['files'] if e['before'] is None}
+    allowed.update(str(root/k.STATE/name) for name in (REG, CURRENT) if b['baseline'][name]['signature'] is None)
+    allowed.add(str(Path(b['home'])/HOME_STATE/'owner.json'))
+    stages = k.creation_rollback(tx, allowed) if not terminal else {}
+    restorations = {name: k.restoration_state(name, record)
+                    for name, record in tx.get('restorations', {}).items()} if not terminal else {}
     files = []
     for n, entry in enumerate(b['files'], 1):
         now = k.signature(Path(entry['path']))
         permitted = (entry['before'],) if terminal else (entry['before'], entry['after'])
         if now not in permitted: raise ValueError(edited_target(n, entry, now, permitted))
+        if now is not None and entry['before'] is None:
+            k.require_created(tx, Path(entry['path']))
         files.append({'path': entry['path'], 'current': now})
     regnow = k.signature(root/k.STATE/REG)
     allowedreg = (b['baseline'][REG]['signature'],) if terminal else (b['baseline'][REG]['signature'], b['registration_after'])
     if regnow not in allowedreg: raise ValueError('instruction registration changed')
+    if regnow is not None and b['baseline'][REG]['signature'] is None:
+        k.require_created(tx, root/k.STATE/REG)
     curmeta = metadata(k, root/k.STATE/CURRENT); wantedcurrent = expected_current(k, root, tx)
     allowedcur = [b['baseline'][CURRENT]] + ([] if terminal or wantedcurrent is None else [wantedcurrent])
     if curmeta not in allowedcur: raise ValueError('instruction current metadata changed')
+    if curmeta['signature'] is not None and b['baseline'][CURRENT]['signature'] is None:
+        k.require_created(tx, root/k.STATE/CURRENT)
     context = capture_context(tx['plan']['base'], b['capture'])
     actual = fingerprint(k, root, context)
     if terminal or tx['status'] == 'BASE_ROLLED_BACK':
@@ -633,7 +746,7 @@ def rollback_plan(k, root, ident):
             bp = None
             if actual != b['dependencies']: raise ValueError('unowned dependency state')
     result = {'status': 'NOOP' if terminal else 'PLANNED', 'transaction': ident, 'files': files,
-              'registration_current': regnow, '_current': curmeta, 'base_transaction': baseid, '_base_rollback': bp}
+              'registration_current': regnow, '_current': curmeta, 'creations': stages, 'restorations': restorations, 'base_transaction': baseid, '_base_rollback': bp}
     if unstarted: result['_unstarted_rebuild'] = True
     result['plan_id'] = k.digest(k.encode(result)); return result
 
@@ -648,6 +761,10 @@ def rollback(k, root, ident, expected, exclusive):
         if p['status'] == 'NOOP': clear_pending(k, root, ident); return public(p)
         b = tx['plan']['_instructions']
         if p.get('_unstarted_rebuild'): tx['rollback_unstarted'] = True
+        # Keep the proof that delegation never began; a resumed rollback rechecks inventory and dependencies.
+        if tx['status'] == 'PREPARED': tx['rollback_prepared'] = True
+        # Resolve the parent lineage before the first rollback write; a moved lineage start has no receipt.
+        prior = parent_receipt(k, root, b['parent'], b['baseline'][CURRENT]['signature'])
         tx['status'] = 'ROLLING_BACK'; save(k, root, tx)
         k.atomic(root/k.STATE/PENDING, k.encode({'id': ident}))
         pinned_files = {entry['path']: entry['current'] for entry in p['files']}
@@ -657,19 +774,37 @@ def rollback(k, root, ident, expected, exclusive):
         if (k.signature(root/k.STATE/REG) != p['registration_current']
                 or k.signature(root/k.STATE/CURRENT) != p['_current']['signature']):
             raise ValueError('instruction metadata changed after rollback plan')
+        k.remove_stages(tx)
+        # Every restoring stage is logged before publication; when the parent created the file,
+        # point the parent's record at the new inode (also on a resumed run).
+        note = k.restoration_log(tx, lambda t: save(k, root, t))
+        def restore(path, expected, desired, data):
+            record = tx.get('restorations', {}).get(str(path))
+            if record is not None:
+                k.resume_restoration(path, record)
+            else:
+                h = note if desired is not None else None
+                k.guarded_write(path, expected, desired, data, h, h)
         # Never adopt a newly observed value as the CAS baseline after planning.
         for entry in b['files']:
             expected_before_restore = pinned_files[entry['path']]
             if k.signature(Path(entry['path'])) != expected_before_restore:
                 raise ValueError('instruction changed after rollback plan')
             if expected_before_restore != entry['before']:
-                k.guarded_write(Path(entry['path']), expected_before_restore, entry['before'], decode(k, entry['old'], entry['before']))
+                if entry['before'] is None:
+                    k.require_created(tx, Path(entry['path']))
+                restore(Path(entry['path']), expected_before_restore, entry['before'], decode(k, entry['old'], entry['before']))
         for name, pinned in ((REG, p['registration_current']), (CURRENT, p['_current']['signature'])):
             old = b['baseline'][name]
             if k.signature(root/k.STATE/name) != pinned:
                 raise ValueError('instruction metadata changed after rollback plan')
             if pinned != old['signature']:
-                k.guarded_write(root/k.STATE/name, pinned, old['signature'], decode(k, old['bytes'], old['signature']))
+                if old['signature'] is None:
+                    k.require_created(tx, root/k.STATE/name)
+                restore(root/k.STATE/name, pinned, old['signature'], decode(k, old['bytes'], old['signature']))
+        for name, restored in tx.get('restorations', {}).items():
+            record = prior.get('creations', {}).get(name)
+            if record is not None and k.adopt_restoration(record, name, restored): save(k, root, prior)
         tx['status'] = 'RESTORED'; save(k, root, tx)
         if p['base_transaction']:
             with delegate(k, root, ident):

@@ -1,4 +1,5 @@
 from contextlib import contextmanager, redirect_stdout
+import ctypes
 import hashlib
 import io
 import importlib.util
@@ -309,6 +310,265 @@ class KitTests(unittest.TestCase):
         self.assertFalse((self.root/'docs/b.md').exists());self.assertEqual('owner',(self.root/'personal.txt').read_text())
         self.assertEqual('NOOP',self.restore(tx)['status'])
 
+    def test_consecutive_rollbacks_after_kit_restored_file(self):
+        for variant in ('changed', 'removed', 'interrupted', 'foreign', 'staged-replacement'):
+            with self.subTest(variant=variant):
+                self.root = self.base/variant; target = self.root/'docs/a.md'
+                self.release({'docs/a.md': 'one', 'optional/x.md': 'optional'})
+                first = self.apply()['transaction']
+                self.release({'docs/b.md': 'new'} if variant == 'removed' else {'docs/a.md': 'two'}, '2')
+                second = self.apply()['transaction']
+                if variant == 'interrupted':  # stop after the restoring rename, before the v1 record update
+                    with patch.object(k, 'adopt_restoration', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                        self.restore(second)
+                    self.assertEqual('one', target.read_text())
+                if variant == 'staged-replacement':
+                    resume = k.resume_restoration
+                    def stop(path, record):
+                        if path == target:
+                            raise KeyboardInterrupt()
+                        resume(path, record)
+                    with patch.object(k, 'resume_restoration', side_effect=stop), self.assertRaises(KeyboardInterrupt):
+                        self.restore(second)
+                    self.assertEqual('two', target.read_text())
+                    record = k.read_tx(self.root/k.STATE/'receipts'/(second+'.json'))['restorations'][str(target)]
+                    stage = target.parent/record['stage']
+                    self.assertTrue(stage.exists())
+                self.assertEqual('ROLLED_BACK', self.restore(second)['status'])
+                if variant == 'staged-replacement':
+                    self.assertEqual(record['identity']['ino'], target.stat().st_ino)
+                    self.assertFalse(stage.exists())
+                self.assertEqual('one', target.read_text())
+                if variant == 'foreign':  # equal bytes on an inode no record names
+                    replacement = target.with_name('replacement'); replacement.write_text('one'); replacement.chmod(0o644)
+                    os.replace(replacement, target)
+                    with self.assertRaises(ValueError): self.restore(first)
+                    self.assertEqual('one', target.read_text())
+                else:
+                    self.assertEqual('ROLLED_BACK', self.restore(first)['status'])
+                    self.assertFalse(target.exists())
+
+    def test_deep_root_receipt_stays_readable_and_oversize_is_refused_early(self):
+        # A lowered reader limit keeps the fixture small; per-file parent chains would exceed it.
+        self.release({f'docs/f{n:02d}.md': str(n) for n in range(40)})
+        self.root = self.base.joinpath(*['d'] * 50, 'toolkit')
+        with patch.object(k, 'MAX', 30_000):
+            with self.assertRaisesRegex(ValueError, 'reader limit'): self.apply()
+        self.assertFalse(self.root.exists()); self.assertFalse((self.root/k.STATE/'lock').exists())
+        self.assertFalse((self.root/'docs').exists()); self.assertIsNone(k.pending(self.root))
+        self.assertFalse((self.root/k.STATE/'receipts').exists())
+        with patch.object(k, 'MAX', 80_000):
+            tx = self.apply()['transaction']
+            self.assertEqual('ROLLED_BACK', self.restore(tx)['status'])
+        self.assertFalse((self.root/'docs/f00.md').exists())
+
+    def test_previous_format_rollback_growth_is_refused_before_writes(self):
+        # A receipt without creation evidence, as the previous format wrote, was issued without a growth bound.
+        self.release({f'docs/f{n:02d}.md': 'one' for n in range(20)}); self.apply()
+        self.release({f'docs/f{n:02d}.md': 'two' for n in range(20)}, '2'); tx = self.apply()['transaction']
+        txn = self.root/k.STATE/'receipts'/(tx+'.json')
+        legacy = k.read_tx(txn); del legacy['creations']; k.write_tx(txn, legacy)
+        snapshot = lambda: {p: (p.read_bytes(), p.stat().st_ino) for p in sorted(self.root.rglob('*')) if p.is_file()}
+        before = snapshot()
+        with patch.object(k, 'MAX', txn.stat().st_size + 200):
+            with self.assertRaisesRegex(ValueError, 'reader limit'): k.rollback_plan(self.root, tx)
+            with self.assertRaisesRegex(ValueError, 'reader limit'): k.rollback(self.root, tx, '0'*64)
+        self.assertEqual(before, snapshot()); self.assertIsNone(k.pending(self.root))
+        self.release({f'docs/f{n:02d}.md': 'three' for n in range(20)}, '3')
+        later = self.apply()['transaction']; self.assertEqual('three', (self.root/'docs/f00.md').read_text())
+        self.assertEqual('ROLLED_BACK', self.restore(later)['status'])
+        self.assertEqual('ROLLED_BACK', self.restore(tx)['status'])
+        self.assertEqual('one', (self.root/'docs/f19.md').read_text())
+
+    def test_terminal_receipt_is_bounded_when_no_changes_remain(self):
+        # The previous format stopped after installed.json and before its final receipt write: every file is at its
+        # preimage, but the receipt still says APPLIED and pending is set. ROLLED_BACK adds four bytes.
+        for spare, completes in ((0, False), (3, False), (4, True)):
+            with self.subTest(spare=spare):
+                self.tmp.cleanup(); self.setUp()
+                self.release({f'docs/f{n}.md': 'one' for n in range(3)}); first = self.apply()['transaction']
+                self.release({f'docs/f{n}.md': 'two' for n in range(3)}, '2'); tx = self.apply()['transaction']
+                state = self.root/k.STATE; txn = state/'receipts'/(tx+'.json')
+                for name in (first, tx):  # both receipts in the previous format
+                    path = state/'receipts'/(name+'.json'); old = k.read_tx(path); del old['creations']; k.write_tx(path, old)
+                legacy = k.read_tx(txn)
+                self.assertLess((state/'receipts'/(first+'.json')).stat().st_size, txn.stat().st_size)
+                for e in legacy['plan']['changes']:
+                    target = self.root/e['path']; target.write_bytes((state/'objects'/e['before']['sha256']).read_bytes())
+                    os.chmod(target, e['before']['mode'])
+                k.atomic(state/'installed.json', k.encode(legacy['before']))
+                k.atomic(state/'pending.json', k.encode({'id': tx}))
+                snapshot = lambda: {p: (p.read_bytes(), p.stat().st_ino) for p in sorted(self.root.rglob('*')) if p.is_file()}
+                before = snapshot()
+                with patch.object(k, 'MAX', txn.stat().st_size + spare):
+                    if completes:
+                        self.assertEqual('ROLLED_BACK', self.restore(tx)['status'])
+                        self.assertEqual('ROLLED_BACK', k.read_tx(txn)['status']); self.assertIsNone(k.pending(self.root))
+                        self.assertEqual('NOOP', self.restore(tx)['status'])
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'reader limit'): k.rollback_plan(self.root, tx)
+                        with self.assertRaisesRegex(ValueError, 'reader limit'): k.rollback(self.root, tx, '0'*64)
+                        self.assertEqual(before, snapshot()); self.assertEqual(tx, k.pending(self.root))
+                        self.assertEqual('APPLIED', k.read_tx(txn)['status'])
+
+    def test_oversize_install_allows_smaller_retry(self):
+        self.release({'docs/a.md': 'one', **{f'optional/f{n}.md': str(n) for n in range(40)}})
+        with patch.object(k, 'MAX', 20_000):
+            with self.assertRaisesRegex(ValueError, 'reader limit'):
+                self.apply(('core', 'optional'))
+            self.assertFalse(self.root.exists())
+            self.assertFalse((self.root/k.STATE/'lock').exists())
+            self.assertEqual('APPLIED', self.apply(('core',))['status'])
+
+    def test_resumed_rollback_validates_restored_objects(self):
+        rename = k.rename_exclusive
+        for variant in ('valid', 'edited-stage', 'equal-stage-inode', 'foreign-destination',
+                        'equal-target-inode', 'replaced-parent'):
+            with self.subTest(variant=variant):
+                self.root = self.base/variant
+                self.release({'docs/a.md': 'one'})
+                first = self.apply()['transaction']
+                self.release({'other/b.md': 'new'}, '2')
+                second = self.apply()['transaction']
+                target = self.root/'docs/a.md'
+                def stop(stage, destination):
+                    if destination != target:
+                        return rename(stage, destination)
+                    if variant == 'equal-target-inode':
+                        rename(stage, destination)
+                    raise KeyboardInterrupt()
+                with patch.object(k, 'rename_exclusive', side_effect=stop), self.assertRaises(KeyboardInterrupt):
+                    self.restore(second)
+                record = k.read_tx(self.root/k.STATE/'receipts'/(second+'.json'))['restorations'][str(target)]
+                stage = target.parent/record['stage']
+                if variant == 'valid':
+                    self.assertEqual('ROLLED_BACK', self.restore(second)['status'])
+                    self.assertEqual(record['identity']['ino'], target.stat().st_ino)
+                    self.assertFalse(stage.exists())
+                    self.assertEqual('ROLLED_BACK', self.restore(first)['status'])
+                    continue
+                selected = target if target.exists() else stage
+                if variant == 'edited-stage':
+                    stage.write_bytes(b'edited')
+                elif variant.startswith('equal'):
+                    replacement = selected.with_name('replacement')
+                    replacement.write_bytes(selected.read_bytes()); replacement.chmod(0o644)
+                    os.replace(replacement, selected)
+                elif variant == 'foreign-destination':
+                    target.write_bytes(stage.read_bytes()); target.chmod(0o644)
+                else:
+                    moved = target.parent.with_name('old-parent')
+                    target.parent.rename(moved); target.parent.mkdir()
+                    (moved/stage.name).rename(stage)
+                before = {p: k.object_identity(p) for p in (stage, target) if p.exists()}
+                with self.assertRaises(ValueError):
+                    self.restore(second)
+                self.assertEqual(before, {p: k.object_identity(p) for p in (stage, target) if p.exists()})
+
+    def die_at_restoring_rename(self, tx, target, after):
+        """Roll back tx in a child process that exits at target's restoring rename, without Python cleanup."""
+        rename = k.rename_exclusive
+        def stop(stage, destination):
+            if destination != target: return rename(stage, destination)
+            if after: rename(stage, destination)
+            os._exit(0)
+        pid = os.fork()
+        if pid == 0:
+            try:
+                with patch.object(k, 'rename_exclusive', side_effect=stop): self.restore(tx)
+            finally:
+                os._exit(1)
+        self.assertEqual(0, os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+
+    def test_restoration_without_creating_receipt_is_recorded(self):
+        # v1 creates docs/a.md, v2 replaces it, v3 removes it: undoing v3 restores v2 bytes,
+        # which no earlier receipt created, so only the restoration record can name the stage.
+        for after in (False, True):
+            with self.subTest(after=after):
+                self.root = self.base/('after' if after else 'before'); target = self.root/'docs/a.md'
+                self.release({'docs/a.md': 'one'}); first = self.apply()['transaction']
+                self.release({'docs/a.md': 'two'}, '2'); second = self.apply()['transaction']
+                self.release({'other/b.md': 'new'}, '3'); third = self.apply()['transaction']
+                self.die_at_restoring_rename(third, target, after)
+                if not after:
+                    self.assertEqual('ROLLED_BACK', self.restore(third)['status'])
+                    self.assertEqual('two', target.read_text())
+                    self.assertFalse(list(self.root.rglob('.kit-*')))
+                    self.assertEqual('ROLLED_BACK', self.restore(second)['status'])
+                    self.assertEqual('ROLLED_BACK', self.restore(first)['status'])
+                    self.assertFalse(target.exists())
+                    continue
+                replacement = target.with_name('replacement'); replacement.write_text('two'); replacement.chmod(0o644)
+                os.replace(replacement, target); before = k.object_identity(target)
+                with self.assertRaises(ValueError): self.restore(third)
+                self.assertEqual(before, k.object_identity(target))
+
+    def test_staged_replacement_refuses_substituted_destination(self):
+        self.release({'docs/a.md': 'one'}); self.apply()
+        self.release({'docs/a.md': 'two'}, '2'); second = self.apply()['transaction']
+        target = self.root/'docs/a.md'; resume = k.resume_restoration
+        def stop(path, record):
+            if path == target: raise KeyboardInterrupt()
+            resume(path, record)
+        with patch.object(k, 'resume_restoration', side_effect=stop), self.assertRaises(KeyboardInterrupt):
+            self.restore(second)
+        record = k.read_tx(self.root/k.STATE/'receipts'/(second+'.json'))['restorations'][str(target)]
+        stage = target.parent/record['stage']
+        replacement = target.with_name('replacement'); replacement.write_text('two'); replacement.chmod(0o644)
+        os.replace(replacement, target)
+        before = {p: k.object_identity(p) for p in (stage, target)}
+        with patch.object(k.os, 'replace', side_effect=AssertionError('replaced')):
+            with self.assertRaises(ValueError): self.restore(second)
+        self.assertEqual(before, {p: k.object_identity(p) for p in (stage, target)})
+
+    def test_creation_stage_is_exclusive_and_synced_before_record_and_rename(self):
+        target = self.root/'docs/a.md'; data = b'one'; events = []
+        real_open, real_fsync, rename = os.open, os.fsync, k.rename_exclusive
+        def opened(path, flags, *args):
+            fd = real_open(path, flags, *args); events.append(('open', Path(path), flags)); return fd
+        def synced(fd):
+            info = os.fstat(fd); events.append(('fsync', (info.st_dev, info.st_ino))); return real_fsync(fd)
+        def renamed(stage, destination):
+            events.append(('rename', Path(stage))); return rename(stage, destination)
+        def remember(name, record):
+            events.append(('record', record['stage']))
+        with patch.object(k.os, 'open', side_effect=opened), patch.object(k.os, 'fsync', side_effect=synced), \
+                patch.object(k, 'rename_exclusive', side_effect=renamed):
+            k.create_new(target, {'sha256': k.digest(data), 'mode': 0o644}, data, remember)
+        info = target.stat(); identity = (info.st_dev, info.st_ino)
+        record = next(n for n, e in enumerate(events) if e[0] == 'record')
+        stage = events[record][1]
+        opens = [n for n, e in enumerate(events) if e[0] == 'open' and e[1].name == stage]
+        self.assertEqual(1, len(opens))
+        self.assertEqual(target.parent, events[opens[0]][1].parent)
+        self.assertEqual(os.O_CREAT | os.O_EXCL, events[opens[0]][2] & (os.O_CREAT | os.O_EXCL))
+        synced_stage = [n for n, e in enumerate(events) if e == ('fsync', identity)]
+        self.assertTrue(synced_stage and opens[0] < synced_stage[0] < record)
+        renames = [n for n, e in enumerate(events) if e[0] == 'rename']
+        self.assertEqual(1, len(renames)); self.assertEqual(stage, events[renames[0]][1].name)
+        self.assertLess(record, renames[0])
+        self.assertEqual('one', target.read_text())
+
+    def test_publication_is_one_native_exclusive_rename(self):
+        real = ctypes.CDLL(None, use_errno=True); calls = []
+        class Libc:
+            def __getattr__(self, name):
+                function = getattr(real, name)
+                def observed(*args):
+                    calls.append((name, args)); return function(*args)
+                return observed
+        with patch.object(k.ctypes, 'CDLL', return_value=Libc()), \
+                patch.object(k.os, 'link', side_effect=AssertionError('two-name publication')):
+            self.assertEqual('APPLIED', self.apply()['status'])
+        target = self.root/'docs/a.md'
+        flags = {'renamex_np': (2, 0x4), 'renameat2': (4, 1)}  # RENAME_EXCL, RENAME_NOREPLACE
+        published = [(name, args) for name, args in calls if os.fsencode(str(target)) in args]
+        self.assertEqual(1, len(published))
+        name, args = published[0]
+        self.assertEqual(flags[name][1], args[flags[name][0]])
+        self.assertEqual(1, target.stat().st_nlink); self.assertEqual('one', target.read_text())
+        self.assertFalse(list(self.root.rglob('.kit-*')))
+
     def test_removal_and_optional_component_rollback(self):
         self.apply(['optional']);self.release({'docs/b.md':'new'},'2')
         tx=self.apply()['transaction'];self.assertFalse((self.root/'docs/a.md').exists())
@@ -361,6 +621,123 @@ class KitTests(unittest.TestCase):
         with patch.object(k,'guarded_write',side_effect=fail):
             with self.assertRaises(OSError):self.apply()
         self.restore(k.pending(self.root));self.assertEqual('one',(self.root/'docs/a.md').read_text())
+
+    def test_new_payload_publication_stop_rollback_retry(self):
+        rename = k.rename_exclusive
+        for published in (False, True):
+            with self.subTest(published=published):
+                def stop(stage, target):
+                    if published:
+                        rename(stage, target)
+                    raise KeyboardInterrupt()
+                with patch.object(k, 'rename_exclusive', side_effect=stop), self.assertRaises(KeyboardInterrupt):
+                    self.apply()
+                ident = k.pending(self.root)
+                tx = k.read_tx(self.root/k.STATE/'receipts'/(ident+'.json'))
+                name, record = next(iter(tx['creations'].items()))
+                target = Path(name); stage = target.parent/record['stage']
+                self.assertEqual(published, target.exists())
+                self.assertEqual(not published, stage.exists())
+                self.assertEqual('ROLLED_BACK', self.restore(ident)['status'])
+                self.assertFalse(stage.exists()); self.assertFalse(target.exists())
+                result = self.apply()
+                self.assertEqual('APPLIED', result['status'])
+                self.assertFalse(list(self.root.rglob('.kit-*')))
+                self.restore(result['transaction'])
+
+    def test_new_payload_rollback_preserves_foreign_or_edited_objects(self):
+        rename = k.rename_exclusive
+        for mutation in ('edited-stage', 'equal-stage-inode', 'foreign-destination',
+                         'edited-target', 'equal-target-inode', 'replaced-parent'):
+            with self.subTest(mutation=mutation):
+                self.root = self.base / mutation
+                def stop(stage, target):
+                    if target.name != 'a.md':
+                        return rename(stage, target)
+                    if mutation in ('edited-target', 'equal-target-inode'):
+                        rename(stage, target)
+                    raise KeyboardInterrupt()
+                with patch.object(k, 'rename_exclusive', side_effect=stop), self.assertRaises(KeyboardInterrupt):
+                    self.apply()
+                ident = k.pending(self.root)
+                target = self.root/'docs/a.md'
+                record = k.read_tx(self.root/k.STATE/'receipts'/(ident+'.json'))['creations'][str(target)]
+                stage = target.parent/record['stage']
+                selected = target if target.exists() else stage
+                if mutation.startswith('edited'):
+                    selected.write_bytes(b'edited')
+                elif mutation.startswith('equal'):
+                    replacement = selected.with_name('replacement')
+                    replacement.write_bytes(selected.read_bytes()); replacement.chmod(0o644)
+                    os.replace(replacement, selected)
+                elif mutation == 'foreign-destination':
+                    target.write_bytes(stage.read_bytes()); target.chmod(0o644)
+                else:
+                    moved = target.parent.with_name('old-parent')
+                    target.parent.rename(moved); target.parent.mkdir()
+                    selected = moved/stage.name
+                before = selected.read_bytes()
+                with self.assertRaises(ValueError):
+                    self.restore(ident)
+                self.assertEqual(before, selected.read_bytes())
+                if mutation == 'foreign-destination':
+                    self.assertTrue(stage.exists()); self.assertTrue(target.exists())
+
+    def test_bootstrap_ownership_ledger_and_stage_replay(self):
+        target = self.base/'owned'; evidence = {}
+        desired = {'sha256': k.digest(b'owned'), 'mode': 0o600}
+        def remember(name, record):
+            evidence[name] = record
+            k.save_bootstrap_owned(self.root, target, record)
+        with patch.object(k, 'rename_exclusive', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            k.create_new(target, desired, b'owned', remember)
+        ledger = self.root/k.STATE/'bootstrap-owned.json'
+        self.assertEqual(0o600, ledger.stat().st_mode & 0o777)
+        record = k.read_json(ledger)['objects'][str(target)]
+        self.assertEqual(evidence[str(target)], record)
+        stage = target.parent/record['stage']; self.assertTrue(stage.exists())
+        k.create_new(target, desired, b'owned', remember, record)
+        self.assertEqual(record['identity']['ino'], target.stat().st_ino)
+        self.assertFalse(stage.exists())
+        k.create_new(target, desired, b'owned', remember, record)
+        target.write_bytes(b'edited')
+        with self.assertRaises(ValueError): k.create_new(target, desired, b'owned', remember, record)
+
+    def test_forward_replay_refuses_changed_stage_or_parent(self):
+        desired = {'sha256': k.digest(b'owned'), 'mode': 0o600}
+        for variant in ('edited-stage', 'equal-stage-inode', 'replaced-parent'):
+            with self.subTest(variant=variant):
+                parent = self.base/variant; parent.mkdir()
+                target = parent/'target'; evidence = {}
+                with patch.object(k, 'rename_exclusive', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                    k.create_new(target, desired, b'owned', evidence.__setitem__)
+                record = evidence[str(target)]; stage = parent/record['stage']
+                if variant == 'edited-stage':
+                    stage.write_bytes(b'edited')
+                elif variant == 'equal-stage-inode':
+                    replacement = parent/'replacement'
+                    replacement.write_bytes(stage.read_bytes()); replacement.chmod(0o600)
+                    os.replace(replacement, stage)
+                else:
+                    moved = parent.with_name('old-parent')
+                    parent.rename(moved); parent.mkdir()
+                    (moved/stage.name).rename(stage)
+                before = k.object_identity(stage)
+                with patch.object(k, 'rename_exclusive', wraps=k.rename_exclusive) as rename:
+                    with self.assertRaises(ValueError):
+                        k.create_new(target, desired, b'owned', record=record)
+                    rename.assert_not_called()
+                self.assertFalse(target.exists())
+                self.assertEqual(before, k.object_identity(stage))
+
+    def test_exclusive_rename_refuses_preexisting_identical_target(self):
+        source = self.base/'stage'; target = self.base/'target'
+        source.write_bytes(b'identical'); target.write_bytes(b'identical')
+        inode = target.stat().st_ino
+        with self.assertRaises(OSError):
+            k.rename_exclusive(source, target)
+        self.assertEqual(inode, target.stat().st_ino)
+        self.assertTrue(source.exists())
 
     def test_rollback_concurrent_change_and_corrupt_backup_block(self):
         self.apply();self.release({'docs/a.md':'two'},'2');tx=self.apply()['transaction']

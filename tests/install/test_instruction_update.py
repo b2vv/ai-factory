@@ -86,6 +86,241 @@ class InstructionTests(unittest.TestCase):
         p=u.rollback_plan(k,self.root,ident)
         return u.rollback(k,self.root,ident,p['plan_id'],True)
 
+    def seed_spec(self):
+        # Literal destinations: an independent oracle for the recipe map in production.
+        paths = {'seed-agents-entry': self.home/'.agents'/'AGENTS.md',
+                 'seed-claude-entry': self.home/'.claude'/'CLAUDE.md',
+                 'seed-codex-entry': self.home/'.codex'/'AGENTS.md'}
+        self.spec['targets'] = [{'recipe': recipe, 'project': None, 'fragment': ''} for recipe in paths]
+        self.save_spec()
+        return paths
+
+    def snapshot(self):
+        """Every entry under the fixture base: type, mode, inode and bytes or link text."""
+        found = {}
+        for path in sorted(self.base.rglob('*')):
+            info = path.lstat()
+            content = os.readlink(path) if path.is_symlink() else path.read_bytes() if path.is_file() else None
+            found[str(path)] = (info.st_mode, info.st_ino, content)
+        return found
+
+    def test_seed_unwritable_parent_refused_before_any_write(self):
+        paths = self.seed_spec(); codex = paths['seed-codex-entry'].parent
+        codex.mkdir(mode=0o500); self.addCleanup(codex.chmod, 0o700)
+        with patch.dict(os.environ, {'CODEX_HOME': str(codex)}):
+            before = self.snapshot()
+            with self.assertRaisesRegex(ValueError, 'not writable'): self.plan()
+            with self.assertRaisesRegex(ValueError, 'not writable'): self.apply()
+            self.assertEqual(before, self.snapshot())
+            codex.chmod(0o700); first = self.apply(); self.assertEqual('APPLIED', first['status'])
+            codex.chmod(0o500)  # a readable NOOP needs no write access
+            self.assertEqual('NOOP', self.plan(False)['status'])
+
+    def test_seed_unreadable_parent_refused_before_any_write(self):
+        paths = self.seed_spec(); codex = paths['seed-codex-entry'].parent
+        codex.mkdir(mode=0o300); self.addCleanup(codex.chmod, 0o700)
+        with patch.dict(os.environ, {'CODEX_HOME': str(codex)}):
+            codex.chmod(0o700); before = self.snapshot(); codex.chmod(0o300)
+            with self.assertRaises(ValueError): self.plan()
+            with self.assertRaises(ValueError): self.apply()
+            self.assertEqual(0o300, codex.stat().st_mode & 0o777)
+            codex.chmod(0o700)
+            self.assertEqual(before, self.snapshot())
+
+    def test_seed_discovery_and_target_refusals_before_any_write(self):
+        paths = self.seed_spec(); codex = paths['seed-codex-entry']
+        def refused(environment):
+            before = self.snapshot()
+            with patch.dict(os.environ, environment, clear=True), self.assertRaises(ValueError) as caught: self.plan()
+            self.assertEqual(before, self.snapshot())
+            return k.blocked_reason(caught.exception)
+        refused({'CODEX_HOME': str(self.home/'elsewhere')})
+        codex.parent.mkdir(); override = codex.with_name('AGENTS.override.md'); override.symlink_to(self.home/'absent')
+        refused({}); override.unlink()
+        other = self.base/'outside'; other.write_bytes(b''); os.link(other, codex)
+        refused({}); codex.unlink()
+        with patch.dict(os.environ, {}, clear=True):
+            first = self.apply(); self.assertEqual('APPLIED', first['status'])
+            for recipe, path in paths.items():
+                self.assertEqual(u.replacement(self.root, recipe), path.read_text())
+        owned = paths['seed-agents-entry']; raw = owned.read_bytes()
+        owned.write_bytes(raw + b'drift')
+        self.assertEqual('SEED_TARGET_CHANGED: a seeded global instruction entry is missing or edited; restore the generated '
+                         'bytes or roll back the registration, then re-plan. recipe seed-agents-entry sha256 '
+                         f'{k.digest(raw + b"drift")[:12]} expected {k.digest(raw)[:12]}', refused({}))
+        owned.unlink()
+        self.assertTrue(refused({}).endswith(f'recipe seed-agents-entry sha256 none expected {k.digest(raw)[:12]}'))
+        owned.write_bytes(raw); owned.chmod(0o644); refused({})  # equal bytes on a new inode stay foreign
+        self.assertEqual(raw, owned.read_bytes())
+
+    def test_seed_rollback_restores_absent_codex(self):
+        paths = self.seed_spec()
+        with patch.dict(os.environ, {}, clear=True):
+            first = self.apply(); self.assertEqual('APPLIED', first['status'])
+            self.assertTrue(paths['seed-codex-entry'].is_file())
+            self.assertEqual('ROLLED_BACK', self.rollback(first['transaction'])['status'])
+        for path in paths.values(): self.assertFalse(os.path.lexists(path))
+
+    def test_rollback_stopped_after_current_resumes_and_next_apply_works(self):
+        self.seed_spec()
+        with patch.dict(os.environ, {}, clear=True):
+            first = self.apply(); self.release('3'); second = self.apply(False)
+            current = self.root/k.STATE/u.CURRENT; real = k.guarded_write
+            def stop(path, *args):
+                real(path, *args)
+                if path == current: raise KeyboardInterrupt()
+            with patch.object(k, 'guarded_write', side_effect=stop), self.assertRaises(KeyboardInterrupt):
+                self.rollback(second['transaction'])
+            self.assertEqual('ROLLED_BACK', self.rollback(second['transaction'])['status'])
+            self.release('4'); third = self.apply(False); self.assertEqual('APPLIED', third['status'])
+            self.assertEqual('ROLLED_BACK', self.rollback(third['transaction'])['status'])
+            self.assertEqual('ROLLED_BACK', self.rollback(first['transaction'])['status'])
+
+    def test_seed_registration_ordinary_update_and_rollback(self):
+        paths = self.seed_spec()
+        codex = paths['seed-codex-entry']; codex.parent.mkdir(); codex.touch(); codex.chmod(0o600)
+        with patch.dict(os.environ, {'CODEX_HOME': str(codex.parent)}):
+            first = self.apply(); self.assertEqual('APPLIED', first['status'])
+            for recipe, path in paths.items():
+                self.assertEqual(u.replacement(self.root, recipe), path.read_text())
+            self.assertEqual(0o600, codex.stat().st_mode & 0o777)
+            self.assertIn('@'+str(self.root/'rules/agent-entry.md'), paths['seed-claude-entry'].read_text())
+            self.assertEqual('NOOP', self.plan(False)['status'])
+            self.release('3'); second = self.apply(False)
+            self.assertEqual('APPLIED', second['status'])
+            self.assertEqual('ROLLED_BACK', self.rollback(second['transaction'])['status'])
+            self.assertEqual('ROLLED_BACK', self.rollback(first['transaction'])['status'])
+        self.assertTrue(codex.is_file()); self.assertEqual(b'', codex.read_bytes())
+        self.assertEqual(0o600, codex.stat().st_mode & 0o777)
+        self.assertFalse(paths['seed-agents-entry'].exists())
+        self.assertFalse(paths['seed-claude-entry'].exists())
+
+    def test_empty_codex_restoration_without_creator_is_recorded_before_publication(self):
+        # The empty Codex file existed before the seed, so no receipt created it; its restoration is still recorded.
+        paths = self.seed_spec(); codex = paths['seed-codex-entry']
+        codex.parent.mkdir(); codex.touch(); codex.chmod(0o600)
+        real = os.replace
+        def stop(src, dst, *args, **kwargs):
+            real(src, dst, *args, **kwargs)
+            if Path(dst) == codex: raise KeyboardInterrupt()
+        with patch.dict(os.environ, {'CODEX_HOME': str(codex.parent)}):
+            for substitute in (False, True):
+                with self.subTest(substitute=substitute):
+                    ident = self.apply()['transaction']
+                    with patch.object(os, 'replace', side_effect=stop), self.assertRaises(KeyboardInterrupt):
+                        self.rollback(ident)
+                    self.assertEqual(b'', codex.read_bytes())
+                    record = u.read_receipt(k, self.root/k.STATE/u.RECEIPTS/(ident+'.json'))['restorations'][str(codex)]
+                    self.assertEqual(codex.stat().st_ino, record['identity']['ino'])
+                    self.assertEqual(k.digest(b''), record['identity']['sha256'])
+                    if not substitute:
+                        self.assertEqual('ROLLED_BACK', self.rollback(ident)['status'])
+                        self.assertEqual(record['identity']['ino'], codex.stat().st_ino)
+                        continue
+                    other = codex.with_name('other'); other.touch(); other.chmod(0o600); real(other, codex)
+                    swapped = codex.stat().st_ino; self.assertNotEqual(record['identity']['ino'], swapped)
+                    with self.assertRaisesRegex(ValueError, 'restoration destination changed'): self.rollback(ident)
+                    self.assertEqual(swapped, codex.stat().st_ino); self.assertEqual(b'', codex.read_bytes())
+                    self.assertEqual(0o600, codex.stat().st_mode & 0o777)
+
+    def test_seed_preflight_refuses_foreign_identical_and_wrong_parent(self):
+        paths = self.seed_spec(); target = paths['seed-claude-entry']
+        with patch.dict(os.environ, {'CODEX_HOME': str(self.home/'.codex')}):
+            target.parent.mkdir(); target.write_text(u.replacement(self.root, 'seed-claude-entry'))
+            with self.assertRaises(ValueError): self.plan()
+            target.unlink(); target.parent.rmdir(); target.parent.write_text('wrong parent')
+            with self.assertRaises(ValueError): self.plan()
+            self.assertFalse(paths['seed-agents-entry'].exists())
+            self.assertFalse((self.root/k.STATE/u.PENDING).exists())
+
+    def test_seed_and_metadata_publication_stop_rollback_retry(self):
+        paths = self.seed_spec(); rename = k.rename_exclusive
+        for name in ('owner.json', 'AGENTS.md', u.REG, u.CURRENT):
+            for published in (False, True):
+                with self.subTest(name=name, published=published):
+                    # The owner binding intentionally persists after a published owner stop.
+                    owner = self.home/u.HOME_STATE/'owner.json'
+                    if name == 'owner.json' and owner.exists(): owner.unlink()
+                    def stop(stage, target):
+                        if target.name != name: return rename(stage, target)
+                        if published: rename(stage, target)
+                        raise KeyboardInterrupt()
+                    with patch.dict(os.environ, {'CODEX_HOME': str(self.home/'.codex')}):
+                        with patch.object(k, 'rename_exclusive', side_effect=stop), self.assertRaises(KeyboardInterrupt):
+                            self.apply()
+                        ident = k.read_json(self.root/k.STATE/u.PENDING)['id']
+                        tx = u.read_receipt(k, self.root/k.STATE/u.RECEIPTS/(ident+'.json'))
+                        target = next(Path(p) for p in tx['creations'] if Path(p).name == name)
+                        stage = target.parent/tx['creations'][str(target)]['stage']
+                        self.assertEqual(not published, stage.exists())
+                        self.assertEqual(published, target.exists())
+                        self.assertEqual('ROLLED_BACK', self.rollback(ident)['status'])
+                        self.assertFalse(stage.exists())
+                        self.assertEqual(name == 'owner.json' and published, target.exists())
+                        result = self.apply(); self.assertEqual('APPLIED', result['status'])
+                        self.assertFalse(list(self.home.rglob('.kit-*')))
+                        self.assertEqual('ROLLED_BACK', self.rollback(result['transaction'])['status'])
+
+    def test_prepared_owner_stage_survives_second_rollback_interruption(self):
+        # Apply stops before owner.json is published (still PREPARED, nothing delegated);
+        # the first rollback then stops at, or just after, stage cleanup. A retry must finish.
+        self.seed_spec(); rename = k.rename_exclusive; remove = k.remove_stages
+        owner = self.home/u.HOME_STATE/'owner.json'
+        def stop_owner(stage, target):
+            if target != owner: return rename(stage, target)
+            raise KeyboardInterrupt()
+        def at_start(tx): raise KeyboardInterrupt()
+        def after_cleanup(tx): remove(tx); raise KeyboardInterrupt()
+        for cut in (at_start, after_cleanup):
+            with self.subTest(cut=cut.__name__), patch.dict(os.environ, {'CODEX_HOME': str(self.home/'.codex')}):
+                with patch.object(k, 'rename_exclusive', side_effect=stop_owner), self.assertRaises(KeyboardInterrupt):
+                    self.apply()
+                ident = k.read_json(self.root/k.STATE/u.PENDING)['id']
+                tx = u.read_receipt(k, self.root/k.STATE/u.RECEIPTS/(ident+'.json'))
+                self.assertEqual('PREPARED', tx['status'])
+                stage = owner.parent/tx['creations'][str(owner)]['stage']
+                self.assertTrue(stage.exists())
+                with patch.object(k, 'remove_stages', side_effect=cut), self.assertRaises(KeyboardInterrupt):
+                    self.rollback(ident)
+                self.assertEqual('ROLLED_BACK', self.rollback(ident)['status'])
+                self.assertFalse(stage.exists()); self.assertFalse(owner.exists())
+                self.assertFalse((self.root/k.STATE/u.PENDING).exists())
+                self.assertFalse(list(self.home.rglob('.kit-*')))
+
+    def test_seed_rollback_refuses_foreign_stage_and_destination(self):
+        paths = self.seed_spec(); target = paths['seed-agents-entry']; rename = k.rename_exclusive
+        def stop(stage, destination):
+            if destination != target: return rename(stage, destination)
+            raise KeyboardInterrupt()
+        with patch.dict(os.environ, {'CODEX_HOME': str(self.home/'.codex')}):
+            with patch.object(k, 'rename_exclusive', side_effect=stop), self.assertRaises(KeyboardInterrupt):
+                self.apply()
+            ident = k.read_json(self.root/k.STATE/u.PENDING)['id']
+            tx = u.read_receipt(k, self.root/k.STATE/u.RECEIPTS/(ident+'.json'))
+            record = tx['creations'][str(target)]; stage = target.parent/record['stage']
+            raw = stage.read_bytes()
+            target.write_bytes(raw); target.chmod(0o644)
+            with self.assertRaises(ValueError): self.rollback(ident)
+            self.assertEqual(raw, target.read_bytes()); self.assertEqual(raw, stage.read_bytes())
+            target.unlink()
+            replacement = stage.with_name('foreign-stage'); replacement.write_bytes(raw); replacement.chmod(0o644)
+            os.replace(replacement, stage)
+            with self.assertRaises(ValueError): self.rollback(ident)
+            self.assertEqual(raw, stage.read_bytes())
+
+    def test_seed_registered_equal_inode_swap_and_scope_change_refused(self):
+        paths = self.seed_spec(); target = paths['seed-agents-entry']
+        with patch.dict(os.environ, {'CODEX_HOME': str(self.home/'.codex')}):
+            result = self.apply(); self.assertEqual('APPLIED', result['status'])
+            self.spec['targets'].pop(); self.save_spec()
+            with self.assertRaises(ValueError): self.plan()
+            self.assertEqual('NOOP', self.plan(False)['status'])
+            replacement = target.with_name('foreign'); replacement.write_bytes(target.read_bytes()); replacement.chmod(0o644)
+            os.replace(replacement, target)
+            with self.assertRaises(ValueError): self.plan(False)
+            with self.assertRaises(ValueError): self.rollback(result['transaction'])
+            self.assertEqual(u.replacement(self.root, 'seed-agents-entry'), target.read_text())
+
     def test_recipe_commitment_and_happy_lifecycle(self):
         self.assertEqual(u.KNOWN['legacy-project-size-1'],k.digest(FRAGMENT.encode()))
         before=self.target.read_bytes();p=self.plan()

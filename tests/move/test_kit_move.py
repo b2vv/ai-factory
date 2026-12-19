@@ -126,6 +126,83 @@ class Move(unittest.TestCase):
         self.assertEqual(before, self.tracked())
 
 
+class MovedInstructionLineage(unittest.TestCase):
+    """An unpinned instruction registration keeps updating and rolling back after a move.
+
+    The move starts K2's lineage with a fresh current id and no instruction receipt; the move record
+    is its only creator.
+    """
+
+    def setUp(self):
+        self.t = t = instructions.InstructionTests('test_codex_empty_to_explicit_pointer_and_rollback')
+        t.setUp(); self.addCleanup(t.doCleanups)
+        env = instructions.patch.dict(os.environ, {}, clear=True); env.start(); self.addCleanup(env.stop)
+        self.k = instructions.k; self.u = instructions.u
+        t.spec['targets'] = []; self.codex = t.add_codex()
+        self.assertEqual('APPLIED', t.apply()['status'])
+        self.old = t.root; self.new = t.home / 'kit2'
+        p = self.k.plan(t.package, self.new, []); self.k.apply(t.package, self.new, [], p['plan_id'])
+        M.MODULES.clear(); M.MODULES['instruction_update.py'] = self.u; self.addCleanup(M.MODULES.clear)
+        self.assertEqual('APPLIED', M.apply(self.old, self.new, t.package)['status'])
+        t.root = self.new
+        self.assertEqual('NOOP', t.plan(False)['status'])
+        self.state = self.new / self.k.STATE
+        self.moved = {name: (self.state / name).read_bytes() for name in (self.u.CURRENT, self.u.REG)}
+        self.moved_codex = self.codex.read_bytes()
+        t.release('3')
+
+    def assert_moved_baseline(self):
+        self.assertEqual(self.moved, {name: (self.state / name).read_bytes() for name in self.moved})
+        self.assertEqual(self.moved_codex, self.codex.read_bytes())
+        self.assertFalse((self.state / self.u.PENDING).exists())
+
+    def finish(self, ident):
+        t = self.t
+        self.assertEqual('ROLLED_BACK', t.rollback(ident)['status'])
+        self.assert_moved_baseline()
+        self.assertEqual('NOOP', self.u.rollback_plan(self.k, self.new, ident)['status'])
+        self.assertEqual('2', self.k.current(self.new)['version'])
+        t.release('2'); self.assertEqual('NOOP', t.plan(False)['status'])
+        t.release('3'); again = t.apply(False)  # the moved lineage start stays usable
+        self.assertEqual('APPLIED', again['status'], again)
+        self.assertEqual('ROLLED_BACK', t.rollback(again['transaction'])['status'])
+
+    def test_update_after_move_rolls_back(self):
+        update = self.t.apply(False)
+        self.assertEqual('APPLIED', update['status'], update)
+        self.assertEqual('3', self.k.current(self.new)['version'])
+        self.finish(update['transaction'])
+
+    def test_previous_writer_first_update_after_move_rolls_back(self):
+        update = self.t.apply(False)
+        self.assertEqual('APPLIED', update['status'], update)
+        # The previous writer recorded no creation or seed evidence in either receipt.
+        path = self.state / self.u.RECEIPTS / (update['transaction'] + '.json')
+        legacy = self.k.read_tx(path)
+        for key in ('creations', 'seed_ownership'): legacy.pop(key, None)
+        self.k.write_tx(path, legacy)
+        base = self.state / 'receipts' / (update['base_transaction'] + '.json')
+        legacy = self.k.read_tx(base); legacy.pop('creations', None); self.k.write_tx(base, legacy)
+        self.finish(update['transaction'])
+
+    def test_unverified_parent_without_receipt_is_refused_before_writes(self):
+        records = sorted((self.state / M.RECORDS).glob('*.json')); self.assertEqual(1, len(records))
+        hidden = records[0].with_suffix('.hidden'); records[0].rename(hidden)
+        with self.assertRaisesRegex(ValueError, 'missing instruction parent receipt'): self.t.apply(False)
+        self.assert_moved_baseline(); self.assertEqual('2', self.k.current(self.new)['version'])
+        hidden.rename(records[0])
+        update = self.t.apply(False); self.assertEqual('APPLIED', update['status'], update)
+        receipt = self.state / self.u.RECEIPTS / (update['transaction'] + '.json')
+        records[0].rename(hidden)
+        plan = self.u.rollback_plan(self.k, self.new, update['transaction'])
+        with self.assertRaisesRegex(ValueError, 'missing instruction parent receipt'):
+            self.u.rollback(self.k, self.new, update['transaction'], plan['plan_id'], True)
+        self.assertEqual('APPLIED', self.k.read_tx(receipt)['status'])  # resolved before ROLLING_BACK
+        self.assertFalse((self.state / self.u.PENDING).exists())
+        hidden.rename(records[0])
+        self.finish(update['transaction'])
+
+
 if __name__ == '__main__':
     unittest.main()
 

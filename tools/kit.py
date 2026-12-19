@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Offline managed toolkit installer. No arguments that execute arbitrary commands."""
 import argparse
+import ctypes
+import errno
 from contextlib import contextmanager
 import fcntl
 import hashlib
@@ -183,7 +185,11 @@ def plan(package, root, components=()):
     data={'root':str(root),'package':str(package),'release_sha256':digest(encode(m)),
           'version':m['version'],'components':selected,'before':before,'changes':changes,
           'files':{n:{'sha256':digest(b),'mode':0o644} for n,b in files.items()}}
-    return {'plan_id':digest(encode(data)),'status':'NOOP' if not changes else 'PLANNED',**data}
+    result = {'plan_id':digest(encode(data)),'status':'NOOP' if not changes else 'PLANNED',**data}
+    if changes:
+        receipt_bound(root, {'id': '0'*32, 'status': 'APPLYING', 'plan': result,
+                             'applied': [], 'before': before, 'creations': {}})
+    return result
 
 
 def atomic(p, data, mode=0o600):
@@ -213,33 +219,262 @@ def lock(root, *, name='lock'):
     finally:os.close(fd)
 
 
-def guarded_write(path, expected, desired, data):
+def sync_directory(path):
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def parent_chain(path):
+    """Digest of every parent directory's (dev, inode): compact, so a deep root cannot bloat a receipt."""
+    chain = []
+    for parent in Path(path).parents:
+        absolute(parent)
+        info = parent.lstat()
+        if not stat.S_ISDIR(info.st_mode):
+            raise ValueError('invalid creation parent')
+        chain.append([info.st_dev, info.st_ino])
+    return digest(encode(chain))
+
+
+def object_identity(path, kind='file'):
+    absolute(path.parent)
+    info = path.lstat()
+    evidence = {'dev': info.st_dev, 'ino': info.st_ino, 'uid': info.st_uid,
+                'mode': stat.S_IMODE(info.st_mode)}
+    if kind == 'file':
+        evidence['sha256'] = digest(regular(path))
+    elif kind == 'directory' and stat.S_ISDIR(info.st_mode):
+        pass
+    elif kind == 'symlink' and stat.S_ISLNK(info.st_mode):
+        evidence['target'] = os.readlink(path)
+    else:
+        raise ValueError('unexpected creation object type')
+    return evidence
+
+
+def rename_exclusive(source, target):
+    """Atomic no-replace rename on macOS and Linux; unsupported systems fail closed."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == 'darwin':
+        rename = libc.renamex_np
+        args = (os.fsencode(source), os.fsencode(target), 0x4)  # RENAME_EXCL
+    elif sys.platform.startswith('linux') and hasattr(libc, 'renameat2'):
+        rename = libc.renameat2
+        args = (-100, os.fsencode(source), -100, os.fsencode(target), 1)  # AT_FDCWD, RENAME_NOREPLACE
+    else:
+        raise OSError(errno.ENOTSUP, 'exclusive rename unavailable')
+    if rename(*args) != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+
+
+def creation_state(path, record):
+    """Validate both names before a replay or rollback changes either one."""
+    path = Path(path)
+    absolute(path.parent)
+    stage = path.parent / record['stage']
+    if Path(record['stage']).name != record['stage'] or stage == path or parent_chain(path) != record['parents']:
+        raise ValueError('creation parent or stage changed')
+    staged, published = os.path.lexists(stage), os.path.lexists(path)
+    if staged and published:
+        raise ValueError('creation destination already occupied')
+    for candidate, exists in ((stage, staged), (path, published)):
+        if exists and object_identity(candidate, record['type']) != record['identity']:
+            raise ValueError('creation identity or content changed')
+    return 'staged' if staged else 'published' if published else 'absent'
+
+
+def creation_record(path, stage, kind='file', before=None):
+    identity = object_identity(stage, kind)
+    return {'type': kind, 'before': before, 'stage': stage.name,
+            'parents': parent_chain(path), 'identity': identity}
+
+
+def save_bootstrap_owned(root, path, record):
+    """Persist a bootstrap-owned object's pre-publication evidence in private state."""
+    state = absolute(safe_root(root) / STATE)
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = state.stat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077:
+        raise ValueError('state directory must be private and owned')
+    ledger = state / 'bootstrap-owned.json'
+    raw = regular(ledger, mode=0o600)
+    if raw is not None and ledger.stat().st_uid != os.getuid():
+        raise ValueError('bootstrap ownership record must be owned')
+    data = json.loads(raw) if raw is not None else {'schema': 1, 'objects': {}}
+    if data.get('schema') != 1 or not isinstance(data.get('objects'), dict):
+        raise ValueError('invalid bootstrap ownership record')
+    data['objects'][str(absolute(path.parent) / path.name)] = record
+    atomic(ledger, encode(data))
+
+
+def create_new(path, desired, data, remember=None, record=None):
+    """Publish a single-link file, recording its inode before publication."""
+    path = absolute(path)
+    if digest(data) != desired['sha256']:
+        raise ValueError('invalid creation bytes')
+    if record is not None:
+        if record['type'] != 'file' or any(record['identity'][key] != value for key, value in desired.items()):
+            raise ValueError('creation result changed')
+        state = creation_state(path, record)
+        if state == 'published':
+            return
+        if state == 'staged':
+            rename_exclusive(path.parent / record['stage'], path)
+            sync_directory(path.parent)
+            if creation_state(path, record) != 'published':
+                raise ValueError('post-write mismatch')
+            return
+    if os.path.lexists(path):
+        raise ValueError('concurrent edit before create')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    parents = parent_chain(path)
+    stage = path.parent / ('.kit-' + uuid.uuid4().hex)
+    fd = os.open(stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'wb') as output:
+        output.write(data)
+        output.flush()
+        os.fchmod(output.fileno(), desired['mode'])
+        os.fsync(output.fileno())
+        info = os.fstat(output.fileno())
+    record = {'type': 'file', 'before': None, 'stage': stage.name, 'parents': parents,
+              'identity': {'dev': info.st_dev, 'ino': info.st_ino, 'uid': info.st_uid,
+                           'mode': desired['mode'], 'sha256': desired['sha256']}}
+    if creation_state(path, record) != 'staged':
+        raise ValueError('creation stage disappeared')
+    sync_directory(path.parent)
+    if remember is not None:
+        remember(str(path), record)
+    try:
+        if creation_state(path, record) != 'staged':
+            raise ValueError('creation stage disappeared')
+        rename_exclusive(stage, path)
+        sync_directory(path.parent)
+        if creation_state(path, record) != 'published':
+            raise ValueError('post-write mismatch')
+    finally:
+        if remember is None and os.path.lexists(stage) and parent_chain(path) == parents:
+            if object_identity(stage) == record['identity']:
+                stage.unlink(); sync_directory(path.parent)
+
+
+def creation_rollback(tx, allowed=None):
+    if allowed is not None and not tx.get('creations', {}).keys() <= allowed:
+        raise ValueError('creation receipt scope changed')
+    return {name: creation_state(Path(name), record)
+            for name, record in tx.get('creations', {}).items()}
+
+
+def remove_stages(tx):
+    states = creation_rollback(tx)
+    for name, state in states.items():
+        if state == 'staged':
+            path = Path(name)
+            record = tx['creations'][name]
+            if creation_state(path, record) != 'staged':
+                raise ValueError('creation stage changed before cleanup')
+            (path.parent / record['stage']).unlink()
+            sync_directory(path.parent)
+
+
+def require_created(tx, path):
+    if 'creations' in tx:
+        record = tx['creations'].get(str(path))
+        if record is None or creation_state(path, record) != 'published':
+            raise ValueError('unowned creation blocks rollback')
+
+
+def restoration_state(path, record):
+    """Validate the recorded stage and the expected input or restored destination."""
+    path = Path(path); stage = path.parent / record['stage']
+    if Path(record['stage']).name != record['stage'] or stage == path or parent_chain(path) != record['parents']:
+        raise ValueError('restoration parent or stage changed')
+    if os.path.lexists(stage):
+        if object_identity(stage) != record['identity']:
+            raise ValueError('restoration stage changed')
+        before = object_identity(path) if os.path.lexists(path) else None
+        if before != record['before']:
+            raise ValueError('restoration destination changed')
+        return 'staged'
+    if not os.path.lexists(path) or object_identity(path) != record['identity']:
+        raise ValueError('restoration destination changed')
+    return 'published'
+
+
+def resume_restoration(path, record):
+    path = Path(path)
+    if restoration_state(path, record) == 'staged':
+        stage = path.parent / record['stage']
+        if record['before'] is None:
+            rename_exclusive(stage, path)
+        else:
+            os.replace(stage, path)
+        sync_directory(path.parent)
+    if restoration_state(path, record) != 'published':
+        raise ValueError('restoration publication mismatch')
+
+
+def adopt_restoration(record, path, restored):
+    """Adopt only the inode recorded before a verified restoring rename."""
+    if record['type'] != 'file' or restoration_state(path, restored) != 'published':
+        raise ValueError('restoration incomplete')
+    if record['identity'] == restored['identity']:
+        return False
+    record['identity'] = dict(restored['identity']); record['stage'] = restored['stage']
+    return True
+
+
+def restoration_log(tx, save):
+    """Callback for guarded_write: persist a restoring file's evidence before publication."""
+    log = tx.setdefault('restorations', {})
+    def note(name, record):
+        if name in log:
+            raise ValueError('restoration already recorded')
+        log[name] = record
+        save(tx)
+    return note
+
+
+def guarded_write(path, expected, desired, data, remember=None, restored=None):
+    """remember(name, record) sees a new file's evidence and restored(name, record) a replacement's,
+    each before the publishing rename."""
     path=absolute(path)
     if signature(path) != expected: raise ValueError('concurrent edit: '+path.name)
     if desired is None:
         path.unlink()
-        dfd=os.open(path.parent,os.O_RDONLY)
-        try: os.fsync(dfd)
-        finally: os.close(dfd)
+        sync_directory(path.parent)
         return
     if digest(data) != desired['sha256']: raise ValueError('invalid replacement bytes')
+    if expected is None:
+        create_new(path, desired, data, remember)
+        return
     path.parent.mkdir(parents=True,exist_ok=True)
+    parents = parent_chain(path) if restored is not None else None
     fd,temp=tempfile.mkstemp(prefix='.kit-',dir=path.parent)
+    recorded = False
     try:
         with os.fdopen(fd,'wb') as f:
             f.write(data);f.flush();os.fsync(f.fileno());os.fchmod(f.fileno(),desired['mode'])
+            info=os.fstat(f.fileno())
         if signature(path) != expected: raise ValueError('concurrent edit before replace')
-        if expected is None:
-            os.link(temp,path)  # atomic no-clobber publication for additions
+        if restored is not None:
+            record = {'type': 'file', 'before': object_identity(path), 'parents': parents,
+                      'stage': Path(temp).name, 'identity': {
+                          'dev': info.st_dev, 'ino': info.st_ino, 'uid': info.st_uid,
+                          'mode': desired['mode'], 'sha256': desired['sha256']}}
+            sync_directory(path.parent)
+            recorded = True
+            restored(str(path), record)
+            resume_restoration(path, record)
         else:
             os.replace(temp,path)  # guarded, coordinated writer window required
-        if os.path.exists(temp): os.unlink(temp)
         if signature(path) != desired: raise ValueError('post-write mismatch')
-        dfd=os.open(path.parent,os.O_RDONLY)
-        try: os.fsync(dfd)
-        finally: os.close(dfd)
+        sync_directory(path.parent)
     finally:
-        if os.path.exists(temp):os.unlink(temp)
+        if not recorded and os.path.exists(temp):os.unlink(temp)
 
 
 def instruction_barrier(root):
@@ -254,18 +489,74 @@ def instruction_barrier(root):
             raise ValueError('registered instructions require owned outer update/rollback')
 
 
+def receipt_bound(root, tx):
+    """Refuse before any write when the largest receipt this transaction can reach exceeds the reader limit.
+    A previous-format receipt without creation evidence gains only restorations."""
+    widest = {'dev': 2**64-1, 'ino': 2**64-1, 'uid': 2**32-1, 'mode': 0o7777, 'sha256': '0'*64}
+    stage = '.kit-' + '0'*32
+    changes = tx['plan']['changes']
+    largest = dict(tx, status='ROLLED_BACK', applied=[e['path'] for e in changes],
+                   creations={str(root/e['path']): {'type': 'file', 'before': None, 'stage': stage, 'parents': '0'*64,
+                                                    'identity': widest} for e in changes if e['before'] is None}
+                   if 'creations' in tx else None,
+                   restorations={str(root/e['path']): {'type': 'file', 'before': widest if e['after'] else None, 'stage': stage,
+                                                       'parents': '0'*64, 'identity': widest}
+                                 for e in changes if e['before'] is not None})
+    if largest['creations'] is None: del largest['creations']
+    if len(encode({**largest, 'integrity': '0'*64})) > MAX:
+        raise ValueError('receipt would exceed the reader limit')
+
+
+def terminal_bound(root, tx, changes):
+    """Refuse before any write when the final ROLLED_BACK receipt would exceed the reader limit, also with no
+    remaining changes. Only restorations still to be written are charged."""
+    widest = {'dev': 2**64-1, 'ino': 2**64-1, 'uid': 2**32-1, 'mode': 0o7777, 'sha256': '0'*64}
+    log = dict(tx.get('restorations', {}))
+    for e in changes:
+        name = str(root/e['path'])
+        if e['before'] is not None and name not in log:
+            log[name] = {'type': 'file', 'before': widest if e['after'] else None, 'stage': '.kit-' + '0'*32,
+                         'parents': '0'*64, 'identity': widest}
+    final = dict(tx, status='ROLLED_BACK')
+    if log: final['restorations'] = log
+    if len(encode({**final, 'integrity': '0'*64})) > MAX:
+        raise ValueError('receipt would exceed the reader limit')
+
+
+def lineage(root, tx):
+    """Earlier receipts of the installed chain, newest first, each with its path."""
+    chain, seen, rid = [], set(), tx['before'].get('latest')
+    while rid:
+        if not re.fullmatch('[a-f0-9]{32}', rid) or rid in seen: raise ValueError('invalid transaction id')
+        seen.add(rid); txn = root/STATE/'receipts'/(rid+'.json'); prior = read_tx(txn)
+        chain.append((txn, prior)); rid = prior['before'].get('latest')
+    return chain
+
+
+def creator(root, chain, name):
+    """The receipt whose own creation made the bytes a rollback restores at name, if it recorded one."""
+    for txn, prior in chain:
+        change = next((e for e in prior['plan']['changes'] if e['path'] == name), None)
+        if change is not None:
+            record = prior.get('creations', {}).get(str(root/name))
+            return (txn, prior, record) if change['before'] is None and record is not None else None
+    return None
+
+
 def apply(package, root, components, expected_plan):
     instruction_barrier(root)
     # Validate without writes first. A later locked recheck protects against stale plans.
     pre=plan(package,root,components)
     if pre['plan_id']!=expected_plan:raise ValueError('stale or wrong plan')
     if pre['status']=='NOOP':return {'status':'NOOP','plan_id':expected_plan}
+    txid=uuid.uuid4().hex
+    root=Path(root)
     with lock(root):
         p=plan(package,root,components)
         if p['plan_id']!=expected_plan:raise ValueError('plan changed before lock')
         _,files,_=payload(package,components)
-        root=Path(root);state=root/STATE;txid=uuid.uuid4().hex
-        tx={'id':txid,'status':'APPLYING','plan':p,'applied':[],'before':p['before']}
+        state=root/STATE
+        tx={'id':txid,'status':'APPLYING','plan':p,'applied':[],'before':p['before'],'creations':{}}
         txn=state/'receipts'/str(txid+'.json');objdir=state/'objects';objdir.mkdir(exist_ok=True)
         # Back up all changed originals before any payload write.
         for e in p['changes']:
@@ -277,8 +568,11 @@ def apply(package, root, components, expected_plan):
                     if digest(regular(target))!=target.name:raise ValueError('corrupt backup')
                 else:atomic(target,b)
         write_tx(txn,tx);atomic(state/'pending.json',encode({'id':txid}))
+        def remember(name, evidence):
+            tx['creations'][name] = evidence
+            write_tx(txn, tx)
         for e in p['changes']:
-            guarded_write(root/e['path'],e['before'],e['after'],files.get(e['path']))
+            guarded_write(root/e['path'],e['before'],e['after'],files.get(e['path']), remember)
             tx['applied'].append(e['path']);write_tx(txn,tx)
         installed={'files':p['files'],'version':p['version'],'components':p['components'],'latest':txid}
         atomic(state/'installed.json',encode(installed))
@@ -293,16 +587,23 @@ def rollback_plan(root, txid):
     if tx['id']!=txid or tx['plan']['root']!=str(root):raise ValueError('receipt/root mismatch')
     if tx['status']=='ROLLED_BACK':return {'status':'NOOP','transaction':txid,'changes':[]}
     if txid not in (current(root)['latest'],pending(root)):raise ValueError('rollback must target latest/pending transaction')
+    allowed = {str(root/relative(e['path'])) for e in tx['plan']['changes'] if e['before'] is None}
+    stages = creation_rollback(tx, allowed)
+    restorations = {name: restoration_state(name, record) for name, record in tx.get('restorations', {}).items()}
     changes=[]
     for e in reversed(tx['plan']['changes']):
         relative(e['path']);now=signature(root/e['path'])
         if now==e['before']:continue  # never written or already restored after interruption
         if now!=e['after']:raise ValueError('concurrent change blocks rollback: '+e['path'])
+        if e['before'] is None:
+            require_created(tx, root/e['path'])
         if e['before']:
             b=regular(root/STATE/'objects'/e['before']['sha256'])
             if b is None or digest(b)!=e['before']['sha256']:raise ValueError('missing/corrupt backup')
         changes.append(e)
-    result={'status':'PLANNED','transaction':txid,'changes':changes,'before':tx['before']}
+    if changes: receipt_bound(root, tx)  # a receipt issued without this bound must not outgrow the reader
+    terminal_bound(root, tx, changes)
+    result={'status':'PLANNED','transaction':txid,'changes':changes,'before':tx['before'],'creations':stages,'restorations':restorations}
     result['plan_id']=digest(encode(result));return result
 
 
@@ -322,9 +623,26 @@ def rollback(root,txid,expected_plan):
         if p.get('plan_id')!=expected_plan:raise ValueError('rollback state changed')
         root=Path(root);state=root/STATE
         atomic(state/'pending.json',encode({'id':txid}))
+        txn=state/'receipts'/(txid+'.json');tx=read_tx(txn)
+        remove_stages(tx)
+        # Only restorations are adopted; pure additions need no earlier receipt.
+        chain=lineage(root,tx) if tx.get('restorations') or any(e['before'] for e in p['changes']) else []
+        note=restoration_log(tx,lambda t:write_tx(txn,t))
         for e in p['changes']:
+            if e['before'] is None:
+                require_created(tx, root/e['path'])
             data=regular(state/'objects'/e['before']['sha256']) if e['before'] else None
-            guarded_write(root/e['path'],e['after'],e['before'],data)
+            # Every restoring stage is logged before publication; adoption below stays conditional.
+            hook=note if e['before'] else None
+            path = root/e['path']
+            record = tx.get('restorations', {}).get(str(path))
+            if record is not None:
+                resume_restoration(path, record)
+            else:
+                guarded_write(path,e['after'],e['before'],data,hook,hook)
+        for name,restored in tx.get('restorations',{}).items():  # also finishes an interrupted run
+            owner=creator(root,chain,str(Path(name).relative_to(root)))
+            if owner and adopt_restoration(owner[2],name,restored):write_tx(owner[0],owner[1])
         atomic(state/'installed.json',encode(p['before']))
         txn=state/'receipts'/(txid+'.json');tx=read_tx(txn);tx['status']='ROLLED_BACK';write_tx(txn,tx)
         if pending(root)==txid:(state/'pending.json').unlink()
@@ -352,6 +670,11 @@ def blocked_reason(exc):
         m = re.fullmatch(edited + r': (target \d+ recipe [a-z0-9-]+ sha256 (?:[0-9a-f]{12}|none) expected '
                          r'(?:[0-9a-f]{12}|none)(?: or (?:[0-9a-f]{12}|none))?)', msg)
         return reason + (' ' + m.group(1) if m else '')
+    drift = 'owned seed drift'
+    if msg.startswith(drift):
+        m = re.fullmatch(drift + r': (recipe seed-[a-z]+-entry sha256 (?:[0-9a-f]{12}|none) expected [0-9a-f]{12})', msg)
+        return ('SEED_TARGET_CHANGED: a seeded global instruction entry is missing or edited; restore the generated '
+                'bytes or roll back the registration, then re-plan.' + (' ' + m.group(1) if m else ''))
     bound = 'home already bound to another managed root'
     if msg.startswith(bound):
         # The one path echoed: the existing kit root, only when it is a plain absolute path.
@@ -373,7 +696,8 @@ def blocked_reason(exc):
         (('local edit or unmanaged collision',),
          'LOCAL_EDIT_COLLISION: a managed file was modified or an unmanaged file is in the way; reconcile it before install/update.'),
         (('concurrent edit', 'concurrent change blocks rollback', 'post-write mismatch', 'invalid replacement bytes',
-          'baseline changed', 'corrupt backup', 'missing/corrupt backup'),
+          'baseline changed', 'corrupt backup', 'missing/corrupt backup', 'creation parent or stage changed',
+          'creation destination already occupied', 'creation identity or content changed', 'unowned creation blocks rollback'),
          'CONCURRENT_OR_CORRUPT_STATE: files changed under the operation or a backup is missing/corrupt; do not force, inspect the receipt.'),
         (('use update for managed installation',),
          'ALREADY_INSTALLED: this root already has a managed install; use "update" instead of "install".'),
@@ -596,7 +920,7 @@ def main():
     ap.add_argument('--transaction');ap.add_argument('--plan-id')
     ap.add_argument('--capture-spec',type=Path,help='explicit initial global Claude capture registration; subsequent updates reconcile the pinned registration')
     ap.add_argument('--capture-rebuild',type=Path,help='explicit rebuild of registered capture with a changed interpreter')
-    ap.add_argument('--instruction-spec',type=Path,help='explicit initial exact legacy-instruction migration; later normal updates reconcile pinned scope')
+    ap.add_argument('--instruction-spec',type=Path,help='explicit initial registration: exact legacy-instruction migration or seed of absent global entries; later normal updates reconcile pinned scope')
     ap.add_argument('--execute',action='store_true')
     ap.add_argument('--exclusive-window',action='store_true',help='confirm no uncoordinated writer during apply/restore')
     a=ap.parse_args()
