@@ -8,6 +8,7 @@ Interrupted transactions require explicit guarded rollback, never replay.
 import argparse
 import ast
 import base64
+from contextlib import nullcontext
 import importlib.util
 import json
 import math
@@ -89,11 +90,20 @@ def private_directory(path):
             raise ValueError('registration directory must be private and owned')
 
 
-def validate_spec(spec):
+def with_python(spec):
+    if not isinstance(spec, dict) or 'managed_root' not in spec:
+        raise ValueError('invalid registration specification')
+    if 'python' in spec and not isinstance(spec['python'], str):
+        raise ValueError('absolute interpreter required')
+    python = installer.approved_interpreter(spec['managed_root'], spec.get('python'))
+    return dict(spec, python=python) if python is not None else spec
+
+
+def validate_spec(spec, *, check_interpreter=True):
     required = {'home', 'managed_root', 'store', 'roots', 'profile_path', 'registration_root', 'hosts', 'python'}
     if not isinstance(spec, dict) or not required <= spec.keys() or set(spec) - required - {'legacy', 'retire'}:
         raise ValueError('invalid registration specification')
-    paths = {key: canonical(spec[key]) for key in required - {'roots', 'hosts'}}
+    paths = {key: canonical(spec[key]) for key in required - {'roots', 'hosts', 'python'}}
     if not paths['home'].is_dir() or not paths['managed_root'].is_dir():
         raise ValueError('home/managed root missing')
     if not isinstance(spec['hosts'], list) or not spec['hosts'] or len(set(spec['hosts'])) != len(spec['hosts']) or any(h not in HOSTS for h in spec['hosts']):
@@ -105,9 +115,16 @@ def validate_spec(spec):
         if not root.is_dir() or not (root / '.git').exists():
             raise ValueError('enrolled Git root required')
         installer.absolute(root / '.git')
-    executable = paths['python'].stat()
-    if not stat.S_ISREG(executable.st_mode) or executable.st_nlink != 1 or not os.access(paths['python'], os.X_OK):
-        raise ValueError('reviewed Python executable must be regular and executable')
+    if not isinstance(spec['python'], str) or not spec['python'].startswith('/'):
+        raise ValueError('absolute interpreter required')
+    paths['python'] = spec['python']
+    if check_interpreter:
+        if installer.read_pin(paths['managed_root']) is not None:
+            installer.approved_interpreter(paths['managed_root'], spec['python'])
+        else:
+            executable = canonical(spec['python']).stat()
+            if not stat.S_ISREG(executable.st_mode) or executable.st_nlink != 1 or not os.access(paths['python'], os.X_OK):
+                raise ValueError('reviewed Python executable must be regular and executable')
     host_roots = [canonical(str(paths['home'] / name)) for name in ('.claude', '.codex')]
     targets = [paths['profile_path']]
     if 'legacy' in spec:
@@ -164,7 +181,7 @@ def kit_binding(root):
 
 
 def python_signature(paths):
-    executable = paths['python']
+    executable = Path(paths['python'])
     return {'sha256': installer.digest(executable.read_bytes()), 'mode': stat.S_IMODE(executable.stat().st_mode)}
 
 
@@ -319,6 +336,7 @@ def check_owner(paths):
 
 
 def plan(spec, accepted_settings_sha256=None):
+    spec = with_python(spec)
     paths = validate_spec(spec)
     check_owner(paths)
     if accepted_settings_sha256 is not None and not re.fullmatch('[a-f0-9]{64}', accepted_settings_sha256):
@@ -418,11 +436,12 @@ def apply(spec, expected_plan, exclusive_window=False, accepted_settings_sha256=
         raise ValueError('stale or wrong registration plan')
     if p['status'] == 'NOOP':
         return {'status': 'NOOP', 'plan_id': expected_plan}
+    spec = p['spec']
     paths = validate_spec(spec)
     root = paths['registration_root']
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     private_directory(root)
-    with installer.lock(root):
+    with (installer.lock(paths['managed_root']) if os.path.lexists(paths['managed_root'] / installer.STATE / installer.HOST) else nullcontext()), installer.lock(root):
         p = plan(spec, accepted_settings_sha256)
         if p['plan_id'] != expected_plan:
             raise ValueError('registration plan changed before lock')
@@ -448,6 +467,7 @@ def apply(spec, expected_plan, exclusive_window=False, accepted_settings_sha256=
 
 
 def verify(spec):
+    spec = with_python(spec)
     paths = validate_spec(spec)
     installed = current(paths)
     if installed is None or installed['spec'] != spec:
@@ -462,7 +482,11 @@ def verify(spec):
 def rollback(spec, txid, exclusive_window=False):
     if not exclusive_window or not isinstance(txid, str) or not re.fullmatch('[a-f0-9]{32}', txid):
         raise ValueError('exclusive window and exact transaction required')
-    paths = validate_spec(spec)
+    if 'python' not in spec:
+        state = canonical(spec['registration_root']) / installer.STATE
+        tx = installer.read_tx(state / 'receipts' / (txid + '.json'))
+        spec = dict(spec, python=tx['plan']['spec']['python'])
+    paths = validate_spec(spec, check_interpreter=False)
     state = state_path(paths)
     receipt = state / 'receipts' / (txid + '.json')
     tx = installer.read_tx(receipt)
@@ -470,7 +494,7 @@ def rollback(spec, txid, exclusive_window=False):
         raise ValueError('rollback specification mismatch')
     if tx['status'] == 'ROLLED_BACK' and not (state / 'pending.json').exists():
         return {'status': 'NOOP', 'transaction': txid}
-    with installer.lock(paths['registration_root']):
+    with (installer.lock(paths['managed_root']) if os.path.lexists(paths['managed_root'] / installer.STATE / installer.HOST) else nullcontext()), installer.lock(paths['registration_root']):
         tx = installer.read_tx(receipt)
         pending = installer.read_json(state / 'pending.json')['id'] if (state / 'pending.json').exists() else None
         active = installer.read_tx(state / 'current.json') if (state / 'current.json').exists() else None
@@ -478,6 +502,11 @@ def rollback(spec, txid, exclusive_window=False):
         orphan_prepared = tx['status'] == 'PREPARED' and active == prior
         if pending not in (None, txid) or (pending is None and not orphan_prepared and (active is None or active['id'] != txid)):
             raise ValueError('not the current or pending transaction')
+        if pending is None and not orphan_prepared:
+            if prior:
+                installer.approved_prior(paths['managed_root'], prior['spec']['python'], prior['python_signature'])
+            if installer.read_pin(paths['managed_root']) is None:
+                validate_spec(spec)
         # Validate rollback's final receipt before any target is restored.
         receipt_bytes({**tx, 'status': 'ROLLED_BACK'})
         if prior:

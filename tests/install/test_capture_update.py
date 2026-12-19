@@ -434,6 +434,444 @@ class UpdateTests(unittest.TestCase):
                 self.assertEqual(before,[p.read_bytes() for p in (settings,current,reg)])
                 link.symlink_to(json.loads(before[2])['spec']['python']); os.lchmod(link,0o755)
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_pending_child_rollback_recovers_before_parent_pin_gate(self):
+        host = self.root/k.STATE/'host.json'
+        pin = {**k.interpreter_identity(self.spec['python']), 'approved_at': 'fixture'}
+        def write_pin(sha): k.atomic(host, k.encode({'schema':1,'python':dict(pin, sha256=sha)}))
+        write_pin(pin['sha256']); self.apply(); self.release('3')
+        tx = self.apply()['transaction']
+        child_state = Path(self.spec['registration_root'])/k.STATE
+        write_pin('0'*64)  # Drift: the approved identity no longer matches the observed interpreter.
+        with self.assertRaisesRegex(ValueError, 'interpreter changed'): u.rollback_plan(k, self.root, tx)
+        write_pin(pin['sha256'])
+        real = u.connector
+        def loader(*a, **kw):
+            mod = real(*a, **kw); atomic = mod.installer.atomic
+            def interrupted(path, raw):
+                atomic(path, raw)
+                if path == child_state/'pending.json': raise KeyboardInterrupt()
+            mod.installer.atomic = interrupted
+            return mod
+        with patch.object(u, 'connector', side_effect=loader), self.assertRaises(KeyboardInterrupt):
+            self.rollback(tx)
+        self.assertTrue((child_state/'pending.json').exists())
+        self.assertEqual({'id': tx}, k.read_json(self.root/k.STATE/u.PENDING))
+        write_pin('0'*64)
+        self.assertEqual('ROLLED_BACK', self.rollback(tx)['status'])
+        self.assertFalse((child_state/'pending.json').exists())
+        self.assertFalse((self.root/k.STATE/u.PENDING).exists())
+        with self.assertRaisesRegex(ValueError, 'interpreter changed'): self.plan()  # Unrelated operations stay checked.
+
+    def approve(self, python, sha=None):
+        identity = k.interpreter_identity(python)
+        k.atomic(self.root/k.STATE/'host.json', k.encode({'schema':1,'python':{**identity, 'sha256': sha or identity['sha256'], 'approved_at':'fixture'}}))
+
+    def assert_core_rollback_recovers_after_stop(self, stop):
+        self.approve(self.spec['python'])
+        self.apply()
+        before = k.current(self.root)
+        child_state = Path(self.spec['registration_root'])/k.STATE
+        settings = self.home/'.claude/settings.json'
+        child_before = (child_state/'current.json').read_bytes()
+        settings_before = settings.read_bytes()
+        self.release('3')
+        result = self.apply()
+        tx, kt = result['transaction'], result['kit_transaction']
+        self.assertEqual('APPLIED', result['status'])
+        self.assertIsNotNone(kt)
+        core_marker = self.root/k.STATE/'pending.json'
+        real_connector, real_atomic = u.connector, k.atomic
+
+        def loader(*a, **kw):
+            mod = real_connector(*a, **kw)
+            rollback = mod.rollback
+            def interrupted(*a, **kw):
+                rollback(*a, **kw)
+                if stop in ('connector', 'legacy'):
+                    raise KeyboardInterrupt()
+            mod.rollback = interrupted
+            return mod
+
+        def atomic(path, raw):
+            real_atomic(path, raw)
+            if stop == 'core' and path == core_marker:
+                raise KeyboardInterrupt()
+
+        with patch.object(u, 'connector', side_effect=loader), patch.object(k, 'atomic', side_effect=atomic):
+            with self.assertRaises(KeyboardInterrupt):
+                self.rollback(tx)
+        self.assertEqual('ROLLED_BACK', k.read_tx(child_state/'receipts'/(result['capture_transaction']+'.json'))['status'])
+        self.assertFalse((child_state/'pending.json').exists())
+        self.assertEqual({'id': tx}, k.read_json(self.root/k.STATE/u.PENDING))
+        self.assertEqual(kt if stop == 'core' else None, k.pending(self.root))
+        self.assertEqual('3', k.current(self.root)['version'])
+        self.approve(self.spec['python'], '0'*64)
+        if stop == 'legacy':
+            # Older parent rollbacks could reach core cleanup without a parent marker.
+            (self.root/k.STATE/u.PENDING).unlink()
+        if stop == 'core':
+            k.atomic(core_marker, k.encode({'id': before['latest']}))
+            with self.assertRaisesRegex(ValueError, 'different pending kit transaction'):
+                u.rollback_plan(k, self.root, tx)
+            k.atomic(core_marker, k.encode({'id': kt}))
+        self.assertEqual('ROLLED_BACK', self.rollback(tx)['status'])
+        self.assertEqual(before, k.current(self.root))
+        self.assertEqual(child_before, (child_state/'current.json').read_bytes())
+        self.assertEqual(settings_before, settings.read_bytes())
+        self.assertFalse(core_marker.exists())
+        self.assertFalse((self.root/k.STATE/u.PENDING).exists())
+        self.assertEqual('NOOP', self.rollback(tx)['status'])
+        with self.assertRaisesRegex(ValueError, 'interpreter changed'):
+            self.plan(False)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_rollback_recovers_after_connector_returns_before_core(self):
+        self.assert_core_rollback_recovers_after_stop('connector')
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_legacy_core_only_rollback_recovers_without_parent_marker(self):
+        self.assert_core_rollback_recovers_after_stop('legacy')
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_rollback_recovers_after_matching_core_pending_marker(self):
+        self.assert_core_rollback_recovers_after_stop('core')
+
+    def assert_rebuild_rollback_recovers_after_stop(self, stop):
+        old = self.private/'prior-python'
+        old.write_bytes(b'prior interpreter fixture'); old.chmod(0o700)
+        new = self.spec['python']
+        self.spec['python'] = str(old); self.save_spec(); self.approve(str(old))
+        self.assertEqual('APPLIED', self.apply()['status'])
+        before = k.current(self.root)
+        child_state = Path(self.spec['registration_root'])/k.STATE
+        targets = (self.home/'.claude/settings.json', child_state/'current.json', self.root/k.STATE/u.REG)
+        preimages = [path.read_bytes() for path in targets]
+        if stop == 'core': self.release('3')
+        self.spec['python'] = new; self.save_spec(); self.approve(new)
+        result = self.rebuild_apply(self.rebuild_plan())
+        self.assertEqual('APPLIED', result['status'])
+        tx, kt = result['transaction'], result['kit_transaction']
+        self.assertEqual(stop == 'core', kt is not None)
+        self.approve(str(old))
+        original = old.read_bytes()
+        old.write_bytes(b'changed interpreter fixture')
+        snapshot = self.snapshot()
+        with self.assertRaisesRegex(ValueError, 'interpreter changed'):
+            self.rollback(tx)
+        self.assertEqual(snapshot, self.snapshot())
+        old.write_bytes(original)
+
+        parent_marker = self.root/k.STATE/u.PENDING
+        core_marker = self.root/k.STATE/'pending.json'
+        real_connector, real_atomic = u.connector, k.atomic
+
+        def loader(*args, **kwargs):
+            mod = real_connector(*args, **kwargs)
+            rollback = mod.rollback
+            def interrupted(*args, **kwargs):
+                rollback(*args, **kwargs)
+                if stop == 'connector': raise KeyboardInterrupt()
+            mod.rollback = interrupted
+            return mod
+
+        def atomic(path, raw):
+            real_atomic(path, raw)
+            if stop == 'core' and path == core_marker: raise KeyboardInterrupt()
+
+        with patch.object(u, 'connector', side_effect=loader), patch.object(k, 'atomic', side_effect=atomic):
+            with self.assertRaises(KeyboardInterrupt):
+                self.rollback(tx)
+        self.assertEqual('ROLLED_BACK', k.read_tx(child_state/'receipts'/(result['capture_transaction']+'.json'))['status'])
+        self.assertFalse((child_state/'pending.json').exists())
+        self.assertEqual(preimages[:2], [path.read_bytes() for path in targets[:2]])
+        self.assertEqual(kt, k.pending(self.root))
+        self.assertEqual(preimages[2] == targets[2].read_bytes(), stop == 'core')
+
+        old.write_bytes(b'changed interpreter fixture')
+        # The retry may finish only this parent, with its own pending core transaction.
+        self.assertEqual({'id': tx}, k.read_json(parent_marker))
+        k.atomic(parent_marker, k.encode({'id': '0'*32}))
+        with self.assertRaisesRegex(ValueError, 'different pending capture update'):
+            self.rollback(tx)
+        k.atomic(parent_marker, k.encode({'id': tx}))
+        k.atomic(core_marker, k.encode({'id': before['latest']}))
+        with self.assertRaisesRegex(ValueError, 'different pending kit transaction'):
+            self.rollback(tx)
+        if kt: k.atomic(core_marker, k.encode({'id': kt}))
+        else: core_marker.unlink()
+        self.assertEqual('ROLLED_BACK', self.rollback(tx)['status'])
+        self.assertEqual(before, k.current(self.root))
+        self.assertEqual(preimages, [path.read_bytes() for path in targets])
+        self.assertFalse(parent_marker.exists())
+        self.assertFalse(core_marker.exists())
+        self.assertEqual('NOOP', self.rollback(tx)['status'])
+        with self.assertRaisesRegex(ValueError, 'interpreter changed'):
+            self.apply(False)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_rebuild_rollback_recovers_after_matching_core_pending_marker(self):
+        self.assert_rebuild_rollback_recovers_after_stop('core')
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_same_release_rebuild_rollback_recovers_after_connector_returns(self):
+        self.assert_rebuild_rollback_recovers_after_stop('connector')
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_same_release_ordinary_rollback_recovers_after_connector_returns(self):
+        python = self.spec['python']
+        self.approve(python)
+        self.historical_retirements()
+        retirement = self.spec['retire'].pop()
+        self.save_spec()
+        self.assertEqual('APPLIED', self.apply()['status'])
+        child_state = Path(self.spec['registration_root'])/k.STATE
+        current = child_state/'current.json'
+        settings = Path(retirement['path'])
+        reg = self.root/k.STATE/u.REG
+        targets = (current, settings, reg)
+        before = [path.read_bytes() for path in targets]
+        self.spec['retire'].append(retirement)
+        self.save_spec()
+        result = self.apply()
+        self.assertEqual('APPLIED', result['status'])
+        self.assertIsNone(result['kit_transaction'])
+        self.assertIsNotNone(result['capture_transaction'])
+        tx = result['transaction']
+        self.assertTrue(all(raw != path.read_bytes() for raw, path in zip(before, targets)))
+
+        link = self.private/'approved-python'
+        link.symlink_to(Path(python)); os.lchmod(link, 0o755)
+        self.approve(str(link))
+        snapshot = self.snapshot()
+        with self.assertRaisesRegex(ValueError, 'interpreter differs'):
+            self.rollback(tx)
+        self.assertEqual(snapshot, self.snapshot())
+        self.approve(python)
+
+        real = u.connector
+        def loader(*args, **kwargs):
+            mod = real(*args, **kwargs)
+            rollback = mod.rollback
+            def interrupted(*args, **kwargs):
+                rollback(*args, **kwargs)
+                raise KeyboardInterrupt()
+            mod.rollback = interrupted
+            return mod
+
+        with patch.object(u, 'connector', side_effect=loader), self.assertRaises(KeyboardInterrupt):
+            self.rollback(tx)
+        self.assertEqual(before[:2], [path.read_bytes() for path in targets[:2]])
+        self.assertNotEqual(before[2], reg.read_bytes())
+        self.assertFalse((child_state/'pending.json').exists())
+        self.assertEqual('ROLLED_BACK', k.read_tx(child_state/'receipts'/(result['capture_transaction']+'.json'))['status'])
+        self.assertIsNone(k.pending(self.root))
+        marker = self.root/k.STATE/u.PENDING
+        self.approve(str(link))
+        self.assertEqual({'id': tx}, k.read_json(marker))
+        marker.unlink()
+        snapshot = self.snapshot()
+        with self.assertRaisesRegex(ValueError, 'interpreter differs'):
+            self.rollback(tx)
+        self.assertEqual(snapshot, self.snapshot())
+        for pending, reason in ((marker, 'different pending capture update'),
+                                (self.root/k.STATE/'pending.json', 'different pending kit transaction'),
+                                (child_state/'pending.json', 'not current/pending transaction')):
+            k.atomic(marker, k.encode({'id': tx}))
+            k.atomic(pending, k.encode({'id': '0'*32}))
+            snapshot = self.snapshot()
+            with self.assertRaisesRegex(ValueError, reason):
+                self.rollback(tx)
+            self.assertEqual(snapshot, self.snapshot())
+            pending.unlink()
+        k.atomic(marker, k.encode({'id': tx}))
+        for path, reason in ((settings, 'capture rollback target changed'),
+                             (current, 'receipt integrity mismatch|capture rollback current record changed')):
+            raw = path.read_bytes()
+            doc = json.loads(raw); doc['foreign'] = True
+            path.write_bytes(k.encode(doc))
+            snapshot = self.snapshot()
+            with self.assertRaisesRegex(ValueError, reason):
+                self.rollback(tx)
+            self.assertEqual(snapshot, self.snapshot())
+            path.write_bytes(raw)
+        self.assertEqual('ROLLED_BACK', self.rollback(tx)['status'])
+        self.assertEqual(before, [path.read_bytes() for path in targets])
+        self.assertFalse(marker.exists())
+        snapshot = self.snapshot()
+        with self.assertRaisesRegex(ValueError, 'interpreter differs'):
+            self.apply(False)
+        self.assertEqual(snapshot, self.snapshot())
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_combined_registration_rechecks_pin_under_kit_lock(self):
+        self.approve(self.spec['python'])
+        reg = self.root/k.STATE/u.REG; before = k.signature(reg)
+        write = u.write_receipt
+        def drifting(kit, path, tx):
+            write(kit, path, tx)
+            if tx['status'] == 'CAPTURE_APPLIED': self.approve(self.spec['python'], '0'*64)
+        with patch.object(u, 'write_receipt', side_effect=drifting):
+            out = self.apply()
+        self.assertEqual(('BLOCKED', 'CAPTURE_APPLIED'), (out['status'], out['phase']))
+        self.assertEqual(before, k.signature(reg))
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_pinned_rebuild_takes_new_pin_and_rollback_needs_old_approval(self):
+        old = self.spec['python']; self.approve(old); self.apply()
+        link = self.private/'python-link'; link.symlink_to(Path(old)); os.lchmod(link, 0o755)
+        self.approve(str(link))
+        with self.assertRaisesRegex(ValueError, 'differs'): self.plan()
+        self.spec.pop('python'); self.save_spec()
+        tx = self.rebuild_apply(self.rebuild_plan())['transaction']
+        reg = self.root/k.STATE/u.REG
+        self.assertEqual(str(link), json.loads(reg.read_bytes())['spec']['python'])
+        with self.assertRaisesRegex(ValueError, 'differs'): u.rollback_plan(k, self.root, tx)
+        self.approve(old)
+        self.assertEqual('ROLLED_BACK', self.rollback(tx)['status'])
+        self.assertEqual(old, json.loads(reg.read_bytes())['spec']['python'])
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_new_registration_root_rollback_requires_parent_prior_approval(self):
+        old = self.spec['python']
+        self.approve(old)
+        self.assertEqual('APPLIED', self.apply()['status'])
+        reg = self.root/k.STATE/u.REG
+        settings = self.home/'.claude/settings.json'
+        before = [path.read_bytes() for path in (reg, settings)]
+        link = self.rebuild_spec()
+        self.approve(str(link))
+        registration = self.private/'second-registration'
+        self.spec.update(registration_root=str(registration), mapping_path=str(registration/'map.json'))
+        self.save_spec()
+        self.assertIsNone(self.plan()['_capture']['connector']['prior'])
+        result = self.apply()
+        self.assertEqual('APPLIED', result['status'])
+        self.assertIsNone(result['kit_transaction'])
+        tx = result['transaction']
+        snapshot = self.snapshot()
+        with self.assertRaisesRegex(ValueError, 'interpreter differs'):
+            self.rollback(tx)
+        self.assertEqual(snapshot, self.snapshot())
+        self.approve(old)
+        self.assertEqual('ROLLED_BACK', self.rollback(tx)['status'])
+        self.assertEqual(before, [path.read_bytes() for path in (reg, settings)])
+        self.assertEqual('NOOP', self.plan(False)['status'])
+
+    def assert_standalone_child_rollback_requires_parent_approval(self, upgrade):
+        old = self.spec['python']
+        self.approve(old)
+        self.assertEqual('APPLIED', self.apply()['status'])
+        reg = self.root/k.STATE/u.REG
+        before = reg.read_bytes()
+        link = self.rebuild_spec()
+        self.approve(str(link))
+        registration = self.private/'second-registration'
+        self.spec.update(registration_root=str(registration), mapping_path=str(registration/'map.json'))
+        self.save_spec()
+        if upgrade:
+            self.release('3')
+        result = self.apply()
+        self.assertEqual('APPLIED', result['status'])
+        self.assertEqual(upgrade, result['kit_transaction'] is not None)
+        c = u.connector(k, self.pkg, [])
+        child = result['capture_transaction']
+        p = c.rollback_plan(self.spec, child)
+        self.assertEqual('ROLLED_BACK', c.rollback(self.spec, child, p['plan_id'], True)['status'])
+        self.assertFalse((self.root/k.STATE/u.PENDING).exists())
+        self.assertFalse((registration/k.STATE/'pending.json').exists())
+        tx = result['transaction']
+        snapshot = self.snapshot()
+        with self.assertRaisesRegex(ValueError, 'interpreter differs'):
+            self.rollback(tx)
+        self.assertEqual(snapshot, self.snapshot())
+        self.approve(old)
+        self.assertEqual('ROLLED_BACK', self.rollback(tx)['status'])
+        self.assertEqual(before, reg.read_bytes())
+        self.assertIn(self.plan(False)['status'], ('PLANNED', 'NOOP'))
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_standalone_child_rollback_requires_parent_approval_with_release_change(self):
+        self.assert_standalone_child_rollback_requires_parent_approval(True)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_standalone_child_rollback_requires_parent_approval_same_release(self):
+        self.assert_standalone_child_rollback_requires_parent_approval(False)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_rebuild_explicit_null_python_refused(self):
+        old = self.spec['python']
+        self.approve(old)
+        self.assertEqual('APPLIED', self.apply()['status'])
+        link = self.rebuild_spec()
+        self.approve(str(link))
+        del self.spec['python']
+        self.save_spec()
+        p = self.rebuild_plan()
+        self.spec['python'] = None
+        self.save_spec()
+        snapshot = self.snapshot()
+        with self.assertRaisesRegex(ValueError, 'absolute interpreter required'):
+            self.rebuild_plan()
+        with self.assertRaisesRegex(ValueError, 'absolute interpreter required'):
+            self.rebuild_apply(p)
+        self.assertEqual(snapshot, self.snapshot())
+        del self.spec['python']
+        self.save_spec()
+        result = self.rebuild_apply(p)
+        self.assertEqual('APPLIED', result['status'])
+        self.approve(old)
+        self.assertEqual('ROLLED_BACK', self.rollback(result['transaction'])['status'])
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_explicit_nonstring_python_refused_and_omission_rollback(self):
+        python = self.spec.pop('python')
+        self.approve(python)
+        self.save_spec()
+        p = self.plan()
+        for value in (None, False, 12, [], {}):
+            with self.subTest(value=value):
+                self.spec['python'] = value
+                self.save_spec()
+                snapshot = self.snapshot()
+                with self.assertRaisesRegex(ValueError, 'absolute interpreter required'):
+                    self.plan()
+                with self.assertRaisesRegex(ValueError, 'absolute interpreter required'):
+                    u.apply(k, self.pkg, self.root, [], self.sp, p['plan_id'], True)
+                self.assertEqual(snapshot, self.snapshot())
+        del self.spec['python']
+        self.save_spec()
+
+        result = self.apply()
+        self.assertEqual('APPLIED', result['status'])
+        self.assertEqual(python, json.loads((self.root/k.STATE/u.REG).read_bytes())['spec']['python'])
+        self.assertEqual('ROLLED_BACK', self.rollback(result['transaction'])['status'])
+
+        p = self.plan()
+        real = u.connector
+        def loader(*args, **kwargs):
+            mod = real(*args, **kwargs)
+            write = mod.write_receipt
+            def interrupted(path, value):
+                if path.name != 'current.json' and value['status'] == 'APPLIED':
+                    raise KeyboardInterrupt()
+                write(path, value)
+            mod.write_receipt = interrupted
+            return mod
+        with patch.object(u, 'connector', side_effect=loader), self.assertRaises(KeyboardInterrupt):
+            u.apply(k, self.pkg, self.root, [], self.sp, p['plan_id'], True)
+        child_state = Path(self.spec['registration_root'])/k.STATE
+        child = k.read_json(child_state/'pending.json')['id']
+        self.assertEqual(child, k.read_tx(child_state/'current.json')['id'])
+        self.assertEqual('PREPARED', k.read_tx(child_state/'receipts'/(child+'.json'))['status'])
+        tx = k.read_json(self.root/k.STATE/u.PENDING)['id']
+        self.approve(python, '0'*64)
+        self.assertEqual('ROLLED_BACK', self.rollback(tx)['status'])
+        self.assertFalse((child_state/'current.json').exists())
+        self.assertFalse((child_state/'pending.json').exists())
+        self.assertFalse((self.root/k.STATE/u.PENDING).exists())
+        self.assertFalse((self.root/k.STATE/u.REG).exists())
+
     def test_capture_from_another_kit_for_a_bound_home_is_refused(self):  # T15 A17
         d=self.home/'.agents/.ai-factory-instructions';d.mkdir(parents=True);d.chmod(0o700)
         first=self.home/'first-kit';(d/'owner.json').write_bytes(k.encode({'schema':1,'root':str(first)}));(d/'owner.json').chmod(0o600)

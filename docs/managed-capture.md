@@ -120,7 +120,10 @@ keeps a whole-file check.
 ### Registration specification
 
 The private specification has `schema: 1`, `home`, `managed_root`,
-`registration_root`, `mapping_path`, `python`, and `projects`. Each project row names
+`registration_root`, `mapping_path`, `python`, and `projects`. When the kit holds an
+approved interpreter pin, `python` may be omitted and the pinned path is used; an
+explicit value must equal it (see Interpreter approval in
+[managed kit connections](managed-kit-connections.md)). Each project row names
 `root`, `project` (UUID), `source_instance`, `credential_file`, `queue_dir`, and
 `status_file`. The optional `retire` list names exact `path`, `command`, and
 `hook_sha256` values. Obtain these from an authorized local inventory, not from a

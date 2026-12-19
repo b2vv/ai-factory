@@ -3,6 +3,7 @@
 The server is built from runtime/storage/cmd/factory and runs without databases on a random
 loopback port with a synthetic operator token; launchctl is a recording fake. Skipped without Go.
 """
+import argparse
 import importlib.util
 from contextlib import redirect_stdout
 import io
@@ -494,6 +495,138 @@ class WorkerBatch(T.Base):
 
     def assert_unchanged(self):
         self.assertEqual(self.before, self.snapshot(self.config, *self.jobs.values()))
+        self.assertFalse(any(call[0] in ('bootout', 'bootstrap') for call in self.calls))
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_existing_worker_start_with_unchanged_plist_refuses_drift(self):
+        python = self.cfg['worker']['python']
+        pin = {**k.interpreter_identity(python), 'sha256': '0' * 64, 'approved_at': 'fixture'}
+        k.atomic(self.kit / k.STATE / 'host.json', k.encode({'schema': 1, 'python': pin}))
+        entry = P.load(self.kit)['projects'][0]
+        before = self.snapshot(self.list_path, *self.jobs.values())
+        with patch.object(A, 'Server'), patch.object(A, 'probe', return_value=[]), \
+                patch.object(P, 'connect', return_value={'actions': []}), \
+                patch.object(A, 'worker_loaded', return_value=False), patch.object(A, 'bootstrap') as launch:
+            out = self.blocked('install', '--project', entry['root'], '--apply')
+        self.assertIn('interpreter changed', out['reason'])
+        launch.assert_not_called()
+        self.assertEqual(before, self.snapshot(self.list_path, *self.jobs.values()))
+
+    def pin_python(self, python, sha=None):
+        identity = k.interpreter_identity(python)
+        k.atomic(self.kit / k.STATE / 'host.json', k.encode({'schema': 1, 'python': {
+            **identity, 'sha256': sha or identity['sha256'], 'approved_at': 'fixture'}}))
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_loaded_worker_missing_plist_requires_config_interpreter_approval(self):
+        self.pin_python(str(self.new))
+        entry = P.load(self.kit)['projects'][0]
+        plist = Path(entry['archive']['files']['plist'])
+        plist.unlink()
+        before = self.snapshot(self.list_path, self.config, *self.jobs.values())
+        with patch.object(A, 'Server'), patch.object(A, 'probe', return_value=[]), \
+                patch.object(P, 'connect', return_value={'actions': []}), \
+                patch.object(A, 'worker_loaded', return_value=True), patch.object(A, 'bootstrap') as launch:
+            out = self.blocked('install', '--project', entry['root'], '--apply')
+        self.assertIn('interpreter differs', out['reason'])
+        self.assertFalse(plist.exists())
+        launch.assert_not_called()
+        self.assertEqual(before, self.snapshot(self.list_path, self.config, *self.jobs.values()))
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_existing_worker_start_rechecks_pin_after_commit(self):
+        python = self.cfg['worker']['python']
+        self.pin_python(python)
+        entry = P.load(self.kit)['projects'][0]
+        commit = P.commit
+        def drifting(*a, **kw):
+            result = commit(*a, **kw); self.pin_python(python, '0' * 64); return result
+        with patch.object(A, 'Server'), patch.object(A, 'probe', return_value=[]), \
+                patch.object(P, 'connect', return_value={'actions': []}), patch.object(P, 'commit', side_effect=drifting), \
+                patch.object(A, 'worker_loaded', return_value=False), patch.object(A, 'bootstrap') as launch:
+            out = self.blocked('install', '--project', entry['root'], '--apply')
+        self.assertIn('interpreter changed', out['reason'])
+        launch.assert_not_called()
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_worker_finish_rechecks_pin_before_each_bootstrap(self):
+        self.pin_python(str(self.new))
+        self.prepare()
+        def query(*args):
+            result = self.query(*args)
+            if args[0] == 'bootout':
+                self.pin_python(str(self.new), '0' * 64)  # Drift after the up-front approval.
+            return result
+        with self.assertRaisesRegex(ValueError, 'interpreter changed'):
+            self.W.run(self.kit, self.progress, query=query)
+        self.assertFalse(any(call[0] == 'bootstrap' for call in self.calls))
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_worker_repair_requires_pin_match_before_writes_or_launch(self):
+        pin = {**k.interpreter_identity(str(self.new)), 'approved_at': 'fixture'}
+        path = self.kit / k.STATE / 'host.json'
+        k.atomic(path, k.encode({'schema': 1, 'python': pin}))
+        args = argparse.Namespace(**{key: self.cfg[key] for key in
+            ('endpoint', 'operator_secret_file', 'capture_dir', 'search_dir', 'search_routes')},
+            worker='launchd', agents_dir=self.cfg['worker']['agents_dir'],
+            log_dir=self.cfg['worker']['log_dir'], python=None)
+        self.assertEqual(str(self.new), A.build_config(self.kit, args)['worker']['python'])
+        args.python = self.cfg['worker']['python']
+        with self.assertRaisesRegex(ValueError, 'differs'): A.build_config(self.kit, args)
+        self.prepare()
+        pin['sha256'] = '0' * 64
+        k.atomic(path, k.encode({'schema': 1, 'python': pin}))
+        with self.assertRaisesRegex(ValueError, 'interpreter changed'): self.finish()
+        self.assert_unchanged()
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_interrupted_undo_under_new_pin_restores_files_and_defers_restart(self):
+        host = self.kit / k.STATE / 'host.json'
+        def approve(python):
+            k.atomic(host, k.encode({'schema': 1, 'python': {**k.interpreter_identity(python), 'approved_at': 'fixture'}}))
+        approve(str(self.new))
+        self.prepare()
+        def query(*args):
+            result = self.query(*args)
+            if args[0] == 'bootout':
+                raise T.Killed()
+            return result
+        with self.assertRaises(T.Killed):
+            self.W.run(self.kit, self.progress, query=query)
+        self.assertNotIn(self.labels[0], self.loaded)
+        self.calls.clear()
+        with self.assertRaisesRegex(ValueError, r'restored; 1 worker restart\(s\) need the old interpreter approved'):
+            self.finish(undo=True)
+        self.assertEqual(self.before, self.snapshot(self.config, *self.jobs.values()))
+        self.assertFalse(any(call[0] == 'bootstrap' for call in self.calls))
+        self.assertNotIn(self.labels[0], self.loaded)
+        self.assertEqual('reverse', json.loads(self.progress.read_bytes())['phase'])
+        with self.assertRaisesRegex(ValueError, 'undoing or already undone'):
+            self.finish()
+        approve(self.cfg['worker']['python'])
+        self.finish(undo=True)
+        self.assertEqual(self.before, self.snapshot(self.config, *self.jobs.values()))
+        self.assertEqual(set(self.labels), set(self.loaded))
+        self.assertEqual('undone', json.loads(self.progress.read_bytes())['phase'])
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_completed_absent_worker_undo_requires_old_approval(self):
+        self.loaded.clear()
+        self.pin_python(str(self.new))
+        self.prepare()
+        self.finish()
+        self.assertEqual('done', json.loads(self.progress.read_bytes())['phase'])
+        paths = (self.progress, self.config, *self.jobs.values())
+        before_undo = self.snapshot(*paths)
+        with self.assertRaisesRegex(ValueError, 'interpreter differs'):
+            self.finish(undo=True)
+        self.assertEqual(before_undo, self.snapshot(*paths))
+        self.assertFalse(self.loaded)
+        self.pin_python(self.cfg['worker']['python'])
+        self.finish(undo=True)
+        self.assertEqual(self.before, self.snapshot(self.config, *self.jobs.values()))
+        self.assertEqual('undone', json.loads(self.progress.read_bytes())['phase'])
+        self.assertFalse(self.loaded)
         self.assertFalse(any(call[0] in ('bootout', 'bootstrap') for call in self.calls))
 
     def test_worker_progress_is_private_and_excludes_unrelated_environment(self):

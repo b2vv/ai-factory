@@ -41,8 +41,8 @@ class Connector(unittest.TestCase):
             hook={'type':'command','command':cmd,'timeout':15};p.write_bytes(k.encode({'permissions':{'allow':['Read']},'hooks':{'Stop':[{'hooks':[hook,{'type':'command','command':'echo keep'}]}]}}))
             self.spec['retire'].append({'path':str(p),'command':cmd,'hook_sha256':k.digest(k.encode(hook))})
 
-    def release(self, dispatcher=True):
-        payload={'rules/agent-entry.md':'entry',c.BRIDGE:'# bridge',c.QUEUE:'# queue'}
+    def release(self, dispatcher=True, entry='entry'):
+        payload={'rules/agent-entry.md':entry,c.BRIDGE:'# bridge',c.QUEUE:'# queue'}
         if dispatcher:payload[c.DISPATCH]='CAPTURE_DISPATCH_API = 1\n'
         elif (self.package/c.DISPATCH).exists():(self.package/c.DISPATCH).unlink()
         entries=[]
@@ -74,6 +74,114 @@ class Connector(unittest.TestCase):
         os.lchmod(link,0o777)
         with self.assertRaisesRegex(ValueError,'world-writable'): c.plan(self.spec)
         with self.assertRaisesRegex(ValueError,'world-writable'): c.verify(self.spec)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_pin_defaults_and_refuses_explicit_mismatch_or_drift(self):
+        python = self.spec['python']
+        pin = {**k.interpreter_identity(python), 'approved_at': 'fixture'}
+        path = self.root / k.STATE / 'host.json'
+        k.atomic(path, k.encode({'schema': 1, 'python': pin}))
+        omitted = dict(self.spec); omitted.pop('python')
+        plan = c.plan(omitted)
+        self.assertEqual(python, plan['spec']['python'])
+        with self.assertRaisesRegex(ValueError, 'differs'):
+            c.plan(dict(self.spec, python='/fixture/other'))
+        self.assertEqual('APPLIED', c.apply(omitted, plan['plan_id'], True)['status'])
+        self.assertEqual('VERIFIED', c.verify(omitted)['status'])
+        pin['sha256'] = '0' * 64
+        k.atomic(path, k.encode({'schema': 1, 'python': pin}))
+        with self.assertRaisesRegex(ValueError, 'interpreter changed'):
+            c.plan(omitted)
+
+    def upgraded(self):
+        """Model a same-path interpreter upgrade: identical spelling, new bytes."""
+        sibling, signature = k._sibling, c.trust.interpreter_signature
+        stack = __import__('contextlib').ExitStack(); self.addCleanup(stack.close)
+        stack.enter_context(patch.object(k, '_sibling', side_effect=lambda n: c.trust if n == 'interpreter_trust' else sibling(n)))
+        stack.enter_context(patch.object(c.trust, 'interpreter_signature', side_effect=lambda p: dict(signature(p), sha256='b' * 64)))
+
+    def pin(self):
+        k.atomic(self.root / k.STATE / 'host.json', k.encode({'schema': 1, 'python': {**k.interpreter_identity(self.spec['python']), 'approved_at': 'fixture'}}))
+
+    def tree(self):
+        return {str(p): p.read_bytes() for p in self.base.rglob('*') if p.is_file()}
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_explicit_nonstring_python_refused_and_omission_rollback(self):
+        self.pin()
+        omitted = dict(self.spec); omitted.pop('python')
+        p = c.plan(omitted)
+        before = self.tree()
+        for value in (None, False, 12, [], {}):
+            with self.subTest(value=value):
+                invalid = dict(omitted, python=value)
+                with self.assertRaisesRegex(ValueError, 'absolute interpreter required'):
+                    c.plan(invalid)
+                with self.assertRaisesRegex(ValueError, 'absolute interpreter required'):
+                    c.apply(invalid, p['plan_id'], True)
+                self.assertEqual(before, self.tree())
+
+        result = c.apply(omitted, p['plan_id'], True)
+        self.assertEqual('APPLIED', result['status'])
+        tx = result['transaction']
+        r = c.rollback_plan(omitted, tx)
+        self.assertEqual('ROLLED_BACK', c.rollback(omitted, tx, r['plan_id'], True)['status'])
+
+        p = c.plan(omitted)
+        write = c.write_receipt
+        def interrupted(path, value):
+            if path.name != 'current.json' and value['status'] == 'APPLIED':
+                raise KeyboardInterrupt()
+            write(path, value)
+        with patch.object(c, 'write_receipt', side_effect=interrupted), self.assertRaises(KeyboardInterrupt):
+            c.apply(omitted, p['plan_id'], True)
+        state = Path(omitted['registration_root']) / k.STATE
+        tx = k.read_json(state / 'pending.json')['id']
+        self.assertEqual(tx, k.read_tx(state / 'current.json')['id'])
+        self.assertEqual('PREPARED', k.read_tx(state / 'receipts' / (tx + '.json'))['status'])
+        host = self.root / k.STATE / 'host.json'
+        pin = json.loads(host.read_bytes())['python']
+        k.atomic(host, k.encode({'schema': 1, 'python': dict(pin, sha256='0' * 64)}))
+        r = c.rollback_plan(omitted, tx)
+        self.assertEqual('ROLLED_BACK', c.rollback(omitted, tx, r['plan_id'], True)['status'])
+        self.assertFalse((state / 'current.json').exists())
+        self.assertFalse((state / 'pending.json').exists())
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_ordinary_rollback_refuses_prior_identity_superseded_by_pin(self):
+        self.pin(); omitted = dict(self.spec); omitted.pop('python')
+        self.assertEqual('APPLIED', c.apply(omitted, c.plan(omitted)['plan_id'], True)['status'])
+        self.upgraded(); self.pin()
+        p = c.plan(omitted); self.assertEqual('PLANNED', p['status'])
+        tx = c.apply(omitted, p['plan_id'], True)['transaction']
+        self.assertEqual('VERIFIED', c.verify(omitted)['status'])
+        before = self.tree()
+        with self.assertRaisesRegex(ValueError, 'recorded prior identity differs'):
+            c.rollback_plan(omitted, tx)
+        self.assertEqual(before, self.tree())
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_pending_rollback_recovers_under_drift_but_new_writes_refused(self):
+        self.pin(); self.assertEqual('APPLIED', self.apply()['status'])
+        self.release(entry='entry 2'); self.install()
+        second = self.spec
+        p = c.plan(second); self.assertEqual('PLANNED', p['status'])
+        write = c.write_receipt
+        def interrupted(path, value):
+            # Cut after current.json names the new record, before the receipt turns APPLIED: not an orphan.
+            if path.name != 'current.json' and value['status'] == 'APPLIED': raise KeyboardInterrupt()
+            write(path, value)
+        with patch.object(c, 'write_receipt', side_effect=interrupted), self.assertRaises(KeyboardInterrupt):
+            c.apply(second, p['plan_id'], True)
+        state = self.reg / k.STATE
+        tx = k.read_json(state / 'pending.json')['id']
+        host = self.root / k.STATE / 'host.json'
+        pin = json.loads(host.read_bytes())['python']
+        k.atomic(host, k.encode({'schema': 1, 'python': dict(pin, sha256='0' * 64)}))
+        r = c.rollback_plan(second, tx)
+        self.assertEqual('ROLLED_BACK', c.rollback(second, tx, r['plan_id'], True)['status'])
+        self.assertFalse((state / 'pending.json').exists())
+        with self.assertRaisesRegex(ValueError, 'interpreter changed'): c.plan(self.spec)
 
     def test_four_migration_preserves_unrelated_and_idempotent(self):
         result=self.apply();self.assertEqual(result['status'],'APPLIED');self.assertEqual(c.plan(self.spec)['status'],'NOOP')

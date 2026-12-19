@@ -9,6 +9,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -403,6 +404,108 @@ class Registration(T.Base):
         self.settings.write_bytes(k.encode(doc))
         self.assertIn('was changed', self.dash('--apply')['reason'])
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_reminder_defaults_to_approved_selector(self):
+        python = self.repair_python()
+        pin = {**k.interpreter_identity(python), 'approved_at': 'fixture'}
+        k.atomic(self.kit / k.STATE / 'host.json', k.encode({'schema': 1, 'python': pin}))
+        self.assertEqual('APPLIED', self.dash('--apply')['status'])
+        for path in (self.settings, self.codex):
+            self.assertEqual(python, shlex.split(self.own(path)[0]['command'])[0])
+        out = self.dash('--python', str(Path(sys.executable).resolve()), '--apply')
+        self.assertEqual('BLOCKED', out['status'])
+        self.assertIn('differs', out['reason'])
+
+    def test_pending_restore_before_refused_pinned_write(self):
+        python = str(Path(sys.executable).resolve())
+        pin = {'path': python, 'resolved': python, 'sha256': '0' * 64, 'approved_at': 'fixture'}
+        P.FAULT = ('before-clear', T.Killed())
+        with self.assertRaises(T.Killed): self.dash('--apply')
+        P.FAULT = None
+        marker = self.kit / k.STATE / P.MARKER
+        self.assertTrue(marker.exists())
+        k.atomic(self.kit / k.STATE / 'host.json', k.encode({'schema': 1, 'python': pin}))
+        out = self.dash('--apply')
+        self.assertEqual('BLOCKED', out['status'])
+        self.assertIn('interpreter changed', out['reason'])
+        self.assertFalse(marker.exists())
+        self.assertEqual(self.before, {p: p.read_bytes() for p in self.before})
+        self.assertFalse(self.record.exists())
+
+    def drift(self):
+        python = shlex.split(self.own(self.settings)[0]['command'])[0]
+        pin = {'path': python, 'resolved': str(Path(python).resolve()), 'sha256': '0' * 64, 'approved_at': 'fixture'}
+        k.atomic(self.kit / k.STATE / 'host.json', k.encode({'schema': 1, 'python': pin}))
+
+    def test_config_only_change_with_unchanged_reminders_succeeds_under_drift(self):
+        self.assertEqual('APPLIED', self.dash('--apply')['status'])
+        self.drift()
+        hooks = {p: p.read_bytes() for p in (self.settings, self.codex, self.record)}
+        cfg = dict(P.DB.build_config(None), feed=str(self.cf.base / 'other-feed'))
+        with patch.object(P.DB, 'build_config', return_value=cfg):
+            self.assertTrue(self.dash()['status'].startswith('PLANNED'))
+            self.assertEqual('APPLIED', self.dash('--apply')['status'])
+        self.assertEqual(hooks, {p: p.read_bytes() for p in hooks})
+        self.assertEqual(cfg, json.loads((self.kit / k.STATE / P.DB.CONFIG).read_bytes()))
+
+    def test_actual_reminder_write_is_refused_under_drift(self):
+        hidden = self.codex.parent.with_name('codex-hidden'); self.codex.parent.rename(hidden)
+        self.assertEqual('APPLIED', self.dash('--apply')['status'])
+        hidden.rename(self.codex.parent)
+        self.drift()
+        files = {p: p.read_bytes() for p in (self.settings, self.codex, self.record)}
+        for extra in ((), ('--apply',)):
+            out = self.dash(*extra)
+            self.assertEqual('BLOCKED', out['status'])
+            self.assertIn('interpreter changed', out['reason'])
+        self.assertEqual(files, {p: p.read_bytes() for p in files})
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_reminder_record_cannot_republish_an_unapproved_retained_command(self):
+        python = self.cf.spec['python']
+        self.cf.approve(python)
+        hidden = self.codex.parent.with_name('codex-hidden'); self.codex.parent.rename(hidden)
+        self.assertEqual('APPLIED', self.dash('--apply')['status'])
+        self.assertEqual(['claude'], [h['host'] for h in P.private_json(self.record)['hooks']])
+        hidden.rename(self.codex.parent)
+        replacement = self.repair_python()
+        self.cf.approve(replacement)
+        hidden = self.settings.parent.with_name('claude-hidden')
+        for claude_present in (True, False):
+            if not claude_present:
+                self.settings.parent.rename(hidden)
+            try:
+                before = self.cf.snapshot()
+                for extra in ((), ('--apply',)):
+                    with self.subTest(claude_present=claude_present, apply=bool(extra)):
+                        out = self.dash(*extra)
+                        self.assertEqual('BLOCKED', out['status'], out)
+                        self.assertIn('interpreter differs', out['reason'])
+                        self.assertIn('--no-reminder --apply', out['reason'])
+                        self.assertIn('--python', out['reason'])
+                        self.assertEqual(before, self.cf.snapshot())
+            finally:
+                if not claude_present:
+                    hidden.rename(self.settings.parent)
+        self.assertEqual('APPLIED', self.dash('--no-reminder', '--apply')['status'])
+        self.assertEqual('APPLIED', self.dash('--apply')['status'])
+        for path in (self.settings, self.codex):
+            self.assertEqual(replacement, shlex.split(self.own(path)[0]['command'])[0])
+
+    def test_reminder_write_rechecks_pin_under_lock(self):
+        hidden = self.codex.parent.with_name('codex-hidden'); self.codex.parent.rename(hidden)
+        self.assertEqual('APPLIED', self.dash('--apply')['status'])
+        hidden.rename(self.codex.parent)
+        files = {p: p.read_bytes() for p in (self.settings, self.codex, self.record)}
+        plan = P.reminder_plan
+        def drifting(*a):
+            result = plan(*a); self.drift(); return result  # Drift after planning, before the operation lock.
+        with patch.object(P, 'reminder_plan', side_effect=drifting):
+            out = self.dash('--apply')
+        self.assertEqual('BLOCKED', out['status'])
+        self.assertIn('interpreter changed', out['reason'])
+        self.assertEqual(files, {p: p.read_bytes() for p in files})
+
     def test_failed_write_restores_every_file(self):
         P.FAULT = ('before-reminder-record', RuntimeError('fault'))
         with self.assertRaises(RuntimeError): self.dash('--apply')
@@ -442,6 +545,28 @@ class Registration(T.Base):
         out = self.ok('dashboard', '--python-undo', op)
         self.assertTrue(out['status'].startswith('PLANNED'), out)
         self.assertEqual(before, self.cf.snapshot())
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_python_undo_requires_approved_prior_interpreter(self):
+        python = self.cf.spec['python']
+        self.cf.approve(python)
+        self.assertEqual('APPLIED', self.dash('--apply')['status'])
+        paths = (self.settings, self.codex, self.record)
+        original = self.snapshot(*paths)
+        replacement = self.repair_python()
+        self.cf.approve(replacement)
+        repair = self.dash('--python', replacement, '--apply')
+        self.assertEqual('APPLIED', repair['status'])
+        for path in paths[:2]:
+            self.assertEqual(replacement, shlex.split(self.own(path)[0]['command'])[0])
+        before = self.cf.snapshot()
+        for flags in ((), ('--apply',)):
+            out = self.blocked('dashboard', '--python-undo', repair['op'], *flags)
+            self.assertIn('interpreter differs', out['reason'])
+            self.assertEqual(before, self.cf.snapshot())
+        self.cf.approve(python)
+        self.assertEqual('APPLIED', self.ok('dashboard', '--python-undo', repair['op'], '--apply')['status'])
+        self.assertEqual(original, self.snapshot(*paths))
 
     @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
     def test_python_repair_exact_undo_and_noop(self):

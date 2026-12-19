@@ -164,6 +164,14 @@ class Dashboard(T.Base):
         finally:
             sys.stdin = old
 
+    def test_status_and_queue_publish_despite_interpreter_drift(self):
+        self.configure()
+        pin = {'path': '/fixture/missing-python', 'resolved': '/fixture/missing-python',
+               'sha256': '0' * 64, 'approved_at': 'fixture'}
+        k.atomic(self.kit / k.STATE / 'host.json', k.encode({'schema': 1, 'python': pin}))
+        self.assertEqual('APPLIED', self.status(status_doc(), '--apply')['status'])
+        self.assertEqual('APPLIED', self.queue({'items': []}, '--apply')['status'])
+
     def test_queue_publishes_in_order_and_prints_no_item_text(self):
         self.configure()
         items = [{'id': 't2', 'title': 'Second fixture task', 'state': 'Ready', 'summary': 'Fixture summary two.', 'recommended': True},

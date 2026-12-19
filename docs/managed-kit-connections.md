@@ -64,6 +64,40 @@ enrolled project; run the installed connect-handoff.py verify and reconcile its
 identity receipt as part of the update closeout. Do not silently remove its component
 or treat saved hook configuration as native-delivery proof.
 
+## Interpreter approval
+
+Use `kit.py python set PATH --root K` to preview an interpreter approval. Review
+its requested path, resolved file, SHA-256 and previous pin, then repeat with
+`--plan-id ID --exclusive-window` to apply. The locked apply checks the identity,
+probes Python 3.13 or newer with an isolated five-second probe, and checks again
+before writing the private `.ai-factory-state/host.json` record. An identical
+approval is NOOP and preserves `approved_at`. The interpreter path may be a
+trusted Homebrew symlink.
+
+Run `kit.py python status --root K` to compare the recorded identity without
+executing it. If it reports `interpreter changed` after an interpreter upgrade,
+review a new `python set` plan before embedding or starting the interpreter.
+Capture, handoff, dashboard reminders and archive workers use the approved
+path by default when a pin exists; an explicit selector must agree with it.
+Existing unpinned registrations retain their legacy selector requirements.
+Ordinary rollback republishes a prior registration only when its recorded
+interpreter identity matches the approved pin; recovery of an interrupted (pending)
+rollback is exempt from approval but still refuses changed targets or invalid
+backups. A dashboard rerun that changes only its
+configuration does not need the pin to match; a reminder hook write does. An
+interrupted worker-repair undo restores its files and configuration first and
+leaves a worker stopped, with an explicit message, until the old interpreter is
+approved again.
+
+The comparison covers kit-initiated launches. The interpreter that starts
+`kit.py` itself is chosen by the caller. External hook and launchd invocations
+run the command already registered with their host. The exclusive window must
+keep the approved interpreter and its trusted directories stable during use.
+
+Moving or rolling back a move is refused when either kit holds `host.json`,
+`model-routing.json` or `bootstrap-run.json`. Interrupted move recovery remains
+available.
+
 ## Recovery of inconsistent historical metadata
 
 Mismatch means BLOCKED, not permission to rewrite installed.json or forge a receipt.

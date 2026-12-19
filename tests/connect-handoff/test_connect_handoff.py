@@ -78,6 +78,136 @@ class RegistrationTests(unittest.TestCase):
     def snapshot(self):
         return {str(p.relative_to(self.base)): (p.read_bytes(), stat.S_IMODE(p.stat().st_mode)) for p in self.base.rglob('*') if p.is_file()}
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_pin_defaults_and_refuses_explicit_mismatch_or_drift(self):
+        python = self.spec['python']
+        pin = {**k.interpreter_identity(python), 'approved_at': 'fixture'}
+        path = self.root / k.STATE / 'host.json'
+        k.atomic(path, k.encode({'schema': 1, 'python': pin}))
+        omitted = dict(self.spec); omitted.pop('python')
+        plan = c.plan(omitted)
+        self.assertEqual(python, plan['spec']['python'])
+        with self.assertRaisesRegex(ValueError, 'differs'):
+            c.plan(dict(self.spec, python='/fixture/other'))
+        self.assertEqual('APPLIED', c.apply(omitted, plan['plan_id'], True)['status'])
+        self.assertEqual('VERIFIED', c.verify(omitted)['status'])
+        pin['sha256'] = '0' * 64
+        k.atomic(path, k.encode({'schema': 1, 'python': pin}))
+        with self.assertRaisesRegex(ValueError, 'interpreter changed'):
+            c.plan(omitted)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_explicit_nonstring_python_refused_and_omission_rollback(self):
+        self.write_pin()
+        omitted = dict(self.spec); omitted.pop('python')
+        p = c.plan(omitted)
+        before = self.snapshot()
+        for value in (None, False, 12, [], {}):
+            with self.subTest(value=value):
+                invalid = dict(omitted, python=value)
+                with self.assertRaisesRegex(ValueError, 'absolute interpreter required'):
+                    c.plan(invalid)
+                with self.assertRaisesRegex(ValueError, 'absolute interpreter required'):
+                    c.apply(invalid, p['plan_id'], True)
+                self.assertEqual(before, self.snapshot())
+
+        result = c.apply(omitted, p['plan_id'], True)
+        self.assertEqual('APPLIED', result['status'])
+        tx = result['transaction']
+        self.assertEqual('ROLLED_BACK', c.rollback(omitted, tx, True)['status'])
+
+        p = c.plan(omitted)
+        write = c.write_receipt
+        def interrupted(path, value):
+            if path.name != 'current.json' and value['status'] == 'APPLIED':
+                raise KeyboardInterrupt()
+            write(path, value)
+        with patch.object(c, 'write_receipt', side_effect=interrupted), self.assertRaises(KeyboardInterrupt):
+            c.apply(omitted, p['plan_id'], True)
+        state = Path(omitted['registration_root']) / k.STATE
+        tx = k.read_json(state / 'pending.json')['id']
+        self.assertEqual(tx, k.read_tx(state / 'current.json')['id'])
+        self.assertEqual('PREPARED', k.read_tx(state / 'receipts' / (tx + '.json'))['status'])
+        host = self.root / k.STATE / 'host.json'
+        pin = json.loads(host.read_bytes())['python']
+        k.atomic(host, k.encode({'schema': 1, 'python': dict(pin, sha256='0' * 64)}))
+        self.assertEqual('ROLLED_BACK', c.rollback(omitted, tx, True)['status'])
+        self.assertFalse((state / 'current.json').exists())
+        self.assertFalse((state / 'pending.json').exists())
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_ordinary_rollback_refuses_prior_identity_superseded_by_pin(self):
+        trust, sibling = k._sibling('interpreter_trust'), k._sibling
+        def pin():
+            k.atomic(self.root / k.STATE / 'host.json', k.encode({'schema': 1, 'python': {**k.interpreter_identity(self.spec['python']), 'approved_at': 'fixture'}}))
+        omitted = dict(self.spec); omitted.pop('python')
+        with patch.object(k, '_sibling', side_effect=lambda n: trust if n == 'interpreter_trust' else sibling(n)):
+            pin()
+            self.assertEqual('APPLIED', c.apply(omitted, c.plan(omitted)['plan_id'], True)['status'])
+            # Same-path upgrade: identical spelling, new bytes; the owner approves B.
+            signature, recorded = trust.interpreter_signature, c.python_signature
+            with patch.object(trust, 'interpreter_signature', side_effect=lambda p: dict(signature(p), sha256='b' * 64)), \
+                    patch.object(c, 'python_signature', side_effect=lambda paths: dict(recorded(paths), sha256='b' * 64)):
+                pin()
+                p = c.plan(omitted)
+                self.assertEqual('PLANNED', p['status'])
+                tx = c.apply(omitted, p['plan_id'], True)['transaction']
+                self.assertEqual('VERIFIED', c.verify(omitted)['status'])
+                before = self.snapshot()
+                with self.assertRaisesRegex(ValueError, 'recorded prior identity differs'):
+                    c.rollback(omitted, tx, True)
+                self.assertEqual(before, self.snapshot())
+
+    def drift_pin(self):
+        host = self.root / k.STATE / 'host.json'
+        pin = json.loads(host.read_bytes())['python']
+        k.atomic(host, k.encode({'schema': 1, 'python': dict(pin, sha256='0' * 64)}))
+
+    def write_pin(self):
+        k.atomic(self.root / k.STATE / 'host.json', k.encode({'schema': 1, 'python': {**k.interpreter_identity(self.spec['python']), 'approved_at': 'fixture'}}))
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_pending_rollback_recovers_under_drift_but_new_writes_refused(self):
+        self.write_pin(); self.assertEqual('APPLIED', self.apply()['status'])
+        self.release('2'); self.install()
+        second = self.spec
+        p = c.plan(second); self.assertEqual('PLANNED', p['status'])
+        write = c.write_receipt
+        def interrupted(path, value):
+            # Cut after current.json names the new record, before the receipt turns APPLIED: not an orphan.
+            if path.name != 'current.json' and value['status'] == 'APPLIED': raise KeyboardInterrupt()
+            write(path, value)
+        with patch.object(c, 'write_receipt', side_effect=interrupted), self.assertRaises(KeyboardInterrupt):
+            c.apply(second, p['plan_id'], True)
+        state = Path(self.spec['registration_root']) / k.STATE
+        tx = k.read_json(state / 'pending.json')['id']
+        self.drift_pin()
+        self.assertEqual('ROLLED_BACK', c.rollback(second, tx, True)['status'])
+        self.assertFalse((state / 'pending.json').exists())
+        with self.assertRaisesRegex(ValueError, 'interpreter changed'): c.plan(self.spec)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_reconcile_apply_rechecks_pin_under_lock(self):
+        self.write_pin(); self.apply()
+        target = self.home / '.claude/settings.json'
+        doc = json.loads(target.read_bytes()); doc['autoCompactWindow'] = 600000
+        raw = json.dumps(doc, indent=3).encode(); target.write_bytes(raw)
+        accepted = k.digest(raw)
+        self.release('2'); self.install()
+        p = c.plan(self.spec, accepted)
+        self.assertEqual('PLANNED', p['status'])
+        before = self.snapshot()
+        lock = c.installer.lock
+        def drifting(root):
+            self.drift_pin(); return lock(root)
+        with patch.object(c.installer, 'lock', side_effect=drifting), self.assertRaisesRegex(ValueError, 'interpreter changed'):
+            c.apply(self.spec, p['plan_id'], True, accepted)
+        after = self.snapshot(); after.pop(str((self.root / k.STATE / 'host.json').relative_to(self.base)), None)
+        before.pop(str((self.root / k.STATE / 'host.json').relative_to(self.base)), None)
+        self.assertEqual(before, after)
+        with self.assertRaisesRegex(ValueError, 'interpreter changed'):
+            c.plan(self.spec, accepted)
+
     def test_read_only_apply_repeat_noop_and_exact_rollback(self):
         old = {'theme': 'dark', 'hooks': {'Stop': [{'matcher': '*', 'hooks': [{'type': 'command', 'command': 'archive'}, {'type': 'command', 'command': 'status'}]}]}}
         f = self.seed(old)

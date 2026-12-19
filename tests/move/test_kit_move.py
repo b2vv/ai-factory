@@ -67,6 +67,20 @@ class Move(unittest.TestCase):
         self.assertEqual(before, self.tracked())
         self.assertEqual('NOOP', instructions.u.plan(self.k, self.cf.pkg, self.old, [])['status'])
 
+    def test_host_state_refuses_move_and_rollback(self):
+        for root in (self.old, self.new):
+            for name in ('host.json', 'model-routing.json', 'bootstrap-run.json'):
+                path = root / self.k.STATE / name
+                path.write_text('{}')
+                self.assertTrue(any(name in b for b in M.build(self.old, self.new, self.cf.pkg).blockers))
+                self.assertEqual('BLOCKED', M.apply(self.old, self.new, self.cf.pkg)['status'])
+                path.unlink()
+        self.assertEqual('APPLIED', M.apply(self.old, self.new, self.cf.pkg)['status'])
+        pin = self.new / self.k.STATE / 'host.json'; pin.write_text('{}')
+        with self.assertRaisesRegex(ValueError, 'host.json'): M.rollback(self.new)
+        pin.unlink()
+        self.assertEqual('ROLLED_BACK', M.rollback(self.new)['status'])
+
     def test_failure_at_each_step_restores_everything(self):
         before = self.tracked()
         for step in ('settings.json', 'owner.json', 'current.json', 'link', 'verify'):

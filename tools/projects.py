@@ -594,6 +594,10 @@ def install(root, args):
     if enroll: paths = [Path(rec['files'][r]) for r in ('capture_credential', 'search_secret', 'search_epoch')
                         if r in rec['files']] + paths
     with operation(root, ctx) as restored:
+        if rec is not None and rec['worker']:
+            plist = Path(rec['files']['plist'])
+            if enroll or bootstrap_needed or k.regular(plist) != surface[plist]:
+                k.approved_interpreter(root, cfg['worker']['python'])
         if load(root) != before: raise Blocked('project list changed while planning')
         check_mapping(root, ctx, before)
         steps = [('surface', lambda: [guarded(p, data) for p, data in surface.items()]),
@@ -610,8 +614,12 @@ def install(root, args):
         else:
             op = commit(root, 'install', paths, steps)
     if rec is not None and rec['worker'] and (enroll or bootstrap_needed):
-        out['archive']['worker'] = ('started' if A.bootstrap(rec['files']['plist'])
-                                    else 'bootstrap failed; files are kept: rerun install to retry')
+        with k.lock(root):
+            k.approved_interpreter(root, cfg['worker']['python'])
+            if k.regular(Path(rec['files']['plist'])) != surface[Path(rec['files']['plist'])]:
+                raise Blocked('worker plist changed before bootstrap')
+            out['archive']['worker'] = ('started' if A.bootstrap(rec['files']['plist'])
+                                        else 'bootstrap failed; files are kept: rerun install to retry')
     return {**out, 'status': 'APPLIED', 'op': op} | ({'restored_first': restored} if restored else {})
 
 
@@ -829,7 +837,7 @@ def reminder_home(root, explicit):
 
 
 def reminder_command(root, host, interpreter=None):
-    python = sys.executable if interpreter is None else interpreter
+    python = k.approved_interpreter(root, default=sys.executable) if interpreter is None else interpreter
     if not Path(python).is_absolute(): raise Blocked('the Python running the kit has no absolute path')
     return shlex.join([str(python), '-I', '-B', str(root / REMINDER), '--kit', str(root), '--host', host])
 
@@ -891,8 +899,23 @@ def edit_reminder(doc, name, old, wanted):
     return True
 
 
+def check_reminder_record_interpreters(root, record):
+    """A replacement record republishes every retained command, even for absent hosts."""
+    if record is None or k.regular(root / k.STATE / REMINDER_REG) == record:
+        return
+    for hook in strict(record)['hooks']:
+        try:
+            k.approved_interpreter(root, shlex.split(hook['command'])[0])
+        except ValueError as exc:
+            raise Blocked(f'{exc}; remove the reminder with --no-reminder --apply or repair with --python, '
+                          'then register it again') from exc
+
+
 def reminder_plan(root, args):
-    """(report, writes, record bytes or None) for the reminder hook; writes = [(path, bytes or None, mode)]."""
+    """Return (report, writes, record bytes or None) for the reminder hook.
+
+    Writes are (path, bytes or None, mode) tuples.
+    """
     rec_path = root / k.STATE / REMINDER_REG
     prior = private_json(rec_path)
     if prior is not None and (not isinstance(prior, dict) or prior.get('schema') != 1 or not isinstance(prior.get('hooks'), list)):
@@ -938,6 +961,7 @@ def reminder_plan(root, args):
         report['remove_with'] = 'rerun this command with --no-reminder --apply'
     hooks.sort(key=lambda h: h['host'])
     record = k.encode({'schema': 1, 'hooks': hooks}) if hooks else None
+    check_reminder_record_interpreters(root, record)
     return report, writes, record
 
 
@@ -987,6 +1011,7 @@ def dashboard_python_plan(root, args, cfg):
     if any(set(h) != {'host', 'path', 'command', 'created', 'permissions'} or type(h['created']) is not bool
            or any(not isinstance(h[field], str) for field in ('path', 'command', 'permissions')) for h in hooks):
         raise Blocked('invalid reminder record')
+    k.approved_interpreter(root, args.python)
     new_identity = A.trust.interpreter_signature(args.python)
     record = {'command': 'dashboard-python', 'files': [], 'interpreters': [], 'new_interpreter': new_identity}
     replacements = []
@@ -1114,6 +1139,7 @@ def dashboard_python(root, args, cfg):
     if not args.apply:
         return {'status': 'PLANNED (dry-run; pass --apply to write)', 'reminder': reminder}
     with operation(root, None):
+        k.approved_interpreter(root, args.python)
         reminder_home(root, record['home'])
         check_repair_states(record, ('before',))
         check_repair_interpreters(record['interpreters'] + [record['new_interpreter']])
@@ -1172,6 +1198,9 @@ def dashboard_python_undo(root, args):
         repair_receipt_backups(root, record)
         check_repair_states(record, ('before', 'after') if marker else ('after',))
         check_repair_interpreters(record['interpreters'])
+        if marker is None:
+            for identity in record['interpreters']:
+                k.approved_interpreter(root, identity['path'])
         if not args.apply:
             return {'status': 'PLANNED (dry-run; pass --apply to write)', 'op': op}
         if marker is None:
@@ -1209,6 +1238,7 @@ def dashboard(root, args):
         steps.append(('reminder-hook', lambda target=target, raw=raw, mode=mode: guarded(target, raw, mode)))
     steps.append(('reminder-record', lambda: guarded(rec_path, record)))
     with operation(root, None) as restored:
+        check_reminder_record_interpreters(root, record)
         op = commit(root, 'dashboard', [path] + [w[0] for w in writes] + [rec_path], steps)
     return {**out, 'status': 'APPLIED', 'op': op} | ({'restored_first': restored} if restored else {})
 
@@ -1253,6 +1283,8 @@ def archive(root, args):
         out['supervise'] = 'no worker will be installed: supervise `capture_bridge.py --worker` yourself'
     if out['status'] == 'NOOP' or not args.apply: return out
     with operation(root, None) as restored:
+        if cfg['worker']['kind'] == 'launchd':
+            k.approved_interpreter(root, cfg['worker']['python'])
         op = commit(root, 'archive', [path], [('config', lambda: guarded(path, data))])
     return {**out, 'status': 'APPLIED', 'op': op} | ({'restored_first': restored} if restored else {})
 

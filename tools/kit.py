@@ -340,6 +340,10 @@ def blocked_reason(exc):
     if isinstance(exc, (KeyError, TypeError)):
         return 'MALFORMED_METADATA: required manifest/receipt fields are missing or the wrong type.'
     msg = str(exc)
+    if msg.startswith('interpreter changed'):
+        return 'interpreter changed; use kit.py python set'
+    if msg.startswith('interpreter differs'):
+        return 'interpreter differs from host.json; use kit.py python set'
     # A hand-edited instruction target: re-emit only a strictly matched suffix (position, fixed recipe name, hash prefixes).
     edited = 'instruction user edit blocks rollback'
     if msg.startswith(edited):
@@ -359,6 +363,8 @@ def blocked_reason(exc):
           'invalid release path', 'sensitive/reserved release path', 'choose a dedicated toolkit directory',
           'root is not a directory', 'source and destination must not overlap', 'file in destination parent'),
          'UNSAFE_OR_INVALID_PATH: a path is non-canonical, a symlink, reserved, or source/destination overlap; fix the path, do not weaken the guard.'),
+        (('initial unpinned install requires a fresh root',),
+         'Initial unpinned install requires a fresh root.'),
         (('stale or wrong plan', 'plan changed before lock', 'plan never executes', 'stale rollback plan',
           'rollback state changed', 'plan id and exclusive writer window required'),
          'STALE_OR_MISSING_PLAN: recompute the plan and re-run with the fresh --plan-id and --exclusive-window.'),
@@ -413,6 +419,156 @@ def _sibling(name):
     return module
 
 
+
+HOST = 'host.json'
+
+# P1 rules: (a) launches, (b) interpreter-embedding writes, (c) other
+# writes/rendering, (d) pending guarded restores. Bootstrap rows belong here
+# when its entry point is introduced. Branch-specific guards live at effects.
+INTERPRETER_EFFECTS = {
+    'kit': {'plan': 'c preview prospective effects', 'install': 'c (fresh unpinned initial installation)',
+            'update': 'b capture registration; c otherwise',
+            'rollback': 'b capture registration; c payload; d pending',
+            'move': 'c unpinned only; d recovery', 'project': 'dispatch',
+            'vendor': 'dispatch', 'python': 'dispatch'},
+    'python': {'status': 'c', 'set': 'a,b reviewed approval exception'},
+    'projects': {'list': 'c', 'install': 'b worker plist; a worker start; c otherwise',
+                 'remove': 'c', 'group': 'c', 'move-root': 'c', 'migrate': 'c',
+                 'archive': 'b launchd configuration; c none',
+                 'dashboard': 'b reminder write or repair; c remove/config-only with unchanged hooks; d pending undo',
+                 'handoff': 'c', 'status': 'c', 'queue': 'c', 'dashboard-import': 'c'},
+    'vendors': {'add': 'c', 'update': 'c', 'assign': 'c', 'show': 'c'},
+    'connect-capture': {'plan': 'c preview prospective effects', 'apply': 'b', 'verify': 'c',
+                        'rollback-plan': 'c', 'rollback': 'b prior registration; d pending'},
+    'connect-handoff': {'plan': 'c preview prospective effects', 'apply': 'b', 'verify': 'c',
+                        'reconcile-plan': 'c', 'reconcile-apply': 'b',
+                        'rollback': 'b prior registration; d pending'},
+    'connect-skills': {'bootstrap invocation': 'a (caller validates before launch)'},
+    'worker_repair': {'prepare': 'b progress record of both identities; new selector must equal the pin',
+                      'finish': 'a,b', 'undo': 'a,b; d interrupted undo restores files, defers unapproved restarts'},
+}
+
+
+
+def read_pin(root):
+    path = safe_root(root) / STATE / HOST
+    raw = regular(path, mode=0o600)
+    if raw is None:
+        return None
+    if path.stat().st_uid != os.getuid():
+        raise ValueError('host.json must be owned by the current user')
+    def pairs(items):
+        result = dict(items)
+        if len(result) != len(items):
+            raise ValueError('duplicate host.json key')
+        return result
+    data = json.loads(raw, object_pairs_hook=pairs)
+    if not isinstance(data, dict) or set(data) != {'schema', 'python'} or type(data['schema']) is not int or data['schema'] != 1:
+        raise ValueError('invalid host.json schema')
+    pin = data['python']
+    if (not isinstance(pin, dict) or set(pin) != {'path', 'resolved', 'sha256', 'approved_at'}
+            or any(not isinstance(v, str) or not v for v in pin.values())
+            or any(not pin[key].startswith('/') or '\x00' in pin[key] for key in ('path', 'resolved'))
+            or not re.fullmatch('[a-f0-9]{64}', pin['sha256'])):
+        raise ValueError('invalid host.json interpreter pin')
+    return pin
+
+
+def interpreter_identity(path):
+    signature = _sibling('interpreter_trust').interpreter_signature(path)
+    return {key: signature[key] for key in ('path', 'resolved', 'sha256')}
+
+
+def approved_interpreter(root, explicit=None, *, default=None):
+    """Compare the pin in the caller before an embedding write or launch."""
+    pin = read_pin(root)
+    if pin is None:
+        return explicit if explicit is not None else default
+    if explicit is not None and os.fspath(explicit) != pin['path']:
+        raise ValueError('interpreter differs from host.json; use kit.py python set')
+    try:
+        observed = interpreter_identity(pin['path'])
+    except (ValueError, OSError) as exc:
+        raise ValueError('interpreter changed: ' + str(exc)) from exc
+    if observed != {key: pin[key] for key in observed}:
+        raise ValueError('interpreter changed; use kit.py python set')
+    return pin['path']
+
+
+def approved_prior(root, python, recorded):
+    """Before republishing a prior record, bind its recorded identity to the pin."""
+    path = approved_interpreter(root, python)
+    if read_pin(root) is not None:
+        trust = _sibling('interpreter_trust')
+        try:
+            current = trust.interpreter_signature(path)
+        except (ValueError, OSError) as exc:
+            raise ValueError('interpreter changed: ' + str(exc)) from exc
+        if not isinstance(recorded, dict) or not trust.signature_matches(recorded, current):
+            raise ValueError('interpreter changed: recorded prior identity differs from host.json')
+    return path
+
+
+def python_plan(root, path):
+    root = safe_root(root)
+    prior = read_pin(root)
+    identity = interpreter_identity(path)
+    data = {'root': str(root), 'before': prior, 'after': identity}
+    return {**data, 'plan_id': digest(encode(data)),
+            'status': 'NOOP' if prior and all(prior[key] == value for key, value in identity.items()) else 'PLANNED'}
+
+
+def python_set(root, path, expected):
+    import datetime
+    import subprocess
+    root = safe_root(root)
+    if python_plan(root, path)['plan_id'] != expected:
+        raise ValueError('stale interpreter plan')
+    with lock(root):
+        p = python_plan(root, path)
+        if p['plan_id'] != expected:
+            raise ValueError('interpreter plan changed before lock')
+        if p['status'] == 'NOOP':
+            return p
+        try:
+            subprocess.run([p['after']['resolved'], '-I', '-B', '-c',
+                            'import sys; sys.exit(0 if sys.version_info >= (3, 13) else 1)'],
+                           env={}, stdin=subprocess.DEVNULL, capture_output=True, timeout=5, check=True)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ValueError('interpreter version probe failed (Python 3.13+ required)') from exc
+        if python_plan(root, path)['plan_id'] != expected:
+            raise ValueError('interpreter changed during probe')
+        pin = {**p['after'], 'approved_at': datetime.datetime.now(datetime.timezone.utc).isoformat()}
+        atomic(root / STATE / HOST, encode({'schema': 1, 'python': pin}))
+        return {**p, 'status': 'APPLIED', 'after': pin}
+
+
+def python_main(argv):
+    parser = argparse.ArgumentParser(prog='kit.py python')
+    commands = parser.add_subparsers(dest='action', required=True)
+    for name in ('status', 'set'):
+        command = commands.add_parser(name)
+        command.add_argument('--root', type=Path, required=True)
+        if name == 'set':
+            command.add_argument('path')
+            command.add_argument('--plan-id')
+            command.add_argument('--exclusive-window', action='store_true')
+    args = parser.parse_args(argv)
+    try:
+        if args.action == 'status':
+            pin = read_pin(args.root)
+            approved_interpreter(args.root)
+            result = {'status': 'APPROVED' if pin else 'UNPINNED', 'python': pin}
+        elif args.plan_id or args.exclusive_window:
+            if not args.plan_id or not args.exclusive_window:
+                raise ValueError('plan id and exclusive writer window required')
+            result = python_set(args.root, args.path, args.plan_id)
+        else:
+            result = python_plan(args.root, args.path)
+        print(json.dumps(result, indent=2)); return 0
+    except (ValueError, OSError, TypeError, KeyError) as exc:
+        print(json.dumps({'status': 'BLOCKED', 'reason': blocked_reason(exc)})); return 1
+
 def main():
     if sys.argv[1:2]==['move']:
         return _sibling('kit_move').main(sys.argv[2:])
@@ -429,6 +585,8 @@ def main():
         ps=importlib.util.spec_from_file_location('_factory_projects',Path(__file__).absolute().parent/'projects.py')
         projects=importlib.util.module_from_spec(ps);ps.loader.exec_module(projects)
         return projects.main(sys.argv[2:])
+    if sys.argv[1:2]==['python']:
+        return python_main(sys.argv[2:])
     if sys.argv[1:2]==['vendor']:
         return _sibling('vendors').main(sys.argv[2:], sys.modules[__name__])
     ap=argparse.ArgumentParser(description=__doc__)
@@ -497,6 +655,13 @@ def main():
                 out=capture.rollback(sys.modules[__name__],a.root,a.transaction,a.plan_id,a.exclusive_window) if combined else rollback(a.root,a.transaction,a.plan_id)
         else:
             if not a.package:raise ValueError('package required')
+            # A first unpinned CLI install must start fresh. An installed empty
+            # before-record from guarded rollback is a managed retry. Bootstrap
+            # will use the child-owned admission contract for its run journal.
+            if (a.action == 'install' and not current(a.root)['files']
+                    and read_pin(a.root) is None and not (a.root / STATE / 'installed.json').exists()
+                    and a.root.exists() and any(a.root.iterdir())):
+                raise ValueError('initial unpinned install requires a fresh root')
             out=capture.plan(sys.modules[__name__],a.package,a.root,a.component,a.capture_spec,rebuild_path=a.capture_rebuild) if registered else plan(a.package,a.root,a.component)
             if a.execute:
                 if a.action=='plan':raise ValueError('plan never executes')

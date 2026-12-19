@@ -23,6 +23,9 @@ import urllib.request
 _trust_spec = importlib.util.spec_from_file_location('_archive_interpreter_trust', Path(__file__).absolute().parent / 'interpreter_trust.py')
 trust = importlib.util.module_from_spec(_trust_spec); _trust_spec.loader.exec_module(trust)
 
+_kit_spec = importlib.util.spec_from_file_location('_archive_kit', Path(__file__).absolute().parent / 'kit.py')
+kit_tools = importlib.util.module_from_spec(_kit_spec); _kit_spec.loader.exec_module(kit_tools)
+
 CAPTURE_PROVIDERS = ('claude-code', 'codex-hook-v2')
 
 CONFIG = 'archive.json'
@@ -70,9 +73,10 @@ def build_config(kit, args):
            'search_dir': args.search_dir, 'search_routes': args.search_routes,
            'worker': {'kind': worker}}
     if worker == 'launchd':
-        if not (args.agents_dir and args.log_dir and args.python):
+        python = kit_tools.approved_interpreter(kit, args.python)
+        if not (args.agents_dir and args.log_dir and python):
             raise Blocked('--worker launchd needs --agents-dir, --log-dir and --python')
-        cfg['worker'].update(agents_dir=args.agents_dir, log_dir=args.log_dir, python=args.python)
+        cfg['worker'].update(agents_dir=args.agents_dir, log_dir=args.log_dir, python=python)
     return check_config(kit, cfg)
 
 

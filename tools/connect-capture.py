@@ -7,6 +7,7 @@ server grants, consent, native trust or unrelated settings are changed here.
 import argparse
 import ast
 import base64
+from contextlib import nullcontext
 import importlib.util
 import json
 import os
@@ -41,6 +42,15 @@ dispatcher = local_module('_capture_dispatch', HERE.parent / DISPATCH)
 strict_json = dispatcher.strict_json
 canonical = dispatcher.canonical
 private_directory = dispatcher.private_dir
+
+
+def with_python(spec):
+    if not isinstance(spec, dict) or 'managed_root' not in spec:
+        raise ValueError('invalid capture registration specification')
+    if 'python' in spec and not isinstance(spec['python'], str):
+        raise ValueError('absolute interpreter required')
+    python = installer.approved_interpreter(spec['managed_root'], spec.get('python'))
+    return dict(spec, python=python) if python is not None else spec
 
 
 def validate_spec(spec, *, check_interpreter=True):
@@ -334,6 +344,7 @@ def publish_archive(archive, txid):
 
 
 def plan(spec, *, rebuild=False):
+    spec = with_python(spec)
     paths = validate_spec(spec); prior = current(paths)
     if rebuild:
         if not prior or spec == prior['spec'] or dict(prior['spec'], python=spec['python']) != spec:
@@ -446,10 +457,11 @@ def apply(spec, expected_plan, exclusive_window=False, *, rebuild=False):
     if not exclusive_window: raise ValueError('exclusive writer window required')
     p = plan(spec, rebuild=True) if rebuild else plan(spec)
     if p['plan_id'] != expected_plan: raise ValueError('stale registration plan')
+    spec = p['spec']
     paths = validate_spec(spec); kit_binding(paths['managed_root'], required=True)
     if p['status'] == 'NOOP': return {'status': 'NOOP', 'plan_id': expected_plan}
     paths['registration_root'].mkdir(mode=0o700, parents=True, exist_ok=True); private_directory(paths['registration_root'])
-    with installer.lock(paths['registration_root']):
+    with (installer.lock(paths['managed_root']) if os.path.lexists(paths['managed_root'] / installer.STATE / installer.HOST) else nullcontext()), installer.lock(paths['registration_root']):
         p = plan(spec, rebuild=True) if rebuild else plan(spec)
         if p['plan_id'] != expected_plan: raise ValueError('registration changed before lock')
         state = state_path(paths); txid = uuid.uuid4().hex; tx = prepare_transaction(p, txid)
@@ -470,6 +482,7 @@ def apply(spec, expected_plan, exclusive_window=False, *, rebuild=False):
 
 
 def verify(spec):
+    spec = with_python(spec)
     paths = validate_spec(spec); record = current(paths)
     if record is None or record['spec'] != spec: raise ValueError('registration missing')
     if not trust.signature_matches(record['python_signature'], python_signature(paths)): raise ValueError('interpreter changed')
@@ -499,9 +512,18 @@ def find_transaction(spec, plan_id):
     return txid
 
 
-def rollback_plan(spec, txid):
-    paths = validate_spec(spec, check_interpreter=False)
+def rollback_spec(spec, txid):
     if not isinstance(txid, str) or not re.fullmatch('[a-f0-9]{32}', txid): raise ValueError('invalid transaction')
+    if 'python' not in spec:
+        state = canonical(spec['registration_root']) / installer.STATE
+        tx = installer.read_tx(state / 'receipts' / (txid + '.json'))
+        spec = dict(spec, python=tx['plan']['spec']['python'])
+    return spec
+
+
+def rollback_plan(spec, txid, *, recovering=False):
+    spec = rollback_spec(spec, txid)
+    paths = validate_spec(spec, check_interpreter=False)
     state = state_path(paths); tx = installer.read_tx(state / 'receipts' / (txid + '.json'))
     if tx['id'] != txid or tx['plan']['spec'] != spec: raise ValueError('rollback scope mismatch')
     pending = installer.read_json(state / 'pending.json')['id'] if (state / 'pending.json').exists() else None
@@ -512,6 +534,10 @@ def rollback_plan(spec, txid):
     orphan = tx['status'] == 'PREPARED' and active == tx['plan']['prior']
     if pending not in (None, txid) or pending is None and not orphan and not (archive and terminal) and (active is None or active['id'] != txid):
         raise ValueError('not current/pending transaction')
+    restoring = recovering or pending == txid or orphan
+    if not restoring and not terminal and tx['plan']['prior']:
+        prior = tx['plan']['prior']
+        installer.approved_prior(paths['managed_root'], prior['spec']['python'], prior['python_signature'])
     archive_current = None
     current_signature = installer.signature(state / 'current.json')
     if archive:
@@ -533,9 +559,9 @@ def rollback_plan(spec, txid):
         allowed_records = (prior,) if terminal else (prior, expected_record)
         if active not in allowed_records or current_signature != (archive['after'] if active == prior else {'sha256': installer.digest(receipt_bytes(expected_record)), 'mode': 0o600}):
             raise ValueError('registration current changed')
-        if not trust.signature_matches(prior['python_signature'], trust.interpreter_signature(prior['spec']['python'])):
+        if not restoring and not trust.signature_matches(prior['python_signature'], trust.interpreter_signature(prior['spec']['python'])):
             raise ValueError('prior interpreter changed')
-    else:
+    elif not restoring:
         validate_spec(spec)  # Ordinary rollback retains the existing interpreter eligibility check.
     changed = {e['path'] for e in tx['plan']['changes']}
     for n, sig in tx['plan']['files'].items():
@@ -555,14 +581,15 @@ def rollback_plan(spec, txid):
     return {**data, 'status': 'NOOP' if terminal and pending is None else 'PLANNED', 'plan_id': installer.digest(installer.encode(data))}
 
 
-def rollback(spec, txid, expected_plan, exclusive_window=False):
+def rollback(spec, txid, expected_plan, exclusive_window=False, *, recovering=False):
     if not exclusive_window: raise ValueError('exclusive writer window required')
-    p = rollback_plan(spec, txid)
+    spec = rollback_spec(spec, txid)
+    p = rollback_plan(spec, txid, recovering=recovering)
     if p['plan_id'] != expected_plan: raise ValueError('stale rollback plan')
     if p['status'] == 'NOOP': return {'status': 'NOOP', 'transaction': txid}
     paths = validate_spec(spec, check_interpreter=False); state = state_path(paths)
-    with installer.lock(paths['registration_root']):
-        p = rollback_plan(spec, txid)
+    with (installer.lock(paths['managed_root']) if os.path.lexists(paths['managed_root'] / installer.STATE / installer.HOST) else nullcontext()), installer.lock(paths['registration_root']):
+        p = rollback_plan(spec, txid, recovering=recovering)
         if p['plan_id'] != expected_plan: raise ValueError('rollback changed before lock')
         tx = p['tx']; installer.atomic(state / 'pending.json', installer.encode({'id': txid}))
         if tx['plan'].get('archive'):

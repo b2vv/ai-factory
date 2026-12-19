@@ -21,17 +21,24 @@
 #   - The whole discovery directory symlink is never repointed.
 #
 # Usage:
-#   tools/connect-skills.sh [--adopt-identical] [--dry-run] [TARGET_DIR]
+#   tools/connect-skills.sh [--adopt-identical] [--dry-run] [--python PATH] [TARGET_DIR]
 #
 set -eu
 
 adopt_identical=0
 dry_run=0
 target=""
-for arg in "$@"; do
+python=python3
+while [ "$#" -gt 0 ]; do
+  arg=$1
+  shift
   case "$arg" in
     --adopt-identical) adopt_identical=1 ;;
     --dry-run) dry_run=1 ;;
+    --python)
+      [ "$#" -gt 0 ] || exit 2
+      case "$1" in /*) python=$1 ;; *) echo "absolute interpreter required" >&2; exit 2 ;; esac
+      shift ;;
     --*) echo "unknown option: $arg" >&2; exit 2 ;;
     *) target="$arg" ;;
   esac
@@ -46,7 +53,7 @@ resolve_directory() {
 }
 
 check_target_path() {
-  python3 -I -c '
+  "$python" -I -B -c '
 import sys
 import unicodedata
 
@@ -102,7 +109,7 @@ fi
 kit_root=$(CDPATH= cd -- "$script_dir/.." && pwd -P)
 owner="$HOME/.agents/.ai-factory-instructions/owner.json"
 if [ -f "$owner" ]; then
-  bound=$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("root","") if isinstance(d,dict) else "")' "$owner") \
+  bound=$("$python" -I -B -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("root","") if isinstance(d,dict) else "")' "$owner") \
     || { echo "unreadable home binding: $owner" >&2; exit 2; }
   if [ "$bound" != "$kit_root" ]; then
     echo "home already bound to another managed root: $bound" >&2; exit 3
@@ -116,7 +123,7 @@ connected=0; skipped_identical=0; conflicts=0; already=0
 # Validate complete path records before serializing them as lines for the shell.
 # A failure in any batch aborts the assignment before any links can be planned.
 skill_files=$(find "$src" \( -path "$src/synced" -o -name '.*' \) -prune \
-  -o -name SKILL.md -type f -exec python3 -I -c '
+  -o -name SKILL.md -type f -exec "$python" -I -B -c '
 import os
 import sys
 import unicodedata
@@ -197,7 +204,7 @@ connect_flat_alias() {
   fi
   if [ "$dry_run" = 0 ]; then
     # Create the link at this exact path, even if a directory appeared after the check.
-    python3 -I -c 'import os, sys; os.symlink(sys.argv[1], sys.argv[2])' "$rel_dir" "$alias_path"
+    "$python" -I -B -c 'import os, sys; os.symlink(sys.argv[1], sys.argv[2])' "$rel_dir" "$alias_path"
   fi
   planned_aliases="$planned_aliases$alias_name$newline"
   echo "ALIAS $alias_name -> $rel_dir"

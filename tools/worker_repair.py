@@ -240,7 +240,17 @@ def run(root, progress, undo=False, query=launchctl, wait_seconds=15):
         if phase == 'undone' or (phase == 'reverse' and not undo):
             raise P.Blocked('worker repair is undoing or already undone')
         side = 'before' if undo else 'after'
-        check_identity(record, side)
+
+        def approve():
+            check_identity(record, side)
+            k.approved_interpreter(root, record['interpreters'][side]['path'])
+
+        # A fresh run starts only with an approved interpreter. An interrupted
+        # undo restores files first; only its restarts wait for approval.
+        recovering = undo and phase != 'done'
+        if not recovering:
+            approve()
+        deferred = []
         config = record['config']
         path = root / k.STATE / A.CONFIG
         current = file_side(path, config)
@@ -310,7 +320,13 @@ def run(root, progress, undo=False, query=launchctl, wait_seconds=15):
                     file_state, live = check_job(job, query)
                     if file_state != side or live is not None:
                         raise P.Blocked('worker plist or service changed before bootstrap')
-                    check_identity(record, side)
+                    try:
+                        approve()
+                    except ValueError:
+                        if not recovering:
+                            raise
+                        deferred.append(job)  # Stays stopped; never launch an unapproved interpreter.
+                        continue
                     if query('bootstrap', A.domain(), job['path']).returncode:
                         raise P.Blocked('worker bootstrap failed')
                     check_job(job, query, terminal=side)
@@ -323,6 +339,9 @@ def run(root, progress, undo=False, query=launchctl, wait_seconds=15):
             save()
         if file_side(path, config) != side:
             raise P.Blocked('archive configuration verification failed')
+        if deferred:
+            raise P.Blocked(f'worker files and configuration restored; {len(deferred)} worker restart(s) '
+                            'need the old interpreter approved (kit.py python set), then rerun undo')
         for job in jobs:
             check_job(job, query, terminal=side)
         record['phase'] = 'undone' if undo else 'done'

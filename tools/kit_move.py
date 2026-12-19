@@ -160,11 +160,23 @@ class Plan:
         self.put(path, swap_text(raw.decode('utf-8'), str(self.old), str(self.new)).encode('utf-8'))
 
 
+def pinned_state(root):
+    return [name for name in ('host.json', 'model-routing.json', 'bootstrap-run.json')
+            if os.path.lexists(root / k.STATE / name)]
+
+
+def ensure_movable(root):
+    names = pinned_state(root)
+    if names:
+        raise Blocked('kit move unavailable with host state: ' + ', '.join(names))
+
+
 def preconditions(p, package):
     old, new = p.old, p.new
     if old == new or old in new.parents or new in old.parents:
         p.blockers.append('the kits must be two separate directories, neither inside the other')
     for root in (old, new):
+        if pinned_state(root): p.blockers.append(f'{root} holds host state: ' + ', '.join(pinned_state(root)))
         for name in BUSY + (MARKER,):
             if (root / k.STATE / name).exists():
                 p.blockers.append(f'{root} has an unfinished operation ({name})')
@@ -471,6 +483,7 @@ def apply(old, new, package, handoff_registration=None, home=None):
     op = uuid.uuid4().hex
     with ExitStack() as stack:
         locks(stack, p)
+        ensure_movable(p.old); ensure_movable(p.new)
         entries = record_entries(p)
         current = p.new / k.STATE / 'instruction-current.json'
         if p.instruction_spec:
@@ -523,6 +536,7 @@ def rollback(root):
     old = Path(rec['from'])
     with ExitStack() as stack:
         stack.enter_context(k.lock(root)); stack.enter_context(k.lock(old))
+        ensure_movable(root); ensure_movable(old)
         drift = [e.get('path') or e.get('link') for e in rec['entries'] if not at_after(e)]
         if drift: return {'status': 'BLOCKED', 'reason': 'changed since the move, not overwritten: ' + ', '.join(drift)}
         unknown = restore_entries(rec['entries'])
