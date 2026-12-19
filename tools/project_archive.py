@@ -7,6 +7,7 @@ search-only), writes their credential files 0600, adds a search route alias, a s
 and a launchd worker. Secrets are generated in memory, sent only to the loopback archive and
 written only to the 0600 credential files; nothing here prints them.
 """
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,9 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+
+_trust_spec = importlib.util.spec_from_file_location('_archive_interpreter_trust', Path(__file__).absolute().parent / 'interpreter_trust.py')
+trust = importlib.util.module_from_spec(_trust_spec); _trust_spec.loader.exec_module(trust)
 
 CAPTURE_PROVIDERS = ('claude-code', 'codex-hook-v2')
 
@@ -95,8 +99,8 @@ def check_config(kit, cfg):
         if set(w) != {'kind', 'agents_dir', 'log_dir', 'python'}: raise Blocked('invalid worker configuration')
         if not canonical(w['agents_dir'], 'agents dir').is_dir(): raise Blocked('agents dir is missing')
         private_dir(canonical(w['log_dir'], 'log dir'), 'log dir')
-        py = Path(w['python'])
-        if not py.is_absolute() or not os.access(py, os.X_OK): raise Blocked('--python must be an absolute executable')
+        try: trust.trusted_interpreter(w['python'])
+        except trust.InterpreterTrustError as exc: raise Blocked(str(exc)) from exc
     elif set(w) != {'kind'}:
         raise Blocked('invalid worker configuration')
     return cfg

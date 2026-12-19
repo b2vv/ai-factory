@@ -4,8 +4,11 @@ The server is built from runtime/storage/cmd/factory and runs without databases 
 loopback port with a synthetic operator token; launchctl is a recording fake. Skipped without Go.
 """
 import importlib.util
+from contextlib import redirect_stdout
+import io
 import json
 import os
+import plistlib
 from pathlib import Path
 import shutil
 import subprocess
@@ -13,6 +16,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -55,12 +59,35 @@ def factory_binary():
     return BUILD['path']
 
 
+@unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+class ArchiveInterpreterTests(unittest.TestCase):
+    def test_trusted_symlink_preserves_plist_argument(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            dirs = [root/name for name in ('capture','search','agents','logs')]
+            for directory in dirs: directory.mkdir(mode=0o700)
+            token = root/'operator.json'; token.write_text('{}'); token.chmod(0o600)
+            link = root/'python-link'; link.symlink_to(Path(sys.executable).resolve()); os.lchmod(link,0o755)
+            cfg = {'schema':1,'endpoint':A.ENDPOINT,'operator_secret_file':str(token),
+                   'capture_dir':str(dirs[0]),'search_dir':str(dirs[1]),
+                   'search_routes':str(root/A.SEARCH_CLIENT.replace('archive_search.py','search-routes.json')),
+                   'worker':{'kind':'launchd','agents_dir':str(dirs[2]),'log_dir':str(dirs[3]),'python':str(link)}}
+            self.assertEqual(cfg,A.check_config(root,cfg))
+            route = {'source_instance':'fixture','credential_file':str(token),'queue_dir':str(dirs[0])}
+            raw = A.plist_bytes(cfg,root,'fixture',route,{'worker':'fixture-worker'},'fixture')
+            self.assertEqual(str(link),plistlib.loads(raw)['ProgramArguments'][0])
+            os.lchmod(link,0o777)
+            with self.assertRaisesRegex(A.Blocked,'world-writable'): A.check_config(root,cfg)
+
+
 @unittest.skipUnless(GO, 'Go toolchain is not available')
 class Archive(T.Base):
     capture = True
 
     def setUp(self):
         super().setUp()
+        if sys.platform != 'darwin':
+            acl = patch.object(A.trust, '_acl_present', return_value=False); acl.start(); self.addCleanup(acl.stop)
         self.base = self.cf.base
         self.ops = self.private_dir('ops')
         self.token = self.ops / 'operator.json'
@@ -108,7 +135,7 @@ class Archive(T.Base):
         argv = ['archive', '--endpoint', self.endpoint, '--operator-secret-file', str(self.token),
                 '--capture-dir', str(self.capture_dir), '--search-dir', str(self.search_dir),
                 '--search-routes', str(self.routes), '--worker', 'launchd', '--agents-dir', str(self.agents),
-                '--log-dir', str(self.logs), '--python', sys.executable, *extra]
+                '--log-dir', str(self.logs), '--python', str(Path(sys.executable).resolve()), *extra]
         return self.ok(*argv, '--apply')
 
     # --- server-side observations -----------------------------------------------------------
@@ -374,6 +401,948 @@ class Consent(unittest.TestCase):
     def test_provider_name_matches_the_server(self):
         go = (Path(__file__).resolve().parents[2] / 'runtime/storage/internal/capture/codex_event.go').read_text()
         self.assertIn('CodexSnapshotProvider = "codex-hook-v2"', go)
+
+
+
+
+class WorkerBatch(T.Base):
+    """The batch uses only a synthetic launchctl, including live invocation evidence."""
+    capture = False
+
+    def setUp(self):
+        super().setUp()
+        self.W = load('worker_batch_fixture', ROOT / 'tools/worker_repair.py')
+        self.W.P = P
+        self.W.k = k
+        self.W.A = A
+        if sys.platform != 'darwin':
+            acl = patch.object(A.trust, '_acl_present', return_value=False)
+            acl.start()
+            self.addCleanup(acl.stop)
+        base = self.cf.private
+        dirs = {name: base / name for name in ('capture', 'search', 'agents', 'logs')}
+        for directory in dirs.values():
+            directory.mkdir(mode=0o700)
+        token = base / 'operator.json'
+        k.atomic(token, b'{}')
+        self.cfg = {'schema': 1, 'endpoint': A.ENDPOINT, 'operator_secret_file': str(token),
+                    'capture_dir': str(dirs['capture']), 'search_dir': str(dirs['search']),
+                    'search_routes': str(self.kit / A.SEARCH_CLIENT.replace('archive_search.py', 'search-routes.json')),
+                    'worker': {'kind': 'launchd', 'agents_dir': str(dirs['agents']), 'log_dir': str(dirs['logs']),
+                               'python': str(Path(sys.executable).resolve())}}
+        self.config = self.kit / k.STATE / A.CONFIG
+        k.atomic(self.config, k.encode(self.cfg))
+        self.new = base / 'python-link'
+        self.new.symlink_to(Path(sys.executable).resolve())
+        if hasattr(os, 'lchmod'):
+            os.lchmod(self.new, 0o755)
+        else:
+            self.skipTest('requires controllable symlink permissions')
+        self.progress = base / 'worker-progress.json'
+        doc = P.empty()
+        self.jobs, self.loaded, self.disabled, self.calls = {}, {}, set(), []
+        for i in range(3):
+            name = 'fixture-' + str(i)
+            ident = '11111111-1111-4111-8111-11111111111' + str(i)
+            root = git_init(self.cf.base / name)
+            files, label = A.plan_files(self.cfg, self.kit, ident, name, True)
+            rec = A.new_record(ident, name, files, label, True)
+            route = {'source_instance': name, 'credential_file': files['capture_credential'],
+                     'queue_dir': str(base / (name + '-queue')), 'status_file': str(base / (name + '-status'))}
+            doc['projects'].append({'id': ident, 'name': name, 'root': str(root), 'group': None,
+                                    'capabilities': {'capture': {'enabled': True, 'channel': 'global'}}, 'archive': rec})
+            doc['routes'][ident] = route
+            path = Path(files['plist'])
+            k.atomic(path, A.plist_bytes(self.cfg, self.kit, ident, route, rec, name))
+            self.jobs[label] = path
+            self.loaded[label] = plistlib.loads(path.read_bytes())
+        k.atomic(self.list_path, P.encode(doc))
+        self.labels = sorted(self.jobs)
+        self.before = self.snapshot(self.config, *self.jobs.values())
+
+    def query(self, *args):
+        self.calls.append(args)
+        action = args[0]
+        label = args[-1].split('/')[-1]
+        def result(code=0, stdout='', stderr=''):
+            return subprocess.CompletedProcess(args, code, stdout, stderr)
+        if action == 'print-disabled':
+            return result(stdout='disabled services = {\n' + ''.join(f' "{l}" => disabled\n' for l in self.disabled) + '}\n')
+        if action == 'print':
+            if label not in self.loaded:
+                return result(113, stderr=f'Could not find service "{label}" in domain for user gui: fixture')
+            render = self.loaded[label]
+            argv = render['ProgramArguments']
+            return result(stdout=f'{args[1]} = {{\n path = {self.jobs[label]}\n program = {argv[0]}\n arguments = {{\n'
+                          + '\n'.join('  ' + arg for arg in argv) + '\n }\n environment = {\n'
+                          + '\n'.join(f'  {key} => {value}' for key, value in render['EnvironmentVariables'].items())
+                          + '\n }\n}\n')
+        if action == 'bootout':
+            del self.loaded[label]
+        elif action == 'bootstrap':
+            path = Path(args[-1])
+            self.loaded[path.stem] = plistlib.loads(path.read_bytes())
+        else:
+            self.fail('unexpected launchctl action')
+        return result()
+
+    def prepare(self):
+        return self.W.prepare(self.kit, self.progress, str(self.new), self.query)
+
+    def finish(self, undo=False):
+        return self.W.run(self.kit, self.progress, undo, self.query)
+
+    def assert_unchanged(self):
+        self.assertEqual(self.before, self.snapshot(self.config, *self.jobs.values()))
+        self.assertFalse(any(call[0] in ('bootout', 'bootstrap') for call in self.calls))
+
+    def test_worker_progress_is_private_and_excludes_unrelated_environment(self):
+        for render in self.loaded.values():
+            render['EnvironmentVariables']['UNRELATED'] = 'fixture-environment-sentinel'
+        self.prepare()
+        self.finish()
+        self.assertEqual(0o600, self.progress.stat().st_mode & 0o777)
+        self.assertNotIn(b'fixture-environment-sentinel', self.progress.read_bytes())
+
+    def test_worker_pending_operations_block_every_action(self):
+        for marker in (*P.BUSY, P.MARKER, 'move-interrupted.json'):
+            with self.subTest(marker=marker):
+                path = self.kit / k.STATE / marker
+                k.atomic(path, b'{}')
+                with self.assertRaises(ValueError):
+                    self.prepare()
+                self.assertFalse(self.progress.exists())
+                path.unlink()
+                self.prepare()
+                k.atomic(path, b'{}')
+                before = self.progress.read_bytes()
+                for undo in (False, True):
+                    with self.assertRaises(ValueError):
+                        self.finish(undo=undo)
+                    self.assertEqual(before, self.progress.read_bytes())
+                    self.assert_unchanged()
+                path.unlink()
+                self.progress.unlink()
+
+    def test_worker_valid_pending_group_blocks_every_action(self):
+        marker = self.kit / k.STATE / P.MARKER
+        operations = set()
+        for action, repair in (('prepare', self.prepare), ('finish', self.finish),
+                               ('undo', lambda: self.finish(undo=True))):
+            original_list = self.list_path.read_bytes()
+            with patch.object(P, 'FAULT', ('before-clear', T.Killed())):
+                with self.assertRaises(T.Killed):
+                    self.ok('group', '--project', str(self.cf.base / 'fixture-0'),
+                            '--group', 'pending', '--apply')
+            pending = P.private_json(marker)['op']
+            self.assertNotIn(pending, operations)
+            operations.add(pending)
+            receipt = self.kit / k.STATE / P.BACKUPS / pending / 'op.json'
+            self.assertEqual('group', P.private_json(receipt)['command'])
+            self.assertNotEqual(original_list, self.list_path.read_bytes())
+            before = self.cf.snapshot()
+            loaded, disabled = plistlib.dumps(self.loaded), self.disabled.copy()
+            self.calls.clear()
+            with self.assertRaisesRegex(ValueError, 'unfinished project operation', msg=action):
+                repair()
+            self.assertEqual(before, self.cf.snapshot())
+            self.assertEqual({'op': pending}, P.private_json(marker))
+            self.assertEqual(loaded, plistlib.dumps(self.loaded))
+            self.assertEqual(disabled, self.disabled)
+            self.assertEqual([], self.calls)
+
+            # Recover the ordinary group before advancing the fixture phase.
+            with k.lock(self.kit):
+                self.assertEqual(pending, P.restore(self.kit))
+            self.assertEqual(original_list, self.list_path.read_bytes())
+            repair()
+
+    def test_worker_cli_requires_active_count_and_exclusive_window(self):
+        def fake_run(command, **kwargs):
+            self.assertEqual(A.LAUNCHCTL, command[0])
+            return self.query(*command[1:])
+
+        def cli(action, *flags, expected):
+            output = io.StringIO()
+            with patch.object(self.W.subprocess, 'run', side_effect=fake_run), redirect_stdout(output):
+                code = self.W.main([action, '--root', str(self.kit), '--progress', str(self.progress), *flags])
+            result = json.loads(output.getvalue())
+            self.assertEqual(1 if expected == 'BLOCKED' else 0, code, result)
+            self.assertEqual(expected, result['status'], result)
+
+        def blocked(action, *flags, queries=()):
+            before = self.cf.snapshot()
+            loaded, disabled = plistlib.dumps(self.loaded), self.disabled.copy()
+            self.calls.clear()
+            cli(action, *flags, expected='BLOCKED')
+            self.assertEqual(before, self.cf.snapshot())
+            self.assertEqual(loaded, plistlib.dumps(self.loaded))
+            self.assertEqual(disabled, self.disabled)
+            self.assertEqual(list(queries), self.calls)
+
+        original_loaded = plistlib.dumps(self.loaded)
+        missing = self.labels[-1]
+        unloaded = self.loaded.pop(missing)
+        self.assertEqual(2, len(self.loaded))
+        flags = ('--python', str(self.new), '--require-active', '3')
+        queries = [query for label in self.labels for query in
+                   (('print-disabled', A.domain()), ('print', A.domain() + '/' + label))]
+        blocked('prepare', *flags, queries=queries)
+        self.assertFalse(self.progress.exists())
+
+        self.loaded[missing] = unloaded
+        cli('prepare', *flags, expected='PREPARED')
+        self.assertEqual('prepared', P.private_json(self.progress)['phase'])
+        blocked('finish')
+        cli('finish', '--exclusive-window', expected='APPLIED')
+        self.assertEqual('done', P.private_json(self.progress)['phase'])
+        self.assertEqual(str(self.new), P.private_json(self.config)['worker']['python'])
+        for label in self.labels:
+            self.assertEqual(str(self.new), self.loaded[label]['ProgramArguments'][0])
+            self.assertEqual(self.loaded[label], plistlib.loads(self.jobs[label].read_bytes()))
+        blocked('undo')
+        cli('undo', '--exclusive-window', expected='APPLIED')
+        self.assertEqual('undone', P.private_json(self.progress)['phase'])
+        self.assertEqual(self.before, self.snapshot(self.config, *self.jobs.values()))
+        self.assertEqual(original_loaded, plistlib.dumps(self.loaded))
+        self.assertFalse(self.disabled)
+
+    def test_worker_literal_invocation_before_stop(self):
+        label = self.labels[0]
+        argv = self.loaded[label]['ProgramArguments']
+        env = self.loaded[label]['EnvironmentVariables']
+        argv.append('')
+        with self.assertRaises(ValueError):
+            self.prepare()
+        argv.pop()
+        env['AF_CAPTURE_QUEUE_DIR'] += ' '
+        with self.assertRaises(ValueError):
+            self.prepare()
+        env['AF_CAPTURE_QUEUE_DIR'] = env['AF_CAPTURE_QUEUE_DIR'].rstrip(' ')
+        self.prepare()
+        argv[-1] += ' '
+        with self.assertRaises(ValueError):
+            self.finish()
+        self.assert_unchanged()
+
+    def check_worker_print_mismatch(self, fault, reason):
+        label = self.labels[-1]
+        target = A.domain() + '/' + label
+        argv = self.loaded[label]['ProgramArguments']
+        env = self.loaded[label]['EnvironmentVariables']
+        def query(*args):
+            out = self.query(*args)
+            if args == ('print', target):
+                if fault == 'label':
+                    out.stdout = out.stdout.replace(target + ' = {', target + '-different = {', 1)
+                elif fault == 'program':
+                    out.stdout = out.stdout.replace(f'program = {argv[0]}\n', 'program = /different/python\n', 1)
+                elif fault == 'argv0':
+                    out.stdout = out.stdout.replace(f'  {argv[0]}\n', '  /different/python\n', 1)
+                elif fault == 'new-invocation':
+                    out.stdout = out.stdout.replace(f'program = {argv[0]}\n', f'program = {self.new}\n', 1)
+                    out.stdout = out.stdout.replace(f'  {argv[0]}\n', f'  {self.new}\n', 1)
+                else:
+                    out.stdout = out.stdout.replace(f'  {fault} => {env[fault]}\n',
+                                                      f'  {fault} => {env[fault]}-edited\n', 1)
+            return out
+        before = self.cf.snapshot()
+        loaded = {key: plistlib.dumps(value) for key, value in self.loaded.items()}
+        with patch.object(k, 'atomic', wraps=k.atomic) as atomic, \
+                patch.object(k, 'guarded_write', wraps=k.guarded_write) as write:
+            with self.assertRaisesRegex(ValueError, reason):
+                self.W.prepare(self.kit, self.progress, str(self.new), query)
+            atomic.assert_not_called()
+            write.assert_not_called()
+        self.assertFalse(self.progress.exists())
+        self.assert_unchanged()
+        self.assertEqual(before, self.cf.snapshot())
+        self.assertEqual(loaded, {key: plistlib.dumps(value) for key, value in self.loaded.items()})
+        self.assertEqual([('print', A.domain() + '/' + key) for key in self.labels],
+                         [call for call in self.calls if call[0] == 'print'])
+
+    def test_worker_rejects_label_alone(self):
+        self.check_worker_print_mismatch('label', 'worker label does not match')
+
+    def test_worker_rejects_program_alone(self):
+        self.check_worker_print_mismatch('program', 'worker invocation differs')
+
+    def test_worker_rejects_argv0_alone(self):
+        self.check_worker_print_mismatch('argv0', 'worker invocation differs')
+
+    def test_worker_rejects_source_route_alone(self):
+        self.check_worker_print_mismatch('AF_CAPTURE_SOURCE', 'worker route differs')
+
+    def test_worker_rejects_credential_route_alone(self):
+        self.check_worker_print_mismatch('AF_CAPTURE_AGENT_CREDENTIAL_FILE', 'worker route differs')
+
+    def test_worker_rejects_endpoint_route_alone(self):
+        self.check_worker_print_mismatch('AF_CAPTURE_ENDPOINT', 'worker route differs')
+
+    def test_worker_rejects_new_invocation_over_old_plist(self):
+        self.check_worker_print_mismatch('new-invocation', 'live worker differs from old render')
+
+    def test_worker_pre_stop_rechecks(self):
+        self.prepare()
+        label = self.labels[0]
+        path = self.jobs[label]
+        for fault in ('argv', 'source', 'enabled'):
+            with self.subTest(fault=fault):
+                def query(*args):
+                    changed = path.read_bytes() != self.before[str(path)]
+                    out = self.query(*args)
+                    if changed and args[0] == 'print' and args[1].endswith('/' + label):
+                        if fault == 'argv':
+                            out.stdout = out.stdout.replace('arguments = {\n', 'arguments = {\n  unexpected\n')
+                        elif fault == 'source':
+                            out.stdout = out.stdout.replace(f'path = {path}', 'path = /different.plist')
+                    if changed and fault == 'enabled' and args[0] == 'print-disabled':
+                        out.stdout = f'disabled services = {{\n "{label}" => disabled\n}}\n'
+                    return out
+                with self.assertRaises(ValueError):
+                    self.W.run(self.kit, self.progress, query=query)
+                self.assertFalse(any(c[0] in ('bootout', 'bootstrap') for c in self.calls))
+                k.atomic(path, self.before[str(path)])
+
+    def test_worker_rechecks_stop_need_after_saving_intent(self):
+        self.prepare()
+        label = self.labels[0]
+        path = self.jobs[label]
+        def query(*args):
+            if args[0] == 'print' and args[1].endswith('/' + label):
+                job = P.private_json(self.progress)['jobs'][0]
+                if job['stopping']:
+                    self.loaded[label] = plistlib.loads(path.read_bytes())
+            return self.query(*args)
+        self.W.run(self.kit, self.progress, query=query)
+        self.assertNotIn(('bootout', A.domain() + '/' + label), self.calls)
+        self.assertTrue(all(v['ProgramArguments'][0] == str(self.new) for v in self.loaded.values()))
+
+    def test_worker_bootstrap_requires_confirmed_absence(self):
+        self.prepare()
+        label = self.labels[0]
+        path = self.jobs[label]
+        def query(*args):
+            if args[0] == 'print' and args[1].endswith('/' + label):
+                job = P.private_json(self.progress)['jobs'][0]
+                if job['stopping'] and job['live_state'] is None:
+                    self.loaded[label] = plistlib.loads(path.read_bytes())
+            return self.query(*args)
+        with self.assertRaisesRegex(ValueError, 'changed before bootstrap'):
+            self.W.run(self.kit, self.progress, query=query)
+        self.assertFalse(any(c[0] == 'bootstrap' for c in self.calls))
+
+    def delayed_stop(self, undo, interrupted=False):
+        self.prepare()
+        label = self.labels[0]
+        pending = False
+
+        def query(*args):
+            nonlocal pending
+            if args[0] == 'bootout' and args[1].endswith('/' + label):
+                self.calls.append(args)
+                pending = True
+                if interrupted:
+                    raise T.Killed()
+                return subprocess.CompletedProcess(args, 0, '', '')
+            return self.query(*args)
+
+        with self.assertRaises(T.Killed if interrupted else ValueError):
+            self.W.run(self.kit, self.progress, query=query, wait_seconds=0)
+        self.assertTrue(pending)
+        self.assertIn(label, self.loaded)
+        self.assertTrue(P.private_json(self.progress)['jobs'][0]['stopping'])
+        # The asynchronous stop completes only after resume begins.
+        prints = 0
+        def resume(*args):
+            nonlocal prints
+            if args[0] == 'print' and args[1].endswith('/' + label):
+                prints += 1
+                if prints == 4:
+                    self.loaded.pop(label)
+            return self.query(*args)
+        self.W.run(self.kit, self.progress, undo=undo, query=resume, wait_seconds=0)
+        self.assertEqual(set(self.labels), set(self.loaded))
+        wanted = self.cfg['worker']['python'] if undo else str(self.new)
+        self.assertTrue(all(job['ProgramArguments'][0] == wanted for job in self.loaded.values()))
+        self.assertFalse(any(job['stopping'] for job in P.private_json(self.progress)['jobs']))
+
+    def test_worker_delayed_stop_resumes_forward(self):
+        self.delayed_stop(False)
+
+    def test_worker_delayed_stop_resumes_undo(self):
+        self.delayed_stop(True)
+
+    def test_worker_interrupted_stop_resumes_forward(self):
+        self.delayed_stop(False, interrupted=True)
+
+    def test_worker_interrupted_stop_resumes_undo(self):
+        self.delayed_stop(True, interrupted=True)
+
+    def wrong_bootstrap_file(self, undo):
+        self.prepare()
+        if undo:
+            self.finish()
+        label = self.labels[0]
+        path = self.jobs[label]
+        opposite = path.read_bytes()
+        self.calls.clear()
+        def query(*args):
+            result = self.query(*args)
+            if args[0] == 'bootout':
+                k.atomic(path, opposite)
+            return result
+        with self.assertRaises(ValueError):
+            self.W.run(self.kit, self.progress, undo=undo, query=query)
+        self.assertFalse(any(c[0] == 'bootstrap' for c in self.calls))
+        self.assertEqual(opposite, path.read_bytes())
+
+    def test_worker_forward_bootstrap_requires_desired_file(self):
+        self.wrong_bootstrap_file(False)
+
+    def test_worker_undo_bootstrap_requires_desired_file(self):
+        self.wrong_bootstrap_file(True)
+
+    def test_worker_bootstrap_rechecks_interpreter(self):
+        self.prepare()
+        def query(*args):
+            result = self.query(*args)
+            if args[0] == 'bootout':
+                self.new.unlink()
+            return result
+        with self.assertRaises(ValueError):
+            self.W.run(self.kit, self.progress, query=query)
+        self.assertFalse(any(c[0] == 'bootstrap' for c in self.calls))
+
+    def test_worker_undo_refuses_changed_old_interpreter(self):
+        self.prepare()
+        self.finish()
+        self.calls.clear()
+        paths = (self.config, self.progress, *self.jobs.values())
+        before = self.snapshot(*paths)
+        signature = A.trust.interpreter_signature
+
+        def changed(path):
+            identity = signature(path)
+            if path == self.cfg['worker']['python']:
+                identity['sha256'] = 'changed'
+            return identity
+
+        with patch.object(A.trust, 'interpreter_signature', changed):
+            with self.assertRaisesRegex(ValueError, 'interpreter identity changed'):
+                self.finish(undo=True)
+        self.assertEqual(before, self.snapshot(*paths))
+        self.assertEqual([], self.calls)
+
+    def test_worker_undo_bootstrap_rechecks_old_interpreter(self):
+        self.prepare()
+        self.finish()
+        self.calls.clear()
+        label = self.labels[0]
+        paths = (self.config, *self.jobs.values())
+        before = self.snapshot(*paths)
+        signature = A.trust.interpreter_signature
+        drifted = False
+
+        def query(*args):
+            nonlocal drifted
+            result = self.query(*args)
+            if args[0] == 'print' and args[1].endswith('/' + label):
+                job = P.private_json(self.progress)['jobs'][0]
+                if job['stopping'] and job['live_state'] is None:
+                    drifted = True
+            return result
+
+        def changed(path):
+            identity = signature(path)
+            if drifted and path == self.cfg['worker']['python']:
+                identity['sha256'] = 'changed'
+            return identity
+
+        with patch.object(A.trust, 'interpreter_signature', changed):
+            with self.assertRaisesRegex(ValueError, 'interpreter identity changed'):
+                self.W.run(self.kit, self.progress, undo=True, query=query)
+        self.assertTrue(drifted)
+        self.assertEqual([('bootout', A.domain() + '/' + label)],
+                         [c for c in self.calls if c[0] in ('bootout', 'bootstrap')])
+        self.assertEqual({**before, str(self.jobs[label]): self.before[str(self.jobs[label])]}, self.snapshot(*paths))
+        self.assertNotIn(label, self.loaded)
+
+    def test_worker_reload_rejects_literal_route_and_empty_argument(self):
+        self.prepare()
+        label = self.labels[0]
+        def query(*args):
+            result = self.query(*args)
+            if args[0] == 'bootstrap':
+                self.loaded[label]['EnvironmentVariables']['AF_CAPTURE_QUEUE_DIR'] += ' '
+            return result
+        with self.assertRaises(ValueError):
+            self.W.run(self.kit, self.progress, query=query)
+        self.loaded[label]['EnvironmentVariables']['AF_CAPTURE_QUEUE_DIR'] = self.loaded[label]['EnvironmentVariables']['AF_CAPTURE_QUEUE_DIR'].rstrip(' ')
+        self.loaded[label]['ProgramArguments'].append('')
+        with self.assertRaises(ValueError):
+            self.finish()
+        self.assertTrue(P.private_json(self.progress)['jobs'][0]['stopping'])
+
+    def test_worker_reload_rejects_argv0_alone(self):
+        self.prepare()
+        label = self.labels[-1]
+        target = A.domain() + '/' + label
+        bootstrapped = False
+
+        def query(*args):
+            nonlocal bootstrapped
+            result = self.query(*args)
+            if args[0] == 'bootstrap' and Path(args[-1]).stem == label:
+                bootstrapped = True
+            if bootstrapped and args == ('print', target):
+                result.stdout = result.stdout.replace(f'  {self.new}\n', '  /different/python\n', 1)
+            return result
+
+        with self.assertRaisesRegex(ValueError, 'worker invocation differs'):
+            self.W.run(self.kit, self.progress, query=query)
+        self.assertTrue(bootstrapped)
+        self.assertEqual('forward', P.private_json(self.progress)['phase'])
+        self.assertTrue(P.private_json(self.progress)['jobs'][-1]['stopping'])
+
+    def test_worker_config_changed_after_preflight(self):
+        self.prepare()
+        self.config.write_bytes(self.config.read_bytes() + b' ')
+        before = self.snapshot(self.config, *self.jobs.values())
+        with self.assertRaisesRegex(ValueError, 'foreign edit'):
+            self.finish()
+        self.assertEqual(before, self.snapshot(self.config, *self.jobs.values()))
+
+    def test_worker_fresh_config_rejects_exact_destination_during_last_print(self):
+        record = self.prepare()
+        desired = record['config']['after']['raw'].encode()
+        before = self.snapshot(self.progress, *self.jobs.values())
+        self.calls.clear()
+
+        def query(*args):
+            result = self.query(*args)
+            if args == ('print', A.domain() + '/' + self.labels[-1]):
+                self.assertEqual('prepared', P.private_json(self.progress)['phase'])
+                self.config.write_bytes(desired)
+            return result
+
+        with patch.object(k, 'guarded_write', wraps=k.guarded_write) as write:
+            with self.assertRaisesRegex(ValueError, 'changed after preflight'):
+                self.W.run(self.kit, self.progress, query=query)
+            write.assert_not_called()
+        self.assertEqual(desired, self.config.read_bytes())
+        self.assertEqual(before, self.snapshot(self.progress, *self.jobs.values()))
+        self.assertFalse(any(call[0] in ('bootout', 'bootstrap') for call in self.calls))
+
+    def check_worker_fresh_plist_rejects_exact_destination(self, undo):
+        record = self.prepare()
+        if undo:
+            self.finish()
+        label = self.labels[0]
+        path = self.jobs[label]
+        side = 'before' if undo else 'after'
+        desired = record['jobs'][0][side]['raw'].encode()
+        phase = 'reverse' if undo else 'forward'
+        before = self.snapshot(*[self.jobs[key] for key in self.labels[1:]])
+        self.calls.clear()
+
+        def query(*args):
+            result = self.query(*args)
+            if args == ('print', A.domain() + '/' + label) and P.private_json(self.progress)['phase'] == phase:
+                path.write_bytes(desired)
+            return result
+
+        with self.assertRaisesRegex(ValueError, 'changed after preflight'):
+            self.W.run(self.kit, self.progress, undo=undo, query=query)
+        self.assertEqual(desired, path.read_bytes())
+        self.assertEqual(before, self.snapshot(*[self.jobs[key] for key in self.labels[1:]]))
+        self.assertFalse(any(call[0] in ('bootout', 'bootstrap') for call in self.calls))
+
+    def test_worker_fresh_forward_plist_rejects_exact_destination(self):
+        self.check_worker_fresh_plist_rejects_exact_destination(undo=False)
+
+    def test_worker_fresh_undo_plist_rejects_exact_destination(self):
+        self.check_worker_fresh_plist_rejects_exact_destination(undo=True)
+
+    def test_worker_fresh_undo_config_rejects_exact_destination(self):
+        record = self.prepare()
+        self.finish()
+        desired = record['config']['before']['raw'].encode()
+
+        def query(*args):
+            result = self.query(*args)
+            if args[0] == 'bootstrap' and Path(args[-1]).stem == self.labels[-1]:
+                self.config.write_bytes(desired)
+            return result
+
+        with self.assertRaisesRegex(ValueError, 'changed after preflight'):
+            self.W.run(self.kit, self.progress, undo=True, query=query)
+        self.assertEqual(desired, self.config.read_bytes())
+        self.assertEqual('reverse', P.private_json(self.progress)['phase'])
+
+    def test_worker_oversized_progress_refused_before_publication(self):
+        raw = self.config.read_bytes()
+        self.config.write_bytes(raw + b' ' * (k.MAX - len(raw)))
+        before = self.cf.snapshot()
+        with patch.object(k, 'guarded_write', wraps=k.guarded_write) as write:
+            with self.assertRaisesRegex(ValueError, 'oversized worker progress record'):
+                self.prepare()
+            write.assert_not_called()
+        self.assertFalse(self.progress.exists())
+        self.assertEqual(before, self.cf.snapshot())
+        self.assertFalse(any(call[0] in ('bootout', 'bootstrap') for call in self.calls))
+
+    def assert_final_bootstrap_refuses_drift(self, edit, reason, undo=False):
+        self.prepare()
+        if undo:
+            self.finish()
+        self.calls.clear()
+        bootstrapped = []
+
+        def query(*args):
+            result = self.query(*args)
+            if args[0] == 'bootstrap':
+                bootstrapped.append(Path(args[-1]).stem)
+                if bootstrapped[-1] == self.labels[-1]:
+                    edit()
+            return result
+
+        with self.assertRaisesRegex(ValueError, reason):
+            self.W.run(self.kit, self.progress, undo=undo, query=query)
+        self.assertEqual(self.labels, bootstrapped)
+        self.assertEqual('reverse' if undo else 'forward', P.private_json(self.progress)['phase'])
+
+    def test_worker_final_bootstrap_refuses_config_drift(self):
+        edited = []
+
+        def edit():
+            edited.append(self.config.read_bytes() + b' ')
+            self.config.write_bytes(edited[0])
+
+        self.assert_final_bootstrap_refuses_drift(edit, 'foreign edit')
+        self.assertEqual(edited[0], self.config.read_bytes())
+
+    def test_worker_final_bootstrap_refuses_first_plist_drift(self):
+        path = self.jobs[self.labels[0]]
+        edited = []
+
+        def edit():
+            edited.append(path.read_bytes() + b' ')
+            path.write_bytes(edited[0])
+
+        self.assert_final_bootstrap_refuses_drift(edit, 'foreign edit')
+        self.assertEqual(edited[0], path.read_bytes())
+
+    def test_worker_final_bootstrap_refuses_first_job_disappearance(self):
+        label = self.labels[0]
+
+        def edit():
+            del self.loaded[label]
+
+        self.assert_final_bootstrap_refuses_drift(edit, 'disappeared without a recorded stop')
+        self.assertNotIn(label, self.loaded)
+
+    def test_worker_undo_final_bootstrap_refuses_first_job_route_drift(self):
+        label = self.labels[0]
+        route = 'AF_CAPTURE_QUEUE_DIR'
+        edited = []
+
+        def edit():
+            env = self.loaded[label]['EnvironmentVariables']
+            edited.append(env[route] + '-edited')
+            env[route] = edited[0]
+
+        self.assert_final_bootstrap_refuses_drift(edit, 'route differs', undo=True)
+        self.assertEqual(edited[0], self.loaded[label]['EnvironmentVariables'][route])
+
+    def test_worker_refuses_corrupt_destination_config_mode(self):
+        self.prepare()
+        intact = self.progress.read_bytes()
+        record = P.private_json(self.progress)
+        record['config']['after']['signature']['mode'] = 0o644
+        k.atomic(self.progress, k.encode(record))
+        before = self.cf.snapshot()
+        self.calls.clear()
+        with patch.object(k, 'atomic', wraps=k.atomic) as atomic, \
+                patch.object(k, 'guarded_write', wraps=k.guarded_write) as write:
+            with self.assertRaisesRegex(ValueError, 'corrupt repair record'):
+                self.finish()
+            atomic.assert_not_called()
+            write.assert_not_called()
+        self.assertEqual(before, self.cf.snapshot())
+        self.assert_unchanged()
+        k.atomic(self.progress, intact)
+        self.finish()
+        self.assertEqual('done', P.private_json(self.progress)['phase'])
+        self.assertEqual(0o600, k.signature(self.config)['mode'])
+        self.assertTrue(all(render['ProgramArguments'][0] == str(self.new)
+                            for render in self.loaded.values()))
+        self.finish(undo=True)
+        self.assertEqual(self.before, self.snapshot(self.config, *self.jobs.values()))
+
+    def test_worker_finish_refuses_contended_kit_lock(self):
+        self.prepare()
+        paths = (self.progress, self.config, *self.jobs.values())
+        before = {path: k.signature(path) for path in paths}
+        self.calls.clear()
+        with k.lock(self.kit):
+            with self.assertRaises(BlockingIOError):
+                self.finish()
+        self.assertEqual(before, {path: k.signature(path) for path in paths})
+        self.assertEqual([], self.calls)
+        self.assert_unchanged()
+
+    def test_worker_config_publication_preserves_late_edit(self):
+        self.prepare()
+        config = P.private_json(self.progress)['config']
+        before = {path: k.signature(path) for path in self.jobs.values()}
+        late = self.config.read_bytes() + b' '
+        real_write = k.guarded_write
+
+        def edit_before_write(path, expected, desired, data):
+            self.assertEqual(self.config, path)
+            self.assertEqual(config['before']['signature'], expected)
+            self.assertEqual(config['after']['signature'], desired)
+            self.assertEqual(config['after']['raw'].encode(), data)
+            self.config.write_bytes(late)
+            return real_write(path, expected, desired, data)
+
+        self.calls.clear()
+        with patch.object(k, 'guarded_write', side_effect=edit_before_write) as write:
+            with self.assertRaisesRegex(ValueError, 'concurrent edit'):
+                self.finish()
+            write.assert_called_once()
+        self.assertEqual(late, self.config.read_bytes())
+        self.assertEqual(before, {path: k.signature(path) for path in self.jobs.values()})
+        self.assertFalse(any(call[0] in ('bootout', 'bootstrap') for call in self.calls))
+
+    def test_worker_registered_queue_changed_after_preflight(self):
+        self.prepare()
+        doc = P.load(self.kit)
+        ident = doc['projects'][-1]['id']
+        doc['routes'][ident]['queue_dir'] = str(self.cf.private / 'different-queue')
+        k.atomic(self.list_path, P.encode(doc))
+        self.calls.clear()
+        before = self.snapshot(self.list_path, self.progress)
+        with self.assertRaisesRegex(ValueError, 'worker set or routes changed'):
+            self.finish()
+        self.assertEqual(before, self.snapshot(self.list_path, self.progress))
+        self.assert_unchanged()
+        self.assertEqual([], self.calls)
+
+    def test_worker_mismatched_plist_blocks_before_any_change(self):
+        path = self.jobs[self.labels[-1]]
+        path.write_bytes(path.read_bytes() + b' ')
+        self.before = self.snapshot(self.config, *self.jobs.values())
+        with self.assertRaises(ValueError):
+            self.prepare()
+        self.assertFalse(self.progress.exists())
+        self.assert_unchanged()
+
+    def test_worker_foreign_owner_on_last_plist_blocks_preflight(self):
+        path = self.jobs[self.labels[-1]]
+        real_stat = Path.stat
+
+        def foreign_owner(item, *args, **kwargs):
+            metadata = real_stat(item, *args, **kwargs)
+            if item == path:
+                fields = list(metadata)
+                fields[4] = os.getuid() + 1  # st_uid
+                return os.stat_result(fields)
+            return metadata
+
+        before = self.cf.snapshot()
+        with patch.object(Path, 'stat', foreign_owner), \
+                patch.object(k, 'atomic', wraps=k.atomic) as atomic, \
+                patch.object(k, 'guarded_write', wraps=k.guarded_write) as write:
+            with self.assertRaisesRegex(ValueError, 'repair file missing or not owned'):
+                self.prepare()
+            atomic.assert_not_called()
+            write.assert_not_called()
+        self.assertFalse(self.progress.exists())
+        self.assertEqual(before, self.cf.snapshot())
+        self.assert_unchanged()
+
+    def test_worker_query_failure_not_absence(self):
+        def query(*args):
+            if args[0] == 'print':
+                return subprocess.CompletedProcess(args, 1, '', 'query failed')
+            return self.query(*args)
+        with self.assertRaisesRegex(ValueError, 'query failed'):
+            self.W.prepare(self.kit, self.progress, str(self.new), query)
+        self.assert_unchanged()
+
+    def test_worker_config_publication_cut_then_unrelated_apply_and_undo(self):
+        self.prepare()
+        def crash(name):
+            raise T.Killed()
+        with patch.object(self.W, 'FAULT', crash):
+            with self.assertRaises(T.Killed):
+                self.finish()
+        new = self.config.read_bytes()
+        self.assertNotEqual(self.before[str(self.config)], new)
+        self.assertFalse((self.kit / k.STATE / P.MARKER).exists())
+        # An unrelated project operation uses ordinary marker recovery.
+        self.ok('group', '--project', str(self.cf.base / 'fixture-0'), '--group', 'example', '--apply')
+        self.assertEqual(new, self.config.read_bytes())
+        self.finish()
+        self.assertEqual(new, self.config.read_bytes())
+        for live in self.loaded.values():
+            self.assertEqual(str(self.new), live['ProgramArguments'][0])
+        self.finish(undo=True)
+        self.assertEqual(self.before, self.snapshot(self.config, *self.jobs.values()))
+
+    def test_worker_disabled_and_absent_get_file_only(self):
+        self.disabled.add(self.labels[0])
+        del self.loaded[self.labels[1]]
+        self.prepare()
+        self.finish()
+        self.assertNotIn(self.labels[1], self.loaded)
+        self.assertEqual(self.cfg['worker']['python'], self.loaded[self.labels[0]]['ProgramArguments'][0])
+        for label in self.labels[:2]:
+            self.assertEqual(str(self.new), plistlib.loads(self.jobs[label].read_bytes())['ProgramArguments'][0])
+        self.assertEqual(2, len([c for c in self.calls if c[0] in ('bootout', 'bootstrap')]))
+        self.finish(undo=True)
+        self.assertEqual(self.before, self.snapshot(self.config, *self.jobs.values()))
+
+    def test_worker_require_active_refuses_disabled_member(self):
+        self.disabled.add(self.labels[-1])
+        with self.assertRaisesRegex(ValueError, 'active worker set differs'):
+            self.W.prepare(self.kit, self.progress, str(self.new), self.query, require_active=3)
+        self.assertFalse(self.progress.exists())
+        self.assert_unchanged()
+
+    def test_worker_require_active_refuses_two_recorded_enabled_workers(self):
+        doc = P.load(self.kit)
+        removed = doc['projects'].pop()
+        del doc['routes'][removed['id']]
+        del self.loaded[removed['archive']['worker']]
+        k.atomic(self.list_path, P.encode(doc))
+        self.assertEqual(2, len(self.loaded))
+        self.assertFalse(self.disabled)
+        before = self.cf.snapshot()
+        loaded = plistlib.dumps(self.loaded)
+        with patch.object(k, 'atomic', wraps=k.atomic) as atomic, \
+                patch.object(k, 'guarded_write', wraps=k.guarded_write) as write:
+            with self.assertRaisesRegex(ValueError, 'active worker set differs'):
+                self.W.prepare(self.kit, self.progress, str(self.new), self.query, require_active=3)
+            atomic.assert_not_called()
+            write.assert_not_called()
+        self.assertFalse(self.progress.exists())
+        self.assertEqual(before, self.cf.snapshot())
+        self.assertEqual(loaded, plistlib.dumps(self.loaded))
+        self.assertFalse(self.disabled)
+        self.assert_unchanged()
+
+    def test_worker_failed_enabled_query_with_valid_stdout(self):
+        def query(*args):
+            result = self.query(*args)
+            if args[0] == 'print-disabled' and sum(c[0] == 'print-disabled' for c in self.calls) == 3:
+                return subprocess.CompletedProcess(args, 1, result.stdout, 'query failed')
+            return result
+
+        before = self.cf.snapshot()
+        loaded = plistlib.dumps(self.loaded)
+        with patch.object(k, 'atomic', wraps=k.atomic) as atomic, \
+                patch.object(k, 'guarded_write', wraps=k.guarded_write) as write:
+            with self.assertRaisesRegex(ValueError, 'cannot determine worker enabled state'):
+                self.W.prepare(self.kit, self.progress, str(self.new), query, require_active=3)
+            atomic.assert_not_called()
+            write.assert_not_called()
+        self.assertEqual(3, sum(c[0] == 'print-disabled' for c in self.calls))
+        self.assertFalse(self.progress.exists())
+        self.assertEqual(before, self.cf.snapshot())
+        self.assertEqual(loaded, plistlib.dumps(self.loaded))
+        self.assertFalse(self.disabled)
+        self.assert_unchanged()
+
+    def test_worker_route_identity_mismatch_blocks_before_change(self):
+        self.loaded[self.labels[-1]]['EnvironmentVariables']['AF_CAPTURE_PROJECT'] = 'foreign'
+        with self.assertRaisesRegex(ValueError, 'route differs'):
+            self.prepare()
+        self.assert_unchanged()
+
+    def test_worker_stopped_job_resumes_or_restores(self):
+        self.prepare()
+        def query(*args):
+            result = self.query(*args)
+            if args[0] == 'bootout':
+                raise T.Killed()
+            return result
+        with self.assertRaises(T.Killed):
+            self.W.run(self.kit, self.progress, query=query)
+        self.assertNotIn(self.labels[0], self.loaded)
+        self.finish(undo=True)
+        self.assertEqual(self.before, self.snapshot(self.config, *self.jobs.values()))
+        self.assertEqual(set(self.labels), set(self.loaded))
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_full_capture_dashboard_worker_reverse_sequence(self):
+        doc = P.load(self.kit)
+        self.cf.spec['projects'] = P.mapping_rows(doc)
+        self.cf.save_spec()
+        self.mapping.parent.mkdir(mode=0o700)
+        k.atomic(self.mapping, P.mapping_bytes(doc))
+        self.assertEqual('APPLIED', self.cf.apply()['status'])
+        shutil.copy(ROOT / 'tools/dashboard_reminder.py', self.kit / P.REMINDER)
+        (self.cf.home / '.codex').mkdir()
+        cfg = {'schema': 1, 'source': 'fixture', 'projects': 'fixture', 'feed': 'fixture', 'go': '/example/go'}
+        args = ('dashboard', '--source', 'fixture', '--projects', 'fixture', '--feed', 'fixture')
+        with patch.object(P.DB, 'build_config', return_value=cfg), patch.object(P.DB, 'validate_projects', return_value={}):
+            self.ok(*args, '--apply')
+            settings = self.cf.home / '.claude/settings.json'
+            original = settings.read_bytes()
+            link = self.new
+            self.cf.spec['python'] = str(link)
+            self.cf.save_spec()
+            capture = self.cf.rebuild_apply(self.cf.rebuild_plan())
+            self.assertEqual('APPLIED', capture['status'], capture)
+            rebuilt = settings.read_bytes()
+            dashboard = self.ok(*args, '--python', str(link), '--apply')
+            self.assertEqual('APPLIED', dashboard['status'])
+            self.prepare()
+            self.finish()
+            self.finish(undo=True)
+            self.assertEqual(self.before, self.snapshot(self.config, *self.jobs.values()))
+            self.ok('dashboard', '--python-undo', dashboard['op'], '--apply')
+            self.assertEqual(rebuilt, settings.read_bytes())
+            self.assertEqual('ROLLED_BACK', self.cf.rollback(capture['transaction'])['status'])
+            self.assertEqual(original, settings.read_bytes())
+
+    def test_worker_undo_refuses_foreign_edit(self):
+        self.prepare()
+        self.finish()
+        path = self.jobs[self.labels[-1]]
+        path.write_bytes(path.read_bytes() + b' ')
+        before = self.snapshot(self.config, *self.jobs.values())
+        with self.assertRaisesRegex(ValueError, 'foreign edit'):
+            self.finish(undo=True)
+        self.assertEqual(before, self.snapshot(self.config, *self.jobs.values()))
+
+    def assert_done_undo_refuses_original(self, path, reason):
+        self.prepare()
+        self.finish()
+        original = self.before[str(path)]
+        self.assertNotEqual(original, path.read_bytes())
+        path.write_bytes(original)
+        paths = (self.progress, self.config, *self.jobs.values())
+        before = {item: k.signature(item) for item in paths}
+        self.calls.clear()
+        with patch.object(k, 'atomic', wraps=k.atomic) as atomic, \
+                patch.object(k, 'guarded_write', wraps=k.guarded_write) as write:
+            with self.assertRaisesRegex(ValueError, reason):
+                self.finish(undo=True)
+            atomic.assert_not_called()
+            write.assert_not_called()
+        self.assertEqual(before, {item: k.signature(item) for item in paths})
+        self.assertFalse(any(call[0] in ('bootout', 'bootstrap') for call in self.calls))
+
+    def test_worker_completed_undo_refuses_original_last_plist(self):
+        self.assert_done_undo_refuses_original(self.jobs[self.labels[-1]], 'required state')
+
+    def test_worker_completed_undo_refuses_original_config(self):
+        self.assert_done_undo_refuses_original(self.config, 'configuration changed after preflight')
+
 
 if __name__ == '__main__':
     unittest.main()

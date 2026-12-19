@@ -63,18 +63,53 @@ def connector(k, package, components, expected_release=None):
 
 def material(cp):
     # Connector guarantees these fields completely describe target before/after writes.
-    return {key: cp.get(key) for key in ('spec', 'python_signature', 'files', 'changes', 'prior', 'command')}
+    return {key: cp.get(key) for key in ('spec', 'python_signature', 'files', 'changes', 'prior', 'command', 'permissions', 'operation', 'archive')}
 
 
-def plan(k, package, root, components=(), spec_path=None):
+def check_instruction_receipts(k, root):
+    state = root/k.STATE
+    directory = k.absolute(state/'instruction-updates')
+    if directory.exists():
+        s = directory.stat()
+        if not stat.S_ISDIR(s.st_mode) or s.st_uid != os.getuid() or stat.S_IMODE(s.st_mode) & 0o077:
+            raise ValueError('instruction state directory must be private and owned')
+    pending = private_json(k, state/'instruction-update-pending.json')
+    context = getattr(k, '_instruction_context', None)
+    for path in directory.glob('*.json'):
+        private_json(k, path)
+        tx = k.read_tx(path)
+        if tx['status'] in ('APPLIED', 'ROLLED_BACK'):
+            continue
+        # Only the in-process outer rebuild currently delegating this child is allowed.
+        if (tx['status'] == 'DELEGATING' and tx['root'] == str(root) and tx['id'] == path.stem
+                and context == (str(root), path.stem) and pending == {'id': path.stem}
+                and tx['plan']['base'].get('capture', {}).get('operation') == 'rebuild'):
+            continue
+        raise ValueError('unfinished instruction update receipt: explicit rollback required')
+
+
+def plan(k, package, root, components=(), spec_path=None, *, rebuild_path=None):
     root = k.safe_root(root)
+    if rebuild_path is not None and spec_path is not None: raise ValueError('capture rebuild is exclusive of capture spec')
     if (root/k.STATE/PENDING).exists():
         raise ValueError('unfinished capture update: explicit rollback required')
     kp = k.plan(Path(package), root, components)
     c = connector(k, package, kp['components'])
     regpath = root/k.STATE/REG
     old = private_json(k, regpath)
-    if spec_path is not None:
+    if rebuild_path is not None:
+        check_instruction_receipts(k, root)
+        if not old or old.get('schema') != 1 or old.get('spec_sha256') != k.digest(k.encode(old['spec'])):
+            raise ValueError('capture rebuild requires intact registered specification')
+        if (root/k.STATE/'project-op-pending.json').exists(): raise ValueError('pending project operation')
+        if any(k.read_tx(path)['status'] not in ('APPLIED', 'ROLLED_BACK')
+               for path in (root/k.STATE/RECEIPTS).glob('*.json')):
+            raise ValueError('unfinished capture update receipt')
+        spec = private_json(k, k.absolute(rebuild_path))
+        if spec is None: raise ValueError('missing capture rebuild specification')
+        if dict(old['spec'], python=spec['python']) != spec or old['spec'] == spec:
+            raise ValueError('rebuild requires only an interpreter spelling change')
+    elif spec_path is not None:
         spec = private_json(k, k.absolute(spec_path))
         if spec is None: raise ValueError('missing capture specification')
     elif old:
@@ -91,7 +126,9 @@ def plan(k, package, root, components=(), spec_path=None):
     if owner is not None and owner != {'schema': 1, 'root': str(root)}:
         bound = owner.get('root') if isinstance(owner, dict) else None
         raise ValueError('home already bound to another managed root' + (f': {bound}' if isinstance(bound, str) else ''))
-    cp = c.plan(spec)
+    cp = c.plan(spec, rebuild=True) if rebuild_path is not None else c.plan(spec)
+    if rebuild_path is not None and cp['prior']['spec'] != old['spec']:
+        raise ValueError('capture registration and current record disagree')
     new = {'schema': 1, 'spec': spec, 'spec_sha256': k.digest(k.encode(spec))}
     desired = k.encode(new)
     regbefore = k.signature(regpath)
@@ -103,7 +140,8 @@ def plan(k, package, root, components=(), spec_path=None):
     noop = kp['status'] == 'NOOP' and cp['status'] == 'NOOP' and regbefore == regafter
     return {**kp, 'plan_id': ident, 'status': 'NOOP' if noop else 'PLANNED',
             'capture': {'spec_sha256': new['spec_sha256'], 'changes': [{key: e.get(key) for key in ('path','before','after')} for e in cp['changes']],
-                        'registration_changed': regbefore != regafter},
+                        'registration_changed': regbefore != regafter,
+                        **({'operation': 'rebuild'} if rebuild_path is not None else {})},
             '_capture': {'binding': binding, 'kit': kp, 'connector': cp, 'registration': new}}
 
 
@@ -136,15 +174,15 @@ def integration_lock(k, root):
         os.close(fd)
 
 
-def apply(k, package, root, components, spec_path, expected, exclusive):
+def apply(k, package, root, components, spec_path, expected, exclusive, *, rebuild_path=None):
     k.instruction_barrier(root)
     if not exclusive: raise ValueError('exclusive writer window required')
-    pre = plan(k, package, root, components, spec_path)
+    pre = plan(k, package, root, components, spec_path, rebuild_path=rebuild_path)
     if pre['plan_id'] != expected: raise ValueError('stale combined capture plan')
     if pre['status'] == 'NOOP': return {'status': 'NOOP', 'plan_id': expected}
     root = Path(root)
     with integration_lock(k, root):
-        p = plan(k, package, root, components, spec_path)
+        p = plan(k, package, root, components, spec_path, rebuild_path=rebuild_path)
         if p['plan_id'] != expected: raise ValueError('combined capture plan changed')
         b = p['_capture']['binding']; txid = uuid.uuid4().hex
         receipt = root/k.STATE/RECEIPTS/(txid+'.json')
@@ -158,12 +196,15 @@ def apply(k, package, root, components, spec_path, expected, exclusive):
             tx['kit_result'] = k.apply(package, root, components, b['kit_plan_id'])
             tx['status'] = 'KIT_APPLIED'; write_receipt(k, receipt, tx)
             c = connector(k, package, p['components'], p['release_sha256'])
-            cp = c.plan(b['spec'])
+            if k.signature(root/k.STATE/REG) != b['registration_before']:
+                raise ValueError('capture registration changed after kit update')
+            cp = c.plan(b['spec'], rebuild=True) if rebuild_path is not None else c.plan(b['spec'])
             if material(cp) != b['host_changes']:
                 raise ValueError('capture host plan changed after kit update')
             # Store the exact new connector plan before its first mutation.
             tx['capture_plan'] = cp; tx['status'] = 'CAPTURE_APPLYING'; write_receipt(k, receipt, tx)
-            tx['capture_result'] = c.apply(b['spec'], cp['plan_id'], exclusive_window=True)
+            tx['capture_result'] = c.apply(b['spec'], cp['plan_id'], exclusive_window=True,
+                                           **({'rebuild': True} if rebuild_path is not None else {}))
             tx['status'] = 'CAPTURE_APPLIED'; write_receipt(k, receipt, tx)
             k.guarded_write(root/k.STATE/REG, b['registration_before'], b['registration_after'],
                             k.encode(p['_capture']['registration']))
@@ -199,6 +240,18 @@ def _kit_transaction(k, tx):
     raise ValueError('uncertain kit transaction; manual receipt reconciliation required')
 
 
+def check_host_preimage(k, spec, host):
+    archive = host.get('archive')
+    if archive:
+        current = Path(spec['registration_root'])/k.STATE/'current.json'
+        if k.signature(current) != archive['after'] or k.signature(Path(archive['path'])) not in (archive['before'], archive['after']):
+            raise ValueError('registration archive or current record changed')
+    before = {e['path']: e['before'] for e in host['changes']}
+    for name, sig in host['files'].items():
+        if k.signature(Path(name)) != before.get(name, sig):
+            raise ValueError('capture rollback target changed')
+
+
 def rollback_plan(k, root, txid):
     root = k.safe_root(root); tx = k.read_tx(root/k.STATE/RECEIPTS/(txid+'.json'))
     if tx['root'] != str(root) or tx['id'] != txid: raise ValueError('capture receipt mismatch')
@@ -206,10 +259,16 @@ def rollback_plan(k, root, txid):
     p = tx['plan']; b = p['_capture']['binding']
     c = connector(k, p['package'], p['components'], p['release_sha256'])
     cr = tx.get('capture_result') or {}
+    rebuild = b['host_changes'].get('operation') == 'rebuild'
+    if rebuild and (root/k.STATE/PENDING).exists() and k.read_json(root/k.STATE/PENDING) != {'id': txid}:
+        raise ValueError('different pending capture update')
     ctx = cr.get('transaction')
     if not ctx and tx.get('capture_plan'):
         ctx = c.find_transaction(b['spec'], tx['capture_plan']['plan_id'])
     cp = c.rollback_plan(b['spec'], ctx) if ctx else None
+    if rebuild and not ctx:
+        # No matching child receipt: the only acceptable local state is the exact preimage.
+        check_host_preimage(k, b['spec'], b['host_changes'])
     kt = _kit_transaction(k, tx)
     kp = k.rollback_plan(root, kt) if kt else None
     now = k.signature(root/k.STATE/REG)
@@ -236,11 +295,7 @@ def rollback(k, root, txid, expected, exclusive):
                 b = tx['plan']['_capture']['binding']
                 if k.signature(Path(root)/k.STATE/REG) != b['registration_before'] or k.current(Path(root)) != tx['plan']['_capture']['kit']['before']:
                     raise ValueError('rollback completion state changed')
-                cp = tx['plan']['_capture']['connector']
-                before = {e['path']: e['before'] for e in cp['changes']}
-                for name, sig in cp['files'].items():
-                    if k.signature(Path(name)) != before.get(name, sig):
-                        raise ValueError('rollback completion target changed')
+                check_host_preimage(k, b['spec'], tx['plan']['_capture']['connector'])
                 pending.unlink()
         return pre
     if pre['plan_id'] != expected: raise ValueError('stale capture rollback plan')
@@ -254,7 +309,9 @@ def rollback(k, root, txid, expected, exclusive):
         if p['capture_transaction']:
             c.rollback(b['spec'], p['capture_transaction'], p['capture_rollback'].get('plan_id'), exclusive_window=True)
         # Restore prior registration only after local hooks have been restored by connector.
-        now = k.signature(root/k.STATE/REG)
+        now = p['registration_current']
+        if k.signature(root/k.STATE/REG) != now:
+            raise ValueError('capture registration changed after rollback plan')
         if now != b['registration_before']:
             raw = tx['registration_before_bytes']
             k.guarded_write(root/k.STATE/REG, now, b['registration_before'], base64.b64decode(raw) if raw is not None else None)

@@ -4771,7 +4771,7 @@
     {
       "path": "tests/connect-capture/test_connect_capture.py",
       "component": "core",
-      "sha256": "b0b1894f6e6548a679d4fb591b4843921a4883fd99aa0e03ca9e5a51677c0c84"
+      "sha256": "384924881008fe1aa24b96ba705845cbccc0f7b240f1b459cf5fdcf98d5d29c9"
     },
     {
       "path": "tests/connect-handoff/test_connect_handoff.py",
@@ -4811,7 +4811,7 @@
     {
       "path": "tests/install/test_capture_update.py",
       "component": "core",
-      "sha256": "7bb4f6746fc230d78581b2dc4b6032a67fa24257c1113a9f4c8d59aa6489421b"
+      "sha256": "1ef6b2e9585897f141ec07574bb806b87798f9e61bc92c7787a5029bae2d94b5"
     },
     {
       "path": "tests/install/test_components.py",
@@ -4821,7 +4821,7 @@
     {
       "path": "tests/install/test_instruction_update.py",
       "component": "core",
-      "sha256": "1fb5ae211525b9f59aa2fb3bea59e3711609cb53d0cdea4e4e340e887bd1c473"
+      "sha256": "02e09c14e779512ecb71acf314b27cfd055692bac2f8635cde2e8acb73e25315"
     },
     {
       "path": "tests/install/test_kit.py",
@@ -4885,7 +4885,7 @@
     },
     {
       "path": "tests/projects/test_dashboard_reminder.py",
-      "sha256": "10241797b3cd75b6efc4abd494c1061b548d19b8941a59b22a096477d60b3eda",
+      "sha256": "d696294cc7f9b907bb177b999e9362e3794116a42641829ee43ef8bf4622992a",
       "component": "core"
     },
     {
@@ -4895,7 +4895,7 @@
     },
     {
       "path": "tests/projects/test_project_archive.py",
-      "sha256": "2faf177f4f6bea8030205d920b518d79681a9a9c80745db4c08c1d45bd8c22fc",
+      "sha256": "be3399b26a351f52123ce307e17813dcc96c4da0f10eedb817bd2c8eedb530af",
       "component": "core"
     },
     {
@@ -5101,12 +5101,12 @@
     {
       "path": "tools/capture_update.py",
       "component": "core",
-      "sha256": "d98f29978377c6fddabb0d5b28309785793868a43d02d95db86352b62dd81f1a"
+      "sha256": "548bead2694330f437ab33fd46b2dd9da38c546e84068cfd51c4b08f72554fef"
     },
     {
       "path": "tools/connect-capture.py",
       "component": "core",
-      "sha256": "36731cd1b5e0eee8faf24fafd760eb5cf8933422ba8e8848851168766906c96b"
+      "sha256": "aeb5de2d187818f4897947dafe1b52e98f9147698e91713c45cff31e2cfc8c2a"
     },
     {
       "path": "tools/connect-handoff.py",
@@ -5141,11 +5141,11 @@
     {
       "path": "tools/instruction_update.py",
       "component": "core",
-      "sha256": "e378b1cad8ee76d8b1ab6c32acb46197714a1b246b3af85d3f8f12e3df065e05"
+      "sha256": "071a67d02268b57e881f9611b3919d9d34e957209d966eec01cee5cc6b6c3ee1"
     },
     {
       "path": "tools/kit.py",
-      "sha256": "57497b8d1c1ba3c9df8da4b2b9751a25ea24ce42ca10bcdc3584ffa030f89636",
+      "sha256": "548403e2c8eb620af783ce7e34d909f8b180df01a07ce852a70449bfa560d4d7",
       "component": "core"
     },
     {
@@ -5160,7 +5160,7 @@
     },
     {
       "path": "tools/project_archive.py",
-      "sha256": "00c0527ff5ca9aba455ebe84a1668f7f80fcab4d396b6cabfe3b204b06606bb3",
+      "sha256": "af10f43ca8a3f8ed1824c3f0e58560bfdb37f510f8bb3419a341491139cc5220",
       "component": "core"
     },
     {
@@ -5170,7 +5170,7 @@
     },
     {
       "path": "tools/projects.py",
-      "sha256": "6b63c23efd5a3a9c5bf853398656100270d37e7e5023387875b99e7794f0a0e7",
+      "sha256": "fa537b4c1dc10aad0ebcbaecc22e2b1ed486c85ccdfc18ac656b4a3a6a682750",
       "component": "core"
     },
     {
@@ -5191,6 +5191,11 @@
     {
       "path": "tools/verify_release.py",
       "sha256": "359f75bc2e9f08e9b8113a5fb9f4421c42ed6b20788bd3df0e647aa1bc16222d",
+      "component": "core"
+    },
+    {
+      "path": "tools/worker_repair.py",
+      "sha256": "e26264ebdd186229cf5fac7e71bfd675a9b07441fc6e282aad0fc69318eefcbb",
       "component": "core"
     },
     {

@@ -26,6 +26,7 @@ def local_module(name, path):
 
 
 HERE = Path(__file__).resolve().parent
+trust = local_module('_capture_interpreter_trust', HERE / 'interpreter_trust.py')
 installer = local_module('_capture_kit', HERE / 'kit.py')
 old = sys.modules.get('kit'); sys.modules['kit'] = installer
 try:
@@ -42,15 +43,17 @@ canonical = dispatcher.canonical
 private_directory = dispatcher.private_dir
 
 
-def validate_spec(spec):
+def validate_spec(spec, *, check_interpreter=True):
     required = {'schema', 'home', 'managed_root', 'registration_root', 'mapping_path', 'python', 'projects'}
     if not isinstance(spec, dict) or set(spec) - required - {'retire'} or not required <= set(spec) or type(spec['schema']) is not int or spec['schema'] != 1:
         raise ValueError('invalid capture registration specification')
-    paths = {k: canonical(spec[k]) for k in required - {'schema', 'projects'}}
+    paths = {k: canonical(spec[k]) for k in required - {'schema', 'projects', 'python'}}
     for k in ['home', 'managed_root']:
         if not paths[k].is_dir(): raise ValueError('missing directory')
-    if not paths['python'].is_file() or not os.access(paths['python'], os.X_OK):
-        raise ValueError('interpreter missing')
+    if not isinstance(spec['python'], str) or not spec['python'].startswith('/'):
+        raise ValueError('absolute interpreter required')
+    if check_interpreter: trust.trusted_interpreter(spec['python'])
+    paths['python'] = spec['python']
     reg = paths['registration_root']
     installer.safe_root(reg)
     if reg.exists(): private_directory(reg)
@@ -135,7 +138,7 @@ def state_path(paths): return paths['registration_root'] / installer.STATE
 
 
 def python_signature(paths):
-    return {'sha256': installer.digest(paths['python'].read_bytes()), 'mode': stat.S_IMODE(paths['python'].stat().st_mode)}
+    return trust.interpreter_signature(paths['python'])
 
 
 def current(paths):
@@ -243,15 +246,101 @@ def retire_hooks(raw, entries, prior):
     return installer.encode(d)
 
 
-def target_baselines(spec):
-    paths = validate_spec(spec)
+def target_baselines(spec, *, check_interpreter=True):
+    paths = validate_spec(spec, check_interpreter=check_interpreter)
     names = [str(paths['mapping_path']), str(paths['home'] / '.claude/settings.json')]
     names += [e['path'] for e in spec.get('retire', [])]
     return {n: installer.signature(canonical(n)) for n in sorted(set(names))}
 
 
-def plan(spec):
+def commands(doc, wanted):
+    return [(event, group) for event, groups in doc['hooks'].items()
+            for group in groups for hook in group['hooks'] if hook.get('command') == wanted]
+
+
+def rebuild_settings(raw, old, wanted):
+    doc = hooks_document(raw)
+    pending = [doc]
+    while pending:
+        value = pending.pop()
+        if value == wanted: raise ValueError('new global hook collision')
+        if isinstance(value, dict):
+            pending.extend(value.keys()); pending.extend(value.values())
+        elif isinstance(value, list): pending.extend(value)
+    if not own_hook_present(raw, old) or len(commands(doc, old)) != 1:
+        raise ValueError('old global hook missing or ambiguous')
+    stop = doc['hooks']['Stop']
+    stop.remove({'hooks': [{'type': 'command', 'command': old, 'timeout': 15}]})
+    stop.append({'hooks': [{'type': 'command', 'command': wanted, 'timeout': 15}]})
+    return (json.dumps(doc, indent=2, ensure_ascii=False, allow_nan=False) + '\n').encode()
+
+
+def archive_plan(paths, prior):
+    state = state_path(paths)
+    if not re.fullmatch('[a-f0-9]{32}', prior['id']): raise ValueError('invalid prior registration id')
+    raw = installer.regular(state / 'current.json', mode=0o600)
+    if installer.read_tx(state / 'current.json') != prior: raise ValueError('prior record changed')
+    archive = state / 'archive' / (prior['id'] + '.json')
+    if archive.parent.exists(): private_directory(archive.parent)
+    signature = {'sha256': installer.digest(raw), 'mode': 0o600}
+    if installer.signature(state / 'current.json') != signature: raise ValueError('prior record changed')
+    before = installer.signature(archive)
+    if before is not None and (before != signature or installer.regular(archive) != raw):
+        raise ValueError('registration archive collision')
+    return {'path': str(archive), 'before': before, 'after': signature,
+            'bytes': base64.b64encode(raw).decode()}
+
+
+def archive_stage(archive, txid):
+    return Path(archive['path']).with_name('.archive-' + txid)
+
+
+def archive_observation(archive, txid):
+    """Accept a single archive or only the exact two names owned by this receipt."""
+    path = installer.absolute(archive['path']); stage = installer.absolute(archive_stage(archive, txid))
+    if path.parent.exists(): private_directory(path.parent)
+    if not stage.exists():
+        return {'archive': installer.signature(path), 'staged': False}
+    if archive['before'] is not None: raise ValueError('unexpected archive staging file')
+    raw = base64.b64decode(archive['bytes'], validate=True)
+    expected_links = 2 if path.exists() else 1
+    staged = stage.stat()
+    if (not stat.S_ISREG(staged.st_mode) or staged.st_uid != os.getuid()
+            or stat.S_IMODE(staged.st_mode) != archive['after']['mode']
+            or staged.st_nlink != expected_links or staged.st_size != len(raw)
+            or stage.read_bytes() != raw
+            or (path.exists() and not os.path.samefile(path, stage))):
+        raise ValueError('registration archive staging changed')
+    return {'archive': archive['after'] if path.exists() else None, 'staged': True}
+
+
+def sync_archive(directory):
+    fd = os.open(directory, os.O_RDONLY)
+    try: os.fsync(fd)
+    finally: os.close(fd)
+
+
+def publish_archive(archive, txid):
+    path = Path(archive['path']); stage = archive_stage(archive, txid)
+    if archive_observation(archive, txid) != {'archive': archive['before'], 'staged': False}:
+        raise ValueError('registration archive changed')
+    if archive['before'] is None:
+        installer.atomic(stage, base64.b64decode(archive['bytes'], validate=True), archive['after']['mode'])
+        os.link(stage, path)  # No clobber; the durable receipt identifies the staging name.
+        sync_archive(path.parent)
+        stage.unlink()
+        sync_archive(path.parent)
+    if installer.signature(path) != archive['after']: raise ValueError('registration archive changed')
+
+
+def plan(spec, *, rebuild=False):
     paths = validate_spec(spec); prior = current(paths)
+    if rebuild:
+        if not prior or spec == prior['spec'] or dict(prior['spec'], python=spec['python']) != spec:
+            raise ValueError('rebuild requires only an interpreter spelling change')
+        if prior['command'] != command({**paths, 'python': prior['spec']['python']}):
+            raise ValueError('prior command does not match registered specification')
+        return rebuild_plan(spec, paths, prior)
     if prior and prior['spec'] != spec:
         previous = dict(prior['spec']); current_spec = dict(spec)
         old_retires = previous.pop('retire', []); new_retires = current_spec.pop('retire', [])
@@ -281,7 +370,45 @@ def plan(spec):
     permissions = {str(global_path): permissions_digest(desired[str(global_path)][0])}
     data = {'schema': 1, 'spec': spec, 'kit': binding, 'python_signature': python_signature(paths), 'files': files,
             'changes': changes, 'prior': prior, 'command': wanted, 'permissions': permissions}
-    result = {**data, 'plan_id': installer.digest(installer.encode(data)), 'status': 'PLANNED' if changes or not prior or prior['kit'] != binding or prior['python_signature'] != python_signature(paths) or prior['spec'] != spec or prior.get('permissions') != permissions else 'NOOP'}
+    result = {**data, 'plan_id': installer.digest(installer.encode(data)), 'status': 'PLANNED' if changes or not prior or prior['kit'] != binding or not trust.signature_matches(prior['python_signature'], data['python_signature']) or prior['spec'] != spec or prior.get('permissions') != permissions else 'NOOP'}
+    prepare_transaction(result, '0' * 32)
+    return result
+
+
+def rebuild_plan(spec, paths, prior):
+    wanted = command(paths)
+    global_path = paths['home'] / '.claude/settings.json'
+    raw = installer.regular(global_path)
+    before = installer.signature(global_path)
+    if before is None or before['mode'] != prior['files'][str(global_path)]['mode']:
+        raise ValueError('registered settings mode drift')
+    pin = recorded_permissions(state_path(paths), prior, str(global_path), prior['files'][str(global_path)])
+    if permissions_digest(raw) != pin: raise ValueError('registered permissions drift')
+    edited = rebuild_settings(raw, prior['command'], wanted)
+    after = {'sha256': installer.digest(edited), 'mode': before['mode']}
+    files = dict(prior['files'])
+    files[str(global_path)] = after
+    mapping = paths['mapping_path']
+    if list_owned(paths):
+        projects = local_module('_capture_projects', HERE / 'projects.py')
+        projects.check_mapping(paths['managed_root'], {'mapping': mapping}, projects.load(paths['managed_root']))
+    elif prior['files'].get(str(mapping)) != installer.signature(mapping):
+        raise ValueError('registered mapping drift')
+    dispatcher.private_file(str(mapping))
+    files[str(mapping)] = installer.signature(mapping)
+    for entry in spec.get('retire', []):
+        name = entry['path']
+        if name not in prior['files'] or installer.signature(canonical(name)) != prior['files'][name]:
+            raise ValueError('retirement evidence changed')
+        if commands(hooks_document(installer.regular(canonical(name))), entry['command']):
+            raise ValueError('retirement is not completed')
+    data = {'schema': 1, 'operation': 'rebuild', 'spec': spec,
+            'kit': kit_binding(paths['managed_root']), 'python_signature': python_signature(paths),
+            'files': files, 'changes': [{'path': str(global_path), 'before': before, 'after': after,
+                                       'bytes': base64.b64encode(edited).decode()}],
+            'prior': prior, 'command': wanted, 'permissions': {str(global_path): pin},
+            'archive': archive_plan(paths, prior)}
+    result = {**data, 'plan_id': installer.digest(installer.encode(data)), 'status': 'PLANNED'}
     prepare_transaction(result, '0' * 32)
     return result
 
@@ -315,19 +442,23 @@ def prepare_transaction(p, txid):
     return tx
 
 
-def apply(spec, expected_plan, exclusive_window=False):
+def apply(spec, expected_plan, exclusive_window=False, *, rebuild=False):
     if not exclusive_window: raise ValueError('exclusive writer window required')
-    p = plan(spec)
+    p = plan(spec, rebuild=True) if rebuild else plan(spec)
     if p['plan_id'] != expected_plan: raise ValueError('stale registration plan')
     paths = validate_spec(spec); kit_binding(paths['managed_root'], required=True)
     if p['status'] == 'NOOP': return {'status': 'NOOP', 'plan_id': expected_plan}
     paths['registration_root'].mkdir(mode=0o700, parents=True, exist_ok=True); private_directory(paths['registration_root'])
     with installer.lock(paths['registration_root']):
-        p = plan(spec)
+        p = plan(spec, rebuild=True) if rebuild else plan(spec)
         if p['plan_id'] != expected_plan: raise ValueError('registration changed before lock')
         state = state_path(paths); txid = uuid.uuid4().hex; tx = prepare_transaction(p, txid)
         receipt = state / 'receipts' / (txid + '.json'); receipt.parent.mkdir(mode=0o700, exist_ok=True)
         write_receipt(receipt, tx); installer.atomic(state / 'pending.json', installer.encode({'id': txid}))
+        if rebuild:
+            archive = p['archive']; path = Path(archive['path'])
+            path.parent.mkdir(mode=0o700, exist_ok=True); private_directory(path.parent)
+            publish_archive(archive, txid)
         for entry in p['changes']:
             installer.guarded_write(Path(entry['path']), entry['before'], entry['after'], base64.b64decode(entry['bytes']))
             tx['applied'].append(entry['path']); write_receipt(receipt, tx)
@@ -341,26 +472,26 @@ def apply(spec, expected_plan, exclusive_window=False):
 def verify(spec):
     paths = validate_spec(spec); record = current(paths)
     if record is None or record['spec'] != spec: raise ValueError('registration missing')
-    if python_signature(paths) != record['python_signature']: raise ValueError('interpreter changed')
+    if not trust.signature_matches(record['python_signature'], python_signature(paths)): raise ValueError('interpreter changed')
     binding = kit_binding(paths['managed_root'], required=True)
     return {'status': 'VERIFIED', 'kit_changed': record['kit'] != binding, 'native_delivery': 'NOT_TESTED'}
 
 
 def find_transaction(spec, plan_id):
-    paths = validate_spec(spec)
+    paths = validate_spec(spec, check_interpreter=False)
     if not isinstance(plan_id, str) or not re.fullmatch('[a-f0-9]{64}', plan_id):
         raise ValueError('invalid registration plan identity')
     state = state_path(paths)
     ids = []
+    pending = installer.read_json(state / 'pending.json')['id'] if (state / 'pending.json').exists() else None
     for f in sorted((state / 'receipts').glob('*.json')):
         tx = installer.read_tx(f)
-        if tx.get('plan', {}).get('plan_id') == plan_id and tx['plan'].get('spec') == spec and tx.get('status') in ('PREPARED', 'APPLIED'):
+        if tx.get('plan', {}).get('plan_id') == plan_id and tx['plan'].get('spec') == spec and (tx.get('status') in ('PREPARED', 'APPLIED') or tx.get('status') == 'ROLLED_BACK' and tx['id'] == pending):
             ids.append(tx['id'])
     if len(ids) > 1: raise ValueError('ambiguous registration transaction')
     if not ids: return None
     txid = ids[0]
     matched = installer.read_tx(state / 'receipts' / (txid + '.json'))
-    pending = installer.read_json(state / 'pending.json')['id'] if (state / 'pending.json').exists() else None
     active = installer.read_tx(state / 'current.json') if (state / 'current.json').exists() else None
     orphan = matched['status'] == 'PREPARED' and active == matched['plan']['prior']
     if pending not in (None, txid) or (active and active['id'] != txid and pending != txid and not orphan):
@@ -369,25 +500,59 @@ def find_transaction(spec, plan_id):
 
 
 def rollback_plan(spec, txid):
-    paths = validate_spec(spec)
+    paths = validate_spec(spec, check_interpreter=False)
     if not isinstance(txid, str) or not re.fullmatch('[a-f0-9]{32}', txid): raise ValueError('invalid transaction')
     state = state_path(paths); tx = installer.read_tx(state / 'receipts' / (txid + '.json'))
-    if tx['plan']['spec'] != spec: raise ValueError('rollback scope mismatch')
+    if tx['id'] != txid or tx['plan']['spec'] != spec: raise ValueError('rollback scope mismatch')
     pending = installer.read_json(state / 'pending.json')['id'] if (state / 'pending.json').exists() else None
     active = installer.read_tx(state / 'current.json') if (state / 'current.json').exists() else None
-    if tx['status'] == 'ROLLED_BACK' and pending is None: return {'status': 'NOOP', 'transaction': txid, 'plan_id': installer.digest(installer.encode(tx))}
+    archive = tx['plan'].get('archive')
+    terminal = tx['status'] == 'ROLLED_BACK'
+    if not archive and terminal and pending is None: return {'status': 'NOOP', 'transaction': txid, 'plan_id': installer.digest(installer.encode(tx))}
     orphan = tx['status'] == 'PREPARED' and active == tx['plan']['prior']
-    if pending not in (None, txid) or pending is None and not orphan and (active is None or active['id'] != txid):
+    if pending not in (None, txid) or pending is None and not orphan and not (archive and terminal) and (active is None or active['id'] != txid):
         raise ValueError('not current/pending transaction')
+    archive_current = None
+    current_signature = installer.signature(state / 'current.json')
+    if archive:
+        prior = tx['plan']['prior']
+        if not re.fullmatch('[a-f0-9]{32}', prior['id']) or Path(archive['path']) != state / 'archive' / (prior['id'] + '.json'):
+            raise ValueError('invalid registration archive path')
+        raw = base64.b64decode(archive['bytes'], validate=True)
+        if (installer.digest(raw) != archive['after']['sha256']
+                or strict_json(raw) != {**prior, 'integrity': installer.digest(installer.encode(prior))}):
+            raise ValueError('invalid registration archive backup')
+        observation = archive_observation(archive, txid)
+        if observation['staged'] and (tx['status'] != 'PREPARED' or tx['applied'] or active != prior):
+            raise ValueError('unexpected archive staging after publication')
+        archived = observation['archive']
+        archive_current = archived
+        if archived not in (None, archive['after']) or archived is None and (archive['before'] or tx['status'] == 'APPLIED'):
+            raise ValueError('registration archive changed')
+        expected_record = installed_record(tx['plan'], txid)
+        allowed_records = (prior,) if terminal else (prior, expected_record)
+        if active not in allowed_records or current_signature != (archive['after'] if active == prior else {'sha256': installer.digest(receipt_bytes(expected_record)), 'mode': 0o600}):
+            raise ValueError('registration current changed')
+        if not trust.signature_matches(prior['python_signature'], trust.interpreter_signature(prior['spec']['python'])):
+            raise ValueError('prior interpreter changed')
+    else:
+        validate_spec(spec)  # Ordinary rollback retains the existing interpreter eligibility check.
     changed = {e['path'] for e in tx['plan']['changes']}
     for n, sig in tx['plan']['files'].items():
         if n not in changed and installer.signature(canonical(n)) != sig: raise ValueError('rollback unchanged target drift')
     for e in tx['plan']['changes']:
-        if installer.signature(canonical(e['path'])) not in (e['before'], e['after']): raise ValueError('rollback target drift')
+        permitted = (e['before'],) if terminal and archive else (e['before'], e['after'])
+        now = installer.signature(canonical(e['path']))
+        if now not in permitted: raise ValueError('rollback target drift')
+        if archive and archive_current is None and now == e['after']:
+            raise ValueError('missing registration archive after settings publication')
+        if archive and observation['staged'] and now != e['before']:
+            raise ValueError('unexpected archive staging after settings publication')
         if e['before'] and installer.digest(base64.b64decode(tx['backups'][e['path']], validate=True)) != e['before']['sha256']:
             raise ValueError('rollback backup corrupt')
-    data = {'transaction': txid, 'tx': tx, 'active': active, 'pending': pending, 'targets': target_baselines(spec)}
-    return {**data, 'status': 'PLANNED', 'plan_id': installer.digest(installer.encode(data))}
+    data = {'transaction': txid, 'tx': tx, 'active': active, 'pending': pending, 'targets': target_baselines(spec, check_interpreter=False),
+            **({'archive_current': archive_current, 'archive_staged': observation['staged'], 'current_signature': current_signature} if archive else {})}
+    return {**data, 'status': 'NOOP' if terminal and pending is None else 'PLANNED', 'plan_id': installer.digest(installer.encode(data))}
 
 
 def rollback(spec, txid, expected_plan, exclusive_window=False):
@@ -395,17 +560,31 @@ def rollback(spec, txid, expected_plan, exclusive_window=False):
     p = rollback_plan(spec, txid)
     if p['plan_id'] != expected_plan: raise ValueError('stale rollback plan')
     if p['status'] == 'NOOP': return {'status': 'NOOP', 'transaction': txid}
-    paths = validate_spec(spec); state = state_path(paths)
+    paths = validate_spec(spec, check_interpreter=False); state = state_path(paths)
     with installer.lock(paths['registration_root']):
         p = rollback_plan(spec, txid)
         if p['plan_id'] != expected_plan: raise ValueError('rollback changed before lock')
         tx = p['tx']; installer.atomic(state / 'pending.json', installer.encode({'id': txid}))
+        if tx['plan'].get('archive'):
+            archive = tx['plan']['archive']
+            if archive_observation(archive, txid) != {'archive': p['archive_current'], 'staged': p['archive_staged']}:
+                raise ValueError('registration archive changed after plan')
+            if p['archive_staged']:
+                stage = archive_stage(archive, txid)
+                stage.unlink(); sync_archive(stage.parent)
+        for name, signature in p['targets'].items():
+            if installer.signature(Path(name)) != signature: raise ValueError('rollback target changed after plan')
         for e in reversed(tx['plan']['changes']):
-            if installer.signature(Path(e['path'])) == e['after']:
+            if p['targets'][e['path']] == e['after']:
                 raw = base64.b64decode(tx['backups'][e['path']]) if e['before'] else None
                 installer.guarded_write(Path(e['path']), e['after'], e['before'], raw)
         prior = tx['plan']['prior']
-        if prior: write_receipt(state / 'current.json', prior)
+        if tx['plan'].get('archive'):
+            archive = tx['plan']['archive']; path = state / 'current.json'
+            if installer.signature(path) != p['current_signature']: raise ValueError('registration current changed')
+            if p['current_signature'] != archive['after']:
+                installer.guarded_write(path, p['current_signature'], archive['after'], base64.b64decode(archive['bytes']))
+        elif prior: write_receipt(state / 'current.json', prior)
         elif (state / 'current.json').exists(): (state / 'current.json').unlink()
         tx['status'] = 'ROLLED_BACK'; write_receipt(state / 'receipts' / (txid + '.json'), tx); (state / 'pending.json').unlink()
         return {'status': 'ROLLED_BACK', 'transaction': txid}

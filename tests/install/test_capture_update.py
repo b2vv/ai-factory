@@ -1,9 +1,11 @@
 """Disposable actual-connector fixtures; no host settings or credentials used."""
 import importlib.util
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
 import shutil
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -39,11 +41,15 @@ class UpdateTests(unittest.TestCase):
     def release(self,version,dispatcher=True):
         shutil.rmtree(self.pkg);self.pkg.mkdir()
         names=['tools/kit.py','tools/capture_update.py','tools/connect-capture.py','tools/connect-project.py','tools/interpreter_trust.py',
+               'tools/projects.py','tools/project_archive.py','tools/project_dashboard.py',
                'runtime/storage/deploy/capture-bridge/capture_bridge.py',
                'runtime/storage/deploy/capture-bridge/capture_queue.py',
                'runtime/storage/deploy/capture-bridge/claude_capture_dispatcher.py']
         if not dispatcher:names.remove(u.DISPATCHER)
         files={n:(ROOT/n).read_bytes() for n in names};files['rules/agent-entry.md']=b'fixture';files['docs/version.md']=version.encode()
+        if sys.platform != 'darwin':
+            # Journal fixtures inject ACL absence in the disposable package only.
+            files['tools/interpreter_trust.py'] += b'\n_acl_present = lambda path: False\n'
         entries=[]
         for n,raw in files.items():
             p=self.pkg/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(raw)
@@ -55,6 +61,379 @@ class UpdateTests(unittest.TestCase):
         p=self.plan(spec);return u.apply(k,self.pkg,self.root,[],self.sp if spec else None,p['plan_id'],True)
     def rollback(self,tx):
         p=u.rollback_plan(k,self.root,tx);return u.rollback(k,self.root,tx,p.get('plan_id'),True)
+    def rebuild_spec(self):
+        link = self.private/'python-link'
+        link.symlink_to(Path(self.spec['python']))
+        os.lchmod(link, 0o755)
+        self.spec['python'] = str(link)
+        self.save_spec()
+        return link
+
+    def rebuild_plan(self):
+        return u.plan(k, self.pkg, self.root, [], rebuild_path=self.sp)
+
+    def rebuild_apply(self, plan):
+        return u.apply(k, self.pkg, self.root, [], None, plan['plan_id'], True, rebuild_path=self.sp)
+
+    def snapshot(self):
+        return {str(p.relative_to(self.base)): k.signature(p) for p in self.base.rglob('*')
+                if p.is_file() and not p.is_symlink()}
+
+    def historical_retirements(self):
+        self.spec['retire'] = []
+        for number in range(5):
+            project = self.base/f'retired-{number}'
+            project.mkdir()
+            subprocess.run(['/usr/bin/git','init','-q',str(project)],check=True)
+            row = {**self.spec['projects'][0], 'root': str(project),
+                   'project': f'00000000-0000-4000-8000-{number:012d}',
+                   'source_instance': f'claude-retired-{number}', 'status_file': str(self.private/f'retired-{number}.log')}
+            self.spec['projects'].append(row)
+            settings = project/'.claude/settings.local.json'
+            settings.parent.mkdir()
+            command = shlex.join(['AF_CAPTURE_ENDPOINT=http://127.0.0.1:8780',
+                                  f"AF_CAPTURE_PROJECT={row['project']}", f"AF_CAPTURE_SOURCE={row['source_instance']}",
+                                  f"AF_CAPTURE_AGENT_CREDENTIAL_FILE={row['credential_file']}",
+                                  f"AF_CAPTURE_QUEUE_DIR={row['queue_dir']}", 'sh',
+                                  str(self.root/'runtime/storage/deploy/capture-bridge/claude-code-stop-hook.sh')])
+            hook = {'type':'command', 'command':command, 'timeout':15}
+            settings.write_bytes(k.encode({'hooks':{'Stop':[{'hooks':[hook]}]},'permissions':{'allow':['Read']}}))
+            self.spec['retire'].append({'path':str(settings),'command':command,'hook_sha256':k.digest(k.encode(hook))})
+        self.save_spec()
+
+    def project_list(self):
+        doc = {'schema':1, 'projects':[], 'routes':{}}
+        for number, row in enumerate(self.spec['projects']):
+            doc['projects'].append({'id':row['project'], 'name':f'fixture-{number}', 'root':row['root'],
+                                    'group':None, 'capabilities':{'capture':{'enabled':True,'channel':'global'}}})
+            doc['routes'][row['project']] = {key:row[key] for key in ('source_instance','credential_file','queue_dir','status_file')}
+        k.atomic(self.root/k.STATE/'projects.json', k.encode(doc))
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_rebuild_with_five_retirements_preserves_other_files_and_order(self):
+        self.historical_retirements()
+        self.assertEqual('APPLIED',self.apply()['status'])
+        self.project_list()
+        state = Path(self.spec['registration_root'])/k.STATE
+        current = state/'current.json'; old = k.read_tx(current); rawcurrent = current.read_bytes()
+        settings = self.home/'.claude/settings.json'; reg = self.root/k.STATE/u.REG
+        rawreg = reg.read_bytes(); mapping = Path(self.spec['mapping_path']); rawmap = mapping.read_bytes()
+        retirements = {entry['path']:Path(entry['path']).read_bytes() for entry in self.spec['retire']}
+        doc = {'theme':'dark','hooks':{'Stop':[json.loads(settings.read_bytes())['hooks']['Stop'][0],
+                                               {'hooks':[{'type':'command','command':'echo keep'}]}], 'Start':[]}, 'other':{'z':1,'a':2}}
+        rawsettings = json.dumps(doc,indent=3).encode(); settings.write_bytes(rawsettings)
+        link = self.rebuild_spec(); plan = self.rebuild_plan()
+        self.assertEqual('rebuild',plan['capture']['operation'])
+        self.assertEqual([str(settings)],[e['path'] for e in plan['capture']['changes']])
+        loader = u.connector
+        def without_retire(*args, **kwargs):
+            mod = loader(*args, **kwargs)
+            mod.retire_hooks = lambda *a, **kw: self.fail('completed retirement replayed')
+            return mod
+        with patch.object(u,'connector',side_effect=without_retire):
+            self.assertEqual('APPLIED',(result:=self.rebuild_apply(plan))['status'])
+        fresh = k.read_tx(current)
+        self.assertNotEqual(old['id'],fresh['id']); self.assertEqual(str(link),fresh['python_signature']['path'])
+        self.assertEqual(str(link.resolve()),fresh['python_signature']['resolved'])
+        self.assertEqual(rawcurrent,(state/'archive'/(old['id']+'.json')).read_bytes())
+        doc['hooks']['Stop'].pop(0)
+        doc['hooks']['Stop'].append({'hooks':[{'type':'command','command':fresh['command'],'timeout':15}]})
+        self.assertEqual(list(doc), list(json.loads(settings.read_bytes())))
+        self.assertEqual(json.dumps(doc,ensure_ascii=False),json.dumps(json.loads(settings.read_bytes()),ensure_ascii=False))
+        self.assertEqual(rawmap,mapping.read_bytes())
+        for name,raw in retirements.items():
+            self.assertEqual(raw,Path(name).read_bytes())
+            self.assertEqual(old['files'][name],fresh['files'][name])
+        self.assertEqual('NOOP',self.plan(False)['status'])
+        link.unlink()
+        self.assertEqual('ROLLED_BACK',self.rollback(result['transaction'])['status'])
+        self.assertEqual(rawsettings,settings.read_bytes()); self.assertEqual(rawcurrent,current.read_bytes()); self.assertEqual(rawreg,reg.read_bytes())
+        link.symlink_to(old['spec']['python']); os.lchmod(link,0o755)
+        self.assertEqual('APPLIED',self.rebuild_apply(self.rebuild_plan())['status'])  # identical archive reused
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_rebuild_refusals_have_zero_writes(self):
+        self.historical_retirements(); self.apply(); self.project_list(); self.rebuild_spec()
+        settings = self.home/'.claude/settings.json'; mapping = Path(self.spec['mapping_path'])
+        state = Path(self.spec['registration_root'])/k.STATE; current = state/'current.json'; old = k.read_tx(current)
+        reg = self.root/k.STATE/u.REG; original = self.sp.read_bytes()
+        wanted = self.rebuild_plan()['_capture']['connector']['command']
+        def blocked(path, raw, reason=''):
+            before = path.read_bytes() if path.exists() else None
+            k.atomic(path,raw)
+            snapshot = self.snapshot()
+            with self.assertRaisesRegex(ValueError,reason): self.rebuild_plan()
+            self.assertEqual(snapshot,self.snapshot())
+            if before is None: path.unlink()
+            else: k.atomic(path,before)
+        blocked(self.sp,k.encode({**self.spec,'projects':[]}))
+        blocked(self.sp,k.encode({**self.spec,'retire':[]}))
+        blocked(self.sp,k.encode({**self.spec,'mapping_path':str(mapping.with_name('other.json'))}))
+        blocked(reg,k.encode({**k.read_json(reg),'spec_sha256':'0'*64}))
+        mismatched = {**old['spec'], 'python':str(Path(old['spec']['python']).parent)+'/./'+Path(old['spec']['python']).name}
+        blocked(reg,k.encode({'schema':1,'spec':mismatched,'spec_sha256':k.digest(k.encode(mismatched))}),
+                'capture registration and current record disagree')
+        blocked(mapping,k.encode({'schema':1,'projects':[]}))
+        # Keep the file's original permissions across each settings refusal.
+        mode = settings.stat().st_mode & 0o777
+        settings.chmod(0o600)
+        if mode != 0o600: self.fail('fixture requires private settings')
+        doc = json.loads(settings.read_bytes()); group = doc['hooks']['Stop'][0]
+        blocked(settings,k.encode({**doc,'permissions':{'allow':['Read']}}))
+        blocked(settings,k.encode({'hooks':{'Stop':[group,group]}}))
+        blocked(settings,k.encode({'hooks':{'Stop':[]}}))
+        blocked(settings,k.encode({'hooks':{'Stop':[group],'Start':[{'hooks':[{'type':'command','command':wanted}]}]}}))
+        blocked(settings,k.encode({**doc,'statusLine':{'command':wanted}}))
+        # Valid JSON whose unrelated numeric value overflows the decoder's float.
+        blocked(settings,b'{"unrelated":1e400,'+settings.read_bytes().lstrip()[1:], 'Out of range float values')
+        archive = state/'archive'/(old['id']+'.json'); archive.parent.mkdir(mode=0o700)
+        blocked(archive,b'foreign archive')
+        self.assertEqual(original,self.sp.read_bytes())
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_rebuild_interruptions_rollback_with_lost_child_result(self):
+        self.apply(); link = self.rebuild_spec()
+        settings = self.home/'.claude/settings.json'; current = Path(self.spec['registration_root'])/k.STATE/'current.json'
+        reg = self.root/k.STATE/u.REG; before = [p.read_bytes() for p in (settings,current,reg)]
+        real = u.connector
+        for phase in ('prepared','pending','archive','settings','current','applied','lost-result','registration'):
+            with self.subTest(phase=phase):
+                if not link.exists(): link.symlink_to(Path(json.loads(before[2])['spec']['python'])); os.lchmod(link,0o755)
+                # Each phase starts from the same committed registration; an archived identical record may exist.
+                archive = current.parent/'archive'/(json.loads(before[1])['id']+'.json')
+                if phase == 'archive' and archive.exists(): archive.unlink()
+                def loader(*args,**kw):
+                    mod = real(*args,**kw)
+                    if len(args) <= 3: return mod
+                    write, atomic, guarded, apply = mod.write_receipt, mod.installer.atomic, mod.installer.guarded_write, mod.apply
+                    publish = mod.publish_archive
+                    def receipt(path,tx):
+                        write(path,tx)
+                        if (phase == 'prepared' and tx['status']=='PREPARED' and not tx.get('applied') or
+                            phase == 'current' and path.name=='current.json' or
+                            phase == 'applied' and path.parent.name=='receipts' and tx['status']=='APPLIED'):
+                            raise KeyboardInterrupt()
+                    def atom(path,*a,**kw):
+                        atomic(path,*a,**kw)
+                        if phase=='pending' and path.name=='pending.json': raise KeyboardInterrupt()
+                    def guard(path,*a,**kw):
+                        guarded(path,*a,**kw)
+                        if phase=='settings' and path==settings: raise KeyboardInterrupt()
+                    def publication(*a,**kw):
+                        publish(*a,**kw)
+                        if phase=='archive': raise KeyboardInterrupt()
+                    def lost(*a,**kw):
+                        result=apply(*a,**kw)
+                        if phase=='lost-result': raise KeyboardInterrupt()
+                        return result
+                    mod.write_receipt=receipt; mod.installer.atomic=atom; mod.installer.guarded_write=guard; mod.apply=lost
+                    mod.publish_archive=publication
+                    return mod
+                guard = k.guarded_write
+                def register(path,*a,**kw):
+                    guard(path,*a,**kw)
+                    if phase=='registration' and path==reg: raise KeyboardInterrupt()
+                plan = self.rebuild_plan()
+                with patch.object(u,'connector',side_effect=loader),patch.object(k,'guarded_write',side_effect=register),self.assertRaises(KeyboardInterrupt):
+                    self.rebuild_apply(plan)
+                ident = k.read_json(self.root/k.STATE/u.PENDING)['id']
+                link.unlink()
+                self.assertEqual('ROLLED_BACK',self.rollback(ident)['status'])
+                self.assertEqual(before,[p.read_bytes() for p in (settings,current,reg)])
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_rebuild_parent_journal_interruption_phases(self):
+        self.apply(); link = self.rebuild_spec()
+        settings = self.home/'.claude/settings.json'; current = Path(self.spec['registration_root'])/k.STATE/'current.json'
+        reg = self.root/k.STATE/u.REG; before = [p.read_bytes() for p in (settings,current,reg)]
+        receipts = self.root/k.STATE/u.RECEIPTS
+        for phase in ('PREPARED','pending','KIT_APPLIED','CAPTURE_APPLYING','CAPTURE_APPLIED','APPLIED'):
+            with self.subTest(phase=phase):
+                inventory = set(receipts.glob('*.json')); plan = self.rebuild_plan()
+                write, atomic = u.write_receipt, k.atomic
+                def receipt(kit,path,tx):
+                    write(kit,path,tx)
+                    if tx['status']==phase: raise KeyboardInterrupt()
+                def atom(path,*a,**kw):
+                    atomic(path,*a,**kw)
+                    if phase=='pending' and path==self.root/k.STATE/u.PENDING: raise KeyboardInterrupt()
+                with patch.object(u,'write_receipt',side_effect=receipt),patch.object(k,'atomic',side_effect=atom),self.assertRaises(KeyboardInterrupt):
+                    self.rebuild_apply(plan)
+                [new] = set(receipts.glob('*.json'))-inventory
+                link.unlink()
+                self.assertEqual('ROLLED_BACK',self.rollback(new.stem)['status'])
+                self.assertEqual(before,[p.read_bytes() for p in (settings,current,reg)])
+                link.symlink_to(json.loads(before[2])['spec']['python']); os.lchmod(link,0o755)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_archive_link_cut_rollback_and_retry(self):
+        self.apply(); self.rebuild_spec()
+        settings = self.home/'.claude/settings.json'
+        state = Path(self.spec['registration_root'])/k.STATE
+        current = state/'current.json'; reg = self.root/k.STATE/u.REG
+        before = [p.read_bytes() for p in (settings,current,reg)]
+        archive = state/'archive'/(json.loads(before[1])['id']+'.json')
+        link = os.link
+        for published in (False, True):
+            def cut(source, destination, *args, **kwargs):
+                if Path(destination) == archive and not published: raise KeyboardInterrupt()
+                link(source,destination,*args,**kwargs)
+                if Path(destination) == archive: raise KeyboardInterrupt()
+            with self.subTest(published=published), patch.object(os,'link',side_effect=cut), self.assertRaises(KeyboardInterrupt):
+                self.rebuild_apply(self.rebuild_plan())
+            ident = k.read_json(self.root/k.STATE/u.PENDING)['id']
+            [stage] = archive.parent.glob('.archive-*')
+            self.assertEqual(before[1],stage.read_bytes())
+            self.assertEqual(published,archive.exists())
+            if published:
+                self.assertTrue(os.path.samefile(stage,archive))
+                foreign = archive.with_name('foreign')
+                os.link(archive,foreign)
+                with self.assertRaises(ValueError): u.rollback_plan(k,self.root,ident)
+                self.assertEqual(3,archive.stat().st_nlink)
+                foreign.unlink()
+            self.assertEqual('ROLLED_BACK',self.rollback(ident)['status'])
+            self.assertFalse(stage.exists())
+            self.assertEqual(before,[p.read_bytes() for p in (settings,current,reg)])
+            if published:
+                self.assertEqual(before[1],archive.read_bytes())
+                os.link(archive,stage)
+                mod = u.connector(k,self.pkg,[])
+                with self.assertRaisesRegex(ValueError,'unexpected archive staging'):
+                    mod.rollback_plan(self.spec,stage.name.removeprefix('.archive-'))
+                self.assertEqual(2,archive.stat().st_nlink)
+                stage.unlink()
+                os.link(archive,foreign)
+                with self.assertRaises(ValueError): self.rebuild_plan()
+                self.assertEqual(2,archive.stat().st_nlink)
+                foreign.unlink()
+        self.assertEqual('APPLIED',self.rebuild_apply(self.rebuild_plan())['status'])
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_rebuild_rollback_prior_interpreter_refusals(self):
+        old = self.private/'prior-python'; old.write_bytes(b'prior interpreter fixture'); old.chmod(0o700)
+        real_python = self.spec['python']; self.spec['python'] = str(old); self.save_spec()
+        self.apply(); self.spec['python'] = real_python; self.save_spec()
+        ident = self.rebuild_apply(self.rebuild_plan())['transaction']
+        original = old.read_bytes()
+        for raw, mode in ((b'changed interpreter fixture',0o700),(original,0o777)):
+            old.write_bytes(raw); old.chmod(mode)
+            snapshot = self.snapshot()
+            with self.assertRaises(ValueError): self.rollback(ident)
+            self.assertEqual(snapshot,self.snapshot())
+        old.write_bytes(original); old.chmod(0o700)
+        self.assertEqual('ROLLED_BACK',self.rollback(ident)['status'])
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_rebuild_locked_plan_rejects_stale_archive_and_registration(self):
+        self.apply(); self.rebuild_spec()
+        state = Path(self.spec['registration_root'])/k.STATE
+        current = state/'current.json'; reg = self.root/k.STATE/u.REG
+        archive = state/'archive'/(k.read_tx(current)['id']+'.json')
+        archive.parent.mkdir(mode=0o700)
+        lock = u.integration_lock
+        for path, raw in ((archive,current.read_bytes()),(reg,reg.read_bytes()+b'\n')):
+            original = path.read_bytes() if path.exists() else None
+            plan = self.rebuild_plan(); snapshots = []
+            @contextmanager
+            def changed(*args, **kwargs):
+                with lock(*args, **kwargs):
+                    k.atomic(path,raw); snapshots.append(self.snapshot()); yield
+            with patch.object(u,'integration_lock',side_effect=changed), self.assertRaisesRegex(ValueError,'combined capture plan changed'):
+                self.rebuild_apply(plan)
+            self.assertEqual(snapshots,[self.snapshot()])
+            if original is None: path.unlink()
+            else: k.atomic(path,original)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_rebuild_connector_locked_plan_rejects_stale_settings(self):
+        self.apply(); self.rebuild_spec()
+        c = u.connector(k,self.pkg,[])
+        plan = c.plan(self.spec,rebuild=True)
+        settings = self.home/'.claude/settings.json'; lock = c.installer.lock
+        snapshots = []
+        @contextmanager
+        def changed(*args, **kwargs):
+            with lock(*args, **kwargs):
+                settings.write_bytes(settings.read_bytes()+b'\n')
+                snapshots.append(self.snapshot()); yield
+        with patch.object(c.installer,'lock',side_effect=changed), self.assertRaisesRegex(ValueError,'registration changed before lock'):
+            c.apply(self.spec,plan['plan_id'],exclusive_window=True,rebuild=True)
+        self.assertEqual(snapshots,[self.snapshot()])
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_rebuild_rollback_refuses_registration_edit_after_child_undo(self):
+        self.apply(); self.rebuild_spec()
+        ident = self.rebuild_apply(self.rebuild_plan())['transaction']
+        reg = self.root/k.STATE/u.REG; original = reg.read_bytes(); edited = original+b'\n'
+        loader = u.connector
+        def changed(*args, **kwargs):
+            c = loader(*args, **kwargs); rollback = c.rollback
+            def edit(*a, **kw):
+                result = rollback(*a, **kw); reg.write_bytes(edited); return result
+            c.rollback = edit
+            return c
+        with patch.object(u,'connector',side_effect=changed), self.assertRaisesRegex(ValueError,'capture registration changed after rollback plan'):
+            self.rollback(ident)
+        self.assertEqual(edited,reg.read_bytes())
+        reg.write_bytes(original)
+        self.assertEqual('ROLLED_BACK',self.rollback(ident)['status'])
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_rebuild_cli_requires_exclusive_operation_and_plan(self):
+        self.apply(); self.rebuild_spec()
+        cmd = [sys.executable,str(ROOT/'tools/kit.py'),'update','--package',str(self.pkg),'--root',str(self.root)]
+        rebuild = ['--capture-rebuild',str(self.sp)]
+        before = self.snapshot()
+        for flags in (['--capture-spec',str(self.sp)], ['--instruction-spec',str(self.sp)]):
+            r = subprocess.run(cmd+rebuild+flags,capture_output=True,text=True)
+            self.assertEqual('BLOCKED',json.loads(r.stdout)['status']); self.assertEqual(before,self.snapshot())
+        r = subprocess.run(cmd+rebuild,capture_output=True,text=True)
+        p = json.loads(r.stdout); self.assertEqual('PLANNED',p['status']); self.assertEqual(before,self.snapshot())
+        for flags in (['--execute','--exclusive-window'], ['--execute','--plan-id',p['plan_id']]):
+            r = subprocess.run(cmd+rebuild+flags,capture_output=True,text=True)
+            out = json.loads(r.stdout)
+            self.assertEqual(1,r.returncode)
+            self.assertEqual('BLOCKED',out['status'])
+            self.assertTrue(out['reason'].startswith('STALE_OR_MISSING_PLAN:'),out)
+            self.assertEqual(before,self.snapshot())
+        r = subprocess.run(cmd+rebuild+['--execute','--exclusive-window','--plan-id',p['plan_id']],capture_output=True,text=True)
+        self.assertEqual('APPLIED',json.loads(r.stdout)['status'])
+        self.assertEqual('NOOP',json.loads(subprocess.run(cmd,capture_output=True,text=True).stdout)['status'])
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_rebuild_rollback_interruptions_resume(self):
+        self.apply(); link = self.rebuild_spec()
+        settings = self.home/'.claude/settings.json'; current = Path(self.spec['registration_root'])/k.STATE/'current.json'
+        reg = self.root/k.STATE/u.REG; before = [p.read_bytes() for p in (settings,current,reg)]
+        real = u.connector
+        for phase in ('settings','current','child-terminal','registration','parent-terminal'):
+            with self.subTest(phase=phase):
+                ident = self.rebuild_apply(self.rebuild_plan())['transaction']; link.unlink()
+                def loader(*a,**kw):
+                    mod = real(*a,**kw)
+                    guard,write = mod.installer.guarded_write,mod.write_receipt
+                    def guarded(path,*a,**kw):
+                        guard(path,*a,**kw)
+                        if (phase=='settings' and path==settings) or (phase=='current' and path==current): raise KeyboardInterrupt()
+                    def receipt(path,tx):
+                        write(path,tx)
+                        if phase=='child-terminal' and tx['status']=='ROLLED_BACK': raise KeyboardInterrupt()
+                    mod.installer.guarded_write=guarded; mod.write_receipt=receipt
+                    return mod
+                guard,write = k.guarded_write,u.write_receipt
+                def guarded(path,*a,**kw):
+                    guard(path,*a,**kw)
+                    if phase=='registration' and path==reg: raise KeyboardInterrupt()
+                def receipt(kit,path,tx):
+                    write(kit,path,tx)
+                    if phase=='parent-terminal' and tx['status']=='ROLLED_BACK': raise KeyboardInterrupt()
+                with patch.object(u,'connector',side_effect=loader),patch.object(k,'guarded_write',side_effect=guarded),patch.object(u,'write_receipt',side_effect=receipt),self.assertRaises(KeyboardInterrupt):
+                    self.rollback(ident)
+                self.assertIn(self.rollback(ident)['status'],('ROLLED_BACK','NOOP'))
+                self.assertEqual(before,[p.read_bytes() for p in (settings,current,reg)])
+                link.symlink_to(json.loads(before[2])['spec']['python']); os.lchmod(link,0o755)
+
     def test_capture_from_another_kit_for_a_bound_home_is_refused(self):  # T15 A17
         d=self.home/'.agents/.ai-factory-instructions';d.mkdir(parents=True);d.chmod(0o700)
         first=self.home/'first-kit';(d/'owner.json').write_bytes(k.encode({'schema':1,'root':str(first)}));(d/'owner.json').chmod(0o600)

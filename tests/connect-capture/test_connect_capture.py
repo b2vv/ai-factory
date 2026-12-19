@@ -19,6 +19,8 @@ k = c.installer
 
 class Connector(unittest.TestCase):
     def setUp(self):
+        if sys.platform != 'darwin':
+            acl = patch.object(c.trust, '_acl_present', return_value=False); acl.start(); self.addCleanup(acl.stop)
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
         self.base = Path(self.tmp.name).resolve(); self.home = self.base/'home'; self.home.mkdir()
         self.root = self.base/'kit'; self.package = self.base/'package'; self.reg = self.base/'registration'
@@ -54,6 +56,24 @@ class Connector(unittest.TestCase):
 
     def apply(self):
         p=c.plan(self.spec);return c.apply(self.spec,p['plan_id'],True)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_symlink_interpreter_and_legacy_signature(self):
+        link = self.private/'python-link'
+        link.symlink_to(self.spec['python']); os.lchmod(link,0o755)
+        self.spec['python'] = str(link)
+        self.apply()
+        current = self.reg/k.STATE/'current.json'; record = k.read_tx(current)
+        self.assertEqual(str(link),shlex.split(record['command'])[0])
+        signature = record['python_signature']
+        self.assertEqual(str(link),signature['path']); self.assertEqual(str(link.resolve()),signature['resolved'])
+        record['python_signature'] = {key:signature[key] for key in ('sha256','mode')}
+        k.write_tx(current,record)
+        self.assertEqual('NOOP',c.plan(self.spec)['status'])
+        self.assertEqual('VERIFIED',c.verify(self.spec)['status'])
+        os.lchmod(link,0o777)
+        with self.assertRaisesRegex(ValueError,'world-writable'): c.plan(self.spec)
+        with self.assertRaisesRegex(ValueError,'world-writable'): c.verify(self.spec)
 
     def test_four_migration_preserves_unrelated_and_idempotent(self):
         result=self.apply();self.assertEqual(result['status'],'APPLIED');self.assertEqual(c.plan(self.spec)['status'],'NOOP')

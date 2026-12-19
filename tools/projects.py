@@ -273,6 +273,12 @@ def restore(root):
     bdir = state / BACKUPS / op
     record = private_json(bdir / 'op.json')
     if record is None or record.get('op') != op: raise Blocked('project op backup missing; inspect ' + str(bdir))
+    if record['command'] == 'dashboard-python':
+        restore_dashboard_python(root, record)
+        return op
+    if (set(record) != {'op', 'command', 'files'} or not isinstance(record['files'], list)
+            or any(not isinstance(f, dict) or set(f) != {'path', 'before'} for f in record['files'])):
+        raise Blocked('invalid ordinary project op receipt')
     for f in reversed(record['files']):
         path = k.absolute(f['path']); before = f['before']
         if k.signature(path) == before: continue
@@ -290,6 +296,9 @@ def prune(state):
     d = state / BACKUPS
     ops = sorted((p for p in d.iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime)
     for p in ops[:-KEEP_BACKUPS]:
+        record = private_json(p / 'op.json') or {}
+        if record.get('command') == 'dashboard-python' and record.get('status') != 'UNDONE':
+            continue  # explicit undo remains available through the repair window
         for child in p.iterdir(): child.unlink()
         p.rmdir()
 
@@ -819,9 +828,9 @@ def reminder_home(root, explicit):
     return home
 
 
-def reminder_command(root, host):
-    python = Path(sys.executable)
-    if not python.is_absolute(): raise Blocked('the Python running the kit has no absolute path')
+def reminder_command(root, host, interpreter=None):
+    python = sys.executable if interpreter is None else interpreter
+    if not Path(python).is_absolute(): raise Blocked('the Python running the kit has no absolute path')
     return shlex.join([str(python), '-I', '-B', str(root / REMINDER), '--kit', str(root), '--host', host])
 
 
@@ -908,7 +917,7 @@ def reminder_plan(root, args):
         path = k.absolute(old['path'] if old else targets[host])
         raw = k.regular(path)
         doc = hook_doc(raw)
-        wanted = reminder_command(root, host) if host in targets else None
+        wanted = (old['command'] if old else reminder_command(root, host)) if host in targets else None
         if old and wanted and raw is not None and permissions_digest(raw) != old['permissions']:
             raise Blocked(f'the permissions in {path.name} changed since the reminder was registered: review them, '
                           'remove the reminder with --no-reminder --apply, then register it again')
@@ -932,9 +941,258 @@ def reminder_plan(root, args):
     return report, writes, record
 
 
+def command_token(raw, old, wanted, expected):
+    """Replace the single JSON string token for the owned command, retaining literal bytes."""
+    tokens = [m for m in re.finditer(rb'"(?:[^"\\]|\\.)*"', raw) if json.loads(m.group()) == old]
+    if len(tokens) != 1:
+        raise Blocked('ambiguous reminder command token')
+    m = tokens[0]
+    result = raw[:m.start()] + json.dumps(wanted, ensure_ascii=False).encode() + raw[m.end():]
+    if hook_doc(result) != expected:
+        raise Blocked('reminder token edit differs from the planned hook edit')
+    return result
+
+
+def reminder_interpreter(root, host, command):
+    argv = shlex.split(command)
+    if not argv or command != reminder_command(root, host, argv[0]):
+        raise Blocked('invalid recorded reminder command')
+    return A.trust.interpreter_signature(argv[0])
+
+
+def repair_file(path, raw, after):
+    if len(after) > k.MAX:
+        raise Blocked('oversized reminder repair replacement: ' + path.name)
+    before = k.signature(path)
+    if before is None or before['sha256'] != k.digest(raw) or path.stat().st_uid != os.getuid():
+        raise Blocked('reminder repair file changed or is not owned')
+    return {'path': str(path), 'before': before,
+            'after': {'sha256': k.digest(after), 'mode': before['mode']}}
+
+
+def dashboard_python_plan(root, args, cfg):
+    if not (root / REMINDER).is_file():
+        raise Blocked('dashboard reminder is not installed')
+    path = root / k.STATE / DB.CONFIG
+    config = k.regular(path)
+    if config is None or strict(config) != cfg or private_json(path) != cfg:
+        raise Blocked('dashboard repair requires the unchanged saved configuration')
+    rec_path = root / k.STATE / REMINDER_REG
+    prior = private_json(rec_path)
+    if not isinstance(prior, dict) or prior.get('schema') != 1 or set(prior) != {'schema', 'hooks'}:
+        raise Blocked('dashboard reminder registration is missing or invalid')
+    hooks = prior['hooks']
+    if not isinstance(hooks, list) or len(hooks) != 2 or any(not isinstance(h, dict) for h in hooks) or {h.get('host') for h in hooks} != set(HOOK_FILES):
+        raise Blocked('dashboard repair requires both recorded hosts')
+    if any(set(h) != {'host', 'path', 'command', 'created', 'permissions'} or type(h['created']) is not bool
+           or any(not isinstance(h[field], str) for field in ('path', 'command', 'permissions')) for h in hooks):
+        raise Blocked('invalid reminder record')
+    new_identity = A.trust.interpreter_signature(args.python)
+    record = {'command': 'dashboard-python', 'files': [], 'interpreters': [], 'new_interpreter': new_identity}
+    replacements = []
+    homes = set()
+    old_raw = k.regular(rec_path)
+    if strict(old_raw) != prior:
+        raise Blocked('reminder record changed during planning')
+    changed_commands = {reminder_command(root, h['host'], args.python) for h in hooks
+                        if h['command'] != reminder_command(root, h['host'], args.python)}
+    for h in hooks:
+        host = h['host']
+        target = k.absolute(h['path'])
+        home = target.parent.parent
+        if target != home / HOOK_FILES[host]:
+            raise Blocked('invalid recorded reminder path')
+        homes.add(home)
+        raw = k.regular(target)
+        if raw is None or permissions_digest(raw) != h['permissions']:
+            raise Blocked('recorded reminder host missing or permissions changed')
+        old = h['command']
+        record['interpreters'].append(reminder_interpreter(root, host, old))
+        wanted = reminder_command(root, host, args.python)
+        doc = hook_doc(raw)
+        if any(handler.get('command') in changed_commands
+                                 for groups in doc.get('hooks', {}).values()
+                                 for group in groups for handler in group['hooks']):
+            raise Blocked('new reminder command already present')
+        changed = edit_reminder(doc, target.name, old, wanted)
+        after = command_token(raw, old, wanted, doc) if changed else raw
+        record['files'].append(repair_file(target, raw, after))
+        replacements.append(after)
+        h['command'] = wanted
+    if len(homes) != 1 or (args.home is not None and k.absolute(args.home) not in homes):
+        raise Blocked('ambiguous reminder home')
+    record['home'] = str(reminder_home(root, str(next(iter(homes)))))
+    after = k.encode(prior) if any(f['before'] != f['after'] for f in record['files']) else old_raw
+    record['files'].append(repair_file(rec_path, old_raw, after))
+    replacements.append(after)
+    record['files'].append(repair_file(path, config, config))
+    replacements.append(config)
+    return record, replacements
+
+
+def check_repair_states(record, allowed):
+    for f in record['files']:
+        path = k.absolute(f['path'])
+        if k.signature(path) not in [f[state] for state in allowed] or path.stat().st_uid != os.getuid():
+            raise Blocked('foreign edit in dashboard repair: ' + path.name)
+
+
+def check_repair_interpreters(identities):
+    for identity in identities:
+        if A.trust.interpreter_signature(identity['path']) != identity:
+            raise Blocked('dashboard interpreter identity changed')
+
+
+def repair_receipt_backups(root, record):
+    """Require the complete repair set, bound to the original registration."""
+    state = root / k.STATE
+    bdir = state / BACKUPS / record['op']
+    home = k.absolute(record['home'])
+    rec_path = str(state / REMINDER_REG)
+    config_path = str(state / DB.CONFIG)
+    expected = {str(home / path) for path in HOOK_FILES.values()} | {rec_path, config_path}
+    files = record['files']
+    if (not isinstance(files, list) or len(files) != len(expected)
+            or any(not isinstance(f, dict) or not isinstance(f.get('path'), str) for f in files)
+            or {f['path'] for f in files} != expected):
+        raise Blocked('incomplete dashboard repair file set')
+    backups = []
+    for f in files:
+        for side in ('before', 'after'):
+            sig = f[side]
+            if (not isinstance(sig, dict) or set(sig) != {'sha256', 'mode'}
+                    or not isinstance(sig['sha256'], str) or not re.fullmatch('[a-f0-9]{64}', sig['sha256'])
+                    or type(sig['mode']) is not int or not 0 <= sig['mode'] <= 0o7777):
+                raise Blocked('invalid dashboard repair file signature')
+        if f['before']['mode'] != f['after']['mode']:
+            raise Blocked('dashboard repair file mode must be unchanged')
+        if f['path'] == config_path and f['before'] != f['after']:
+            raise Blocked('dashboard repair configuration must be unchanged')
+        raw = k.regular(bdir / f['before']['sha256'])
+        if raw is None or k.digest(raw) != f['before']['sha256']:
+            raise Blocked('corrupt dashboard repair backup')
+        backups.append(raw)
+    prior = strict(backups[next(i for i, f in enumerate(files) if f['path'] == rec_path)])
+    hooks = prior['hooks']
+    identities = record['interpreters']
+    if (not isinstance(hooks, list) or len(hooks) != len(HOOK_FILES)
+            or any(not isinstance(h, dict) for h in hooks)
+            or {h['host'] for h in hooks} != set(HOOK_FILES)
+            or not isinstance(identities, list) or len(identities) != len(hooks)):
+        raise Blocked('incomplete dashboard repair interpreter evidence')
+    for hook, identity in zip(hooks, identities):
+        host = hook['host']
+        argv = shlex.split(hook['command'])
+        if (hook['path'] != str(home / HOOK_FILES[host]) or not argv
+                or hook['command'] != reminder_command(root, host, argv[0])
+                or not isinstance(identity, dict) or identity.get('path') != argv[0]):
+            raise Blocked('dashboard repair interpreter evidence differs from original registration')
+    return backups
+
+
+def restore_dashboard_python(root, record):
+    state = root / k.STATE
+    bdir = state / BACKUPS / record['op']
+    reminder_home(root, record['home'])
+    backups = repair_receipt_backups(root, record)
+    check_repair_states(record, ('before', 'after'))
+    check_repair_interpreters(record['interpreters'])
+    for f, raw in reversed(list(zip(record['files'], backups))):
+        if k.signature(Path(f['path'])) != f['before']:
+            k.guarded_write(Path(f['path']), f['after'], f['before'], raw)
+    check_repair_states(record, ('before',))
+    record['status'] = 'UNDONE'
+    k.atomic(bdir / 'op.json', k.encode(record))
+    (state / MARKER).unlink()
+
+
+def dashboard_python(root, args, cfg):
+    record, replacements = dashboard_python_plan(root, args, cfg)
+    if all(f['before'] == f['after'] for f in record['files']):
+        return {'status': 'NOOP'}
+    reminder = {'codex_trust': 'Review and trust the changed Codex hook in Codex (/hooks); the kit never writes Codex trust'}
+    if not args.apply:
+        return {'status': 'PLANNED (dry-run; pass --apply to write)', 'reminder': reminder}
+    with operation(root, None):
+        reminder_home(root, record['home'])
+        check_repair_states(record, ('before',))
+        check_repair_interpreters(record['interpreters'] + [record['new_interpreter']])
+        state = root / k.STATE
+        op = uuid.uuid4().hex
+        record['op'] = op
+        record['status'] = 'PREPARED'
+        bdir = state / BACKUPS / op
+        (state / BACKUPS).mkdir(mode=0o700, exist_ok=True)
+        bdir.mkdir(mode=0o700)
+        for f in record['files']:
+            raw = k.regular(Path(f['path']))
+            if k.digest(raw) != f['before']['sha256']:
+                raise Blocked('dashboard repair baseline changed')
+            k.atomic(bdir / f['before']['sha256'], raw)
+        k.atomic(bdir / 'op.json', k.encode(record))
+        repair_receipt_backups(root, record)
+        check_repair_states(record, ('before',))
+        k.atomic(state / MARKER, k.encode({'op': op}))
+        try:
+            for f, raw in zip(record['files'], replacements):
+                if f['before'] != f['after']:
+                    checkpoint('before-reminder-record' if Path(f['path']).name == REMINDER_REG else 'before-reminder-hook')
+                    k.guarded_write(Path(f['path']), f['before'], f['after'], raw)
+            check_repair_states(record, ('after',))
+            checkpoint('before-clear')
+            record['status'] = 'APPLIED'
+            k.atomic(bdir / 'op.json', k.encode(record))
+        except Exception:
+            restore(root)
+            raise
+        (state / MARKER).unlink()
+    return {'status': 'APPLIED', 'op': op, 'reminder': reminder}
+
+
+def dashboard_python_undo(root, args):
+    """Restore the specified completed operation if its entire after state still matches exactly.
+
+    A matching pending marker instead permits recovery from recorded before/after states.
+    """
+    op = args.python_undo
+    if not re.fullmatch('[a-f0-9]{32}', op):
+        raise Blocked('invalid dashboard repair operation id')
+    state = root / k.STATE
+    with k.lock(root) if args.apply else nullcontext():
+        busy(root)
+        marker = private_json(state / MARKER)
+        record = private_json(state / BACKUPS / op / 'op.json')
+        if not record or record.get('op') != op or record.get('command') != 'dashboard-python':
+            raise Blocked('unknown dashboard repair operation')
+        if marker is not None and marker != {'op': op}:
+            raise Blocked('another project operation is pending')
+        if marker is None and record.get('status') != 'APPLIED':
+            raise Blocked('dashboard repair has no completed operation to undo')
+        reminder_home(root, record['home'])
+        repair_receipt_backups(root, record)
+        check_repair_states(record, ('before', 'after') if marker else ('after',))
+        check_repair_interpreters(record['interpreters'])
+        if not args.apply:
+            return {'status': 'PLANNED (dry-run; pass --apply to write)', 'op': op}
+        if marker is None:
+            k.atomic(state / MARKER, k.encode({'op': op}))
+        restore_dashboard_python(root, record)
+    return {'status': 'APPLIED', 'op': op}
+
+
 def dashboard(root, args):
     """Write the dashboard publishing configuration (paths only) and register its publish reminder hook."""
+    if args.python_undo is not None:
+        if args.no_reminder:
+            raise Blocked('--python-undo cannot be combined with --no-reminder')
+        return dashboard_python_undo(root, args)
+    if not all((args.source, args.projects, args.feed)):
+        raise Blocked('dashboard setup requires --source, --projects and --feed')
     cfg = DB.build_config(args)
+    if args.python is not None:
+        if args.no_reminder:
+            raise Blocked('--python cannot be combined with --no-reminder')
+        return dashboard_python(root, args, cfg)
     listed = DB.validate_projects(cfg)
     path = root / k.STATE / DB.CONFIG
     data = k.encode(cfg)
@@ -1253,11 +1511,14 @@ def parser():
             p.add_argument('--agents-dir', help='LaunchAgents directory'); p.add_argument('--log-dir', help='private worker log directory')
             p.add_argument('--python', help='absolute python3 for the worker')
         if name == 'dashboard':
-            p.add_argument('--source', required=True, help='dashboard Go module directory (runtime/dashboard of a checkout)')
-            p.add_argument('--projects', required=True, help='dashboard projects config (DASHBOARD_PROJECTS)')
-            p.add_argument('--feed', required=True, help='private dashboard feed directory (DASHBOARD_FEED)')
+            p.add_argument('--source', help='dashboard Go module directory (runtime/dashboard of a checkout)')
+            p.add_argument('--projects', help='dashboard projects config (DASHBOARD_PROJECTS)')
+            p.add_argument('--feed', help='private dashboard feed directory (DASHBOARD_FEED)')
             p.add_argument('--go', help='absolute go executable (default: from PATH)')
             p.add_argument('--home', help='home whose Claude/Codex hook files get the reminder (default: the home a kit registration names)')
+            repair = p.add_mutually_exclusive_group()
+            repair.add_argument('--python', help='trusted absolute interpreter for both registered reminders')
+            repair.add_argument('--python-undo', metavar='OP', help='undo the specified completed dashboard repair on exact after-state equality, or recover its pending operation')
             p.add_argument('--no-reminder', action='store_true', help='remove the publish reminder Stop hook this command registered')
         if name == 'list':
             p.add_argument('--dashboard-config', action='store_true', help='print the generated dashboard projects array')
@@ -1291,7 +1552,9 @@ def main(argv=None):
         root = k.safe_root(a.root)
         if not k.current(root)['files']: raise Blocked('no managed kit is installed at --root')
         restored = None
-        if a.command != 'list' and (root / k.STATE / MARKER).exists():
+        if a.command == 'dashboard' and a.python_undo == '':
+            raise Blocked('invalid dashboard repair operation id')
+        if a.command != 'list' and not (a.command == 'dashboard' and a.python_undo is not None) and (root / k.STATE / MARKER).exists():
             # An interrupted write is restored before anything is planned against its partial state.
             if not a.apply: raise Blocked('a project write was interrupted; rerun with --apply to restore it first')
             ctx = capture_context(root)

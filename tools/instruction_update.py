@@ -292,16 +292,19 @@ def check_home(k, home, root):
     return directory
 
 
-def plan(k, package, root, components=(), spec_path=None, capture_spec=None):
+def plan(k, package, root, components=(), spec_path=None, capture_spec=None, *, rebuild_path=None):
     root = k.safe_root(root); package = k.absolute(package)
     state = root/k.STATE
     for directory in (state, state/RECEIPTS): private_dir(k, directory)
     if (state/PENDING).exists(): raise ValueError('unfinished instruction update: explicit rollback required')
-    combined = capture.active(k, root, capture_spec)
-    bp = capture.plan(k, package, root, components, capture_spec) if combined else k.plan(package, root, components)
-    # This authorization does not permit hook/consent/credential reconciliation.
-    if combined and (bp['capture']['changes'] or bp['capture']['registration_changed']):
-        raise ValueError('instruction update cannot change capture configuration')
+    for path in (state/RECEIPTS).glob('*.json'):
+        tx = read_receipt(k, path)
+        if (tx['status'] not in ('APPLIED', 'ROLLED_BACK')
+                and (rebuild_path is not None or tx['plan']['base'].get('capture', {}).get('operation') == 'rebuild')):
+            raise ValueError('unfinished instruction update receipt: explicit rollback required')
+    if rebuild_path is not None and spec_path is not None: raise ValueError('capture rebuild is exclusive of instruction spec')
+    combined = rebuild_path is not None or capture.active(k, root, capture_spec)
+    bp = capture.plan(k, package, root, components, capture_spec, rebuild_path=rebuild_path) if combined else k.plan(package, root, components)
     _, selected, _ = k.payload(package, components)
     required = {'rules/agent-entry.md', 'tools/kit.py', 'tools/capture_update.py', 'tools/instruction_update.py'}
     if not required <= set(selected): raise ValueError('canonical entry or instruction updater not selected')
@@ -339,6 +342,16 @@ def plan(k, package, root, components=(), spec_path=None, capture_spec=None):
     rawreg = k.encode(registration)
     regafter = {'sha256': k.digest(rawreg), 'mode': 0o600}
     binding['registration_after'] = regafter
+    if combined and (bp['capture']['changes'] or bp['capture']['registration_changed']):
+        if not (rebuild_path is not None and bp['capture'].get('operation') == 'rebuild'
+                and bp['_capture']['kit']['status'] == 'NOOP'
+                and bp['_capture']['connector'].get('operation') == 'rebuild'
+                and len(bp['capture']['changes']) == 1
+                and bp['capture']['changes'][0]['path'] == str(Path(context['home']) / '.claude/settings.json')
+                and bp['capture']['registration_changed']
+                and all(e['before'] == e['after'] for e in files)
+                and baseline[REG]['signature'] == regafter):
+            raise ValueError('instruction update cannot change capture configuration')
     noop = bp['status'] == 'NOOP' and all(e['before'] == e['after'] for e in files) and baseline[REG]['signature'] == regafter
     result = {'status': 'NOOP' if noop else 'PLANNED', 'plan_id': k.digest(k.encode(binding)),
               'root': str(root), 'package': str(package), 'components': list(components), 'base': bp, '_instructions': binding}
@@ -406,14 +419,14 @@ def clear_pending(k, root, ident):
         path.unlink(); sync_dir(path.parent)
 
 
-def apply(k, package, root, components, spec_path, capture_spec, expected, exclusive):
+def apply(k, package, root, components, spec_path, capture_spec, expected, exclusive, *, rebuild_path=None):
     if not exclusive: raise ValueError('exclusive writer window required')
     root = k.safe_root(root)
-    pre = plan(k, package, root, components, spec_path, capture_spec)
+    pre = plan(k, package, root, components, spec_path, capture_spec, rebuild_path=rebuild_path)
     if pre['plan_id'] != expected: raise ValueError('stale instruction update plan')
     if pre['status'] == 'NOOP': return {'status': 'NOOP', 'plan_id': expected}
     with locks(k, root, Path(pre['_instructions']['home'])) as homedir:
-        p = plan(k, package, root, components, spec_path, capture_spec)
+        p = plan(k, package, root, components, spec_path, capture_spec, rebuild_path=rebuild_path)
         if p['plan_id'] != expected: raise ValueError('instruction update changed')
         b = p['_instructions']; ident = uuid.uuid4().hex
         for entry in b['files']:
@@ -428,7 +441,7 @@ def apply(k, package, root, components, spec_path, capture_spec, expected, exclu
         try:
             tx['status'] = 'DELEGATING'; save(k, root, tx)
             with delegate(k, root, ident):
-                result = (capture.apply(k, package, root, components, capture_spec, b['base_plan_id'], True)
+                result = (capture.apply(k, package, root, components, capture_spec, b['base_plan_id'], True, rebuild_path=rebuild_path)
                           if b['capture'] else k.apply(package, root, components, b['base_plan_id']))
             tx['base_result'] = result; save(k, root, tx)
             if result.get('status') not in ('APPLIED', 'NOOP'):
@@ -468,7 +481,7 @@ def is_transaction(k, root, ident):
     return bool(ident and re.fullmatch('[a-f0-9]{32}', ident) and (Path(root)/k.STATE/RECEIPTS/(ident+'.json')).exists())
 
 
-def recover_base(k, root, tx):
+def recover_base(k, root, tx, *, unstarted=False):
     b = tx['plan']['_instructions']; bp = tx['plan']['base']; result = tx.get('base_result') or {}
     if result.get('transaction'):
         ident = result['transaction']
@@ -480,7 +493,7 @@ def recover_base(k, root, tx):
         return None
     else:
         candidates = sorted(set(inventory(k, root, b['capture'])) - set(b['inventory']))
-        if not candidates and tx['status'] == 'PREPARED' and fingerprint(k, root, capture_context(bp, b['capture'])) == b['dependencies']:
+        if not candidates and (tx['status'] == 'PREPARED' or unstarted) and fingerprint(k, root, capture_context(bp, b['capture'])) == b['dependencies']:
             return None
         if len(candidates) != 1: raise ValueError('uncertain delegated transaction; manual reconciliation required')
     directory = capture.RECEIPTS if b['capture'] else 'receipts'
@@ -556,6 +569,23 @@ def verify_restored(k, root, b):
         raise ValueError('instruction rollback did not restore the current metadata')
 
 
+def unstarted_rebuild(k, root, tx, current):
+    b = tx['plan']['_instructions']; bp = tx['plan']['base']
+    retry = tx['status'] in ('ROLLING_BACK', 'RESTORED', 'BASE_ROLLED_BACK') and tx.get('rollback_unstarted') is True
+    if (bp.get('capture', {}).get('operation') != 'rebuild'
+            or not (tx['status'] == 'PREPARED' or retry)
+            or tx.get('base_result') is not None or tx.get('post_dependencies') is not None):
+        return False
+    if (current != b['parent'] or inventory(k, root, b['capture']) != b['inventory']
+            or fingerprint(k, root, capture_context(bp, b['capture'])) != b['dependencies']):
+        raise ValueError('unstarted instruction rebuild baseline changed')
+    archive = bp['_capture']['connector']['archive']
+    if k.signature(Path(archive['path'])) != archive['before']:
+        raise ValueError('unstarted instruction rebuild archive changed')
+    verify_restored(k, root, b)
+    return True
+
+
 def rollback_plan(k, root, ident):
     root = k.safe_root(root)
     if not re.fullmatch('[a-f0-9]{32}', ident): raise ValueError('invalid instruction transaction')
@@ -565,9 +595,10 @@ def rollback_plan(k, root, ident):
     pending = private_json(k, root/k.STATE/PENDING); current = private_json(k, root/k.STATE/CURRENT)
     if pending and pending != {'id': ident}: raise ValueError('different pending instruction update')
     terminal = tx['status'] == 'ROLLED_BACK'
+    unstarted = not terminal and unstarted_rebuild(k, root, tx, current)
     if terminal:
         if current != b['parent']: raise ValueError('rolled-back instruction lineage changed')
-    elif not pending and (current or {}).get('id') != ident:
+    elif not pending and not unstarted and (current or {}).get('id') != ident:
         raise ValueError('rollback must target current instruction transaction')
     elif pending and current not in (b['parent'], None) and current.get('id') != ident:
         raise ValueError('instruction lineage changed during pending transaction')
@@ -589,7 +620,7 @@ def rollback_plan(k, root, ident):
         if actual != b['dependencies']: raise ValueError('restored dependency fingerprint changed')
         baseid = None; bp = None
     else:
-        baseid = recover_base(k, root, tx)
+        baseid = recover_base(k, root, tx, unstarted=unstarted)
         if tx.get('post_dependencies') and tx['status'] not in ('ROLLING_BACK', 'RESTORED') and actual != tx['post_dependencies']:
             raise ValueError('newer dependency update blocks rollback')
         if baseid:
@@ -603,6 +634,7 @@ def rollback_plan(k, root, ident):
             if actual != b['dependencies']: raise ValueError('unowned dependency state')
     result = {'status': 'NOOP' if terminal else 'PLANNED', 'transaction': ident, 'files': files,
               'registration_current': regnow, '_current': curmeta, 'base_transaction': baseid, '_base_rollback': bp}
+    if unstarted: result['_unstarted_rebuild'] = True
     result['plan_id'] = k.digest(k.encode(result)); return result
 
 
@@ -615,6 +647,7 @@ def rollback(k, root, ident, expected, exclusive):
         if p['plan_id'] != expected: raise ValueError('stale instruction rollback')
         if p['status'] == 'NOOP': clear_pending(k, root, ident); return public(p)
         b = tx['plan']['_instructions']
+        if p.get('_unstarted_rebuild'): tx['rollback_unstarted'] = True
         tx['status'] = 'ROLLING_BACK'; save(k, root, tx)
         k.atomic(root/k.STATE/PENDING, k.encode({'id': ident}))
         pinned_files = {entry['path']: entry['current'] for entry in p['files']}

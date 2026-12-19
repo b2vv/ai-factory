@@ -437,6 +437,7 @@ def main():
     ap.add_argument('--component',action='append',default=[])
     ap.add_argument('--transaction');ap.add_argument('--plan-id')
     ap.add_argument('--capture-spec',type=Path,help='explicit initial global Claude capture registration; subsequent updates reconcile the pinned registration')
+    ap.add_argument('--capture-rebuild',type=Path,help='explicit rebuild of registered capture with a changed interpreter')
     ap.add_argument('--instruction-spec',type=Path,help='explicit initial exact legacy-instruction migration; later normal updates reconcile pinned scope')
     ap.add_argument('--execute',action='store_true')
     ap.add_argument('--exclusive-window',action='store_true',help='confirm no uncoordinated writer during apply/restore')
@@ -449,7 +450,9 @@ def main():
         if companion_path.exists():
             cs=importlib.util.spec_from_file_location('_factory_capture_update',companion_path)
             capture=importlib.util.module_from_spec(cs);cs.loader.exec_module(capture)
-        registered = a.capture_spec is not None or (a.root/STATE/'capture-registration.json').exists() or (a.root/STATE/'capture-update-pending.json').exists()
+        if a.capture_rebuild is not None and (a.capture_spec or a.instruction_spec or a.action != 'update'):
+            raise ValueError('capture rebuild requires update and is exclusive of ordinary spec flags')
+        registered = a.capture_rebuild is not None or a.capture_spec is not None or (a.root/STATE/'capture-registration.json').exists() or (a.root/STATE/'capture-update-pending.json').exists()
         if registered and capture is None:raise ValueError('capture update companion missing')
         if a.capture_spec and a.action not in ('plan','update'):raise ValueError('capture registration requires update')
         instruction_path=Path(__file__).absolute().parent/'instruction_update.py'
@@ -476,11 +479,11 @@ def main():
                     out=instructions.rollback(sys.modules[__name__],a.root,a.transaction,a.plan_id,True)
             else:
                 if not a.package: raise ValueError('package required')
-                out=instructions.plan(sys.modules[__name__],a.package,a.root,a.component,a.instruction_spec,a.capture_spec)
+                out=instructions.plan(sys.modules[__name__],a.package,a.root,a.component,a.instruction_spec,a.capture_spec,rebuild_path=a.capture_rebuild)
                 if a.execute:
                     if a.action!='update' or not current(a.root)['files']: raise ValueError('instruction migration requires installed update')
                     if not a.exclusive_window or not a.plan_id: raise ValueError('plan id and exclusive writer window required')
-                    out=instructions.apply(sys.modules[__name__],a.package,a.root,a.component,a.instruction_spec,a.capture_spec,a.plan_id,True)
+                    out=instructions.apply(sys.modules[__name__],a.package,a.root,a.component,a.instruction_spec,a.capture_spec,a.plan_id,True,rebuild_path=a.capture_rebuild)
             pub=instructions.public(out)
             if a.action=='update':pub=project_report(a.root,pub)
             print(json.dumps(pub,indent=2));return 1 if out.get('status')=='BLOCKED' else 0
@@ -494,13 +497,13 @@ def main():
                 out=capture.rollback(sys.modules[__name__],a.root,a.transaction,a.plan_id,a.exclusive_window) if combined else rollback(a.root,a.transaction,a.plan_id)
         else:
             if not a.package:raise ValueError('package required')
-            out=capture.plan(sys.modules[__name__],a.package,a.root,a.component,a.capture_spec) if registered else plan(a.package,a.root,a.component)
+            out=capture.plan(sys.modules[__name__],a.package,a.root,a.component,a.capture_spec,rebuild_path=a.capture_rebuild) if registered else plan(a.package,a.root,a.component)
             if a.execute:
                 if a.action=='plan':raise ValueError('plan never executes')
                 if not a.exclusive_window or not a.plan_id:raise ValueError('plan id and exclusive writer window required')
                 if a.action=='install' and current(a.root)['files'] and out['status']!='NOOP':raise ValueError('use update for managed installation')
                 if a.action=='update' and not current(a.root)['files']:raise ValueError('use install for new destination')
-                out=capture.apply(sys.modules[__name__],a.package,a.root,a.component,a.capture_spec,a.plan_id,a.exclusive_window) if registered else apply(a.package,a.root,a.component,a.plan_id)
+                out=capture.apply(sys.modules[__name__],a.package,a.root,a.component,a.capture_spec,a.plan_id,a.exclusive_window,rebuild_path=a.capture_rebuild) if registered else apply(a.package,a.root,a.component,a.plan_id)
         pub=capture.public(out) if capture else out
         if a.action=='update':pub=project_report(a.root,pub)
         print(json.dumps(pub,indent=2));return 1 if out.get('status')=='BLOCKED' else 0

@@ -1,5 +1,6 @@
 """Isolated instruction migration tests: no live home, grants or instruction contents."""
 import base64
+from contextlib import contextmanager
 import importlib.util
 import json
 import os
@@ -475,6 +476,203 @@ class CaptureInstructionTests(unittest.TestCase):
         p=self.plan();return u.apply(self.ck,self.cf.pkg,self.cf.root,[],self.sp,None,p['plan_id'],True)
     def rollback(self,ident):
         p=u.rollback_plan(self.ck,self.cf.root,ident);return u.rollback(self.ck,self.cf.root,ident,p['plan_id'],True)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_registered_instruction_rebuild_and_rollback(self):
+        self.assertEqual('APPLIED',self.apply()['status'])
+        settings = self.cf.home/'.claude/settings.json'; before = settings.read_bytes()
+        target = self.target.read_bytes(); link = self.cf.rebuild_spec()
+        p = u.plan(self.ck,self.cf.pkg,self.cf.root,[],rebuild_path=self.cf.sp)
+        self.assertEqual('PLANNED',p['status'])
+        self.assertEqual('NOOP',p['base']['_capture']['kit']['status'])
+        result = u.apply(self.ck,self.cf.pkg,self.cf.root,[],None,None,p['plan_id'],True,rebuild_path=self.cf.sp)
+        self.assertEqual('APPLIED',result['status'])
+        self.assertEqual(target,self.target.read_bytes())
+        self.assertEqual('NOOP',u.plan(self.ck,self.cf.pkg,self.cf.root,[])['status'])
+        link.unlink()
+        self.assertEqual('ROLLED_BACK',self.rollback(result['transaction'])['status'])
+        self.assertEqual(before,settings.read_bytes()); self.assertEqual(target,self.target.read_bytes())
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_rebuild_gate_refuses_instruction_or_kit_change(self):
+        self.apply(); self.cf.rebuild_spec()
+        before = self.target.read_bytes(); self.target.write_text(FRAGMENT)
+        snapshot = self.cf.snapshot()
+        with self.assertRaises(ValueError): u.plan(self.ck,self.cf.pkg,self.cf.root,[],rebuild_path=self.cf.sp)
+        self.assertEqual(snapshot,self.cf.snapshot())
+        self.target.write_bytes(before)
+        reg = self.cf.root/self.ck.STATE/u.REG; registered = reg.read_bytes()
+        reg.write_bytes(registered+b'\n')  # Same spec, different registration bytes only.
+        snapshot = self.cf.snapshot()
+        with self.assertRaisesRegex(ValueError,'instruction update cannot change capture configuration'):
+            u.plan(self.ck,self.cf.pkg,self.cf.root,[],rebuild_path=self.cf.sp)
+        self.assertEqual(snapshot,self.cf.snapshot())
+        reg.write_bytes(registered)
+        self.cf.release('4'); self.add_payload()
+        snapshot = self.cf.snapshot()
+        with self.assertRaises(ValueError): u.plan(self.ck,self.cf.pkg,self.cf.root,[],rebuild_path=self.cf.sp)
+        self.assertEqual(snapshot,self.cf.snapshot())
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_rebuild_delegating_without_child_receipt_blocks(self):
+        self.apply(); self.cf.rebuild_spec()
+        p = u.plan(self.ck,self.cf.pkg,self.cf.root,[],rebuild_path=self.cf.sp)
+        with patch.object(u.capture,'apply',side_effect=KeyboardInterrupt),self.assertRaises(KeyboardInterrupt):
+            u.apply(self.ck,self.cf.pkg,self.cf.root,[],None,None,p['plan_id'],True,rebuild_path=self.cf.sp)
+        ident = self.ck.read_json(self.cf.root/self.ck.STATE/u.PENDING)['id']
+        with self.assertRaisesRegex(ValueError,'uncertain delegated transaction'):
+            u.rollback_plan(self.ck,self.cf.root,ident)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_unstarted_rebuild_rollback_cuts(self):
+        self.apply(); self.cf.rebuild_spec()
+        state = self.cf.root/self.ck.STATE
+        targets = [self.target,self.cf.home/'.claude/settings.json',state/u.REG,state/u.CURRENT,
+                   state/u.capture.REG,Path(self.cf.spec['registration_root'])/self.ck.STATE/'current.json']
+        before = [path.read_bytes() for path in targets]
+        pending = state/u.PENDING; receipts = state/u.RECEIPTS
+        save, atomic = u.save, self.ck.atomic
+        for marker_written in (False,True):
+            with self.subTest(marker_written=marker_written):
+                inventory = set(receipts.glob('*.json'))
+                p = u.plan(self.ck,self.cf.pkg,self.cf.root,[],rebuild_path=self.cf.sp)
+                def prepared(*args):
+                    save(*args)
+                    if not marker_written and args[-1]['status']=='PREPARED': raise KeyboardInterrupt()
+                def marked(path,*args,**kwargs):
+                    atomic(path,*args,**kwargs)
+                    if marker_written and path==pending: raise KeyboardInterrupt()
+                with patch.object(u,'save',side_effect=prepared),patch.object(self.ck,'atomic',side_effect=marked),self.assertRaises(KeyboardInterrupt):
+                    u.apply(self.ck,self.cf.pkg,self.cf.root,[],None,None,p['plan_id'],True,rebuild_path=self.cf.sp)
+                [receipt] = set(receipts.glob('*.json'))-inventory
+                self.assertEqual(marker_written,pending.exists())
+                snapshot = self.cf.snapshot()
+                with self.assertRaisesRegex(ValueError,'unfinished instruction'):
+                    u.plan(self.ck,self.cf.pkg,self.cf.root,[],rebuild_path=self.cf.sp)
+                self.assertEqual(snapshot,self.cf.snapshot())
+                def rolling(*args):
+                    save(*args)
+                    if args[-1]['status']=='ROLLING_BACK': raise KeyboardInterrupt()
+                with patch.object(u,'save',side_effect=rolling), self.assertRaises(KeyboardInterrupt):
+                    self.rollback(receipt.stem)
+                with self.assertRaisesRegex(ValueError,'unfinished instruction'):
+                    u.plan(self.ck,self.cf.pkg,self.cf.root,[],rebuild_path=self.cf.sp)
+                self.assertEqual('ROLLED_BACK',self.rollback(receipt.stem)['status'])
+                self.assertEqual(before,[path.read_bytes() for path in targets])
+                self.assertFalse(pending.exists())
+        p = u.plan(self.ck,self.cf.pkg,self.cf.root,[],rebuild_path=self.cf.sp)
+        self.assertEqual('APPLIED',u.apply(self.ck,self.cf.pkg,self.cf.root,[],None,None,p['plan_id'],True,rebuild_path=self.cf.sp)['status'])
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_rebuild_refuses_unmarked_ordinary_prepared_receipt(self):
+        self.apply(); self.cf.rebuild_spec()
+        package = self.cf.pkg; self.cf.pkg = self.cf.base/'next-release'
+        self.cf.pkg.mkdir(); self.cf.release('4'); self.add_payload()
+        state = self.cf.root/self.ck.STATE; receipts = state/u.RECEIPTS
+        inventory = set(receipts.glob('*.json')); save = u.save
+        def cut(*args):
+            save(*args)
+            if args[-1]['status']=='PREPARED': raise KeyboardInterrupt()
+        with patch.object(u,'save',side_effect=cut), self.assertRaises(KeyboardInterrupt): self.apply()
+        self.cf.pkg = package
+        [receipt] = set(receipts.glob('*.json'))-inventory
+        self.assertEqual('PREPARED',self.ck.read_tx(receipt)['status'])
+        self.assertFalse((state/u.PENDING).exists())
+        snapshot = self.cf.snapshot()
+        with self.assertRaisesRegex(ValueError,'unfinished instruction update receipt'):
+            u.plan(self.ck,package,self.cf.root,[],rebuild_path=self.cf.sp)
+        self.assertEqual(snapshot,self.cf.snapshot())
+        # Replay the same actual receipt publication at the locked re-plan cut.
+        raw = receipt.read_bytes(); receipt.unlink()
+        p = u.plan(self.ck,package,self.cf.root,[],rebuild_path=self.cf.sp)
+        locks = u.locks; snapshots = []
+        @contextmanager
+        def changed(*args, **kwargs):
+            with locks(*args, **kwargs) as directory:
+                self.ck.atomic(receipt,raw); snapshots.append(self.cf.snapshot()); yield directory
+        with patch.object(u,'locks',side_effect=changed), self.assertRaisesRegex(ValueError,'unfinished instruction update receipt'):
+            u.apply(self.ck,package,self.cf.root,[],None,None,p['plan_id'],True,rebuild_path=self.cf.sp)
+        self.assertEqual(snapshots,[self.cf.snapshot()])
+
+    def test_standalone_rebuild_refuses_unmarked_first_instruction_receipt(self):
+        self.cf.release('2'); self.add_payload()
+        self.assertEqual('NOOP',self.ck.plan(self.cf.pkg,self.cf.root,[])['status'])
+        # Exercise journal routing with a different trusted spelling of the same executable.
+        python = Path(self.cf.spec['python'])
+        self.cf.spec['python'] = str(python.parent)+'/./'+python.name
+        self.cf.save_spec()
+        state = self.cf.root/self.ck.STATE; receipts = state/u.RECEIPTS
+        cmd = [sys.executable,str(ROOT/'tools/kit.py'),'update','--package',str(self.cf.pkg),
+               '--root',str(self.cf.root),'--capture-rebuild',str(self.cf.sp)]
+        before = self.cf.snapshot()
+        r = subprocess.run(cmd,capture_output=True,text=True)
+        self.assertEqual(0,r.returncode,r.stdout+r.stderr)
+        p = json.loads(r.stdout); self.assertEqual('PLANNED',p['status'])
+        self.assertEqual(before,self.cf.snapshot())
+
+        save = u.save
+        def cut(*args):
+            save(*args)
+            if args[-1]['status']=='PREPARED': raise KeyboardInterrupt()
+        with patch.object(u,'save',side_effect=cut), self.assertRaises(KeyboardInterrupt): self.apply()
+        [receipt] = receipts.glob('*.json')
+        self.assertEqual('PREPARED',self.ck.read_tx(receipt)['status'])
+        self.assertFalse((state/u.REG).exists())
+        self.assertFalse((state/u.PENDING).exists())
+        before = self.cf.snapshot()
+        for flags in ([], ['--execute','--exclusive-window','--plan-id',p['plan_id']]):
+            r = subprocess.run(cmd+flags,capture_output=True,text=True)
+            self.assertEqual(1,r.returncode,r.stdout+r.stderr)
+            self.assertEqual('BLOCKED',json.loads(r.stdout)['status'])
+            self.assertEqual(before,self.cf.snapshot())
+
+        # Publish the same receipt at the capture lock boundary after a clean pre-plan.
+        raw = receipt.read_bytes(); receipt.unlink()
+        lock = u.capture.integration_lock; snapshots = []
+        @contextmanager
+        def changed(*args, **kwargs):
+            with lock(*args, **kwargs):
+                self.ck.atomic(receipt,raw); snapshots.append(self.cf.snapshot()); yield
+        with patch.object(u.capture,'integration_lock',side_effect=changed), self.assertRaisesRegex(ValueError,'unfinished instruction update receipt'):
+            u.capture.apply(self.ck,self.cf.pkg,self.cf.root,[],None,p['plan_id'],True,rebuild_path=self.cf.sp)
+        self.assertEqual(snapshots,[self.cf.snapshot()])
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_rebuild_combined_archive_link_cut_rollback(self):
+        self.apply(); self.cf.rebuild_spec()
+        state = self.cf.root/self.ck.STATE
+        current = Path(self.cf.spec['registration_root'])/self.ck.STATE/'current.json'
+        targets = [self.target,self.cf.home/'.claude/settings.json',state/u.REG,state/u.CURRENT,state/u.capture.REG,current]
+        before = [path.read_bytes() for path in targets]
+        archive = current.parent/'archive'/(self.ck.read_tx(current)['id']+'.json')
+        p = u.plan(self.ck,self.cf.pkg,self.cf.root,[],rebuild_path=self.cf.sp)
+        link = os.link
+        def cut(source,destination,*args,**kwargs):
+            link(source,destination,*args,**kwargs)
+            if Path(destination)==archive: raise KeyboardInterrupt()
+        with patch.object(os,'link',side_effect=cut), self.assertRaises(KeyboardInterrupt):
+            u.apply(self.ck,self.cf.pkg,self.cf.root,[],None,None,p['plan_id'],True,rebuild_path=self.cf.sp)
+        [stage] = archive.parent.glob('.archive-*')
+        self.assertTrue(os.path.samefile(stage,archive))
+        ident = self.ck.read_json(state/u.PENDING)['id']
+        self.assertEqual('ROLLED_BACK',self.rollback(ident)['status'])
+        self.assertFalse(stage.exists())
+        self.assertEqual(before,[path.read_bytes() for path in targets])
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_rebuild_lost_capture_result_recovers_with_broken_new_link(self):
+        self.apply(); link = self.cf.rebuild_spec()
+        settings = self.cf.home/'.claude/settings.json'; before = settings.read_bytes()
+        p = u.plan(self.ck,self.cf.pkg,self.cf.root,[],rebuild_path=self.cf.sp)
+        real = u.capture.apply
+        def crash(*a,**kw):
+            real(*a,**kw); raise KeyboardInterrupt()
+        with patch.object(u.capture,'apply',side_effect=crash),self.assertRaises(KeyboardInterrupt):
+            u.apply(self.ck,self.cf.pkg,self.cf.root,[],None,None,p['plan_id'],True,rebuild_path=self.cf.sp)
+        ident = self.ck.read_json(self.cf.root/self.ck.STATE/u.PENDING)['id']
+        link.unlink()
+        self.assertEqual('ROLLED_BACK',self.rollback(ident)['status'])
+        self.assertEqual(before,settings.read_bytes())
 
     def test_combined_capture_no_hook_change_and_rollback(self):
         settings=self.cf.home/'.claude/settings.json';before=settings.read_bytes()
