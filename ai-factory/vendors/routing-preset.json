@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "fallback": "ask",
+  "roles": {
+    "orchestrator": ["claude:deep:medium"],
+    "author": ["claude:deep:high"],
+    "reviewer": ["codex:deep:high"],
+    "coder": ["codex:balanced:medium"],
+    "helper": ["claude:fast:low"],
+    "mechanical": ["claude:fast:medium"]
+  }
+}

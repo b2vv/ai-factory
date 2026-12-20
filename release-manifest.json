@@ -5175,7 +5175,7 @@
     },
     {
       "path": "tools/run_tests.py",
-      "sha256": "42752cbbff3e01066ae3d5e248a160a922f86d22df1cab0c8d339290302a4fc1",
+      "sha256": "2a0aad1a58189bb83b33071ed4cb5fd6a5c20448354c670dd7f55922d63b32b0",
       "component": "core"
     },
     {
@@ -5336,6 +5336,31 @@
     {
       "path": "tests/install/test_interpreter_trust.py",
       "sha256": "fd4ff7997a5af009d465c87b2114b6e2306e5c9e17eb5d121754007479931a0e",
+      "component": "core"
+    },
+    {
+      "path": "ai-factory/vendors/routing-preset.json",
+      "sha256": "e9332c82ae0df4dad185a780b31277ca2b582bde8885916e5f62c0810391690e",
+      "component": "core"
+    },
+    {
+      "path": "tools/bootstrap_steps.py",
+      "sha256": "26cf9cfac45d255ad80d86c0cb093f432dbf7e17efe49c3fee1c72f51d89edef",
+      "component": "core"
+    },
+    {
+      "path": "tests/bootstrap/test_routing_preset.py",
+      "sha256": "c517b1483955d58934e7a2e7e2ee380339132c61788eba08236768cbce983cd8",
+      "component": "core"
+    },
+    {
+      "path": "tests/bootstrap/test_agents.py",
+      "sha256": "f49527874e1efe67742ca20d90de963acba66be4bf6d7002e6f109e08d515e29",
+      "component": "core"
+    },
+    {
+      "path": "tests/bootstrap/test_skills.py",
+      "sha256": "ea6101f926a6ad3a6dd33c9d6bcbdd834f6de675a17fed5a863a732da86bd79b",
       "component": "core"
     }
   ],
