@@ -100,6 +100,41 @@ def kit_state(root):
             return 'installed'
     except Exception:
         return 'other'
+    # A completed ordinary rollback can also leave empty payload directories
+    # (e.g. tools/, docs/, skills/ with only empty subdirectories) next to
+    # kit.STATE. If every entry other than kit.STATE is a real directory whose
+    # whole tree contains only directories, nothing is managed, so treat it as
+    # fresh.
+    if entries != [kit.STATE]:
+        import stat
+        # Evidence of a completed rollback: kit.STATE is a real, user-owned
+        # directory holding an installed.json whose 'components' is an empty
+        # list. Without it, treat the root as 'other'.
+        try:
+            sst = os.lstat(root / kit.STATE)
+            if not stat.S_ISDIR(sst.st_mode) or sst.st_uid != os.getuid():
+                return 'other'
+            data = json.loads((root / kit.STATE / 'installed.json').read_text())
+            if data.get('components') != []:
+                return 'other'
+        except (OSError, ValueError, TypeError):
+            return 'other'
+        try:
+            for name in entries:
+                if name == kit.STATE:
+                    continue
+                payload = root / name
+                st = os.lstat(payload)
+                if not stat.S_ISDIR(st.st_mode):
+                    return 'other'
+                for dirpath, dirnames, filenames in os.walk(payload, followlinks=False):
+                    for child in dirnames + filenames:
+                        cst = os.lstat(os.path.join(dirpath, child))
+                        if not stat.S_ISDIR(cst.st_mode):
+                            return 'other'
+        except OSError:
+            return 'other'
+        return 'fresh'
     return 'other'
 
 
@@ -180,7 +215,11 @@ def preflight(a):
         if inside(Path(os.path.realpath(a.agents)), source):
             reasons.append('agents input is inside source')
         try:
-            bootstrap_steps.read_agents(a.agents, kit.MAX)
+            data = bootstrap_steps.read_agents(a.agents, kit.MAX)
+            p = bootstrap_steps.plan_agents(kit, a.kit, a.home, a.agents, data)
+            if p['status'] == 'BLOCKED':
+                reasons.append('agents destination: ' + ', '.join(
+                    sorted(n for n, v in p['files'].items() if v == 'BLOCK')))
         except (ValueError, OSError) as e:
             reasons.append('agents input: ' + str(e))
 
@@ -193,7 +232,7 @@ def preflight(a):
         if os.path.lexists(codex_entry):
             try:
                 st = os.lstat(codex_entry)
-                if (st.st_mode & 0o170000) != 0o10000 or st.st_size != 0:
+                if not stat.S_ISREG(st.st_mode) or st.st_size != 0 or st.st_nlink != 1:
                     reasons.append('entry file already present: ' + str(codex_entry))
             except OSError:
                 reasons.append('entry file already present: ' + str(codex_entry))
@@ -267,7 +306,142 @@ def preflight(a):
             if current != recorded:
                 reasons.append('unfinished run record with other inputs; finish or remove it first')
 
+    reasons.extend(preflight_more(a))
     return (reasons, state)
+
+def preflight_more(a):
+    """Further read-only refusals; returns a list of reasons."""
+    import stat
+    reasons = []
+    user = os.getuid()
+    # 1. Canonical paths (no relative paths, '..' or symlinked components).
+    for name, value in (('home', a.home), ('kit', a.kit), ('source', a.source),
+                        ('agents', a.agents)):
+        if value is None:
+            continue
+        try:
+            kit.absolute(Path(value))
+        except ValueError as exc:
+            reasons.append('%s: %s' % (name, exc))
+        if name == 'kit':
+            try:
+                kit.safe_root(Path(a.kit))
+            except ValueError as exc:
+                reasons.append('kit: %s' % exc)
+    # 2. Home ancestors: real directories owned by uid 0 or the user,
+    #    not group/world-writable unless the sticky bit is set.
+    for q in Path(os.path.realpath(a.home)).parents:
+        try:
+            st = os.lstat(q)
+        except OSError:
+            reasons.append('unsafe home ancestor: %s' % q)
+            continue
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid not in (0, user) \
+                or ((st.st_mode & (stat.S_IWGRP | stat.S_IWOTH))
+                    and not (st.st_mode & stat.S_ISVTX)):
+            reasons.append('unsafe home ancestor: %s' % q)
+    # 3. Managed home directories must be user-owned real dirs, not
+    #    group/world-writable.
+    for rel in ('.agents', '.claude', '.codex'):
+        managed = a.home / rel
+        if not os.path.lexists(managed):
+            continue
+        try:
+            st = os.lstat(managed)
+        except OSError:
+            reasons.append('unsafe managed directory: %s' % managed)
+            continue
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != user \
+                or (st.st_mode & (stat.S_IWGRP | stat.S_IWOTH)):
+            reasons.append('unsafe managed directory: %s' % managed)
+    # 4. Codex override marker must not be present.
+    if os.path.lexists(a.home / '.codex' / 'AGENTS.override.md'):
+        reasons.append('Codex AGENTS.override.md present: %s'
+                       % (a.home / '.codex' / 'AGENTS.override.md'))
+    # 5. Checksum manifest must match the release exactly.
+    import re
+    import json
+    import tempfile
+    try:
+        payload = export_release.inventory(a.source)
+    except (ValueError, OSError):
+        return reasons
+    try:
+        text = (a.source / 'checksums.sha256').read_text()
+    except OSError:
+        text = ''
+    root = Path(a.kit)
+    expected = (set(payload) | {'release-manifest.json'}) - {'checksums.sha256'}
+    listed = {}
+    malformed = False
+    for line in text.splitlines():
+        match = re.fullmatch(r'[a-f0-9]{64}  ([^\s]+)', line)
+        if match is None or match.group(1) in listed:
+            malformed = True
+            break
+        listed[match.group(1)] = match.group(0)[:64]
+    if malformed:
+        reasons.append('checksums.sha256 is malformed')
+        return reasons
+    odd = sorted(set(listed) - expected) + sorted(expected - set(listed))
+    if odd:
+        reasons.append('checksums.sha256 inventory differs from the release: %s'
+                       % ', '.join(odd[:3]))
+        return reasons
+    try:
+        manifest = (a.source / 'release-manifest.json').read_bytes()
+    except OSError:
+        manifest = None
+    mismatch = []
+    for name in sorted(expected):
+        data = manifest if name == 'release-manifest.json' else payload[name]
+        if data is None or kit.digest(data) != listed[name]:
+            mismatch.append(name)
+            if len(mismatch) >= 3:
+                break
+    for name in mismatch:
+        reasons.append('checksums.sha256 does not match the source: %s' % name)
+    # 6. The temporary directory must not sit inside home, kit or source.
+    def inside(child, parent):
+        return child == parent or str(child).startswith(str(parent) + os.sep)
+
+    base = export_base()
+    for value in (a.home, a.kit, a.source):
+        if value is None:
+            continue
+        if inside(base, Path(os.path.realpath(value))):
+            reasons.append('temporary directory is inside home, kit or source')
+            break
+    # 7. Instruction home state and kit registration (read-only).
+    try:
+        import instruction_update
+        instruction_update.check_home(kit, Path(a.home), Path(a.kit))
+    except (ValueError, OSError) as e:
+        reasons.append('home instruction state: %s' % e)
+    reg = root / kit.STATE / 'instruction-registration.json'
+    if os.path.lexists(reg):
+        try:
+            data = json.loads(reg.read_text())
+            home_of = data.get('spec', {}).get('home')
+        except (OSError, ValueError, AttributeError):
+            home_of = None
+        if home_of != str(a.home):
+            reasons.append('kit is registered for another home')
+    # 8. Skills folder plan.
+    try:
+        import bootstrap_steps
+    except ImportError:
+        return reasons
+    p = bootstrap_steps.plan_skills(root, a.kit, a.home)
+    if p['status'] == 'BLOCKED':
+        reasons.append('skills folder: shared=%s link=%s' % (p['shared'], p['link']))
+    return reasons
+
+
+def export_base():
+    """Export base from TMPDIR (or /tmp) without the writability probe tempfile.gettempdir() performs."""
+    return Path(os.path.realpath(os.environ.get('TMPDIR') or '/tmp'))
+
 
 def run_path(k):
     return Path(k) / kit.STATE / RUN
@@ -285,12 +459,16 @@ def load_run(k):
 class StepError(Exception):
     pass
 
-def two_phase(argv_plan, home, execute=False, extra_env=None):
+def two_phase(argv_plan, home, execute=False, extra_env=None, ctx=None, step=None):
     rc, out = run_child(argv_plan, home, extra_env)
     if out.get('status') == 'NOOP':
         return ('NOOP', out.get('plan_id'), out.get('transaction'))
     if rc != 0 or out.get('status') != 'PLANNED' or not out.get('plan_id'):
         raise StepError(json.dumps(out)[:500])
+    if ctx is not None and step is not None:
+        ctx['children'][step] = {'plan_id': out['plan_id'], 'transaction': None}
+        if 'save' in ctx:
+            ctx['save']()
     apply_argv = list(argv_plan)
     if execute:
         apply_argv.append('--execute')
@@ -298,13 +476,18 @@ def two_phase(argv_plan, home, execute=False, extra_env=None):
     rc, out = run_child(apply_argv, home, extra_env)
     if rc != 0 or out.get('status') not in ('APPLIED', 'NOOP'):
         raise StepError(json.dumps(out)[:500])
+    if ctx is not None and step is not None:
+        ctx['children'][step]['transaction'] = out.get('transaction')
+        if 'save' in ctx:
+            ctx['save']()
     return ('DONE' if out.get('status') == 'APPLIED' else 'NOOP',
             out.get('plan_id'), out.get('transaction'))
 
 def step_export(a, ctx):
-    d = Path(tempfile.mkdtemp(prefix='ai-factory-bootstrap-')).resolve()
-    if inside(d, a.kit) or inside(d, a.home) or inside(d, a.source):
-        raise StepError('export directory overlaps kit, home or source')
+    base = export_base()
+    if inside(base, a.kit) or inside(base, a.home) or inside(base, a.source):
+        raise StepError('temporary directory overlaps kit, home or source')
+    d = Path(tempfile.mkdtemp(prefix='ai-factory-bootstrap-', dir=base))
     pkg = d / 'package'
     export_release.export(a.source, pkg)
     rc, out = run_child([pkg / 'tools' / 'verify_release.py', '--root', pkg], a.home)
@@ -318,8 +501,8 @@ def step_install(a, ctx):
     argv = [kp, ctx['action'], '--package', ctx['package'], '--root', a.kit]
     for name in ctx['components']:
         argv += ['--component', name]
-    status, plan_id, transaction = two_phase(argv, execute=True, home=a.home)
-    ctx['children']['install'] = {'plan_id': plan_id, 'transaction': transaction}
+    status, plan_id, transaction = two_phase(
+        argv, execute=True, home=a.home, ctx=ctx, step='install')
     return status
 
 def step_python(a, ctx):
@@ -334,29 +517,38 @@ def step_python(a, ctx):
         raise StepError('interpreter changed since preview')
     if out.get('status') == 'NOOP':
         return 'NOOP'
+    ctx['children']['python'] = {'plan_id': out['plan_id'], 'transaction': None}
+    ctx['save']()
     apply_argv = plan_argv + ['--plan-id', out['plan_id'], '--exclusive-window']
     rc, out = run_child(apply_argv, a.home)
     if rc != 0 or out.get('status') != 'APPLIED':
         raise StepError(json.dumps(out)[:500])
-    ctx['children']['python'] = {'plan_id': out['plan_id'], 'transaction': out.get('transaction')}
+    ctx['children']['python']['pin'] = out.get('after')
+    ctx['save']()
     return 'DONE'
 
 def step_seed(a, ctx):
     spec = a.kit / kit.STATE / 'bootstrap-seed-spec.json'
-    kit.atomic(spec, kit.encode({
+    spec_bytes = kit.encode({
         'schema': 1,
         'home': str(a.home),
         'managed_root': str(a.kit),
         'targets': [{'recipe': r, 'project': None, 'fragment': ''}
                     for r in ('seed-agents-entry', 'seed-claude-entry', 'seed-codex-entry')],
-    }), mode=0o600)
+    })
+    try:
+        current = spec.read_bytes()
+    except OSError:
+        current = None
+    if current != spec_bytes:
+        kit.atomic(spec, spec_bytes, mode=0o600)
     argv = [ctx['package'] / 'tools' / 'kit.py', 'update', '--package', ctx['package'],
             '--root', a.kit, '--instruction-spec', spec]
     for name in ctx['components']:
         argv += ['--component', name]
     status, plan_id, transaction = two_phase(
-        argv, execute=True, home=a.home, extra_env={'CODEX_HOME': str(a.home / '.codex')})
-    ctx['children']['seed'] = {'plan_id': plan_id, 'transaction': transaction}
+        argv, execute=True, home=a.home, ctx=ctx, step='seed',
+        extra_env={'CODEX_HOME': str(a.home / '.codex')})
     return status
 
 def step_skills(a, ctx):
@@ -415,7 +607,7 @@ def emit(obj, code):
 
 
 def phase1(a):
-    for name in ('home', 'kit', 'source', 'python', 'agents'):
+    for name in ('home', 'kit', 'source', 'agents'):
         value = getattr(a, name)
         if value is not None:
             setattr(a, name, Path(value))
@@ -441,27 +633,41 @@ def phase1(a):
            'children': {},
            'components': selection(a.kit),
            'action': 'update' if kit_state(a.kit) == 'installed' else 'install'}
-    record = load_run(a.kit) or {'schema': 1,
-                                 'steps': {s: 'PLANNED' for s in STEPS}}
-    record.update({'preview_id': pid,
-                   'inputs': inputs,
-                   'components': ctx['components'],
-                   'action': ctx['action'],
-                   'children': {}})
-    save_run(a.kit, record)
+    old = load_run(a.kit)
+    finished = old is not None and all(v in ('DONE', 'SKIPPED') for v in old.get('steps', {}).values())
+    if old is None or finished:
+        history = (old or {}).get('history', [])
+        if old is not None:
+            history = (history + [{k: v for k, v in old.items() if k != 'history'}])[-10:]
+        record = {'schema': 1, 'steps': {s: 'PLANNED' for s in STEPS}, 'children': {}, 'history': history}
+    else:
+        record = old
+        record.setdefault('attempts', []).append({
+            **{k: record.get(k) for k in ('preview_id', 'inputs', 'action', 'components', 'package')},
+            'steps': dict(record.get('steps', {})),
+        })
+        record['attempts'] = record['attempts'][-10:]
+        record.setdefault('children', {})
+    ctx['children'] = record['children']
+    record.update({'preview_id': pid, 'inputs': inputs, 'components': ctx['components'], 'action': ctx['action']})
+    def save():
+        if 'package' in ctx:
+            record['package'] = str(ctx['package'])
+        save_run(a.kit, record)
+    ctx['save'] = save
+    save()
     results = {}
     for step in STEPS:
         record['steps'][step] = 'APPLYING'
-        save_run(a.kit, record)
+        ctx['save']()
         try:
             result = STEP_FUNCS[step](a, ctx)
-        except (StepError, ValueError, OSError) as exc:
+        except (StepError, ValueError, OSError, subprocess.TimeoutExpired) as exc:
             record['steps'][step] = 'FAILED'
-            save_run(a.kit, record)
+            ctx['save']()
             return emit({'status': 'BLOCKED', 'step': step, 'reason': str(exc),
                          'steps': results}, 1)
         record['steps'][step] = 'SKIPPED' if result == 'SKIPPED' else 'DONE'
-        record['children'] = ctx['children']
         if 'package' in ctx:
             record['package'] = str(ctx['package'])
         save_run(a.kit, record)

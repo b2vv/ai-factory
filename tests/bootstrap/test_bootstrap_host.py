@@ -239,6 +239,141 @@ class BootstrapHostTests(unittest.TestCase):
         self.assertEqual(out['steps']['skills'], 'DONE')
         self.assertTrue(victim.is_symlink())
 
+    def test_python_trailing_slash_blocked(self):
+        # A trailing-slash --python spelling must be refused, not normalised into a valid id.
+        cmd = [sys.executable, '-B', str(REPO / 'tools' / 'bootstrap_host.py'),
+               'phase1', '--home', str(self.H), '--kit', str(self.K),
+               '--source', str(self.C), '--python', sys.executable + '/']
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+        proc = subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=str(REPO))
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(json.loads(proc.stdout)['status'], 'BLOCKED')
+
+    def test_codex_override_blocked(self):
+        (self.H / '.codex').mkdir()
+        (self.H / '.codex' / 'AGENTS.override.md').write_text('x')
+        rc, out = self.bootstrap()
+        self.assertEqual(out['status'], 'BLOCKED')
+        self.assertIn('AGENTS.override.md', json.dumps(out))
+        self.assertFalse(self.K.exists())
+
+    def test_broken_checksums_blocked(self):
+        path = self.C / 'checksums.sha256'
+        original = path.read_text().splitlines()[0].split('  ', 1)[1]
+        path.write_text('0' * 64 + '  ' + original + '\n')
+        rc, out = self.bootstrap()
+        self.assertEqual(out['status'], 'BLOCKED')
+        self.assertIn('checksums.sha256', json.dumps(out))
+
+    def test_history_and_ids_kept(self):
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED')
+        record1 = json.loads((self.K / '.ai-factory-state' / 'bootstrap-run.json').read_text())
+        self.assertTrue(record1['children']['install']['plan_id'])
+        self.assertTrue(record1['children']['install']['transaction'])
+        self.assertIn('pin', record1['children']['python'])
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'NOOP')
+        record2 = json.loads((self.K / '.ai-factory-state' / 'bootstrap-run.json').read_text())
+        self.assertEqual(
+            record2['history'][-1]['children']['install']['transaction'],
+            record1['children']['install']['transaction'],
+        )
+
+    def test_rolled_back_root_installs_again(self):
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED')
+        rec = json.loads((self.K / '.ai-factory-state' / 'bootstrap-run.json').read_text())
+        tx = rec['children']['install']['transaction']
+        pkg = rec['package']
+        kp = str(Path(pkg) / 'tools' / 'kit.py')
+        env = {'HOME': str(self.H), 'PATH': '/usr/bin:/bin'}
+        for tid in (rec['children']['seed']['transaction'], tx):
+            plan = json.loads(
+                subprocess.run(
+                    [sys.executable, '-B', kp, 'rollback', '--root', str(self.K),
+                     '--transaction', tid],
+                    env=env, capture_output=True, text=True,
+                ).stdout
+            )
+            proc = subprocess.run(
+                [sys.executable, '-B', kp, 'rollback', '--root', str(self.K),
+                 '--transaction', tid,
+                 '--execute', '--plan-id', plan['plan_id'], '--exclusive-window'],
+                env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(json.loads(proc.stdout)['status'], 'ROLLED_BACK')
+        rc, out = self.preview_then_apply()
+        self.assertEqual(rc, 0)
+        self.assertEqual(out['steps']['install'], 'DONE')
+
+
+    def test_extra_checksum_row_blocked(self):
+        path = self.C / 'checksums.sha256'
+        path.write_text(path.read_text() + '0' * 64 + '  extra/file.txt\n')
+        rc, out = self.bootstrap()
+        self.assertEqual(out['status'], 'BLOCKED')
+        self.assertIn('checksums.sha256', json.dumps(out))
+        self.assertFalse(self.K.exists())
+
+    def test_untouched_root_with_empty_dir_blocked(self):
+        (self.K / 'something').mkdir(parents=True)
+        rc, out = self.bootstrap()
+        self.assertEqual(out['status'], 'BLOCKED')
+        self.assertFalse((self.K / '.ai-factory-state').exists())
+
+    def test_empty_codex_entry_is_accepted(self):
+        (self.H / '.codex').mkdir()
+        p = self.H / '.codex' / 'AGENTS.md'
+        p.touch()
+        os.chmod(p, 0o600)
+        rc, out = self.bootstrap()
+        self.assertEqual(out['status'], 'PREVIEW')
+
+    def test_existing_skills_directory_blocked(self):
+        (self.H / '.claude' / 'skills').mkdir(parents=True)
+        rc, out = self.bootstrap()
+        self.assertEqual(out['status'], 'BLOCKED')
+        self.assertIn('skills folder', json.dumps(out))
+
+    def test_kit_registered_for_other_home_blocked(self):
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED')
+        other = self.H.parent / 'home2'
+        other.mkdir()
+        self.H = other
+        rc, out = self.bootstrap()
+        self.assertEqual(out['status'], 'BLOCKED')
+        self.assertIn('another home', json.dumps(out))
+
+
+    def test_unowned_agent_destination_blocked(self):
+        agents = self.make_agents()
+        d = self.H / '.claude' / 'agents'
+        d.mkdir(parents=True)
+        (d / 'gate-reviewer.md').write_bytes((agents / 'gate-reviewer.md').read_bytes())
+        rc, out = self.bootstrap(agents=agents)
+        self.assertEqual(out['status'], 'BLOCKED')
+        self.assertIn('agents destination', json.dumps(out))
+        self.assertFalse(self.K.exists())
+
+    def test_hardlinked_codex_entry_blocked(self):
+        (self.H / '.codex').mkdir()
+        p = self.H / '.codex' / 'AGENTS.md'
+        p.touch()
+        os.chmod(p, 0o600)
+        os.link(p, self.H / '.codex' / 'second')
+        rc, out = self.bootstrap()
+        self.assertEqual(out['status'], 'BLOCKED')
+        self.assertFalse(self.K.exists())
+
+    def test_state_only_root_blocked(self):
+        (self.K / '.ai-factory-state').mkdir(parents=True, mode=0o700)
+        (self.K / '.ai-factory-state' / 'unrelated.txt').write_text('x')
+        rc, out = self.bootstrap()
+        self.assertEqual(out['status'], 'BLOCKED')
+        self.assertFalse((self.K / '.ai-factory-state' / 'bootstrap-run.json').exists())
+
 
 if __name__ == '__main__':
     unittest.main()
