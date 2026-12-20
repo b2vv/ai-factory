@@ -712,5 +712,22 @@ class BootstrapHostTests(unittest.TestCase):
         self.seed_recovers(self.first('after-replace', lambda p: p == entry))
         self.assertTrue(entry.read_text())
 
+    def test_installed_kit_temporary_refused_at_preview(self):
+        # An ordinary update of an installed kit that died before its first receipt rename
+        # leaves a receipt temporary; preview must refuse before any write, naming it.
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        temp = self.K / '.ai-factory-state' / 'receipts' / '.kit-interrupted'
+        temp.write_text('{}')
+        journal = (self.K / '.ai-factory-state' / 'bootstrap-run.json').read_bytes()
+        rc, out = self.bootstrap()
+        self.assertEqual(out['status'], 'BLOCKED', out)
+        self.assertIn(temp.name, json.dumps(out))
+        self.assertEqual(journal, (self.K / '.ai-factory-state' / 'bootstrap-run.json').read_bytes())
+        temp.unlink()
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'NOOP', out)
+
+
 if __name__ == '__main__':
     unittest.main()

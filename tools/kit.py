@@ -735,6 +735,10 @@ def recovery_state(root, history=None):
                     Path(rec['stage']).name
                     for nm, rec in tx.get('creations', {}).items()
                     if Path(nm).parent == pdir
+                ) | set(
+                    Path(rec['stage']).name
+                    for nm, rec in tx.get('restorations', {}).items()
+                    if Path(nm).parent == pdir
                 )
                 for entry in os.listdir(pdir):
                     if entry.startswith('.kit-') and entry not in recorded_stages:
@@ -744,6 +748,17 @@ def recovery_state(root, history=None):
             if os.path.lexists(stage):
                 try:
                     staged = creation_state(Path(name), record) == 'staged'
+                except ValueError:
+                    staged = False
+                if staged:
+                    paths.append(rel(stage))
+                else:
+                    unproven.append(rel(stage))
+        for name, record in tx.get('restorations', {}).items():
+            stage = Path(name).parent / record['stage']
+            if os.path.lexists(stage):
+                try:
+                    staged = restoration_state(Path(name), record) == 'staged'
                 except ValueError:
                     staged = False
                 if staged:
@@ -778,7 +793,8 @@ def recovery_state(root, history=None):
             return finish('UNREFERENCED', i)
         if applying and not cur['files'] and not any(s == 'ROLLED_BACK' for s in receipts.values()):
             # Every APPLYING receipt was already seen by an earlier attempt: unreferenced, no id.
-            return finish('UNREFERENCED', None)
+            # Without a history the sole receipt is the unreferenced one.
+            return finish('UNREFERENCED', applying[0] if history is None and len(applying) == 1 else None)
         rolled = [i for i, s in receipts.items() if s == 'ROLLED_BACK']
         if not cur['files'] and receipts and all(s == 'ROLLED_BACK' or i in applying for i, s in receipts.items()) and rolled:
             rolled_new = [i for i in rolled if history is None or i not in history]

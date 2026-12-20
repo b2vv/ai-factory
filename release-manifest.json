@@ -346,7 +346,7 @@
     {
       "path": "docs/managed-kit-connections.md",
       "component": "core",
-      "sha256": "e1e74cb96f8959c48431b0f5a0e9f707ef1456f3016e9330e64072fa57368b00"
+      "sha256": "21407b63472845ac398c5199db79aff90c70de3001ca50a2c1748477ef8f3d42"
     },
     {
       "path": "docs/managed-native-handoff.md",
@@ -4825,7 +4825,7 @@
     },
     {
       "path": "tests/install/test_kit.py",
-      "sha256": "0320601dc5c4b2038a19a301daa4573da4f595631d222082f4e2ddf6ec39a12b",
+      "sha256": "8d610be2a1b45f5a24c79f6c4b69e0bc02fd16347d829b4221640a5b02e7ce86",
       "component": "core"
     },
     {
@@ -5145,7 +5145,7 @@
     },
     {
       "path": "tools/kit.py",
-      "sha256": "bba15ade817771c68d54a40b7fc540161e80b2c7fc5b8df4a9ca434372a939b8",
+      "sha256": "26273a2d0c51cc0952bd15585a5c0ad7912384fc9dc5a7f26f0b6b55bfc78499",
       "component": "core"
     },
     {
@@ -5345,12 +5345,12 @@
     },
     {
       "path": "tools/bootstrap_steps.py",
-      "sha256": "aa7e0deb3d02b3e2556ad4c280bdd40a980d235f5edaa81a14aa148c7ae21205",
+      "sha256": "47fa492b6af9289bb930b8d83526b9bdac9c08707e5ab1e12bf2de5a8de586b8",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/test_routing_preset.py",
-      "sha256": "c517b1483955d58934e7a2e7e2ee380339132c61788eba08236768cbce983cd8",
+      "sha256": "3725f84c733bb543a39f6cb8e07af9fccd62c02f336195c5ee5bf769f4c0f1e9",
       "component": "core"
     },
     {
@@ -5365,12 +5365,12 @@
     },
     {
       "path": "tools/bootstrap_host.py",
-      "sha256": "836b816a86bd3f2777b50c4ab91997593e58c6c714ce379d86bc7c78dbb78fd0",
+      "sha256": "1536437ccbc4ec1d1a9fc5e30f8e153dc65348496f8a2b0036ec5a9ad60e1f81",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/test_bootstrap_host.py",
-      "sha256": "8aedc3edb7f3df9e8b97a2211fc1f8a9c0023bffed92c4ee7b2e89c8a40b5d19",
+      "sha256": "f8b81c86a6b2b464ad248a537cb5271cf068937bf8922d8b010cc26dc4f19af3",
       "component": "core"
     }
   ],

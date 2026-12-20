@@ -97,5 +97,53 @@ class RoutingPresetTests(unittest.TestCase):
         self.assertEqual(self._state_path().read_bytes(), before)
 
 
+    def test_equivalent_compact_file_is_noop(self):
+        import json
+        data = bootstrap_steps.desired_routing()
+        self._state_path().write_text(json.dumps(data, separators=(",", ":")))
+        os.chmod(self._state_path(), 0o600)
+        before = self._state_path().read_bytes()
+        self.assertNotEqual(before, vendors.encode_routing(data))
+        self.assertEqual(plan_routing(kit, self.root)["status"], "NOOP")
+        self.assertEqual(apply_routing(kit, self.root)["status"], "NOOP")
+        self.assertEqual(self._state_path().read_bytes(), before)
+
+    def test_same_routing_keeps_number_and_bool_types_distinct(self):
+        self.assertTrue(bootstrap_steps.same_routing({"a": 1, "b": [True]}, {"b": [True], "a": 1}))
+        self.assertFalse(bootstrap_steps.same_routing({"a": 1}, {"a": 1.0}))
+        self.assertFalse(bootstrap_steps.same_routing({"a": 1}, {"a": True}))
+
+    def test_file_created_by_another_writer_after_plan_is_not_reported_created(self):
+        for custom in (False, True):
+            with self.subTest(custom=custom):
+                if self._state_path().exists():
+                    self._state_path().unlink()
+                data = bootstrap_steps.desired_routing()
+                if custom:
+                    data["roles"]["helper"]["fallback"] = "next"
+                written = vendors.encode_routing(data)
+                original = bootstrap_steps.plan_routing
+                def plan_then_other_writer(k, root, desired=None):
+                    result = original(k, root, desired)
+                    self._state_path().write_bytes(written)
+                    os.chmod(self._state_path(), 0o600)
+                    return result
+                atomic = kit.atomic
+                calls = []
+                def counting_atomic(*args, **kwargs):
+                    calls.append(args[0])
+                    return atomic(*args, **kwargs)
+                bootstrap_steps.plan_routing = plan_then_other_writer
+                kit.atomic = counting_atomic
+                try:
+                    result = apply_routing(kit, self.root)
+                finally:
+                    bootstrap_steps.plan_routing = original
+                    kit.atomic = atomic
+                self.assertEqual(result["status"], "KEPT" if custom else "NOOP")
+                self.assertEqual(calls, [])
+                self.assertEqual(self._state_path().read_bytes(), written)
+
+
 if __name__ == "__main__":
     unittest.main()

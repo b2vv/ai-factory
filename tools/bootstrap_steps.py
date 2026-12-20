@@ -30,25 +30,26 @@ def desired_routing():
     return data
 
 
-def plan_routing(kit, root):
+def same_routing(a, b):
+    """Canonical JSON equality (keeps 1, 1.0 and true distinct, unlike ==)."""
+    return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
+
+def plan_routing(kit, root, desired=None):
     """Compare the desired routing state against the current state file.
 
     Returns {'status': 'CREATE'|'NOOP'|'DIFFERENT', 'roles': {role: status}}
     where role statuses come from vendors.show_role against the current state
-    (or the desired state when no file exists yet).
+    (or the desired state when no file exists yet). The comparison is on the
+    decoded JSON, so an equivalent file with other formatting is NOOP.
     """
     path = Path(root) / kit.STATE / vendors.FILENAME
+    want = desired_routing() if desired is None else desired
     raw, data = vendors.read_state(kit, path)
-    want = vendors.encode_routing(desired_routing())
     if raw is None:
-        state = 'CREATE'
-        base = desired_routing()
-    elif raw == want:
-        state = 'NOOP'
-        base = data
+        state, base = 'CREATE', want
     else:
-        state = 'DIFFERENT'
-        base = data
+        state, base = ('NOOP' if same_routing(data, want) else 'DIFFERENT'), data
     return {'status': state,
             'roles': {role: vendors.show_role(role, base, None)['status']
                       for role in vendors.ROLES}}
@@ -63,13 +64,15 @@ def apply_routing(kit, root):
     Returns {'status': 'CREATED'|'NOOP'|'KEPT', 'roles': {role: status}}.
     """
     path = Path(root) / kit.STATE / vendors.FILENAME
-    p = plan_routing(kit, root)
+    want = desired_routing()
+    p = plan_routing(kit, root, want)
+    created = False
     if p['status'] == 'CREATE':
-        want = vendors.encode_routing(desired_routing())
         with vendors.write_lock(kit, Path(root)):
             raw, _ = vendors.read_state(kit, path)
             if raw is None:
-                kit.atomic(path, want, mode=0o600)
+                kit.atomic(path, vendors.encode_routing(want), mode=0o600)
+                created = True
 
     raw, data = vendors.read_state(kit, path)
     roles = {}
@@ -81,8 +84,12 @@ def apply_routing(kit, root):
             unbound.append(role)
     if unbound:
         raise ValueError(f"roles not configured: {', '.join(unbound)}")
-    return {'status': {'CREATE': 'CREATED', 'NOOP': 'NOOP', 'DIFFERENT': 'KEPT'}[p['status']],
-            'roles': roles}
+    if created:
+        status = 'CREATED'
+    else:
+        # Not written by this call: judge the file actually present now.
+        status = 'NOOP' if same_routing(data, want) else 'KEPT'
+    return {'status': status, 'roles': roles}
 
 
 import hashlib

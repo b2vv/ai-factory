@@ -342,6 +342,16 @@ def preflight(a):
             v in ('DONE', 'SKIPPED') for v in prior.get('steps', {}).values())
         if rs['state'] in ('PENDING', 'UNREFERENCED') and not open_run:
             reasons.append('kit holds an interrupted transaction that no open bootstrap run started')
+    elif state == 'installed' and not (a.kit / kit.STATE / 'instruction-update-pending.json').exists():
+        # The install step refuses these too; refuse here, before the first write.
+        # A pending instruction transaction owns its delegated kit writes (seed step).
+        try:
+            unproven = kit.recovery_state(a.kit, history=install_history(a.kit))['unproven']
+        except Exception:
+            unproven = []
+        if unproven:
+            reasons.append('unproven paths left by an interrupted write (remove them by hand after checking): '
+                           + ', '.join(unproven))
 
     run = Path(a.kit) / kit.STATE / RUN
     if os.path.lexists(run):

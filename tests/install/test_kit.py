@@ -100,6 +100,42 @@ class KitTests(unittest.TestCase):
         self.assertIsNone(k.recovery_state(self.root, history=())['id'])
         self.assertEqual(second, k.recovery_state(self.root, history=[first])['id'])
 
+    def test_recovery_state_accounts_recorded_restoration_stage(self):
+        self.apply()
+        self.release({'other/b.md': 'new'}, '2')
+        second = self.apply()['transaction']
+        target = self.root/'docs/a.md'
+        rename = k.rename_exclusive
+        def stop(stage, destination):
+            if destination != target:
+                return rename(stage, destination)
+            raise KeyboardInterrupt()
+        with patch.object(k, 'rename_exclusive', side_effect=stop), self.assertRaises(KeyboardInterrupt):
+            self.restore(second)
+        record = k.read_tx(self.root/k.STATE/'receipts'/(second+'.json'))['restorations'][str(target)]
+        stage = target.parent/record['stage']
+        self.assertTrue(stage.exists())
+        s = k.recovery_state(self.root)
+        self.assertEqual(('PENDING', second), (s['state'], s['id']))
+        self.assertIn(str(stage.relative_to(self.root)), s['paths'])
+        self.assertEqual([], s['unproven'])
+        stage.write_bytes(b'edited')
+        self.assertIn(str(stage.relative_to(self.root)), k.recovery_state(self.root)['unproven'])
+
+    def test_recovery_state_sole_receipt_without_history_has_id(self):
+        orig = k.atomic
+        def stop(p, *a, **kw):
+            if Path(p).name == 'pending.json':
+                raise KeyboardInterrupt()
+            return orig(p, *a, **kw)
+        with patch.object(k, 'atomic', side_effect=stop), self.assertRaises(KeyboardInterrupt):
+            self.apply()
+        receipts = list((self.root/k.STATE/'receipts').glob('*.json'))
+        self.assertEqual(1, len(receipts))
+        s = k.recovery_state(self.root)
+        self.assertEqual(('UNREFERENCED', receipts[0].stem), (s['state'], s['id']))
+        self.assertIsNone(k.recovery_state(self.root, history=[receipts[0].stem])['id'])
+
     def test_recovery_state_ambiguous_and_read_only(self):
         self.apply()
         (self.root / k.STATE / 'receipts' / 'junk.txt').write_text('x')
