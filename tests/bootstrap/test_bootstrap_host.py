@@ -375,7 +375,7 @@ class BootstrapHostTests(unittest.TestCase):
         self.assertFalse((self.K / '.ai-factory-state' / 'bootstrap-run.json').exists())
 
 
-    def interrupted_apply(self, stop):
+    def interrupted_apply(self, stop, seed=False):
         """Apply phase1 in a forked child whose kit install dies (os._exit(0), no cleanup) where stop(kind, path) returns True."""
         _, preview = self.bootstrap()
         pid = os.fork()
@@ -389,7 +389,11 @@ class BootstrapHostTests(unittest.TestCase):
 
                 def run_child(argv, home, extra_env=None):
                     names = [str(x) for x in argv]
-                    if len(names) > 1 and names[1] == 'install' and '--execute' in names:
+                    wanted = (names[1:2] == ['update'] and '--instruction-spec' in names) if seed else names[1:2] == ['install']
+                    if wanted and '--execute' in names:
+                        # Same environment the real child gets.
+                        os.environ['HOME'] = str(home)
+                        os.environ.update(extra_env or {})
                         oa, orn, orep = km.atomic, km.rename_exclusive, os.replace
 
                         def atomic(p, *a, **kw):
@@ -405,9 +409,10 @@ class BootstrapHostTests(unittest.TestCase):
                             return r
 
                         def replace(s, d):
-                            if stop('before-replace', Path(d)):
-                                os._exit(0)
-                            return orep(s, d)
+                            if stop('before-replace', Path(d)): os._exit(0)
+                            r = orep(s, d)
+                            if stop('after-replace', Path(d)): os._exit(0)
+                            return r
 
                         with mock.patch.object(km, 'atomic', atomic), \
                                 mock.patch.object(km, 'rename_exclusive', rename), \
@@ -585,6 +590,127 @@ class BootstrapHostTests(unittest.TestCase):
         self.assertEqual(out['status'], 'BLOCKED')
         self.assertIn('.kit-stray', json.dumps(out))
 
+
+    def seed_recovers(self, stop):
+        self.interrupted_apply(stop, seed=True)
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        self.assertEqual(out['steps']['seed'], 'DONE')
+        self.assertFalse((self.K / '.ai-factory-state'
+                          / 'instruction-update-pending.json').exists())
+        self.assertFalse((self.K / '.ai-factory-state' / 'pending.json').exists())
+        return out
+
+    def test_seed_stop_after_receipt_before_marker(self):
+        self.seed_recovers(self.first('atomic',
+                                      lambda p: p.parent.name
+                                      == 'instruction-updates'))
+
+    def test_seed_stop_after_marker(self):
+        self.seed_recovers(self.first('atomic',
+                                      lambda p: p.name
+                                      == 'instruction-update-pending.json'))
+
+    def test_seed_stop_after_first_publication(self):
+        self.seed_recovers(self.first('rename', lambda p: True))
+
+    def test_seed_stop_after_current_record(self):
+        self.seed_recovers(self.first('rename',
+                                      lambda p: p.name == 'instruction-current.json'))
+
+    def test_seed_stop_after_commit_before_marker_removal(self):
+        seen = []
+
+        def stop(kind, path):
+            if kind == 'rename' and path.name == 'instruction-current.json':
+                seen.append(True)
+                return False
+            if kind == 'atomic' and path.parent.name == 'instruction-updates':
+                return bool(seen)
+            return False
+
+        self.seed_recovers(stop)
+
+    def test_seed_stop_after_child_returned(self):
+        out = self.seed_recovers(lambda kind, p: kind == 'returned')
+        record = json.loads((self.K / '.ai-factory-state'
+                             / 'bootstrap-run.json').read_text())
+        seed = (record['children']['seed'] if 'seed' in record['children']
+                else record['history'][-1]['children']['seed'])
+        current = json.loads((self.K / '.ai-factory-state'
+                              / 'instruction-current.json').read_text())
+        self.assertEqual(seed['transaction'], current['id'])
+
+
+    def test_seed_stop_after_agents_entry_published(self):
+        self.seed_recovers(self.first('rename', lambda p: p.name == 'AGENTS.md' and p.parent.name == '.agents'))
+
+    def test_seed_stop_after_claude_entry_published(self):
+        self.seed_recovers(self.first('rename', lambda p: p.name == 'CLAUDE.md'))
+
+    def test_seed_interrupted_rollback_marker_is_cleared(self):
+        self.interrupted_apply(self.first('atomic', lambda p: p.name == 'instruction-update-pending.json'), seed=True)
+        pid = os.fork()
+        if pid == 0:
+            try:
+                from unittest import mock
+                sys.path[:0] = [str(REPO / 'tools'), str(REPO / 'runtime' / 'onboarding')]
+                os.environ['HOME'] = str(self.H)
+                os.environ['CODEX_HOME'] = str(self.H / '.codex')
+                import kit as km
+                import instruction_update as iu
+                ident = json.loads((self.K / '.ai-factory-state' / 'instruction-update-pending.json').read_text())['id']
+                plan = iu.rollback_plan(km, self.K, ident)
+                with mock.patch.object(iu, 'clear_pending', lambda *a, **kw: os._exit(0)):
+                    iu.rollback(km, self.K, ident, plan['plan_id'], True)
+            finally:
+                os._exit(3)
+        _, status = os.waitpid(pid, 0)
+        self.assertEqual(0, os.waitstatus_to_exitcode(status))
+        self.assertTrue((self.K / '.ai-factory-state' / 'instruction-update-pending.json').exists())
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        self.assertFalse((self.K / '.ai-factory-state' / 'instruction-update-pending.json').exists())
+
+    def test_seed_unrecorded_owner_stage_named_then_completes(self):
+        seen = []
+
+        def stop(kind, p):
+            if kind == 'atomic' and p is not None and p.name == 'instruction-update-pending.json':
+                seen.append(1)
+                return False
+            return bool(seen) and kind == 'before-replace' and p is not None and p.parent.name == 'instruction-updates'
+
+        self.interrupted_apply(stop, seed=True)
+        owner_dir = self.H / '.agents' / '.ai-factory-instructions'
+        stages = sorted(owner_dir.glob('.kit-*'))
+        temps = sorted((self.K / '.ai-factory-state' / 'instruction-updates').glob('.kit-*'))
+        self.assertTrue(stages)
+        self.assertTrue(temps)
+        journal = (self.K / '.ai-factory-state' / 'bootstrap-run.json').read_bytes()
+        rc, out = self.bootstrap()
+        self.assertEqual(out['status'], 'BLOCKED')
+        self.assertEqual(journal, (self.K / '.ai-factory-state' / 'bootstrap-run.json').read_bytes())
+        text = json.dumps(out)
+        for f in stages + temps:
+            self.assertIn(f.name, text)
+        self.assertTrue(stages[0].exists())
+        for f in stages + temps:
+            f.unlink()
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+
+
+    def test_seed_stop_after_codex_entry_replaced(self):
+        # The seed replaces an empty Codex entry in place (no creation record); a death right
+        # after that replace must still recover, through the exact planned after signature.
+        codex = self.H / '.codex'
+        codex.mkdir()
+        entry = codex / 'AGENTS.md'
+        entry.touch()
+        os.chmod(entry, 0o600)
+        self.seed_recovers(self.first('after-replace', lambda p: p == entry))
+        self.assertTrue(entry.read_text())
 
 if __name__ == '__main__':
     unittest.main()

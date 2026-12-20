@@ -577,6 +577,101 @@ def apply(k, package, root, components, spec_path, capture_spec, expected, exclu
                     'reason': 'Instruction update incomplete; explicit guarded rollback required. No automatic replay.'}
 
 
+def recovery_state(k, root, history=None):
+    """Read-only classification of this child's own instruction-update state.
+
+    Never writes, creates or changes anything. history names receipt ids an
+    earlier attempt already saw; None means every PREPARED receipt without
+    progress counts as history.
+    """
+    root = k.safe_root(root)
+    st = root / k.STATE
+    rel = lambda p: str(Path(p).relative_to(root))
+    receipts = {}; txs = {}; paths = []; unproven = []
+    def ambiguous():
+        return {'state': 'AMBIGUOUS', 'id': None, 'receipts': receipts,
+                'paths': [], 'unproven': sorted(set(unproven))}
+    def result(state, ident):
+        return {'state': state, 'id': ident, 'receipts': receipts,
+                'paths': sorted(set(paths)), 'unproven': sorted(set(unproven))}
+    def stray(where, tx):
+        """Record '.kit-*' entries in where that are not recorded stages of tx."""
+        try:
+            where = Path(where)
+            if not where.is_dir():
+                return
+            recorded = set()
+            if tx is not None:
+                recs = list(tx.get('creations', {}).values()) + list(tx.get('restorations', {}).values())
+                recorded = set(Path(r['stage']).name for r in recs)
+            for entry in sorted(where.iterdir()):
+                if not entry.name.startswith('.kit-') or entry.name in recorded:
+                    continue
+                try:
+                    unproven.append(rel(entry))
+                except ValueError:
+                    unproven.append(str(entry))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+    try:
+        rdir = st / RECEIPTS
+        if rdir.is_dir():
+            paths.append(rel(rdir))
+            for entry in sorted(rdir.iterdir()):
+                if entry.name.startswith('.kit-'):
+                    unproven.append(rel(entry))
+                elif re.fullmatch(r'[a-f0-9]{32}\.json', entry.name):
+                    tx = read_receipt(k, entry)
+                    if tx['id'] != entry.name[:-len('.json')] or tx['root'] != str(root):
+                        return ambiguous()
+                    receipts[tx['id']] = tx['status']
+                    txs[tx['id']] = tx
+                    paths.append(rel(entry))
+                else:
+                    return ambiguous()
+        for name in (PENDING, CURRENT, REG, 'instruction-lock'):
+            if (st / name).exists():
+                paths.append(rel(st / name))
+        marker = private_json(k, st / PENDING)
+        current = private_json(k, st / CURRENT)
+        pending = txs.get(marker.get('id')) if isinstance(marker, dict) else None
+        stray(st, pending)
+        dirs = []
+        for tx in txs.values():
+            ins = tx['plan']['_instructions']
+            dirs.append(Path(ins['home']) / HOME_STATE)
+            for entry in ins['files']:
+                dirs.append(Path(entry['path']).parent)
+        for d in dict.fromkeys(dirs):
+            stray(d, pending)
+        if marker is not None:
+            if not isinstance(marker, dict) or marker.get('id') not in txs:
+                return ambiguous()
+            return result('PENDING', marker['id'])
+        prepared = [i for i, s in receipts.items() if s == 'PREPARED']
+        if any(txs[i].get('base_result') is not None or txs[i].get('creations') for i in prepared):
+            return ambiguous()
+        if isinstance(current, dict) and receipts.get(current.get('id')) == 'APPLIED':
+            return result('COMMITTED', current['id'])
+        prepared_new = [i for i in prepared if history is not None and i not in history]
+        if len(prepared_new) > 1:
+            return ambiguous()
+        if len(prepared_new) == 1:
+            return result('UNREFERENCED', prepared_new[0])
+        rolled = [i for i, s in receipts.items() if s == 'ROLLED_BACK']
+        if current is None and rolled and all(s == 'ROLLED_BACK' or i in prepared for i, s in receipts.items()):
+            outside = [i for i in rolled if history is None or i not in history]
+            ident = outside[0] if len(outside) == 1 else (rolled[0] if len(rolled) == 1 else None)
+            return result('ROLLED_BACK', ident)
+        if prepared and current is None:
+            return result('UNREFERENCED', None)
+        if not receipts and current is None:
+            return result('CLEAN', None)
+        return ambiguous()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return ambiguous()
+
+
 def is_transaction(k, root, ident):
     return bool(ident and re.fullmatch('[a-f0-9]{32}', ident) and (Path(root)/k.STATE/RECEIPTS/(ident+'.json')).exists())
 

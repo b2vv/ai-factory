@@ -5141,7 +5141,7 @@
     {
       "path": "tools/instruction_update.py",
       "component": "core",
-      "sha256": "e224a70ad9fe42b7d07e638335c79d0490b200de09695007ec0ec7ce216d5f76"
+      "sha256": "b1497d1fdb9108fb4d7949d0822148b78152946b2f7771ef29be727630e60790"
     },
     {
       "path": "tools/kit.py",
@@ -5365,12 +5365,12 @@
     },
     {
       "path": "tools/bootstrap_host.py",
-      "sha256": "2bd3ff8a4ec527ba8292325d4248a9c287543fc7cea94f726b3da5662738d373",
+      "sha256": "836b816a86bd3f2777b50c4ab91997593e58c6c714ce379d86bc7c78dbb78fd0",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/test_bootstrap_host.py",
-      "sha256": "578a8c5ae523ab3ae7fb0a540d27ee0498d6463f2e881c7b8b9ab45b1626793e",
+      "sha256": "8aedc3edb7f3df9e8b97a2211fc1f8a9c0023bffed92c4ee7b2e89c8a40b5d19",
       "component": "core"
     }
   ],

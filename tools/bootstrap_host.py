@@ -82,6 +82,28 @@ def _record_only(root):
         return False
 
 
+def pending_seed_outputs(root):
+    """Paths a pending instruction transaction of this kit created and still owns (identity verified)."""
+    try:
+        import instruction_update
+        rs = instruction_update.recovery_state(kit, root)
+        if rs['state'] != 'PENDING':
+            return set()
+        tx = instruction_update.read_receipt(
+            kit, Path(root) / kit.STATE / instruction_update.RECEIPTS / (rs['id'] + '.json'))
+        owned = {name for name, record in tx.get('creations', {}).items()
+                 if kit.creation_state(Path(name), record) == 'published'}
+        # A replaced target (the empty Codex entry) has no creation record: it is this child's
+        # write only when its current signature is exactly the planned after signature.
+        for entry in tx['plan']['_instructions']['files']:
+            if entry['before'] is not None and entry['before'] != entry['after'] \
+                    and kit.signature(Path(entry['path'])) == entry['after']:
+                owned.add(entry['path'])
+        return owned
+    except Exception:
+        return set()
+
+
 def install_history(root):
     """Kit receipt ids the last install attempt saw before dispatch ([] when there is none)."""
     try:
@@ -240,13 +262,23 @@ def preflight(a):
         except (ValueError, OSError) as e:
             reasons.append('agents input: ' + str(e))
 
-    # seed destinations must be absent unless the kit already registered instructions.
+    # seed destinations must be absent unless the kit already registered instructions,
+    # or a pending seed transaction of this kit verifiably published them (its rollback removes them).
+    seeded = pending_seed_outputs(a.kit)
+    try:
+        import instruction_update
+        stray = instruction_update.recovery_state(kit, a.kit)['unproven'] if Path(a.kit).exists() else []
+    except Exception:
+        stray = []
+    if stray:
+        reasons.append('unproven paths left by an interrupted instruction write (remove them after '
+                       'checking they are temporary files): ' + ', '.join(stray))
     if not (Path(a.kit) / kit.STATE / 'instruction-registration.json').exists():
         for entry in (home / '.agents' / 'AGENTS.md', home / '.claude' / 'CLAUDE.md'):
-            if os.path.lexists(entry):
+            if os.path.lexists(entry) and str(entry) not in seeded:
                 reasons.append('entry file already present: ' + str(entry))
         codex_entry = home / '.codex' / 'AGENTS.md'
-        if os.path.lexists(codex_entry):
+        if os.path.lexists(codex_entry) and str(codex_entry) not in seeded:
             try:
                 st = os.lstat(codex_entry)
                 if not stat.S_ISREG(st.st_mode) or st.st_size != 0 or st.st_nlink != 1:
@@ -509,6 +541,9 @@ def two_phase(argv_plan, home, execute=False, extra_env=None, ctx=None, step=Non
     apply_argv += ['--plan-id', out['plan_id'], '--exclusive-window']
     rc, out = run_child(apply_argv, home, extra_env)
     if rc != 0 or out.get('status') not in ('APPLIED', 'NOOP'):
+        if ctx is not None and step is not None and out.get('transaction'):
+            ctx['children'][step]['transaction'] = out.get('transaction')
+            ctx['save']()
         raise StepError(json.dumps(out)[:500])
     if ctx is not None and step is not None:
         ctx['children'][step]['transaction'] = out.get('transaction')
@@ -532,11 +567,14 @@ def step_export(a, ctx):
 
 def step_install(a, ctx):
     kp = ctx['package'] / 'tools' / 'kit.py'
+    if (a.kit / kit.STATE / 'instruction-update-pending.json').exists():
+        # The seed step's instruction child owns any pending kit change; it recovers it.
+        return 'NOOP'
     earlier = (ctx['children'].get('install') or {}).get('baseline') or []
     rs = kit.recovery_state(a.kit, history=earlier)
     new = sorted(set(rs['receipts']) - set(earlier))
     if rs['state'] == 'AMBIGUOUS' or rs['unproven']:
-        raise StepError('kit state is not recoverable: ' + ', '.join(rs['unproven'][:5]))
+        raise StepError('kit state is not recoverable: ' + ', '.join(rs['unproven']))
     if rs['state'] in ('PENDING', 'UNREFERENCED') and (len(new) > 1 or (new and rs['id'] not in new)):
         raise StepError('kit receipts changed outside this run: ' + ', '.join(new[:3]))
     if rs['state'] == 'PENDING':
@@ -616,13 +654,50 @@ def step_seed(a, ctx):
         current = None
     if current != spec_bytes:
         kit.atomic(spec, spec_bytes, mode=0o600)
+    import instruction_update
+    kp = ctx['package'] / 'tools' / 'kit.py'
+    earlier = (ctx['children'].get('seed') or {}).get('baseline') or []
+    rs = instruction_update.recovery_state(kit, a.kit, history=earlier)
+    new = sorted(set(rs['receipts']) - set(earlier))
+    if rs['state'] == 'AMBIGUOUS' or rs['unproven']:
+        raise StepError('instruction state is not recoverable: ' + ', '.join(rs['unproven']))
+    if rs['state'] in ('PENDING', 'UNREFERENCED') and (len(new) > 1 or (new and rs['id'] not in new)):
+        raise StepError('instruction receipts changed outside this run: ' + ', '.join(new[:3]))
+    if rs['state'] == 'PENDING':
+        argv = [kp, 'rollback', '--root', a.kit, '--transaction', rs['id']]
+        env = {'CODEX_HOME': str(a.home / '.codex')}
+        rc, out = run_child(argv, a.home, env)
+        if out.get('status') == 'PLANNED' or (
+                out.get('status') == 'NOOP' and (a.kit / kit.STATE / 'instruction-update-pending.json').exists()):
+            # A NOOP plan with the marker still present is a finished rollback: the child clears its own marker.
+            rc, out = run_child(argv + ['--execute', '--plan-id', out.get('plan_id') or 'noop', '--exclusive-window'], a.home, env)
+        if out.get('status') not in ('ROLLED_BACK', 'NOOP') or (a.kit / kit.STATE / 'instruction-update-pending.json').exists():
+            raise StepError(json.dumps(out)[:500])
+        ctx['children'].setdefault('recovered', []).append({'step': 'seed', 'transaction': rs['id'], 'status': out.get('status')})
+        ctx['save']()
+    if rs['state'] == 'ROLLED_BACK' and rs['id'] and rs['id'] in new:
+        ctx['children'].setdefault('recovered', []).append({'step': 'seed', 'transaction': rs['id'], 'status': 'ROLLED_BACK'})
+        ctx['save']()
+    attempt = ctx['children'].get('seed') or {}
+    if attempt.get('plan_id'):
+        ctx['children'].setdefault('seed_attempts', []).append(dict(attempt))
+        ctx['children']['seed_attempts'] = ctx['children']['seed_attempts'][-10:]
+    lost = (rs['state'] == 'COMMITTED' and rs['id'] not in earlier and attempt.get('transaction') is None
+            and attempt.get('baseline') is not None)
+    baseline = sorted(instruction_update.recovery_state(kit, a.kit)['receipts'])
     argv = [ctx['package'] / 'tools' / 'kit.py', 'update', '--package', ctx['package'],
             '--root', a.kit, '--instruction-spec', spec]
     for name in ctx['components']:
         argv += ['--component', name]
     status, plan_id, transaction = two_phase(
         argv, execute=True, home=a.home, ctx=ctx, step='seed',
+        baseline=baseline,
         extra_env={'CODEX_HOME': str(a.home / '.codex')})
+    if lost and status == 'NOOP':
+        attempt['transaction'] = rs['id']
+        attempt['recovered'] = True
+        ctx['save']()
+        return 'DONE'
     return status
 
 def step_skills(a, ctx):
