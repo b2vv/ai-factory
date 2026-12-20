@@ -11,7 +11,7 @@ import kit
 ARCHIVE = 'provenance/research-archive.json'
 PREFIX = 'work/research/semgrep-ce-paused/'
 
-def collect(root):
+def inventory(root):
     root = kit.absolute(root)
     manifest = kit.read_json(root / 'release-manifest.json')
     release = [e['path'] for e in manifest['files']]
@@ -50,6 +50,10 @@ def collect(root):
         kit.relative(name)
         payload[name] = kit.regular(root / name)
         if payload[name] is None: raise ValueError('missing payload')
+    return payload
+
+def collect(root):
+    payload = inventory(root)
     # Reuse unchanged strict installer validator on only the declared distribution.
     with tempfile.TemporaryDirectory(prefix='factory-export-check-') as tmp:
         temp = Path(tmp).resolve()

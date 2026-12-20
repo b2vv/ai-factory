@@ -1,0 +1,493 @@
+#!/usr/bin/env python3
+"""Set up AI Factory on a fresh home in one command (plan T52 phase 1, P8 base).
+"""
+import sys
+
+sys.dont_write_bytecode = True
+
+import hashlib
+import json
+import os
+import stat
+import subprocess
+import tempfile
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parent
+if str(TOOLS) not in sys.path:
+    sys.path.insert(0, str(TOOLS))
+
+import kit  # noqa: E402
+import export_release  # noqa: E402
+import bootstrap_steps  # noqa: E402
+
+STEPS = ('export', 'install', 'python', 'seed', 'skills', 'agents', 'routing')
+RUN = 'bootstrap-run.json'
+
+
+def run_child(argv, home, extra_env=None):
+    """Run a step helper in an isolated interpreter; return (returncode, data)."""
+    env = {
+        'PATH': '/usr/bin:/bin',
+        'HOME': str(home),
+        'GIT_OPTIONAL_LOCKS': '0',
+        'PYTHONDONTWRITEBYTECODE': '1',
+    }
+    if extra_env:
+        env.update(extra_env)
+    try:
+        proc = subprocess.run(
+            [sys.executable, '-E', '-s', '-B', *map(str, argv)],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+    except subprocess.TimeoutExpired:
+        return 124, {'status': 'BLOCKED', 'reason': 'child timed out'}
+    try:
+        data = json.loads(proc.stdout)
+    except ValueError:
+        data = {'status': 'BLOCKED', 'reason': (proc.stderr or proc.stdout)[-500:]}
+    return proc.returncode, data
+
+
+def sha256_file(path):
+    """Hex sha256 of the file bytes, or None if the path does not exist."""
+    path = Path(path)
+    if not path.exists():
+        return None
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _record_only(root):
+    """True when root holds only a real 0700 kit.STATE dir owned by this user,
+    containing only the run record (kit.bootstrap_record_only is nested in
+    kit.main today, so this is the same check kept local)."""
+    try:
+        entries = sorted(os.listdir(root))
+        if entries != [kit.STATE]:
+            return False
+        state_dir = root / kit.STATE
+        info = os.lstat(state_dir)
+        if not stat.S_ISDIR(info.st_mode):  # real directory, not a symlink
+            return False
+        if stat.S_IMODE(info.st_mode) != 0o700:
+            return False
+        if info.st_uid != os.getuid():
+            return False
+        return sorted(os.listdir(state_dir)) == [RUN]
+    except (OSError, ValueError):
+        return False
+
+
+def kit_state(root):
+    """'fresh', 'installed', or 'other' for a candidate kit root."""
+    root = Path(root)
+    if not root.exists():
+        return 'fresh'
+    try:
+        entries = sorted(os.listdir(root))
+    except OSError:
+        return 'other'
+    if not entries:
+        return 'fresh'
+    if _record_only(root):
+        return 'fresh'
+    try:
+        if kit.current(root)['files']:
+            return 'installed'
+    except Exception:
+        return 'other'
+    return 'other'
+
+
+def installed_components(root):
+    """Component names recorded as installed under root, or []."""
+    try:
+        data = json.loads((Path(root) / kit.STATE / 'installed.json').read_text())
+        comps = data.get('components') if kit.current(root)['files'] else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    return sorted(comps) if isinstance(comps, list) and all(isinstance(c, str) for c in comps) else []
+
+
+def selection(root):
+    """Installed components plus the always-selected core and skills."""
+    return sorted(set(installed_components(root)) | {'core', 'skills'})
+
+
+def collect_inputs(a):
+    return {
+        'python': kit.interpreter_identity(str(a.python)),
+        'prior_pin': kit.read_pin(a.kit) if (a.kit / kit.STATE / 'host.json').exists() else None,
+        'release': sha256_file(a.source / 'release-manifest.json'),
+        'home': str(a.home),
+        'kit': str(a.kit),
+        'agents': sha256_file(a.agents / 'SHA256SUMS') if a.agents else None,
+    }
+
+
+def preview_id(inputs):
+    return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
+
+
+def inside(child, parent):
+    child = Path(child).resolve()
+    parent = Path(parent).resolve()
+    return child == parent or parent in child.parents
+
+
+def preflight(a):
+    reasons = []
+
+    for name, p in (('home', a.home), ('kit', a.kit), ('source', a.source), ('python', a.python)):
+        if not Path(p).is_absolute():
+            reasons.append(name + ' is not an absolute path')
+
+    # realpath works even if the kit directory does not exist yet.
+    home = Path(os.path.realpath(a.home))
+    kit_root = Path(os.path.realpath(a.kit))
+    source = Path(os.path.realpath(a.source))
+
+    # home must be a real directory owned by the user and not writable by others.
+    try:
+        st = os.lstat(a.home)
+        if (st.st_mode & 0o170000) != 0o40000:
+            reasons.append('home is not a real directory')
+        elif st.st_uid != os.getuid():
+            reasons.append('home is not owned by the current user')
+        elif st.st_mode & 0o022:
+            reasons.append('home is group or world writable')
+    except OSError:
+        reasons.append('home does not exist')
+
+    if inside(source, kit_root) or inside(kit_root, source):
+        reasons.append('source and kit must not be inside each other')
+
+    if inside(home, source) or inside(home, kit_root):
+        reasons.append('source or kit contains home')
+
+    for label, p in (('source', source), ('kit', kit_root)):
+        for hidden in ('.agents', '.claude', '.codex'):
+            if inside(p, home / hidden):
+                reasons.append(label + ' is inside home/' + hidden)
+            if inside(home / hidden, p):
+                reasons.append('home/' + hidden + ' is inside ' + label)
+
+    if a.agents:
+        if inside(Path(os.path.realpath(a.agents)), source):
+            reasons.append('agents input is inside source')
+        try:
+            bootstrap_steps.read_agents(a.agents, kit.MAX)
+        except (ValueError, OSError) as e:
+            reasons.append('agents input: ' + str(e))
+
+    # seed destinations must be absent unless the kit already registered instructions.
+    if not (Path(a.kit) / kit.STATE / 'instruction-registration.json').exists():
+        for entry in (home / '.agents' / 'AGENTS.md', home / '.claude' / 'CLAUDE.md'):
+            if os.path.lexists(entry):
+                reasons.append('entry file already present: ' + str(entry))
+        codex_entry = home / '.codex' / 'AGENTS.md'
+        if os.path.lexists(codex_entry):
+            try:
+                st = os.lstat(codex_entry)
+                if (st.st_mode & 0o170000) != 0o10000 or st.st_size != 0:
+                    reasons.append('entry file already present: ' + str(codex_entry))
+            except OSError:
+                reasons.append('entry file already present: ' + str(codex_entry))
+
+    owner = home / '.agents' / '.ai-factory-instructions' / 'owner.json'
+    if owner.exists():
+        try:
+            data = json.loads(owner.read_text())
+            if data.get('root') != str(a.kit):
+                reasons.append('home bound to another kit')
+        except (ValueError, OSError):
+            reasons.append('home owner.json unreadable')
+
+    try:
+        kit.interpreter_identity(a.python)
+    except (ValueError, OSError) as e:
+        reasons.append('interpreter: ' + str(e))
+
+    payload = None
+    try:
+        payload = export_release.inventory(a.source)
+    except (ValueError, OSError) as e:
+        reasons.append('source export scope: ' + str(e))
+    if payload is not None:
+        try:
+            manifest = json.loads((Path(a.source) / 'release-manifest.json').read_text())
+            bad = []
+            for e in manifest.get('files', []):
+                path = e.get('path')
+                try:
+                    digest = kit.digest(payload[path])
+                except (KeyError, OSError, ValueError):
+                    digest = None
+                if digest != e.get('sha256'):
+                    bad.append(str(path))
+            for path in bad[:3]:
+                reasons.append('source file differs from release manifest: ' + path)
+        except (ValueError, OSError):
+            pass
+
+    state = kit_state(a.kit)
+    if state == 'other':
+        reasons.append('kit root is neither fresh nor installed')
+
+    run = Path(a.kit) / kit.STATE / RUN
+    if os.path.lexists(run):
+        try:
+            st = os.lstat(run)
+            data = json.loads(run.read_text())
+        except (ValueError, OSError):
+            reasons.append('invalid run record')
+        else:
+            if (not stat.S_ISREG(st.st_mode) or st.st_nlink != 1
+                    or st.st_uid != os.getuid() or (st.st_mode & 0o777) != 0o600):
+                reasons.append('invalid run record')
+            elif not (isinstance(data, dict) and isinstance(data.get('steps'), dict)
+                      and set(data.get('steps')) == set(STEPS)):
+                reasons.append('invalid run record')
+    if run.exists():
+        try:
+            rec = json.loads(run.read_text())
+        except (ValueError, OSError):
+            rec = None
+        finished = rec is not None and all(v in ('DONE', 'SKIPPED') for v in rec.get('steps', {}).values())
+        if rec is not None and not finished:
+            try:
+                current = {k: v for k, v in collect_inputs(a).items() if k != 'prior_pin'}
+            except (ValueError, OSError) as e:
+                current = None
+            recorded = {k: v for k, v in rec.get('inputs', {}).items() if k != 'prior_pin'}
+            if current != recorded:
+                reasons.append('unfinished run record with other inputs; finish or remove it first')
+
+    return (reasons, state)
+
+def run_path(k):
+    return Path(k) / kit.STATE / RUN
+
+def save_run(k, record):
+    state = Path(k) / kit.STATE
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(state, 0o700)
+    kit.atomic(run_path(k), kit.encode(record), mode=0o600)
+
+def load_run(k):
+    p = run_path(k)
+    return json.loads(p.read_text()) if p.exists() else None
+
+class StepError(Exception):
+    pass
+
+def two_phase(argv_plan, home, execute=False, extra_env=None):
+    rc, out = run_child(argv_plan, home, extra_env)
+    if out.get('status') == 'NOOP':
+        return ('NOOP', out.get('plan_id'), out.get('transaction'))
+    if rc != 0 or out.get('status') != 'PLANNED' or not out.get('plan_id'):
+        raise StepError(json.dumps(out)[:500])
+    apply_argv = list(argv_plan)
+    if execute:
+        apply_argv.append('--execute')
+    apply_argv += ['--plan-id', out['plan_id'], '--exclusive-window']
+    rc, out = run_child(apply_argv, home, extra_env)
+    if rc != 0 or out.get('status') not in ('APPLIED', 'NOOP'):
+        raise StepError(json.dumps(out)[:500])
+    return ('DONE' if out.get('status') == 'APPLIED' else 'NOOP',
+            out.get('plan_id'), out.get('transaction'))
+
+def step_export(a, ctx):
+    d = Path(tempfile.mkdtemp(prefix='ai-factory-bootstrap-')).resolve()
+    if inside(d, a.kit) or inside(d, a.home) or inside(d, a.source):
+        raise StepError('export directory overlaps kit, home or source')
+    pkg = d / 'package'
+    export_release.export(a.source, pkg)
+    rc, out = run_child([pkg / 'tools' / 'verify_release.py', '--root', pkg], a.home)
+    if out.get('status') != 'PASS':
+        raise StepError('verify_release: ' + str(out.get('status')))
+    ctx['package'] = pkg
+    return 'DONE'
+
+def step_install(a, ctx):
+    kp = ctx['package'] / 'tools' / 'kit.py'
+    argv = [kp, ctx['action'], '--package', ctx['package'], '--root', a.kit]
+    for name in ctx['components']:
+        argv += ['--component', name]
+    status, plan_id, transaction = two_phase(argv, execute=True, home=a.home)
+    ctx['children']['install'] = {'plan_id': plan_id, 'transaction': transaction}
+    return status
+
+def step_python(a, ctx):
+    kp = a.kit / 'tools' / 'kit.py'
+    plan_argv = [kp, 'python', 'set', '--root', a.kit, a.python]
+    rc, out = run_child(plan_argv, a.home)
+    if out.get('status') not in ('NOOP', 'PLANNED'):
+        raise StepError(json.dumps(out)[:500])
+    approved = ctx['inputs']['python']
+    after = out.get('after') or {}
+    if any(after.get(k) != approved.get(k) for k in ('path', 'resolved', 'sha256')):
+        raise StepError('interpreter changed since preview')
+    if out.get('status') == 'NOOP':
+        return 'NOOP'
+    apply_argv = plan_argv + ['--plan-id', out['plan_id'], '--exclusive-window']
+    rc, out = run_child(apply_argv, a.home)
+    if rc != 0 or out.get('status') != 'APPLIED':
+        raise StepError(json.dumps(out)[:500])
+    ctx['children']['python'] = {'plan_id': out['plan_id'], 'transaction': out.get('transaction')}
+    return 'DONE'
+
+def step_seed(a, ctx):
+    spec = a.kit / kit.STATE / 'bootstrap-seed-spec.json'
+    kit.atomic(spec, kit.encode({
+        'schema': 1,
+        'home': str(a.home),
+        'managed_root': str(a.kit),
+        'targets': [{'recipe': r, 'project': None, 'fragment': ''}
+                    for r in ('seed-agents-entry', 'seed-claude-entry', 'seed-codex-entry')],
+    }), mode=0o600)
+    argv = [ctx['package'] / 'tools' / 'kit.py', 'update', '--package', ctx['package'],
+            '--root', a.kit, '--instruction-spec', spec]
+    for name in ctx['components']:
+        argv += ['--component', name]
+    status, plan_id, transaction = two_phase(
+        argv, execute=True, home=a.home, extra_env={'CODEX_HOME': str(a.home / '.codex')})
+    ctx['children']['seed'] = {'plan_id': plan_id, 'transaction': transaction}
+    return status
+
+def step_skills(a, ctx):
+    try:
+        python = kit.approved_interpreter(a.kit)
+    except ValueError as e:
+        raise StepError(str(e))
+
+    def links():
+        shared = a.home / '.agents' / 'skills'
+        if not shared.is_dir():
+            return []
+        return sorted((str(p.relative_to(shared)), os.readlink(p))
+                      for p in shared.rglob('*')
+                      if p.is_symlink() and len(p.relative_to(shared).parts) <= 2)
+
+    try:
+        before_plan = bootstrap_steps.plan_skills(kit, a.kit, a.home)
+        before = links()
+        bootstrap_steps.apply_skills(kit, a.kit, a.home, python)
+    except (ValueError, OSError) as e:
+        raise StepError(str(e))
+    return 'NOOP' if (before_plan['shared'] == 'dir' and before_plan['link'] == 'ok'
+                      and links() == before) else 'DONE'
+
+def step_agents(a, ctx):
+    if not a.agents:
+        return 'SKIPPED'
+    if sha256_file(Path(a.agents) / 'SHA256SUMS') != ctx['inputs']['agents']:
+        raise StepError('agents input changed since preview')
+    try:
+        p = bootstrap_steps.plan_agents(kit, a.kit, a.home, a.agents)
+        if p['status'] == 'PLANNED' and all(v == 'NOOP' for v in p['files'].values()):
+            return 'NOOP'
+        bootstrap_steps.apply_agents(kit, a.kit, a.home, a.agents)
+    except (ValueError, OSError) as e:
+        raise StepError(str(e))
+    return 'DONE'
+
+def step_routing(a, ctx):
+    try:
+        r = bootstrap_steps.apply_routing(kit, a.kit)
+    except (ValueError, OSError) as e:
+        raise StepError(str(e))
+    return 'NOOP' if r['status'] in ('NOOP', 'KEPT') else 'DONE'
+
+STEP_FUNCS = dict(zip(STEPS, (step_export, step_install, step_python,
+                              step_seed, step_skills, step_agents, step_routing)))
+
+import argparse
+
+
+def emit(obj, code):
+    print(json.dumps(obj, indent=2, sort_keys=True))
+    return code
+
+
+def phase1(a):
+    for name in ('home', 'kit', 'source', 'python', 'agents'):
+        value = getattr(a, name)
+        if value is not None:
+            setattr(a, name, Path(value))
+    reasons, state = preflight(a)
+    if reasons:
+        return emit({'status': 'BLOCKED', 'reasons': reasons}, 1)
+    inputs = collect_inputs(a)
+    pid = preview_id(inputs)
+    if not a.apply:
+        return emit({'status': 'PREVIEW',
+                     'preview_id': pid,
+                     'kit_state': state,
+                     'inputs': inputs,
+                     'steps': {s: ('SKIPPED' if s == 'agents' and not a.agents
+                                   else 'PLANNED') for s in STEPS}}, 0)
+    if not a.preview_id or not a.exclusive_window:
+        return emit({'status': 'BLOCKED',
+                     'reasons': ['--apply requires --preview-id and --exclusive-window']}, 1)
+    if a.preview_id != pid:
+        return emit({'status': 'BLOCKED',
+                     'reasons': ['inputs changed since the preview; run a new preview']}, 1)
+    ctx = {'inputs': inputs,
+           'children': {},
+           'components': selection(a.kit),
+           'action': 'update' if kit_state(a.kit) == 'installed' else 'install'}
+    record = load_run(a.kit) or {'schema': 1,
+                                 'steps': {s: 'PLANNED' for s in STEPS}}
+    record.update({'preview_id': pid,
+                   'inputs': inputs,
+                   'components': ctx['components'],
+                   'action': ctx['action'],
+                   'children': {}})
+    save_run(a.kit, record)
+    results = {}
+    for step in STEPS:
+        record['steps'][step] = 'APPLYING'
+        save_run(a.kit, record)
+        try:
+            result = STEP_FUNCS[step](a, ctx)
+        except (StepError, ValueError, OSError) as exc:
+            record['steps'][step] = 'FAILED'
+            save_run(a.kit, record)
+            return emit({'status': 'BLOCKED', 'step': step, 'reason': str(exc),
+                         'steps': results}, 1)
+        record['steps'][step] = 'SKIPPED' if result == 'SKIPPED' else 'DONE'
+        record['children'] = ctx['children']
+        if 'package' in ctx:
+            record['package'] = str(ctx['package'])
+        save_run(a.kit, record)
+        results[step] = result
+    changed = any(results[s] == 'DONE' for s in STEPS if s != 'export')
+    return emit({'status': 'APPLIED' if changed else 'NOOP', 'steps': results}, 0)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog='bootstrap_host.py')
+    sub = parser.add_subparsers(dest='command', required=True)
+    p = sub.add_parser('phase1')
+    p.add_argument('--home', required=True)
+    p.add_argument('--kit', required=True)
+    p.add_argument('--source', required=True)
+    p.add_argument('--python', required=True)
+    p.add_argument('--agents')
+    p.add_argument('--apply', action='store_true')
+    p.add_argument('--preview-id')
+    p.add_argument('--exclusive-window', action='store_true')
+    a = parser.parse_args(argv)
+    try:
+        return phase1(a)
+    except (ValueError, OSError, KeyError) as exc:
+        return emit({'status': 'BLOCKED', 'reasons': [str(exc)]}, 1)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

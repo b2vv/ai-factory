@@ -276,6 +276,16 @@ project's separate capture-only and search-only grants and their files under the
 authority, and remove revokes them; the operator secret itself is never used for search or
 capture and never leaves its file except as the loopback operator header.
 
+## Bootstrap a fresh home (phase 1)
+
+- One command sets up a new Mac home from a clean clone: `python3 tools/bootstrap_host.py phase1 --home /absolute/home --kit /absolute/kit --source /absolute/clone --python /opt/homebrew/bin/python3 [--agents /absolute/private/agents]`.
+- Without `--apply` it is a preview: it checks everything and prints the plan and a `preview_id`; it writes nothing (no lock, export, bytecode or Git index refresh).
+- Apply with the same arguments plus `--apply --preview-id ID --exclusive-window`. Any change of inputs since the preview (interpreter, release, home, kit, agents input) is refused; run a new preview.
+- Preflight blocks before any write when: a path is not absolute; the clone and the kit overlap or sit inside the managed home folders; the home is bound to another kit; the interpreter fails the trust walk; the clone has files outside the release manifest; the kit root is neither fresh nor installed from this source; an unfinished run record has other inputs.
+- Steps, recorded in `<kit>/.ai-factory-state/bootstrap-run.json` (PLANNED, APPLYING, DONE, FAILED, SKIPPED): export and verify the release into a new private directory; install (or update) the `core` and `skills` components; pin the interpreter (`kit.py python set`); seed the three global entry files; connect the skills folder; copy the owner agents (SKIPPED without `--agents`); apply the model routing preset.
+- A second run reports NOOP. A failed step is retried by the next preview and apply; each child tool keeps its own recovery. If a child reports a pending transaction the run stops naming the step; recovery classification of interrupted children is a later slice.
+- `--agents` must be outside the clone and hold exactly `gate-reviewer.md`, `spec-author.md`, `log-reader.md` and `SHA256SUMS`.
+
 ## Exact legacy instruction migration in normal update
 
 `tools/kit.py update --instruction-spec /absolute/private/spec.json` is an explicit

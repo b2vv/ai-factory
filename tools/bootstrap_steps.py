@@ -330,6 +330,9 @@ def apply_skills(kit, root, home, python):
         raise ValueError('blocked skills state: shared=%s link=%s'
                          % (p['shared'], p['link']))
     dirs, aliases = skill_inventory(root)
+    if not dirs:
+        raise ValueError('INCOMPLETE: no installed skills under '
+                         + str(Path(root) / 'skills'))
     shared = Path(home) / '.agents' / 'skills'
     link = Path(home) / '.claude' / 'skills'
     if p['shared'] == 'absent':

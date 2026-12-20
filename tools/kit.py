@@ -979,12 +979,23 @@ def main():
                 out=capture.rollback(sys.modules[__name__],a.root,a.transaction,a.plan_id,a.exclusive_window) if combined else rollback(a.root,a.transaction,a.plan_id)
         else:
             if not a.package:raise ValueError('package required')
+            def bootstrap_record_only(root):
+                """True when root holds only the private state directory with only bootstrap-run.json."""
+                entries = list(root.iterdir())
+                if [e.name for e in entries] != [STATE]: return False
+                state = root / STATE
+                info = state.lstat()
+                if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700: return False
+                if [e.name for e in state.iterdir()] != ['bootstrap-run.json']: return False
+                record = (state / 'bootstrap-run.json').lstat()
+                return stat.S_ISREG(record.st_mode) and record.st_nlink == 1 and record.st_uid == os.getuid() and stat.S_IMODE(record.st_mode) == 0o600
             # A first unpinned CLI install must start fresh. An installed empty
-            # before-record from guarded rollback is a managed retry. Bootstrap
-            # will use the child-owned admission contract for its run journal.
+            # before-record from guarded rollback is a managed retry. Bootstrap's
+            # run record alone still counts as a fresh root; bootstrap will use
+            # the child-owned admission contract for its run journal.
             if (a.action == 'install' and not current(a.root)['files']
                     and read_pin(a.root) is None and not (a.root / STATE / 'installed.json').exists()
-                    and a.root.exists() and any(a.root.iterdir())):
+                    and a.root.exists() and any(a.root.iterdir()) and not bootstrap_record_only(a.root)):
                 raise ValueError('initial unpinned install requires a fresh root')
             out=capture.plan(sys.modules[__name__],a.package,a.root,a.component,a.capture_spec,rebuild_path=a.capture_rebuild) if registered else plan(a.package,a.root,a.component)
             if a.execute:

@@ -91,6 +91,7 @@ else:
     root=source
 env={k:v for k,v in os.environ.items() if not k.startswith('GIT_')}
 env['PYTHONPATH']=str(root/'tools')+os.pathsep+str(root/'runtime/onboarding')
+env['AI_FACTORY_SOURCE']=str(source)
 if args.previous_release: env['AI_FACTORY_PREVIOUS_RELEASE']=str(args.previous_release.resolve())
 env.update(GIT_CONFIG_GLOBAL=os.devnull,GIT_CONFIG_NOSYSTEM='1',PYTHONDONTWRITEBYTECODE='1')
 with tempfile.TemporaryDirectory(prefix='ai-factory-fixtures-') as temp:
