@@ -5345,7 +5345,7 @@
     },
     {
       "path": "tools/bootstrap_steps.py",
-      "sha256": "26cf9cfac45d255ad80d86c0cb093f432dbf7e17efe49c3fee1c72f51d89edef",
+      "sha256": "2e489b571f0686727f304ed23dd44de52620d6d96e2cb53d4b6dafe55e37390c",
       "component": "core"
     },
     {
@@ -5355,7 +5355,7 @@
     },
     {
       "path": "tests/bootstrap/test_agents.py",
-      "sha256": "f49527874e1efe67742ca20d90de963acba66be4bf6d7002e6f109e08d515e29",
+      "sha256": "d24c064f52be024a66777bf4298c102d6d6fb4f2f23c666940521dce2f76810c",
       "component": "core"
     },
     {

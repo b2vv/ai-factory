@@ -148,6 +148,25 @@ class AgentsTests(unittest.TestCase):
         self.assertEqual(set(counts), expected)
         self.assertEqual(set(counts.values()), {1})
 
+    def test_file_at_limit_is_accepted(self):
+        self.data['spec-author.md'] = b'x' * 400
+        self._write_src()
+        with unittest.mock.patch.object(kit, 'MAX', 400):
+            result = plan_agents(kit, self.root, self.home, self.src)
+        self.assertEqual(result['status'], 'PLANNED')
+
+    def test_file_over_limit_blocks_before_writes(self):
+        self.data['spec-author.md'] = b'x' * 401
+        self._write_src()
+        with unittest.mock.patch.object(kit, 'MAX', 400):
+            with self.assertRaises(ValueError):
+                plan_agents(kit, self.root, self.home, self.src)
+            with self.assertRaises(ValueError):
+                apply_agents(kit, self.root, self.home, self.src)
+        self.assertFalse((self.home / '.claude').exists())
+        self.assertFalse(
+            (self.root / kit.STATE / 'bootstrap-owned.json').exists())
+
 
 if __name__ == '__main__':
     unittest.main()

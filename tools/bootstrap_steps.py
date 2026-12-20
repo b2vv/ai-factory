@@ -147,7 +147,7 @@ def check_entry(path):
         raise ValueError('entry is not owned by the current user: %s' % path)
 
 
-def read_agents(src):
+def read_agents(src, limit):
     src = Path(src)
     st = os.lstat(src)
     if not stat.S_ISDIR(st.st_mode):
@@ -161,12 +161,21 @@ def read_agents(src):
         raise ValueError('src entries are not exactly the agent files plus SHA256SUMS: %s' % names)
     for name in list(AGENT_FILES) + ['SHA256SUMS']:
         check_entry(src / name)
+        size = os.lstat(src / name).st_size
+        if size > limit:
+            raise ValueError('input file too large: %s (%d bytes, limit %d)' % (name, size, limit))
     data = {}
     for name in AGENT_FILES:
         with open(src / name, 'rb') as fh:
-            data[name] = fh.read()
+            blob = fh.read(limit + 1)
+            if len(blob) > limit:
+                raise ValueError('input file too large: %s (%d bytes, limit %d)' % (name, len(blob), limit))
+            data[name] = blob
     with open(src / 'SHA256SUMS', 'rb') as fh:
-        text = fh.read().decode('utf-8')
+        blob = fh.read(limit + 1)
+        if len(blob) > limit:
+            raise ValueError('input file too large: SHA256SUMS (%d bytes, limit %d)' % (len(blob), limit))
+        text = blob.decode('utf-8')
     expected = {}
     hexdigits = '0123456789abcdefABCDEF'
     for line in text.splitlines():
@@ -194,7 +203,7 @@ def plan_agents(kit, root, home, src, data=None):
     if src is None:
         return {'status': 'SKIPPED'}
     if data is None:
-        data = read_agents(src)
+        data = read_agents(src, kit.MAX)
     dest = Path(home) / '.claude' / 'agents'
     if os.path.lexists(dest) and not stat.S_ISDIR(os.lstat(dest).st_mode):
         files = {name: 'BLOCK' for name in AGENT_FILES}
@@ -229,7 +238,7 @@ def plan_agents(kit, root, home, src, data=None):
 def apply_agents(kit, root, home, src):
     data = None
     if src is not None:
-        data = read_agents(src)
+        data = read_agents(src, kit.MAX)
     p = plan_agents(kit, root, home, src, data)
     if p['status'] == 'SKIPPED':
         return {'status': 'SKIPPED'}
