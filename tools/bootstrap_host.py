@@ -82,8 +82,18 @@ def _record_only(root):
         return False
 
 
+def install_history(root):
+    """Kit receipt ids the last install attempt saw before dispatch ([] when there is none)."""
+    try:
+        rec = json.loads((Path(root) / kit.STATE / RUN).read_text())
+        baseline = (rec.get('children', {}).get('install') or {}).get('baseline')
+    except (OSError, ValueError, AttributeError):
+        return []
+    return list(baseline) if isinstance(baseline, list) else []
+
+
 def kit_state(root):
-    """'fresh', 'installed', or 'other' for a candidate kit root."""
+    """'fresh', 'installed', 'recover' or 'other' for a candidate kit root."""
     root = Path(root)
     if not root.exists():
         return 'fresh'
@@ -96,45 +106,52 @@ def kit_state(root):
     if _record_only(root):
         return 'fresh'
     try:
-        if kit.current(root)['files']:
-            return 'installed'
+        rs = kit.recovery_state(root, history=install_history(root))
+        files = kit.current(root)['files']
     except Exception:
         return 'other'
-    # A completed ordinary rollback can also leave empty payload directories
-    # (e.g. tools/, docs/, skills/ with only empty subdirectories) next to
-    # kit.STATE. If every entry other than kit.STATE is a real directory whose
-    # whole tree contains only directories, nothing is managed, so treat it as
-    # fresh.
-    if entries != [kit.STATE]:
-        import stat
-        # Evidence of a completed rollback: kit.STATE is a real, user-owned
-        # directory holding an installed.json whose 'components' is an empty
-        # list. Without it, treat the root as 'other'.
-        try:
-            sst = os.lstat(root / kit.STATE)
-            if not stat.S_ISDIR(sst.st_mode) or sst.st_uid != os.getuid():
+    if rs['state'] == 'COMMITTED' and files:
+        return 'installed'
+    if rs['state'] in ('CLEAN', 'PENDING', 'UNREFERENCED', 'ROLLED_BACK') and not rs['unproven']:
+        allowed = set(rs['paths']) | {kit.STATE + '/' + RUN,
+                                      kit.STATE + '/bootstrap-seed-spec.json'}
+        for n in ('host.json', 'model-routing.json', 'bootstrap-owned.json',
+                  'capture-update-lock', 'instruction-lock'):
+            allowed.add(kit.STATE + '/' + n)
+        st = root / kit.STATE
+        idir = st / 'instruction-updates'
+        if idir.exists():
+            import re
+            import instruction_update
+            if any(((st / 'instruction-update-pending.json').exists(),
+                    (st / 'instruction-registration.json').exists(),
+                    (st / 'instruction-current.json').exists())):
                 return 'other'
-            data = json.loads((root / kit.STATE / 'installed.json').read_text())
-            if data.get('components') != []:
-                return 'other'
-        except (OSError, ValueError, TypeError):
-            return 'other'
-        try:
-            for name in entries:
-                if name == kit.STATE:
-                    continue
-                payload = root / name
-                st = os.lstat(payload)
-                if not stat.S_ISDIR(st.st_mode):
+            allowed.add(kit.STATE + '/instruction-updates')
+            for child in sorted(idir.iterdir()):
+                if not re.fullmatch(r'[a-f0-9]{32}\.json', child.name):
                     return 'other'
-                for dirpath, dirnames, filenames in os.walk(payload, followlinks=False):
-                    for child in dirnames + filenames:
-                        cst = os.lstat(os.path.join(dirpath, child))
-                        if not stat.S_ISDIR(cst.st_mode):
-                            return 'other'
-        except OSError:
-            return 'other'
-        return 'fresh'
+                try:
+                    status = instruction_update.read_receipt(kit, child)['status']
+                except Exception:
+                    return 'other'
+                if status != 'ROLLED_BACK':
+                    return 'other'
+                allowed.add(kit.STATE + '/instruction-updates/' + child.name)
+        # PENDING with recorded files is an interrupted update of an installed
+        # kit; the extra payload is expected, so skip the walk.
+        skip_walk = rs['state'] == 'PENDING' and files
+        if not skip_walk:
+            # For ROLLED_BACK/UNREFERENCED (and empty PENDING), every path
+            # under root must be in allowed and must not be a symlink.
+            for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+                for child in dirnames + filenames:
+                    full = os.path.join(dirpath, child)
+                    if os.path.islink(full):
+                        return 'other'
+                    if os.path.relpath(full, root) not in allowed:
+                        return 'other'
+        return 'recover'
     return 'other'
 
 
@@ -276,6 +293,23 @@ def preflight(a):
     state = kit_state(a.kit)
     if state == 'other':
         reasons.append('kit root is neither fresh nor installed')
+        try:
+            unproven = kit.recovery_state(a.kit)['unproven']
+        except Exception:
+            unproven = []
+        if unproven:
+            reasons.append('unproven paths left by an interrupted write: ' + ', '.join(unproven))
+    elif state == 'recover':
+        # An interrupted kit transaction is recovered only for the bootstrap run that started it.
+        rs = kit.recovery_state(a.kit)
+        try:
+            prior = load_run(a.kit)
+        except (OSError, ValueError):
+            prior = None
+        open_run = prior is not None and not all(
+            v in ('DONE', 'SKIPPED') for v in prior.get('steps', {}).values())
+        if rs['state'] in ('PENDING', 'UNREFERENCED') and not open_run:
+            reasons.append('kit holds an interrupted transaction that no open bootstrap run started')
 
     run = Path(a.kit) / kit.STATE / RUN
     if os.path.lexists(run):
@@ -459,14 +493,14 @@ def load_run(k):
 class StepError(Exception):
     pass
 
-def two_phase(argv_plan, home, execute=False, extra_env=None, ctx=None, step=None):
+def two_phase(argv_plan, home, execute=False, extra_env=None, ctx=None, step=None, baseline=None):
     rc, out = run_child(argv_plan, home, extra_env)
     if out.get('status') == 'NOOP':
         return ('NOOP', out.get('plan_id'), out.get('transaction'))
     if rc != 0 or out.get('status') != 'PLANNED' or not out.get('plan_id'):
         raise StepError(json.dumps(out)[:500])
     if ctx is not None and step is not None:
-        ctx['children'][step] = {'plan_id': out['plan_id'], 'transaction': None}
+        ctx['children'][step] = {'plan_id': out['plan_id'], 'transaction': None, 'baseline': baseline}
         if 'save' in ctx:
             ctx['save']()
     apply_argv = list(argv_plan)
@@ -498,11 +532,51 @@ def step_export(a, ctx):
 
 def step_install(a, ctx):
     kp = ctx['package'] / 'tools' / 'kit.py'
-    argv = [kp, ctx['action'], '--package', ctx['package'], '--root', a.kit]
+    earlier = (ctx['children'].get('install') or {}).get('baseline') or []
+    rs = kit.recovery_state(a.kit, history=earlier)
+    new = sorted(set(rs['receipts']) - set(earlier))
+    if rs['state'] == 'AMBIGUOUS' or rs['unproven']:
+        raise StepError('kit state is not recoverable: ' + ', '.join(rs['unproven'][:5]))
+    if rs['state'] in ('PENDING', 'UNREFERENCED') and (len(new) > 1 or (new and rs['id'] not in new)):
+        raise StepError('kit receipts changed outside this run: ' + ', '.join(new[:3]))
+    if rs['state'] == 'PENDING':
+        argv = [kp, 'rollback', '--root', a.kit, '--transaction', rs['id']]
+        rc, out = run_child(argv, a.home)
+        if out.get('status') == 'PLANNED':
+            rc, out = run_child(argv + ['--execute', '--plan-id', out['plan_id'], '--exclusive-window'], a.home)
+        if out.get('status') == 'NOOP' and kit.pending(a.kit) == rs['id']:
+            rc, out = run_child(argv + ['--execute', '--plan-id', out.get('plan_id') or 'noop', '--exclusive-window'], a.home)
+        if out.get('status') not in ('ROLLED_BACK', 'NOOP'):
+            raise StepError(json.dumps(out)[:500])
+        if kit.pending(a.kit) is not None:
+            raise StepError('kit rollback left its pending marker')
+        ctx['children'].setdefault('recovered', []).append({'step': 'install', 'transaction': rs['id'], 'status': out.get('status')})
+        ctx['save']()
+    if rs['state'] == 'ROLLED_BACK' and rs['id'] and rs['id'] in new:
+        # A rollback this run started finished, but its result was not recorded.
+        ctx['children'].setdefault('recovered', []).append(
+            {'step': 'install', 'transaction': rs['id'], 'status': 'ROLLED_BACK'})
+        ctx['save']()
+    attempt = ctx['children'].get('install') or {}
+    if attempt.get('plan_id'):
+        # Keep every earlier install attempt: the next dispatch replaces children['install'].
+        ctx['children'].setdefault('install_attempts', []).append(dict(attempt))
+        ctx['children']['install_attempts'] = ctx['children']['install_attempts'][-10:]
+    lost = (rs['state'] == 'COMMITTED' and rs['id'] not in earlier and attempt.get('transaction') is None
+            and attempt.get('baseline') is not None)
+    action = 'update' if kit.current(a.kit)['files'] else 'install'
+    argv = [kp, action, '--package', ctx['package'], '--root', a.kit]
     for name in ctx['components']:
         argv += ['--component', name]
-    status, plan_id, transaction = two_phase(
-        argv, execute=True, home=a.home, ctx=ctx, step='install')
+    baseline = sorted(kit.recovery_state(a.kit)['receipts'])
+    status, plan_id, transaction = two_phase(argv, execute=True, home=a.home, ctx=ctx, step='install', baseline=baseline)
+    if lost and status == 'NOOP':
+        # The child committed this run's install but died before returning its id:
+        # the update plan is NOOP, so record the committed transaction and finish.
+        attempt['transaction'] = rs['id']
+        attempt['recovered'] = True
+        ctx['save']()
+        return 'DONE'
     return status
 
 def step_python(a, ctx):

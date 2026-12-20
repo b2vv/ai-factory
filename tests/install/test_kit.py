@@ -42,6 +42,80 @@ class KitTests(unittest.TestCase):
         p=k.rollback_plan(self.root,tx)
         return k.rollback(self.root,tx,p.get('plan_id'))
 
+    def test_recovery_state_clean(self):
+        s = k.recovery_state(self.root)
+        self.assertEqual(s['state'], 'CLEAN')
+
+    def test_recovery_state_committed(self):
+        r = self.apply()
+        s = k.recovery_state(self.root)
+        self.assertEqual(s['state'], 'COMMITTED')
+        self.assertEqual(s['id'], r['transaction'])
+        self.assertEqual(s['unproven'], [])
+
+    def test_recovery_state_pending(self):
+        self.apply()
+        self.release({'docs/a.md': 'two'}, '2')
+        orig = k.guarded_write
+
+        def fail(path, *args):
+            orig(path, *args)
+            raise OSError('after write')
+
+        with patch.object(k, 'guarded_write', side_effect=fail):
+            with self.assertRaises(OSError):
+                self.apply()
+        s = k.recovery_state(self.root)
+        self.assertEqual(s['state'], 'PENDING')
+        self.assertEqual(s['id'], k.pending(self.root))
+        self.assertIn('docs/a.md', s['paths'])
+
+    def test_recovery_state_unreferenced(self):
+        orig = k.atomic
+
+        def stop(p, *a, **kw):
+            if Path(p).name == 'pending.json':
+                raise KeyboardInterrupt()
+            return orig(p, *a, **kw)
+
+        with patch.object(k, 'atomic', side_effect=stop):
+            with self.assertRaises(KeyboardInterrupt):
+                self.apply()
+        s = k.recovery_state(self.root, history=())
+        self.assertEqual(s['state'], 'UNREFERENCED')
+        self.assertIsNotNone(s['id'])
+        self.assertIsNone(k.pending(self.root))
+
+    def test_recovery_state_rolled_back(self):
+        r = self.apply()
+        self.restore(r['transaction'])
+        s = k.recovery_state(self.root)
+        self.assertEqual(s['state'], 'ROLLED_BACK')
+        self.assertEqual(s['id'], r['transaction'])
+        self.assertIn('docs', s['paths'])
+
+    def test_recovery_state_rolled_back_selects_new_id(self):
+        first = self.apply()['transaction']; self.restore(first)
+        second = self.apply()['transaction']; self.restore(second)
+        self.assertIsNone(k.recovery_state(self.root, history=())['id'])
+        self.assertEqual(second, k.recovery_state(self.root, history=[first])['id'])
+
+    def test_recovery_state_ambiguous_and_read_only(self):
+        self.apply()
+        (self.root / k.STATE / 'receipts' / 'junk.txt').write_text('x')
+        before = sorted((str(p), p.lstat().st_mtime_ns) for p in self.root.rglob('*'))
+        s = k.recovery_state(self.root)
+        after = sorted((str(p), p.lstat().st_mtime_ns) for p in self.root.rglob('*'))
+        self.assertEqual(s['state'], 'AMBIGUOUS')
+        self.assertEqual(before, after)
+
+    def test_private_setup_directories(self):
+        old = os.umask(0o022)
+        self.addCleanup(os.umask, old)
+        self.apply()
+        for name in ('receipts', 'objects'):
+            self.assertEqual((self.root / k.STATE / name).stat().st_mode & 0o777, 0o700)
+
     def test_python_approval_plan_apply_drift_and_noop(self):
         identity = {'path': '/fixture/python', 'resolved': '/fixture/python-3.13', 'sha256': 'a' * 64}
         with patch.object(k, 'interpreter_identity', return_value=identity) as observed, patch('subprocess.run') as probe:

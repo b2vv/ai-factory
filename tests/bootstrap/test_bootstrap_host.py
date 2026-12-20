@@ -375,5 +375,216 @@ class BootstrapHostTests(unittest.TestCase):
         self.assertFalse((self.K / '.ai-factory-state' / 'bootstrap-run.json').exists())
 
 
+    def interrupted_apply(self, stop):
+        """Apply phase1 in a forked child whose kit install dies (os._exit(0), no cleanup) where stop(kind, path) returns True."""
+        _, preview = self.bootstrap()
+        pid = os.fork()
+        if pid == 0:
+            try:
+                from unittest import mock
+                sys.path[:0] = [str(REPO / 'tools'), str(REPO / 'runtime' / 'onboarding')]
+                import bootstrap_host as bh
+                km = bh.kit
+                original_run = bh.run_child
+
+                def run_child(argv, home, extra_env=None):
+                    names = [str(x) for x in argv]
+                    if len(names) > 1 and names[1] == 'install' and '--execute' in names:
+                        oa, orn, orep = km.atomic, km.rename_exclusive, os.replace
+
+                        def atomic(p, *a, **kw):
+                            r = oa(p, *a, **kw)
+                            if stop('atomic', Path(p)):
+                                os._exit(0)
+                            return r
+
+                        def rename(s, d):
+                            r = orn(s, d)
+                            if stop('rename', Path(d)):
+                                os._exit(0)
+                            return r
+
+                        def replace(s, d):
+                            if stop('before-replace', Path(d)):
+                                os._exit(0)
+                            return orep(s, d)
+
+                        with mock.patch.object(km, 'atomic', atomic), \
+                                mock.patch.object(km, 'rename_exclusive', rename), \
+                                mock.patch('os.replace', replace), \
+                                mock.patch.object(sys, 'argv', ['kit.py'] + names[1:]):
+                            km.main()
+                        if stop('returned', None):
+                            os._exit(0)
+                        os._exit(5)
+                    return original_run(argv, home, extra_env)
+
+                with mock.patch.object(bh, 'run_child', run_child):
+                    bh.main(['phase1', '--home', str(self.H), '--kit', str(self.K),
+                             '--source', str(self.C), '--python', sys.executable,
+                             '--apply', '--preview-id', preview['preview_id'],
+                             '--exclusive-window'])
+            finally:
+                os._exit(3)
+        _, status = os.waitpid(pid, 0)
+        self.assertEqual(0, os.waitstatus_to_exitcode(status))
+
+    def first(self, kind, test):
+        """Stop function that fires once, on the first call where kind matches and test(path) is true."""
+        fired = []
+
+        def stop(kind_arg, path):
+            if fired:
+                return False
+            if kind_arg == kind and test(path):
+                fired.append(True)
+                return True
+            return False
+
+        return stop
+
+    def test_stop_after_receipt_before_marker(self):
+        self.interrupted_apply(self.first('atomic', lambda p: p.parent.name == 'receipts'))
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        self.assertIn(out['steps']['install'], ('DONE', 'NOOP'))
+
+    def test_stop_after_pending_marker(self):
+        self.interrupted_apply(self.first('atomic', lambda p: p.name == 'pending.json'))
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        self.assertIn(out['steps']['install'], ('DONE', 'NOOP'))
+
+    def test_stop_after_first_payload_file(self):
+        self.interrupted_apply(self.first('rename', lambda p: True))
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        self.assertIn(out['steps']['install'], ('DONE', 'NOOP'))
+
+    def test_stop_after_installed_record(self):
+        self.interrupted_apply(self.first('atomic', lambda p: p.name == 'installed.json'))
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        self.assertIn(out['steps']['install'], ('DONE', 'NOOP'))
+
+    def test_stop_after_commit_before_marker_removal(self):
+        seen = []
+
+        def stop(kind, path):
+            if kind == 'atomic' and path.name == 'installed.json':
+                seen.append(True)
+                return False
+            if kind == 'atomic' and path.parent.name == 'receipts' and seen:
+                return True
+            return False
+
+        self.interrupted_apply(stop)
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        self.assertIn(out['steps']['install'], ('DONE', 'NOOP'))
+
+    def test_stop_after_child_returned(self):
+        stop = lambda kind, p: kind == 'returned'
+        self.interrupted_apply(stop)
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        self.assertEqual(out['steps']['install'], 'DONE')
+        record = json.loads((self.K / '.ai-factory-state' / 'bootstrap-run.json').read_text())
+        install = record['history'][-1]['children']['install'] if 'install' not in record['children'] else record['children']['install']
+        latest = json.loads((self.K / '.ai-factory-state' / 'installed.json').read_text())['latest']
+        self.assertEqual(install['transaction'], latest)
+
+    def test_temporary_bytes_before_replace_blocked_then_completed(self):
+        stop = self.first('before-replace', lambda p: p.name == 'pending.json')
+        self.interrupted_apply(stop)
+        rc, out = self.bootstrap()
+        self.assertEqual(out['status'], 'BLOCKED', out)
+        temps = sorted((self.K / '.ai-factory-state').glob('.kit-*'))
+        self.assertTrue(temps)
+        self.assertIn(temps[0].name, json.dumps(out))
+        for t in temps:
+            t.unlink()
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+
+    def test_unrelated_file_blocks_recovery(self):
+        self.interrupted_apply(self.first('atomic', lambda p: p.name == 'pending.json'))
+        (self.K / 'docs').mkdir(exist_ok=True)
+        (self.K / 'docs' / 'planted.txt').write_text('x')
+        rc, out = self.bootstrap()
+        self.assertEqual(out['status'], 'BLOCKED', out)
+
+    def test_first_receipt_temporary_blocked_then_clean_completes(self):
+        self.interrupted_apply(self.first('before-replace',
+                                          lambda p: p.parent.name == 'receipts'))
+        rc, out = self.bootstrap()
+        self.assertEqual(out['status'], 'BLOCKED')
+        temps = sorted((self.K / '.ai-factory-state' / 'receipts').glob('.kit-*'))
+        self.assertTrue(temps)
+        self.assertIn(temps[0].name, json.dumps(out))
+        for t in temps:
+            t.unlink()
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        self.assertEqual(out['steps']['install'], 'DONE')
+
+    def test_two_stops_before_marker_then_completes(self):
+        for _ in range(2):
+            self.interrupted_apply(self.first('atomic',
+                                              lambda p: p.parent.name == 'receipts'))
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        self.assertEqual(out['steps']['install'], 'DONE')
+
+    def test_interrupted_rollback_marker_is_cleared(self):
+        self.interrupted_apply(self.first('atomic',
+                                          lambda p: p.name == 'pending.json'))
+        # Roll the pending transaction back in-process and die after the
+        # ROLLED_BACK receipt is written, before the marker is removed.
+        pid = os.fork()
+        if pid == 0:
+            try:
+                from unittest import mock
+                sys.path[:0] = [str(REPO / 'tools'),
+                                str(REPO / 'runtime' / 'onboarding')]
+                import kit as km
+                ident = km.pending(self.K)
+                oa = km.atomic
+
+                def atomic(p, *a, **kw):
+                    r = oa(p, *a, **kw)
+                    if (Path(p).parent.name == 'receipts'
+                            and km.read_tx(Path(p))['status'] == 'ROLLED_BACK'):
+                        os._exit(0)
+                    return r
+
+                with mock.patch.object(km, 'atomic', atomic):
+                    plan = km.rollback_plan(self.K, ident)
+                    km.rollback(self.K, ident, plan.get('plan_id'))
+            finally:
+                os._exit(3)
+        _, status = os.waitpid(pid, 0)
+        self.assertEqual(0, os.waitstatus_to_exitcode(status))
+
+        self.assertTrue((self.K / '.ai-factory-state' / 'pending.json').exists())
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        self.assertFalse((self.K / '.ai-factory-state' / 'pending.json').exists())
+
+    def test_unrecorded_stage_named_in_refusal(self):
+        self.interrupted_apply(self.first('rename', lambda p: True))
+        record = json.loads((self.K / '.ai-factory-state'
+                             / 'bootstrap-run.json').read_text())
+        self.assertIsInstance(record, dict)
+        published = [f for f in sorted(self.K.rglob('*'))
+                     if f.is_file() and '.ai-factory-state' not in f.relative_to(self.K).parts]
+        self.assertTrue(published)
+        stray = published[0].parent / '.kit-stray'
+        stray.write_text('x')
+        rc, out = self.bootstrap()
+        self.assertEqual(out['status'], 'BLOCKED')
+        self.assertIn('.kit-stray', json.dumps(out))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -557,7 +557,8 @@ def apply(package, root, components, expected_plan):
         _,files,_=payload(package,components)
         state=root/STATE
         tx={'id':txid,'status':'APPLYING','plan':p,'applied':[],'before':p['before'],'creations':{}}
-        txn=state/'receipts'/str(txid+'.json');objdir=state/'objects';objdir.mkdir(exist_ok=True)
+        txn=state/'receipts'/str(txid+'.json');objdir=state/'objects';objdir.mkdir(mode=0o700,exist_ok=True)
+        (state/'receipts').mkdir(mode=0o700,exist_ok=True)
         # Back up all changed originals before any payload write.
         for e in p['changes']:
             if e['before']:
@@ -647,6 +648,149 @@ def rollback(root,txid,expected_plan):
         txn=state/'receipts'/(txid+'.json');tx=read_tx(txn);tx['status']='ROLLED_BACK';write_tx(txn,tx)
         if pending(root)==txid:(state/'pending.json').unlink()
         return {'status':'ROLLED_BACK','transaction':txid}
+
+
+def recovery_state(root, history=None):
+    """Read-only recovery assessment. Never writes, creates or mutates anything."""
+    root = safe_root(root)
+    state_dir = root / STATE
+    if not state_dir.is_dir():
+        return {'state': 'CLEAN', 'id': None, 'receipts': {}, 'paths': [], 'unproven': []}
+    rel = lambda p: str(Path(p).relative_to(root))
+    receipts = {}
+    txs = {}
+    paths = [rel(state_dir)]
+    unproven = []
+
+    def ambiguous():
+        return {'state': 'AMBIGUOUS', 'id': None, 'receipts': receipts,
+                'paths': [], 'unproven': sorted(set(unproven))}
+
+    lock = state_dir / 'lock'
+    if lock.exists():
+        paths.append(rel(lock))
+
+    rdir = state_dir / 'receipts'
+    if rdir.is_dir():
+        paths.append(rel(rdir))
+        try:
+            for entry in sorted(rdir.iterdir()):
+                if entry.name.startswith('.kit-'):
+                    unproven.append(rel(entry))
+                elif re.fullmatch(r'[a-f0-9]{32}\.json', entry.name):
+                    tx = read_tx(entry)
+                    if tx.get('id') != entry.name[:-5] or tx['plan']['root'] != str(root):
+                        return ambiguous()
+                    receipts[tx['id']] = tx['status']
+                    txs[tx['id']] = tx
+                    paths.append(rel(entry))
+                else:
+                    return ambiguous()
+        except (OSError, ValueError, KeyError, TypeError):
+            return ambiguous()
+
+    objects = state_dir / 'objects'
+    if objects.is_dir():
+        paths.append(rel(objects))
+        try:
+            for entry in sorted(objects.iterdir()):
+                if re.fullmatch(r'[a-f0-9]{64}', entry.name):
+                    paths.append(rel(entry))
+                elif entry.name.startswith('.kit-'):
+                    unproven.append(rel(entry))
+                else:
+                    return ambiguous()
+        except OSError:
+            return ambiguous()
+
+    for name in ('pending.json', 'installed.json'):
+        if (state_dir / name).exists():
+            paths.append(rel(state_dir / name))
+    try:
+        for entry in sorted(state_dir.iterdir()):
+            if entry.name.startswith('.kit-'):
+                unproven.append(rel(entry))
+    except OSError:
+        return ambiguous()
+
+    def payload_paths(tx, judged):
+        # judged=True: existing change paths must carry a receipt-consistent signature.
+        seen_dirs = set()
+        for e in tx['plan']['changes']:
+            p = root / e['path']
+            if judged and os.path.lexists(p):
+                if signature(p) in (e['before'], e['after']):
+                    paths.append(rel(p))
+                else:
+                    unproven.append(rel(p))
+            parent = p.parent
+            while parent != root and parent != parent.parent:
+                if os.path.isdir(parent) and not os.path.islink(parent):
+                    paths.append(rel(parent))
+                parent = parent.parent
+            pdir = p.parent
+            if pdir not in seen_dirs and os.path.isdir(pdir) and not os.path.islink(pdir):
+                seen_dirs.add(pdir)
+                recorded_stages = set(
+                    Path(rec['stage']).name
+                    for nm, rec in tx.get('creations', {}).items()
+                    if Path(nm).parent == pdir
+                )
+                for entry in os.listdir(pdir):
+                    if entry.startswith('.kit-') and entry not in recorded_stages:
+                        unproven.append(rel(pdir / entry))
+        for name, record in tx.get('creations', {}).items():
+            stage = Path(name).parent / record['stage']
+            if os.path.lexists(stage):
+                try:
+                    staged = creation_state(Path(name), record) == 'staged'
+                except ValueError:
+                    staged = False
+                if staged:
+                    paths.append(rel(stage))
+                else:
+                    unproven.append(rel(stage))
+
+    def finish(state, txid):
+        return {'state': state, 'id': txid, 'receipts': receipts,
+                'paths': sorted(set(paths)), 'unproven': sorted(set(unproven))}
+
+    try:
+        pend = pending(root)
+        cur = current(root)
+        if pend is not None:
+            if pend not in txs:
+                return ambiguous()
+            payload_paths(txs[pend], True)
+            return finish('PENDING', pend)
+        applying = [i for i, s in receipts.items() if s == 'APPLYING']
+        if any(txs[i].get('applied') or txs[i].get('creations') for i in applying):
+            return ambiguous()  # progress without a pending marker cannot happen
+        if cur['latest'] and receipts.get(cur['latest']) == 'APPLIED':
+            # Receipts written before their marker, with no progress, stay as history.
+            return finish('COMMITTED', cur['latest'])
+        applying_new = [i for i in applying if history is not None and i not in history]
+        if len(applying_new) > 1:
+            return ambiguous()
+        if len(applying_new) == 1:
+            i = applying_new[0]
+            payload_paths(txs[i], True)
+            return finish('UNREFERENCED', i)
+        if applying and not cur['files'] and not any(s == 'ROLLED_BACK' for s in receipts.values()):
+            # Every APPLYING receipt was already seen by an earlier attempt: unreferenced, no id.
+            return finish('UNREFERENCED', None)
+        rolled = [i for i, s in receipts.items() if s == 'ROLLED_BACK']
+        if not cur['files'] and receipts and all(s == 'ROLLED_BACK' or i in applying for i, s in receipts.items()) and rolled:
+            rolled_new = [i for i in rolled if history is None or i not in history]
+            rid = rolled_new[0] if len(rolled_new) == 1 else (rolled[0] if len(rolled) == 1 else None)
+            for i in rolled:
+                payload_paths(txs[i], False)
+            return finish('ROLLED_BACK', rid)
+        if not receipts and not cur['files']:
+            return finish('CLEAN', None)
+        return ambiguous()
+    except (OSError, ValueError, KeyError, TypeError):
+        return ambiguous()
 
 
 def blocked_reason(exc):
@@ -989,13 +1133,26 @@ def main():
                 if [e.name for e in state.iterdir()] != ['bootstrap-run.json']: return False
                 record = (state / 'bootstrap-run.json').lstat()
                 return stat.S_ISREG(record.st_mode) and record.st_nlink == 1 and record.st_uid == os.getuid() and stat.S_IMODE(record.st_mode) == 0o600
+            def recovery_admitted(root):
+                """True when an interrupted or rolled-back install left only classifier-accounted paths."""
+                rs = recovery_state(root)
+                if rs['state'] not in ('CLEAN', 'UNREFERENCED', 'ROLLED_BACK') or rs['unproven']: return False
+                allowed = set(rs['paths']) | {STATE + '/bootstrap-run.json'}
+                for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+                    rel_dir = os.path.relpath(dirpath, root)
+                    if rel_dir != '.' and (rel_dir not in allowed or os.path.islink(dirpath)): return False
+                    for name in dirnames + filenames:
+                        rel = os.path.join(rel_dir, name) if rel_dir != '.' else name
+                        if rel not in allowed or os.path.islink(os.path.join(dirpath, name)): return False
+                return True
             # A first unpinned CLI install must start fresh. An installed empty
             # before-record from guarded rollback is a managed retry. Bootstrap's
             # run record alone still counts as a fresh root; bootstrap will use
             # the child-owned admission contract for its run journal.
             if (a.action == 'install' and not current(a.root)['files']
                     and read_pin(a.root) is None and not (a.root / STATE / 'installed.json').exists()
-                    and a.root.exists() and any(a.root.iterdir()) and not bootstrap_record_only(a.root)):
+                    and a.root.exists() and any(a.root.iterdir()) and not bootstrap_record_only(a.root)
+                    and not recovery_admitted(a.root)):
                 raise ValueError('initial unpinned install requires a fresh root')
             out=capture.plan(sys.modules[__name__],a.package,a.root,a.component,a.capture_spec,rebuild_path=a.capture_rebuild) if registered else plan(a.package,a.root,a.component)
             if a.execute:
