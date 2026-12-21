@@ -168,5 +168,15 @@ class AgentsTests(unittest.TestCase):
             (self.root / kit.STATE / 'bootstrap-owned.json').exists())
 
 
+    def test_replaced_recorded_destination_blocks(self):
+        apply_agents(kit, self.root, self.home, self.src)
+        dest = self.home / '.claude' / 'agents'
+        os.rename(dest, self.home / '.claude' / 'moved-away')
+        dest.mkdir()
+        self.assertEqual('BLOCKED', plan_agents(kit, self.root, self.home, self.src)['status'])
+        with self.assertRaises(ValueError):
+            apply_agents(kit, self.root, self.home, self.src)
+        self.assertEqual([], os.listdir(dest))
+
 if __name__ == '__main__':
     unittest.main()

@@ -219,6 +219,23 @@ def preview_id(inputs):
     return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
 
 
+def inside_same(child, parent):
+    """inside(), also by directory identity: a different spelling of an existing ancestor
+    (for example another letter case on a case-insensitive volume) counts as the same."""
+    child, parent = Path(child), Path(parent)
+    if inside(child, parent):
+        return True
+    if not os.path.exists(parent):
+        return False
+    for x in [child] + list(child.parents):
+        try:
+            if os.path.exists(x) and os.path.samefile(x, parent):
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def inside(child, parent):
     child = Path(child).resolve()
     parent = Path(parent).resolve()
@@ -263,8 +280,19 @@ def preflight(a):
                 reasons.append('home/' + hidden + ' is inside ' + label)
 
     if a.agents:
-        if inside(Path(os.path.realpath(a.agents)), source):
-            reasons.append('agents input is inside source')
+        agents_real = Path(os.path.realpath(a.agents))
+        if inside_same(agents_real, source) or inside_same(source, agents_real):
+            reasons.append('agents input overlaps source')
+        if inside_same(agents_real, kit_root) or inside_same(kit_root, agents_real):
+            reasons.append('agents input overlaps the kit')
+        for hidden in ('.agents', '.claude', '.codex'):
+            if inside_same(agents_real, home / hidden) or inside_same(home / hidden, agents_real):
+                reasons.append('agents input overlaps home/' + hidden)
+        try:
+            if inside_same(Path(export_base()), agents_real):
+                reasons.append('temporary export directory would be created inside the agents input')
+        except (OSError, ValueError):
+            pass
         try:
             data = bootstrap_steps.read_agents(a.agents, kit.MAX)
             p = bootstrap_steps.plan_agents(kit, a.kit, a.home, a.agents, data)
@@ -279,11 +307,20 @@ def preflight(a):
     seeded = pending_seed_outputs(a.kit)
     try:
         import instruction_update
-        stray = instruction_update.recovery_state(kit, a.kit)['unproven'] if Path(a.kit).exists() else []
+        irs = instruction_update.recovery_state(kit, a.kit) if Path(a.kit).exists() else {'unproven': [], 'paths': []}
     except Exception:
-        stray = []
+        irs = {'unproven': [], 'paths': []}
+    try:
+        # Bootstrap's own recorded stages (skills folder, link, agents) that still verify.
+        own, candidates = bootstrap_steps.home_stages(kit, a.kit, home)
+    except (ValueError, OSError) as e:
+        own, candidates = set(), set()
+        reasons.append('bootstrap ownership record: ' + str(e))
+    instruction_own = {str(Path(x)) if os.path.isabs(x) else str(Path(a.kit) / x) for x in irs['paths']}
+    stray = [u for u in irs['unproven'] if u not in own]
+    stray += sorted(c for c in candidates - own - instruction_own if c not in stray)
     if stray:
-        reasons.append('unproven paths left by an interrupted instruction write (remove them after '
+        reasons.append('unproven temporary paths left by an interrupted write (remove them after '
                        'checking they are temporary files): ' + ', '.join(stray))
     if not (Path(a.kit) / kit.STATE / 'instruction-registration.json').exists():
         for entry in (home / '.agents' / 'AGENTS.md', home / '.claude' / 'CLAUDE.md'):
@@ -543,7 +580,10 @@ def preflight_more(a):
         import bootstrap_steps
     except ImportError:
         return reasons
-    p = bootstrap_steps.plan_skills(root, a.kit, a.home)
+    try:
+        p = bootstrap_steps.plan_skills(kit, a.kit, a.home)
+    except (ValueError, OSError) as e:
+        p = {'status': 'BLOCKED', 'shared': 'unknown', 'link': str(e)}
     if p['status'] == 'BLOCKED':
         reasons.append('skills folder: shared=%s link=%s' % (p['shared'], p['link']))
     return reasons
@@ -732,6 +772,9 @@ def recover_instruction(a, ctx, step):
     mine = {x['plan_id'] for x in attempts}
     rs = instruction_update.recovery_state(kit, a.kit, history=earlier)
     new = sorted(set(rs['receipts']) - set(earlier))
+    # The instruction child scans its target folders; bootstrap's own verified stages there are not strays.
+    own, _ = bootstrap_steps.home_stages(kit, a.kit, a.home)
+    rs['unproven'] = [u for u in rs['unproven'] if u not in own]
     if rs['state'] == 'AMBIGUOUS' or rs['unproven']:
         raise StepError('instruction state is not recoverable: ' + ', '.join(rs['unproven']))
     check_ours(rs, new, mine, 'instruction')

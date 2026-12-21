@@ -5345,7 +5345,7 @@
     },
     {
       "path": "tools/bootstrap_steps.py",
-      "sha256": "47fa492b6af9289bb930b8d83526b9bdac9c08707e5ab1e12bf2de5a8de586b8",
+      "sha256": "18fd634819078915377362b2a6a1549642e9ec1ac40a602ee54c320f08c36a04",
       "component": "core"
     },
     {
@@ -5355,22 +5355,22 @@
     },
     {
       "path": "tests/bootstrap/test_agents.py",
-      "sha256": "d24c064f52be024a66777bf4298c102d6d6fb4f2f23c666940521dce2f76810c",
+      "sha256": "92f0f52a26438f82451233d8b20ab95e083586988437ca9adb4cc784b7919c73",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/test_skills.py",
-      "sha256": "ea6101f926a6ad3a6dd33c9d6bcbdd834f6de675a17fed5a863a732da86bd79b",
+      "sha256": "35c19fa4bc5231b8af7db37eea24f0a428876ab7f819604605981bf5a57e28e9",
       "component": "core"
     },
     {
       "path": "tools/bootstrap_host.py",
-      "sha256": "85de33ffa989dc65759f89dbe663c7b2ee30c0cdf8da7806555032b71ed9d9ce",
+      "sha256": "385f74f46f5eaae6a7f81d05ed1574f39dbd0c32d39006efc349c8a4439ab2b0",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/test_bootstrap_host.py",
-      "sha256": "21bda81339ee843639d445cd950fcd93e34b24fcfec046be1855bcdf50251fc1",
+      "sha256": "ceb026033d0faf216adede19650c10aa1a5d37d384e308447ae73a9bfb4d13e5",
       "component": "core"
     }
   ],

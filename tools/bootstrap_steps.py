@@ -111,6 +111,43 @@ def load_owned(kit, root):
     return data['objects']
 
 
+def recorded_state(kit, owned, path):
+    """None when path has no ownership record; otherwise 'published', 'staged', 'absent'
+    or 'changed' (the recorded object was replaced, or both names exist)."""
+    rec = owned.get(str(path))
+    if rec is None:
+        return None
+    try:
+        return kit.creation_state(Path(path), rec)
+    except (ValueError, OSError, KeyError, TypeError):
+        return 'changed'
+
+
+HOME_STAGE_DIRS = ('.agents', '.claude', '.claude/agents')
+
+
+def home_stages(kit, root, home):
+    """(accounted, candidates): '.kit-*' entries in the home folders bootstrap publishes into.
+    accounted holds the stages of ownership records that still verify as staged."""
+    owned = load_owned(kit, root)
+    accounted, candidates = set(), set()
+    for rel in HOME_STAGE_DIRS:
+        d = Path(home) / rel
+        if not d.is_dir() or d.is_symlink():
+            continue
+        for entry in sorted(d.iterdir()):
+            if entry.name.startswith('.kit-'):
+                candidates.add(str(entry))
+    for name, rec in owned.items():
+        try:
+            stage = Path(name).parent / rec['stage']
+        except (KeyError, TypeError):
+            continue
+        if str(stage) in candidates and recorded_state(kit, owned, name) == 'staged':
+            accounted.add(str(stage))
+    return accounted, candidates
+
+
 def publish_new(kit, root, path, kind, target=None):
     path = Path(path)
     rec = load_owned(kit, root).get(str(path))
@@ -212,10 +249,12 @@ def plan_agents(kit, root, home, src, data=None):
     if data is None:
         data = read_agents(src, kit.MAX)
     dest = Path(home) / '.claude' / 'agents'
-    if os.path.lexists(dest) and not stat.S_ISDIR(os.lstat(dest).st_mode):
+    owned = load_owned(kit, root)
+    dest_state = recorded_state(kit, owned, dest)
+    if dest_state == 'changed' or (dest_state is None and os.path.lexists(dest)
+                                   and not stat.S_ISDIR(os.lstat(dest).st_mode)):
         files = {name: 'BLOCK' for name in AGENT_FILES}
         return {'status': 'BLOCKED', 'files': files}
-    owned = load_owned(kit, root)
     files = {}
     for name in AGENT_FILES:
         target = dest / name
@@ -253,7 +292,8 @@ def apply_agents(kit, root, home, src):
         blocked = sorted(name for name, action in p['files'].items() if action == 'BLOCK')
         raise ValueError('blocked agent files: %s' % ', '.join(blocked))
     dest = Path(home) / '.claude' / 'agents'
-    if not os.path.lexists(dest):
+    if str(dest) in load_owned(kit, root) or not os.path.lexists(dest):
+        # A recorded directory is validated (and a recorded stage resumed) by publish_new.
         publish_new(kit, root, dest, 'directory')
     elif not stat.S_ISDIR(os.lstat(dest).st_mode):
         raise ValueError('destination is not a real directory: %s' % dest)
@@ -312,21 +352,35 @@ def skill_inventory(root):
 def plan_skills(kit, root, home):
     shared = Path(home) / '.agents' / 'skills'
     link = Path(home) / '.claude' / 'skills'
-    if os.path.lexists(shared):
-        st = os.lstat(shared)
-        shared_state = 'dir' if stat.S_ISDIR(st.st_mode) else 'other'
-    else:
-        shared_state = 'absent'
-    if os.path.lexists(link):
-        if os.path.islink(link) and os.readlink(link) == str(shared) \
-                and shared_state == 'dir':
-            link_state = 'ok'
+    owned = load_owned(kit, root)
+    # A recorded object is judged by its record: replaced or doubled -> 'other';
+    # a recorded stage -> 'absent' (publish_new resumes it).
+    recorded = {'published': None, 'staged': 'absent', 'absent': 'absent', 'changed': 'other'}
+    shared_state = recorded.get(recorded_state(kit, owned, shared))
+    if shared_state is None:
+        if os.path.lexists(shared):
+            st = os.lstat(shared)
+            shared_state = 'dir' if stat.S_ISDIR(st.st_mode) else 'other'
         else:
-            link_state = 'other'
-    else:
-        link_state = 'absent'
-    status = 'READY' if (shared_state, link_state) in (
-        ('absent', 'absent'), ('dir', 'absent'), ('dir', 'ok')) else 'BLOCKED'
+            shared_state = 'absent'
+    link_recorded = recorded_state(kit, owned, link)
+    link_state = recorded.get(link_recorded)
+    if link_recorded == 'published':
+        # The recorded link stays valid while its recorded target is being resumed.
+        link_state = 'ok' if os.readlink(link) == str(shared) and shared_state in ('dir', 'absent') else 'other'
+    elif link_state is None:
+        if os.path.lexists(link):
+            if os.path.islink(link) and os.readlink(link) == str(shared) \
+                    and shared_state == 'dir':
+                link_state = 'ok'
+            else:
+                link_state = 'other'
+        else:
+            link_state = 'absent'
+    allowed = {('absent', 'absent'), ('dir', 'absent'), ('dir', 'ok')}
+    if link_recorded == 'published' and recorded_state(kit, owned, shared) == 'staged':
+        allowed.add(('absent', 'ok'))
+    status = 'READY' if (shared_state, link_state) in allowed else 'BLOCKED'
     return {'status': status, 'shared': shared_state, 'link': link_state}
 
 

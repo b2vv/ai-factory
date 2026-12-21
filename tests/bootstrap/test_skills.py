@@ -138,5 +138,37 @@ class SkillsTests(unittest.TestCase):
         self.assertNotIn(str(self.shared), recorded)
 
 
+    def test_replaced_recorded_objects_block(self):
+        for name in ('shared', 'link'):
+            with self.subTest(name):
+                self.home = Path(tempfile.mkdtemp()).resolve()
+                self.addCleanup(shutil.rmtree, self.home)
+                apply_skills(kit, self.root, self.home, self.python)
+                target = getattr(self, name)
+                moved = target.with_name('moved-away')
+                os.rename(target, moved)
+                if name == 'shared':
+                    target.mkdir()
+                else:
+                    os.symlink(str(self.shared), target)
+                self.assertEqual('BLOCKED', plan_skills(kit, self.root, self.home)['status'])
+                with self.assertRaises(ValueError):
+                    apply_skills(kit, self.root, self.home, self.python)
+                self.assertEqual([], os.listdir(self.shared) if name == 'shared' else [])
+
+    def test_recorded_stage_with_both_names_blocks_and_alone_resumes(self):
+        apply_skills(kit, self.root, self.home, self.python)
+        rec = self.owned()[str(self.shared)]
+        stage = self.shared.parent / rec['stage']
+        ino = os.lstat(self.shared).st_ino
+        os.rename(self.shared, stage)
+        self.shared.mkdir()
+        self.assertEqual('BLOCKED', plan_skills(kit, self.root, self.home)['status'])
+        self.shared.rmdir()
+        self.assertEqual('READY', plan_skills(kit, self.root, self.home)['status'])
+        apply_skills(kit, self.root, self.home, self.python)
+        self.assertEqual(ino, os.lstat(self.shared).st_ino)
+        self.assertFalse(os.path.lexists(stage))
+
 if __name__ == '__main__':
     unittest.main()

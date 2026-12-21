@@ -875,5 +875,91 @@ class BootstrapHostTests(unittest.TestCase):
         self.seed_recovers(self.seed_stage_stop('instruction-current.json'))
 
 
+    def test_orphan_home_stage_refused_at_preview(self):
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        orphan = self.H / '.claude' / '.kit-orphan'
+        orphan.mkdir()
+        journal = (self.K / '.ai-factory-state' / 'bootstrap-run.json').read_bytes()
+        rc, out = self.bootstrap()
+        self.assertEqual(out['status'], 'BLOCKED', out)
+        self.assertIn(orphan.name, json.dumps(out))
+        self.assertEqual(journal, (self.K / '.ai-factory-state' / 'bootstrap-run.json').read_bytes())
+        orphan.rmdir()
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'NOOP', out)
+
+    def test_recorded_link_stage_is_admitted_and_resumed(self):
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        owned = json.loads((self.K / '.ai-factory-state' / 'bootstrap-owned.json').read_text())['objects']
+        link = self.H / '.claude' / 'skills'
+        stage = link.parent / owned[str(link)]['stage']
+        os.rename(link, stage)
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        self.assertTrue(link.is_symlink())
+        self.assertFalse(os.path.lexists(stage))
+
+    def test_agents_input_inside_managed_home_folder_blocked(self):
+        agents = self.make_agents()
+        inner = self.H / '.claude' / 'my-agents'
+        inner.parent.mkdir(parents=True)
+        shutil.move(str(agents), str(inner))
+        rc, out = self.bootstrap(agents=inner)
+        self.assertEqual(out['status'], 'BLOCKED', out)
+        self.assertTrue(any('agents input overlaps home/.claude' in r for r in out['reasons']), out)
+
+
+    def test_kit_inside_agents_input_blocked_before_writes(self):
+        agents = self.make_agents()
+        self.K = agents / 'child-kit'
+        rc, out = self.bootstrap(agents=agents)
+        self.assertEqual(out['status'], 'BLOCKED', out)
+        self.assertTrue(any('agents input overlaps the kit' in r for r in out['reasons']), out)
+        self.assertFalse(self.K.exists())
+        self.assertEqual(sorted(os.listdir(agents)),
+                         ['SHA256SUMS', 'gate-reviewer.md', 'log-reader.md', 'spec-author.md'])
+
+    def test_agents_input_case_alias_of_managed_folder_blocked(self):
+        (self.H / '.agents').mkdir()
+        alias = self.H / '.AGENTS'
+        if not alias.exists() or not os.path.samefile(alias, self.H / '.agents'):
+            self.skipTest('case-sensitive volume')
+        agents = self.make_agents()
+        inner = alias / 'private-agents'
+        shutil.move(str(agents), str(inner))
+        rc, out = self.bootstrap(agents=inner)
+        self.assertEqual(out['status'], 'BLOCKED', out)
+        self.assertTrue(any('agents input overlaps home/.agents' in r for r in out['reasons']), out)
+        self.assertFalse(self.K.exists())
+
+    def test_nested_orphan_on_fresh_home_refused(self):
+        orphan = self.H / '.claude' / 'agents' / '.kit-orphan'
+        orphan.parent.mkdir(parents=True)
+        orphan.write_text('x')
+        rc, out = self.bootstrap()
+        self.assertEqual(out['status'], 'BLOCKED', out)
+        self.assertIn(orphan.name, json.dumps(out))
+        self.assertFalse(self.K.exists())
+
+
+    def test_export_base_inside_agents_input_blocked(self):
+        agents = self.make_agents()
+        env = dict(os.environ)
+        cmd = [sys.executable, '-B', str(REPO / 'tools' / 'bootstrap_host.py'),
+               'phase1', '--home', str(self.H), '--kit', str(self.K),
+               '--source', str(self.C), '--python', sys.executable, '--agents', str(agents)]
+        env['TMPDIR'] = str(agents)
+        env['PYTHONDONTWRITEBYTECODE'] = '1'
+        proc = subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=str(REPO))
+        out = json.loads(proc.stdout)
+        self.assertEqual(out['status'], 'BLOCKED', out)
+        self.assertTrue(any('inside the agents input' in r for r in out['reasons']), out)
+        self.assertFalse(self.K.exists())
+        self.assertEqual(sorted(os.listdir(agents)),
+                         ['SHA256SUMS', 'gate-reviewer.md', 'log-reader.md', 'spec-author.md'])
+
+
 if __name__ == '__main__':
     unittest.main()
