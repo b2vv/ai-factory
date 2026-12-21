@@ -416,6 +416,9 @@ def plan(k, package, root, components=(), spec_path=None, capture_spec=None, *, 
                'registration': registration, 'baseline': baseline, 'parent': current,
                'dependencies': fingerprint(k, root, context), 'inventory': inventory(k, root, combined),
                'home': str(home), 'discovery': discovery}
+    if bp['status'] != 'NOOP' and len(binding['inventory']) >= MAX_RECEIPTS:
+        # Keep room for the delegated child's receipt, so an interrupted update stays recoverable.
+        raise ValueError('delegated receipt history is full; archive old receipts first')
     rawreg = k.encode(registration)
     regafter = {'sha256': k.digest(rawreg), 'mode': 0o600}
     binding['registration_after'] = regafter
@@ -692,6 +695,35 @@ def is_transaction(k, root, ident):
     return bool(ident and re.fullmatch('[a-f0-9]{32}', ident) and (Path(root)/k.STATE/RECEIPTS/(ident+'.json')).exists())
 
 
+def unstarted_delegation(k, root, tx, candidates):
+    """A plain kit update delegated but not started: no new receipt, or one zero-progress receipt.
+
+    The kit writes its receipt before its pending marker and its marker before any payload
+    write, so with the dependency fingerprint (installed and pending records) unchanged and
+    every planned change still at its before state, nothing was published. The receipt is
+    kept as history. Capture delegation is never treated this way.
+    """
+    b = tx['plan']['_instructions']
+    resumed = tx.get('rollback_delegating') is True and tx['status'] in ('ROLLING_BACK', 'RESTORED')
+    if b['capture'] or not (tx['status'] == 'DELEGATING' or resumed) or tx.get('base_result') is not None:
+        return False
+    if fingerprint(k, root, None) != b['dependencies']:
+        return False
+    for e in tx['plan']['base']['changes']:
+        if k.signature(root/k.relative(e['path'])) != e['before']:
+            return False
+    if not candidates:
+        return True
+    if len(candidates) != 1:
+        return False
+    child = k.read_tx(root/k.STATE/'receipts'/(candidates[0]+'.json'))
+    if (child['id'] != candidates[0] or child['status'] != 'APPLYING' or child.get('applied') != []
+            or child.get('creations') or child.get('restorations')
+            or child['plan']['plan_id'] != b['base_plan_id'] or child['plan']['root'] != str(root)):
+        return False
+    return True
+
+
 def recover_base(k, root, tx, *, unstarted=False):
     b = tx['plan']['_instructions']; bp = tx['plan']['base']; result = tx.get('base_result') or {}
     if result.get('transaction'):
@@ -706,6 +738,8 @@ def recover_base(k, root, tx, *, unstarted=False):
         candidates = sorted(set(inventory(k, root, b['capture'])) - set(b['inventory']))
         prepared = tx['status'] == 'PREPARED' or (tx.get('rollback_prepared') is True and tx['status'] in ('ROLLING_BACK', 'RESTORED'))
         if not candidates and (prepared or unstarted) and fingerprint(k, root, capture_context(bp, b['capture'])) == b['dependencies']:
+            return None
+        if unstarted_delegation(k, root, tx, candidates):
             return None
         if len(candidates) != 1: raise ValueError('uncertain delegated transaction; manual reconciliation required')
     directory = capture.RECEIPTS if b['capture'] else 'receipts'
@@ -874,6 +908,8 @@ def rollback(k, root, ident, expected, exclusive):
         if p.get('_unstarted_rebuild'): tx['rollback_unstarted'] = True
         # Keep the proof that delegation never began; a resumed rollback rechecks inventory and dependencies.
         if tx['status'] == 'PREPARED': tx['rollback_prepared'] = True
+        # Likewise for a delegated plain kit update that never started (see unstarted_delegation).
+        if tx['status'] == 'DELEGATING' and p['base_transaction'] is None: tx['rollback_delegating'] = True
         # Resolve the parent lineage before the first rollback write; a moved lineage start has no receipt.
         prior = parent_receipt(k, root, b['parent'], b['baseline'][CURRENT]['signature'])
         tx['status'] = 'ROLLING_BACK'; save(k, root, tx)

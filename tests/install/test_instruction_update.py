@@ -465,6 +465,64 @@ class InstructionTests(unittest.TestCase):
             return original(*args)
         with patch.object(k,'apply',side_effect=inspect):self.assertEqual(self.apply()['status'],'APPLIED')
 
+    def stopped_delegation(self, at_receipt):
+        """Register, then stop a delegated plain kit update before any payload write; return the outer id."""
+        self.apply(); self.release('3')
+        real = k.atomic
+        def stop(path, *a, **kw):
+            path = Path(path)
+            if path.parent.name == 'objects' and not at_receipt: raise KeyboardInterrupt
+            r = real(path, *a, **kw)
+            if at_receipt and path.parent.name == 'receipts' and k.read_json(path).get('status') == 'APPLYING':
+                raise KeyboardInterrupt
+            return r
+        with patch.object(k, 'atomic', side_effect=stop), self.assertRaises(KeyboardInterrupt):
+            self.apply(False)
+        return k.read_json(self.root/k.STATE/u.PENDING)['id']
+
+    def test_unstarted_delegation_rolls_back_and_keeps_receipt(self):
+        for at_receipt in (False, True):
+            with self.subTest(at_receipt=at_receipt):
+                self.setUp()
+                ident = self.stopped_delegation(at_receipt)
+                kits = {p.name: p.read_bytes() for p in (self.root/k.STATE/'receipts').glob('*.json')}
+                self.assertEqual(self.rollback(ident)['status'], 'ROLLED_BACK')
+                self.assertEqual(kits, {p.name: p.read_bytes() for p in (self.root/k.STATE/'receipts').glob('*.json')})
+                self.assertFalse((self.root/k.STATE/u.PENDING).exists())
+                self.assertEqual('APPLIED', self.apply(False)['status'])
+
+    def test_unstarted_delegation_drift_still_blocks(self):
+        def changed_payload():
+            (self.root/'docs/version.md').write_text('edited')
+        def changed_installed():
+            path = self.root/k.STATE/'installed.json'; path.write_bytes(path.read_bytes()+b'\n')
+        cases = (('payload', changed_payload, True), ('payload-no-receipt', changed_payload, False),
+                 ('installed', changed_installed, True), ('installed-no-receipt', changed_installed, False),
+                 ('receipts', None, True))
+        for name, damage, at_receipt in cases:
+            with self.subTest(name):
+                self.setUp()
+                ident = self.stopped_delegation(at_receipt)
+                if name == 'receipts':
+                    for p in (self.root/k.STATE/'receipts').glob('*.json'):
+                        if k.read_json(p).get('status') == 'APPLYING': first = p
+                    raw = k.read_json(first); raw.pop('integrity'); raw['id'] = 'f'*32
+                    k.write_tx(first.parent/('f'*32+'.json'), raw)
+                else:
+                    damage()
+                with self.assertRaises(ValueError):
+                    u.rollback_plan(k, self.root, ident)
+
+    def test_full_receipt_history_refuses_a_changing_delegation(self):
+        self.apply(); self.release('3')
+        count = len(list((self.root/k.STATE/'receipts').glob('*.json')))
+        with patch.object(u, 'MAX_RECEIPTS', count):
+            with self.assertRaisesRegex(ValueError, 'history is full'):
+                self.plan(False)
+            self.assertFalse((self.root/k.STATE/u.PENDING).exists())
+        with patch.object(u, 'MAX_RECEIPTS', count + 1):
+            self.assertEqual('APPLIED', self.apply(False)['status'])
+
     def test_second_document_failure_restores_first(self):
         path,policy=self.add_fixture_global();before=path.read_bytes();real=k.guarded_write
         def fail(target,*args):
@@ -502,11 +560,19 @@ class InstructionTests(unittest.TestCase):
         ident=k.read_json(self.root/k.STATE/u.PENDING)['id']
         self.assertEqual(self.rollback(ident)['status'],'ROLLED_BACK')
 
-    def test_delegating_zero_new_receipts_is_uncertain_not_replayed(self):
+    def test_delegating_zero_new_receipts_rolls_back_without_replay(self):
+        installed=(self.root/k.STATE/'installed.json').read_bytes()
         with patch.object(k,'apply',side_effect=KeyboardInterrupt),self.assertRaises(KeyboardInterrupt):self.apply()
         ident=k.read_json(self.root/k.STATE/u.PENDING)['id']
-        with self.assertRaises(ValueError):self.rollback(ident)
+        with patch.object(k,'apply',side_effect=AssertionError('replayed')):
+            self.assertEqual(self.rollback(ident)['status'],'ROLLED_BACK')
         self.assertEqual(self.target.read_bytes(),self.original)
+        self.assertEqual(installed,(self.root/k.STATE/'installed.json').read_bytes())
+        (self.root/k.STATE/'installed.json').write_bytes(installed+b'\n')
+        with patch.object(k,'apply',side_effect=KeyboardInterrupt),self.assertRaises(KeyboardInterrupt):self.apply()
+        ident=k.read_json(self.root/k.STATE/u.PENDING)['id']
+        (self.root/k.STATE/'installed.json').write_bytes(installed)
+        with self.assertRaises(ValueError):self.rollback(ident)
 
     def test_second_kit_for_the_same_home_is_refused_naming_the_first(self):  # T15 A17
         self.apply()

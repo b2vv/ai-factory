@@ -856,6 +856,46 @@ class BootstrapHostTests(unittest.TestCase):
         current = json.loads((self.K / '.ai-factory-state' / 'instruction-current.json').read_text())
         self.assertEqual(record['children']['install']['transaction'], current['id'])
 
+    @staticmethod
+    def receipt_stop(folder, test):
+        """Stop right after a receipt in folder is saved whose content passes test."""
+        def stop(kind, p):
+            if kind != 'atomic' or p is None or p.parent.name != folder or p.suffix != '.json':
+                return False
+            try:
+                return test(json.loads(p.read_text()))
+            except (OSError, ValueError):
+                return False
+        return stop
+
+    def test_registered_update_stop_after_delegating(self):
+        record = self.registered_update_recovers(
+            self.receipt_stop('instruction-updates', lambda r: r.get('status') == 'DELEGATING'))
+        self.assertTrue(any(r['step'] == 'install' for r in record['children'].get('recovered', [])), record)
+
+    def test_registered_update_stop_after_delegated_backup_object(self):
+        record = self.registered_update_recovers(self.first('atomic', lambda p: p.parent.name == 'objects'))
+        self.assertTrue(any(r['step'] == 'install' for r in record['children'].get('recovered', [])), record)
+
+    def test_registered_update_stop_after_zero_progress_kit_receipt(self):
+        record = self.registered_update_recovers(self.receipt_stop(
+            'receipts', lambda r: r.get('status') == 'APPLYING' and r.get('applied') == []))
+        self.assertTrue(any(r['step'] == 'install' for r in record['children'].get('recovered', [])), record)
+
+    def test_registered_update_interrupted_recovery_resumes(self):
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        self.bump_release()
+        self.interrupted_apply(self.receipt_stop(
+            'receipts', lambda r: r.get('status') == 'APPLYING' and r.get('applied') == []),
+            match=self.registered_update)
+        self.interrupted_apply(self.receipt_stop('instruction-updates', lambda r: r.get('status') == 'RESTORED'),
+                               match=lambda names: names[1:2] == ['rollback'])
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        self.assertFalse((self.K / '.ai-factory-state' / 'instruction-update-pending.json').exists())
+        self.assertIn('Fixture release change.', (self.K / 'README.md').read_text())
+
     def seed_stage_stop(self, target):
         """Stop the first seed right after the receipt recording target's creation stage is saved."""
         def stop(kind, p):
