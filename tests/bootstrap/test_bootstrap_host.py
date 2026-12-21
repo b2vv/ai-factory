@@ -100,7 +100,7 @@ class BootstrapHostTests(unittest.TestCase):
                 elif os.path.isdir(p):
                     out[rel] = (True, None)
                 else:
-                    out[rel] = (False, hashlib.sha256(open(p, 'rb').read()).hexdigest())
+                    out[rel] = (False, hashlib.sha256(Path(p).read_bytes()).hexdigest())
         return out
 
     def test_preview_writes_nothing(self):
@@ -436,6 +436,142 @@ class BootstrapHostTests(unittest.TestCase):
                 os._exit(3)
         _, status = os.waitpid(pid, 0)
         self.assertEqual(0, os.waitstatus_to_exitcode(status))
+
+    def record_points(self, match=None, seed=False):
+        """Run the child once without stopping and return its write events as (kind, path) pairs."""
+        log = self.base / 'points.log'
+        def record(kind, p):
+            if kind == 'returned':
+                return True
+            with open(log, 'a') as f:
+                f.write(json.dumps([kind, str(p)]) + '\n')
+            return False
+        self.interrupted_apply(record, seed=seed, match=match)
+        points = [tuple(json.loads(line)) for line in log.read_text().splitlines()]
+        log.unlink()
+        return points
+
+    def control_points(self, points):
+        """First and last write of each kind (kind, folder role); payload writes repeat per file. Then the lost result."""
+        def role(p):
+            p = Path(p)
+            if p.is_relative_to(self.K) and not p.is_relative_to(self.K / '.ai-factory-state'):
+                return 'payload'
+            return str(p.parent.relative_to(self.base)) if p.is_relative_to(self.base) else str(p.parent)
+        first, last = {}, {}
+        for i, (kind, p) in enumerate(points):
+            if kind == 'after-replace':
+                continue
+            key = (kind, role(p), Path(p).name if role(p) != 'payload' and not Path(p).parent.name.endswith(('receipts', 'objects', 'instruction-updates')) else '')
+            first.setdefault(key, i); last[key] = i
+        if os.environ.get('AI_FACTORY_WRITE_TABLE') == 'full':
+            return sorted(set(first.values()) | set(last.values())) + [len(points)]
+        # Default: four first-of-kind writes spread over the transaction, then the lost result.
+        kinds = sorted(first.values())
+        step = max(1, len(kinds) // 4)
+        return kinds[::step][:4] + [len(points)]
+
+    def leftovers(self):
+        """'.kit-*' temporaries under the kit and the home's managed folders."""
+        found = []
+        for top in (self.K, self.H / '.agents', self.H / '.claude', self.H / '.codex'):
+            if top.exists():
+                found += [str(p) for p in top.rglob('.kit-*')]
+        return found
+
+    def write_point_table(self, name, prepare, match=None, seed=False):
+        """Stop the child at each control write in a fresh fixture, then require one ordinary run to finish.
+
+        The default run takes four first-of-kind writes and the lost result per child (about 5 minutes in all);
+        AI_FACTORY_WRITE_TABLE=full takes the first and last write of every kind (about 21 minutes).
+        """
+        prepare()
+        points = self.record_points(match=match, seed=seed)
+        chosen = self.control_points(points)
+        print(name, len(points), 'writes,', len(chosen), 'points', file=sys.stderr)
+        for n in chosen:
+            with self.subTest(child=name, point=n, write=(points[n] if n < len(points) else 'result')):
+                self.setUp()
+                prepare()
+                self.interrupted_apply(self.nth(n), seed=seed, match=match)
+                state = self.K / '.ai-factory-state'
+                marker = state / ('pending.json' if name == 'install' else 'instruction-update-pending.json')
+                interrupted = json.loads(marker.read_text())['id'] if marker.exists() else None
+                pending = {json.loads((state / m).read_text())['id'] for m in ('pending.json', 'instruction-update-pending.json')
+                           if (state / m).exists()}
+                kept = self.receipts(state)
+                temps = self.leftovers()
+                rc, preview = self.bootstrap()
+                if preview['status'] == 'BLOCKED':
+                    # The documented manual step: the refusal names each temporary by its exact path; the owner
+                    # removes exactly those. Any other refusal is a failure.
+                    reasons = preview.get('reasons', [])
+                    named = set()
+                    for r in reasons:
+                        # Each reason lists whole paths after ': ' (kit-relative or absolute); the only other
+                        # reason is the kit-state consequence of them.
+                        if r == 'kit root is neither fresh nor installed':
+                            continue
+                        self.assertIn(': ', r, preview)
+                        for entry in r.split(': ', 1)[1].split(', '):
+                            named.add(str(Path(entry) if Path(entry).is_absolute() else self.K / entry))
+                    self.assertTrue(named, preview)
+                    self.assertLessEqual(named, set(temps), preview)
+                    for t in sorted(named):
+                        os.unlink(t)
+                rc, out = self.preview_then_apply()
+                self.assertEqual(out['status'], 'APPLIED', out)
+                for m in ('pending.json', 'instruction-update-pending.json'):
+                    self.assertFalse((state / m).exists(), m)
+                self.assertEqual([], self.leftovers())
+                after = self.receipts(state)
+                for key, raw in kept.items():
+                    self.assertIn(key, after)
+                    if key[1] not in pending:
+                        self.assertEqual(raw, after[key], key)  # immutable history
+                    else:
+                        # A pending receipt records its rollback: still a valid receipt of the same transaction.
+                        if str(REPO / 'tools') not in sys.path:
+                            sys.path.insert(0, str(REPO / 'tools'))
+                        import kit
+                        rec = kit.read_tx(state / key[0] / (key[1] + '.json'))
+                        self.assertEqual(key[1], rec['id'])
+                        self.assertEqual(json.loads(raw)['plan'], rec['plan'])
+                        self.assertEqual('ROLLED_BACK', rec['status'], key)
+                record = self.run_record()
+                rows = record['children'].get('recovered', [])
+                ids = [r['transaction'] for r in rows]
+                self.assertEqual(len(ids), len(set(ids)), ids)
+                if interrupted is not None:
+                    self.assertEqual(1, ids.count(interrupted), rows)
+                    self.assertIn(('instruction-updates' if name != 'install' else 'receipts', interrupted), after)
+                if n == len(points):
+                    step = 'seed' if name == 'seed' else 'install'
+                    pointer = (json.loads((state / 'installed.json').read_text())['latest'] if name == 'install'
+                               else json.loads((state / 'instruction-current.json').read_text())['id'])
+                    self.assertEqual(pointer, record['children'][step]['transaction'], record)
+                    rc, again = self.preview_then_apply()
+                    self.assertEqual(again['status'], 'NOOP', again)
+
+    @staticmethod
+    def receipts(state):
+        """Kit and instruction receipts by (folder, id), with their bytes."""
+        out = {}
+        for folder in ('receipts', 'instruction-updates'):
+            if (state / folder).exists():
+                for p in (state / folder).glob('*.json'):
+                    out[(folder, p.stem)] = p.read_bytes()
+        return out
+
+    @staticmethod
+    def nth(n):
+        seen = []
+        def stop(kind, p):
+            if kind == 'returned':
+                return len(seen) == n
+            seen.append(1)
+            return len(seen) == n + 1
+        return stop
 
     def first(self, kind, test):
         """Stop function that fires once, on the first call where kind matches and test(path) is true."""
@@ -895,6 +1031,19 @@ class BootstrapHostTests(unittest.TestCase):
         self.assertEqual(out['status'], 'APPLIED', out)
         self.assertFalse((self.K / '.ai-factory-state' / 'instruction-update-pending.json').exists())
         self.assertIn('Fixture release change.', (self.K / 'README.md').read_text())
+
+    def test_write_point_table_first_install(self):
+        self.write_point_table('install', lambda: None)
+
+    def test_write_point_table_first_seed(self):
+        self.write_point_table('seed', lambda: None, seed=True)
+
+    def test_write_point_table_registered_update(self):
+        def prepare():
+            rc, out = self.preview_then_apply()
+            self.assertEqual(out['status'], 'APPLIED', out)
+            self.bump_release()
+        self.write_point_table('update', prepare, match=self.registered_update)
 
     def seed_stage_stop(self, target):
         """Stop the first seed right after the receipt recording target's creation stage is saved."""

@@ -6,6 +6,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import kit
@@ -152,9 +153,28 @@ class SkillsTests(unittest.TestCase):
                 else:
                     os.symlink(str(self.shared), target)
                 self.assertEqual('BLOCKED', plan_skills(kit, self.root, self.home)['status'])
-                with self.assertRaises(ValueError):
-                    apply_skills(kit, self.root, self.home, self.python)
-                self.assertEqual([], os.listdir(self.shared) if name == 'shared' else [])
+                with unittest.mock.patch('subprocess.run') as connector:
+                    with self.assertRaises(ValueError):
+                        apply_skills(kit, self.root, self.home, self.python)
+                connector.assert_not_called()
+                if name == 'shared':
+                    self.assertEqual([], os.listdir(self.shared))
+
+    def test_connector_argv_and_silent_success(self):
+        import subprocess
+        calls = []
+        def silent(argv, **kw):
+            calls.append((argv, kw))
+            return subprocess.CompletedProcess(argv, 0, '', '')
+        with unittest.mock.patch('subprocess.run', side_effect=silent):
+            with self.assertRaises(ValueError):
+                apply_skills(kit, self.root, self.home, self.python)
+        self.assertEqual(1, len(calls))
+        argv, kw = calls[0]
+        self.assertEqual(['sh', str(self.root / 'tools' / 'connect-skills.sh'),
+                          '--python', self.python, str(self.shared)], argv)
+        self.assertEqual({'HOME': str(self.home), 'PATH': '/usr/bin:/bin'}, kw['env'])
+        self.assertIs(subprocess.DEVNULL, kw['stdin'])
 
     def test_recorded_stage_with_both_names_blocks_and_alone_resumes(self):
         apply_skills(kit, self.root, self.home, self.python)

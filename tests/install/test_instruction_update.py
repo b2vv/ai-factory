@@ -513,6 +513,25 @@ class InstructionTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     u.rollback_plan(k, self.root, ident)
 
+    def test_unstarted_delegation_refuses_receipt_with_evidence(self):
+        edits = {'applied': lambda r: r.update(applied=[r['plan']['changes'][0]['path']]),
+                 'creations': lambda r: r.update(creations={'x': {}}),
+                 'restorations': lambda r: r.update(restorations={'x': {}}),
+                 'status': lambda r: r.update(status='APPLIED'),
+                 'plan': lambda r: r['plan'].update(plan_id='0'*64),
+                 'root': lambda r: r['plan'].update(root=str(self.base)),
+                 'id': lambda r: r.update(id='e'*32)}
+        for name, edit in edits.items():
+            with self.subTest(name):
+                self.setUp()
+                ident = self.stopped_delegation(True)
+                for path in (self.root/k.STATE/'receipts').glob('*.json'):
+                    raw = k.read_tx(path)
+                    if raw['status'] == 'APPLYING':
+                        edit(raw); k.write_tx(path, raw)
+                with self.assertRaises(ValueError):
+                    u.rollback_plan(k, self.root, ident)
+
     def test_full_receipt_history_refuses_a_changing_delegation(self):
         self.apply(); self.release('3')
         count = len(list((self.root/k.STATE/'receipts').glob('*.json')))

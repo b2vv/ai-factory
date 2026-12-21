@@ -168,6 +168,42 @@ class AgentsTests(unittest.TestCase):
             (self.root / kit.STATE / 'bootstrap-owned.json').exists())
 
 
+    def interrupted_after_directory_rename(self):
+        """Stop apply_agents right after the destination folder is published, before any file record."""
+        dest = self.home / '.claude' / 'agents'
+        real = kit.rename_exclusive
+        def stop(src, dst):
+            real(src, dst)
+            if Path(dst) == dest:
+                raise KeyboardInterrupt
+        with unittest.mock.patch.object(kit, 'rename_exclusive', side_effect=stop), self.assertRaises(KeyboardInterrupt):
+            apply_agents(kit, self.root, self.home, self.src)
+        return dest
+
+    def test_directory_replaced_before_any_file_record_blocks(self):
+        dest = self.interrupted_after_directory_rename()
+        os.rename(dest, self.home / '.claude' / 'moved-away')
+        dest.mkdir()
+        self.assertEqual('BLOCKED', plan_agents(kit, self.root, self.home, self.src)['status'])
+        with self.assertRaises(ValueError):
+            apply_agents(kit, self.root, self.home, self.src)
+        self.assertEqual([], os.listdir(dest))
+
+    def test_directory_under_both_names_blocks(self):
+        dest = self.interrupted_after_directory_rename()
+        rec = json.loads((self.root / kit.STATE / 'bootstrap-owned.json').read_text())['objects']
+        stage = dest.parent / [r for n, r in rec.items() if Path(n) == dest][0]['stage']
+        os.rename(dest, stage)
+        dest.mkdir()
+        self.assertEqual('BLOCKED', plan_agents(kit, self.root, self.home, self.src)['status'])
+        with self.assertRaises(ValueError):
+            apply_agents(kit, self.root, self.home, self.src)
+        self.assertEqual([], os.listdir(dest))
+        dest.rmdir()
+        self.assertEqual('PLANNED', plan_agents(kit, self.root, self.home, self.src)['status'])
+        apply_agents(kit, self.root, self.home, self.src)
+        self.assertFalse(os.path.lexists(stage))
+
     def test_replaced_recorded_destination_blocks(self):
         apply_agents(kit, self.root, self.home, self.src)
         dest = self.home / '.claude' / 'agents'
