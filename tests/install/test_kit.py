@@ -136,6 +136,47 @@ class KitTests(unittest.TestCase):
         self.assertEqual(('UNREFERENCED', receipts[0].stem), (s['state'], s['id']))
         self.assertIsNone(k.recovery_state(self.root, history=[receipts[0].stem])['id'])
 
+    def test_recovery_state_reports_plan_ids(self):
+        p = k.plan(self.src, self.root, ())
+        r = k.apply(self.src, self.root, (), p['plan_id'])
+        self.assertEqual({r['transaction']: p['plan_id']}, k.recovery_state(self.root)['plans'])
+
+    def test_recovery_state_refuses_unproven_setup(self):
+        state = lambda: self.root / k.STATE
+        def receipt():
+            return next((state() / 'receipts').glob('*.json'))
+        cases = {
+            'group-writable receipts': lambda: os.chmod(state() / 'receipts', 0o770),
+            'other-writable state': lambda: os.chmod(state(), 0o702),
+            'nonempty lock': lambda: (state() / 'lock').write_text('x'),
+            'lock directory': lambda: (state() / 'lock').mkdir(),
+            'object with other content': lambda: (state() / 'objects' / ('0' * 64)).write_bytes(b'x'),
+            'hard-linked receipt': lambda: os.link(receipt(), self.base / 'extra-link'),
+            'symlinked installed record': lambda: (
+                os.replace(state() / 'installed.json', self.base / 'moved.json'),
+                os.symlink(self.base / 'moved.json', state() / 'installed.json')),
+        }
+        for name, damage in cases.items():
+            with self.subTest(name):
+                self.root = self.base / ('setup-' + name.replace(' ', '-'))
+                self.apply()
+                (state() / 'objects').mkdir(mode=0o700, exist_ok=True)
+                if (state() / 'lock').exists() and name == 'lock directory':
+                    (state() / 'lock').unlink()
+                self.assertEqual('COMMITTED', k.recovery_state(self.root)['state'])
+                damage()
+                self.assertEqual('AMBIGUOUS', k.recovery_state(self.root)['state'])
+                if os.path.lexists(self.base / 'extra-link'):
+                    os.unlink(self.base / 'extra-link')
+
+    def test_recovery_state_accepts_older_0755_setup(self):
+        self.apply()
+        for name in ('receipts', 'objects'):
+            d = self.root / k.STATE / name
+            d.mkdir(mode=0o700, exist_ok=True)
+            os.chmod(d, 0o755)
+        self.assertEqual('COMMITTED', k.recovery_state(self.root)['state'])
+
     def test_recovery_state_ambiguous_and_read_only(self):
         self.apply()
         (self.root / k.STATE / 'receipts' / 'junk.txt').write_text('x')

@@ -587,26 +587,41 @@ def recovery_state(k, root, history=None):
     root = k.safe_root(root)
     st = root / k.STATE
     rel = lambda p: str(Path(p).relative_to(root))
-    receipts = {}; txs = {}; paths = []; unproven = []
+    receipts = {}; txs = {}; plans = {}; paths = []; unproven = []
     def ambiguous():
         return {'state': 'AMBIGUOUS', 'id': None, 'receipts': receipts,
-                'paths': [], 'unproven': sorted(set(unproven))}
+                'paths': [], 'unproven': sorted(set(unproven)), 'plans': plans}
     def result(state, ident):
         return {'state': state, 'id': ident, 'receipts': receipts,
-                'paths': sorted(set(paths)), 'unproven': sorted(set(unproven))}
+                'paths': sorted(set(paths)), 'unproven': sorted(set(unproven)), 'plans': plans}
     def stray(where, tx):
         """Record '.kit-*' entries in where that are not recorded stages of tx."""
         try:
             where = Path(where)
             if not where.is_dir():
                 return
-            recorded = set()
+            recorded = {}
             if tx is not None:
-                recs = list(tx.get('creations', {}).values()) + list(tx.get('restorations', {}).values())
-                recorded = set(Path(r['stage']).name for r in recs)
+                for kind, check in (('creations', k.creation_state), ('restorations', k.restoration_state)):
+                    for name, r in tx.get(kind, {}).items():
+                        if Path(name).parent == where:
+                            recorded[Path(r['stage']).name] = (Path(name), r, check)
             for entry in sorted(where.iterdir()):
-                if not entry.name.startswith('.kit-') or entry.name in recorded:
+                if not entry.name.startswith('.kit-'):
                     continue
+                if entry.name in recorded:
+                    name, r, check = recorded[entry.name]
+                    try:
+                        staged = check(name, r) == 'staged'
+                    except (ValueError, OSError, KeyError, TypeError):
+                        staged = False
+                    if staged:
+                        # A verified recorded stage of the pending transaction: accounted.
+                        try:
+                            paths.append(rel(entry))
+                        except ValueError:
+                            paths.append(str(entry))
+                        continue
                 try:
                     unproven.append(rel(entry))
                 except ValueError:
@@ -626,6 +641,7 @@ def recovery_state(k, root, history=None):
                         return ambiguous()
                     receipts[tx['id']] = tx['status']
                     txs[tx['id']] = tx
+                    plans[tx['id']] = tx['plan'].get('plan_id')
                     paths.append(rel(entry))
                 else:
                     return ambiguous()

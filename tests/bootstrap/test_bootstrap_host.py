@@ -375,7 +375,7 @@ class BootstrapHostTests(unittest.TestCase):
         self.assertFalse((self.K / '.ai-factory-state' / 'bootstrap-run.json').exists())
 
 
-    def interrupted_apply(self, stop, seed=False):
+    def interrupted_apply(self, stop, seed=False, match=None):
         """Apply phase1 in a forked child whose kit install dies (os._exit(0), no cleanup) where stop(kind, path) returns True."""
         _, preview = self.bootstrap()
         pid = os.fork()
@@ -389,7 +389,10 @@ class BootstrapHostTests(unittest.TestCase):
 
                 def run_child(argv, home, extra_env=None):
                     names = [str(x) for x in argv]
-                    wanted = (names[1:2] == ['update'] and '--instruction-spec' in names) if seed else names[1:2] == ['install']
+                    if match is not None:
+                        wanted = match(names)
+                    else:
+                        wanted = (names[1:2] == ['update'] and '--instruction-spec' in names) if seed else names[1:2] == ['install']
                     if wanted and '--execute' in names:
                         # Same environment the real child gets.
                         os.environ['HOME'] = str(home)
@@ -727,6 +730,149 @@ class BootstrapHostTests(unittest.TestCase):
         temp.unlink()
         rc, out = self.preview_then_apply()
         self.assertEqual(out['status'], 'NOOP', out)
+
+
+    def run_record(self):
+        return json.loads((self.K / '.ai-factory-state' / 'bootstrap-run.json').read_text())
+
+    def write_run_record(self, record):
+        path = self.K / '.ai-factory-state' / 'bootstrap-run.json'
+        path.write_text(json.dumps(record))
+        os.chmod(path, 0o600)
+
+    def test_pending_kit_transaction_with_other_plan_id_is_not_rolled_back(self):
+        # The pending receipt's plan id must be one this run recorded; a changed saved plan id
+        # (another run's transaction) is refused without a rollback.
+        self.interrupted_apply(self.first('atomic', lambda p: p.name == 'pending.json'))
+        record = self.run_record()
+        record['children']['install']['plan_id'] = '0' * 64
+        self.write_run_record(record)
+        receipts = self.K / '.ai-factory-state' / 'receipts'
+        before = {f.name: f.read_bytes() for f in receipts.glob('*.json')}
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'BLOCKED', out)
+        self.assertEqual(out.get('step'), 'install', out)
+        self.assertIn('not started by this run', out['reason'])
+        self.assertEqual(before, {f.name: f.read_bytes() for f in receipts.glob('*.json')})
+        self.assertTrue((self.K / '.ai-factory-state' / 'pending.json').exists())
+
+    def test_pending_kit_transaction_in_saved_baseline_is_refused(self):
+        # A pending transaction already present when the attempt saved its baseline is not new.
+        self.interrupted_apply(self.first('atomic', lambda p: p.name == 'pending.json'))
+        record = self.run_record()
+        receipts = self.K / '.ai-factory-state' / 'receipts'
+        record['children']['install']['baseline'] = sorted(f.stem for f in receipts.glob('*.json'))
+        self.write_run_record(record)
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'BLOCKED', out)
+        self.assertIn('not started by this run', out['reason'])
+        self.assertTrue((self.K / '.ai-factory-state' / 'pending.json').exists())
+
+    def test_pin_changed_outside_unfinished_run_blocked(self):
+        self.interrupted_apply(self.first('atomic', lambda p: p.name == 'pending.json'))
+        host = self.K / '.ai-factory-state' / 'host.json'
+        self.assertFalse(host.exists())
+        host.write_text(json.dumps({'schema': 1, 'python': {
+            'path': '/elsewhere/python3', 'resolved': '/elsewhere/python3',
+            'sha256': '1' * 64, 'approved_at': '2026-01-01T00:00:00Z'}}))
+        os.chmod(host, 0o600)
+        rc, out = self.bootstrap()
+        self.assertEqual(out['status'], 'BLOCKED', out)
+        self.assertTrue(any('pin changed outside this run' in r for r in out['reasons']), out)
+
+    def test_run_record_with_unknown_step_value_blocked(self):
+        self.interrupted_apply(self.first('atomic', lambda p: p.name == 'pending.json'))
+        record = self.run_record()
+        record['steps']['install'] = 'MAYBE'
+        self.write_run_record(record)
+        rc, out = self.bootstrap()
+        self.assertEqual(out['status'], 'BLOCKED', out)
+        self.assertIn('invalid run record', out['reasons'])
+
+    def test_kit_temporary_named_while_instruction_marker_present(self):
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        temp = self.K / '.ai-factory-state' / 'receipts' / '.kit-delegated'
+        temp.write_text('{}')
+        marker = self.K / '.ai-factory-state' / 'instruction-update-pending.json'
+        marker.write_text('{}')
+        os.chmod(marker, 0o600)
+        journal = (self.K / '.ai-factory-state' / 'bootstrap-run.json').read_bytes()
+        rc, out = self.bootstrap()
+        self.assertEqual(out['status'], 'BLOCKED', out)
+        self.assertIn(temp.name, json.dumps(out))
+        self.assertEqual(journal, (self.K / '.ai-factory-state' / 'bootstrap-run.json').read_bytes())
+
+
+    def bump_release(self):
+        """Change README.md in the fixture clone and its manifest and checksum rows (a new release)."""
+        readme = self.C / 'README.md'
+        readme.write_text(readme.read_text() + '\nFixture release change.\n')
+        sha = lambda f: hashlib.sha256(f.read_bytes()).hexdigest()
+        mpath = self.C / 'release-manifest.json'
+        manifest = json.loads(mpath.read_text())
+        for e in manifest['files']:
+            if e['path'] == 'README.md':
+                e['sha256'] = sha(readme)
+        mpath.write_text(json.dumps(manifest, indent=2) + '\n')
+        sums = self.C / 'checksums.sha256'
+        rows = []
+        for line in sums.read_text().splitlines():
+            digest, name = line.split('  ', 1)
+            if name in ('README.md', 'release-manifest.json'):
+                digest = sha(self.C / name)
+            rows.append(digest + '  ' + name)
+        sums.write_text('\n'.join(rows) + '\n')
+
+    @staticmethod
+    def registered_update(names):
+        return names[1:2] == ['update'] and '--instruction-spec' not in names
+
+    def registered_update_recovers(self, stop):
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        self.bump_release()
+        self.interrupted_apply(stop, match=self.registered_update)
+        rc, preview = self.bootstrap()
+        self.assertEqual(preview['status'], 'PREVIEW', preview)
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        self.assertFalse((self.K / '.ai-factory-state' / 'pending.json').exists())
+        self.assertFalse((self.K / '.ai-factory-state' / 'instruction-update-pending.json').exists())
+        self.assertIn('Fixture release change.', (self.K / 'README.md').read_text())
+        return self.run_record()
+
+    def test_registered_update_stop_after_outer_marker(self):
+        record = self.registered_update_recovers(
+            self.first('atomic', lambda p: p.name == 'instruction-update-pending.json'))
+        self.assertTrue(any(r['step'] == 'install' for r in record['children'].get('recovered', [])), record)
+
+    def test_registered_update_stop_after_delegated_kit_marker(self):
+        record = self.registered_update_recovers(self.first('atomic', lambda p: p.name == 'pending.json'))
+        self.assertTrue(any(r['step'] == 'install' for r in record['children'].get('recovered', [])), record)
+
+    def test_registered_update_lost_result_records_commit(self):
+        record = self.registered_update_recovers(self.first('returned', lambda p: True))
+        current = json.loads((self.K / '.ai-factory-state' / 'instruction-current.json').read_text())
+        self.assertEqual(record['children']['install']['transaction'], current['id'])
+
+    def seed_stage_stop(self, target):
+        """Stop the first seed right after the receipt recording target's creation stage is saved."""
+        def stop(kind, p):
+            if kind != 'atomic' or p is None or p.parent.name != 'instruction-updates':
+                return False
+            try:
+                creations = json.loads(p.read_text()).get('creations', {})
+            except (OSError, ValueError):
+                return False
+            return any(Path(name).name == target for name in creations)
+        return stop
+
+    def test_seed_stop_before_registration_rename_recovers(self):
+        self.seed_recovers(self.seed_stage_stop('instruction-registration.json'))
+
+    def test_seed_stop_before_current_rename_recovers(self):
+        self.seed_recovers(self.seed_stage_stop('instruction-current.json'))
 
 
 if __name__ == '__main__':

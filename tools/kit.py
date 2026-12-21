@@ -655,34 +655,63 @@ def recovery_state(root, history=None):
     root = safe_root(root)
     state_dir = root / STATE
     if not state_dir.is_dir():
-        return {'state': 'CLEAN', 'id': None, 'receipts': {}, 'paths': [], 'unproven': []}
+        return {'state': 'CLEAN', 'id': None, 'receipts': {}, 'paths': [],
+                'unproven': [], 'plans': {}}
     rel = lambda p: str(Path(p).relative_to(root))
     receipts = {}
     txs = {}
+    plans = {}
     paths = [rel(state_dir)]
     unproven = []
 
+    def owned(p, kind):
+        # kind 'dir' or 'file'. True only for a real (not symlink) object of
+        # that kind owned by os.getuid(), not writable by group or others;
+        # files must also have st_nlink == 1.
+        try:
+            st = os.lstat(p)
+        except OSError:
+            return False
+        if st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) & 0o022:
+            return False
+        if kind == 'dir':
+            return stat.S_ISDIR(st.st_mode)
+        return stat.S_ISREG(st.st_mode) and st.st_nlink == 1
+
     def ambiguous():
         return {'state': 'AMBIGUOUS', 'id': None, 'receipts': receipts,
-                'paths': [], 'unproven': sorted(set(unproven))}
+                'paths': [], 'unproven': sorted(set(unproven)), 'plans': plans}
+
+    if not owned(state_dir, 'dir'):
+        return ambiguous()
 
     lock = state_dir / 'lock'
-    if lock.exists():
+    if os.path.lexists(lock):
         paths.append(rel(lock))
+        try:
+            if not owned(lock, 'file') or os.lstat(lock).st_size != 0:
+                return ambiguous()
+        except OSError:
+            return ambiguous()
 
     rdir = state_dir / 'receipts'
-    if rdir.is_dir():
+    if os.path.lexists(rdir):
         paths.append(rel(rdir))
+        if not owned(rdir, 'dir'):
+            return ambiguous()
         try:
             for entry in sorted(rdir.iterdir()):
                 if entry.name.startswith('.kit-'):
                     unproven.append(rel(entry))
                 elif re.fullmatch(r'[a-f0-9]{32}\.json', entry.name):
+                    if not owned(entry, 'file'):
+                        return ambiguous()
                     tx = read_tx(entry)
                     if tx.get('id') != entry.name[:-5] or tx['plan']['root'] != str(root):
                         return ambiguous()
                     receipts[tx['id']] = tx['status']
                     txs[tx['id']] = tx
+                    plans[tx['id']] = tx['plan'].get('plan_id')
                     paths.append(rel(entry))
                 else:
                     return ambiguous()
@@ -690,11 +719,18 @@ def recovery_state(root, history=None):
             return ambiguous()
 
     objects = state_dir / 'objects'
-    if objects.is_dir():
+    if os.path.lexists(objects):
         paths.append(rel(objects))
+        if not owned(objects, 'dir'):
+            return ambiguous()
         try:
             for entry in sorted(objects.iterdir()):
                 if re.fullmatch(r'[a-f0-9]{64}', entry.name):
+                    if not owned(entry, 'file'):
+                        return ambiguous()
+                    with open(entry, 'rb') as fh:
+                        if digest(fh.read()) != entry.name:
+                            return ambiguous()
                     paths.append(rel(entry))
                 elif entry.name.startswith('.kit-'):
                     unproven.append(rel(entry))
@@ -704,8 +740,10 @@ def recovery_state(root, history=None):
             return ambiguous()
 
     for name in ('pending.json', 'installed.json'):
-        if (state_dir / name).exists():
+        if os.path.lexists(state_dir / name):
             paths.append(rel(state_dir / name))
+            if not owned(state_dir / name, 'file'):
+                return ambiguous()
     try:
         for entry in sorted(state_dir.iterdir()):
             if entry.name.startswith('.kit-'):
@@ -768,7 +806,7 @@ def recovery_state(root, history=None):
 
     def finish(state, txid):
         return {'state': state, 'id': txid, 'receipts': receipts,
-                'paths': sorted(set(paths)), 'unproven': sorted(set(unproven))}
+                'paths': sorted(set(paths)), 'unproven': sorted(set(unproven)), 'plans': plans}
 
     try:
         pend = pending(root)
