@@ -279,6 +279,54 @@ class BootstrapHostTests(unittest.TestCase):
             record2['history'][-1]['children']['install']['transaction'],
             record1['children']['install']['transaction'],
         )
+        self.assertTrue(record2['history'][-1]['changed'])
+        self.assertFalse(record2['changed'])
+        # Further unchanged runs do not push the run that changed something out of history.
+        for _ in range(2):
+            rc, out = self.preview_then_apply()
+            self.assertEqual(out['status'], 'NOOP')
+        record3 = json.loads((self.K / '.ai-factory-state' / 'bootstrap-run.json').read_text())
+        self.assertEqual(record2['history'], record3['history'])
+
+    def test_resumed_update_stays_in_history_after_noop_runs(self):
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        self.bump_release()
+        # The update committed, but the run died before its result and later steps were saved.
+        self.interrupted_apply(lambda kind, p: kind == 'returned', match=self.registered_update)
+        current = json.loads((self.K / '.ai-factory-state' / 'instruction-current.json').read_text())['id']
+        for _ in range(3):
+            rc, out = self.preview_then_apply()
+            self.assertIn(out['status'], ('APPLIED', 'NOOP'), out)
+        record = self.run_record()
+        kept = [h['children'].get('install', {}).get('transaction') for h in record['history']]
+        self.assertIn(current, kept, record)
+
+    def test_update_saved_then_run_died_stays_in_history(self):
+        rc, out = self.preview_then_apply()
+        self.assertEqual(out['status'], 'APPLIED', out)
+        self.bump_release()
+        _, preview = self.bootstrap()
+        pid = os.fork()
+        if pid == 0:
+            try:
+                sys.path[:0] = [str(REPO / 'tools'), str(REPO / 'runtime' / 'onboarding')]
+                import bootstrap_host as bh
+                bh.STEP_FUNCS['python'] = lambda a, ctx: os._exit(0)  # dies right after install DONE is saved
+                bh.main(['phase1', '--home', str(self.H), '--kit', str(self.K), '--source', str(self.C),
+                         '--python', sys.executable, '--apply', '--preview-id', preview['preview_id'],
+                         '--exclusive-window'])
+            finally:
+                os._exit(3)
+        _, status = os.waitpid(pid, 0)
+        self.assertEqual(0, os.waitstatus_to_exitcode(status))
+        updated = self.run_record()['children']['install']['transaction']
+        self.assertTrue(updated)
+        for _ in range(2):
+            rc, out = self.preview_then_apply()
+            self.assertEqual(out['status'], 'NOOP', out)
+        kept = [h['children'].get('install', {}).get('transaction') for h in self.run_record()['history']]
+        self.assertIn(updated, kept)
 
     def test_rolled_back_root_installs_again(self):
         rc, out = self.preview_then_apply()

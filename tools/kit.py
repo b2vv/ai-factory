@@ -489,38 +489,42 @@ def instruction_barrier(root):
             raise ValueError('registered instructions require owned outer update/rollback')
 
 
+WIDEST = {'dev': 2**64-1, 'ino': 2**64-1, 'uid': 2**32-1, 'mode': 0o7777, 'sha256': '0'*64}
+
+
+def widest_record(before):
+    """The largest creation or restoration record a receipt can hold for one file (sizing only)."""
+    return {'type': 'file', 'before': before, 'stage': '.kit-' + '0'*32, 'parents': '0'*64, 'identity': WIDEST}
+
+
+def within_reader(receipt):
+    if len(encode({**receipt, 'integrity': '0'*64})) > MAX:
+        raise ValueError('receipt would exceed the reader limit')
+
+
 def receipt_bound(root, tx):
     """Refuse before any write when the largest receipt this transaction can reach exceeds the reader limit.
     A previous-format receipt without creation evidence gains only restorations."""
-    widest = {'dev': 2**64-1, 'ino': 2**64-1, 'uid': 2**32-1, 'mode': 0o7777, 'sha256': '0'*64}
-    stage = '.kit-' + '0'*32
     changes = tx['plan']['changes']
     largest = dict(tx, status='ROLLED_BACK', applied=[e['path'] for e in changes],
-                   creations={str(root/e['path']): {'type': 'file', 'before': None, 'stage': stage, 'parents': '0'*64,
-                                                    'identity': widest} for e in changes if e['before'] is None}
-                   if 'creations' in tx else None,
-                   restorations={str(root/e['path']): {'type': 'file', 'before': widest if e['after'] else None, 'stage': stage,
-                                                       'parents': '0'*64, 'identity': widest}
+                   restorations={str(root/e['path']): widest_record(WIDEST if e['after'] else None)
                                  for e in changes if e['before'] is not None})
-    if largest['creations'] is None: del largest['creations']
-    if len(encode({**largest, 'integrity': '0'*64})) > MAX:
-        raise ValueError('receipt would exceed the reader limit')
+    if 'creations' in tx:
+        largest['creations'] = {str(root/e['path']): widest_record(None) for e in changes if e['before'] is None}
+    within_reader(largest)
 
 
 def terminal_bound(root, tx, changes):
     """Refuse before any write when the final ROLLED_BACK receipt would exceed the reader limit, also with no
     remaining changes. Only restorations still to be written are charged."""
-    widest = {'dev': 2**64-1, 'ino': 2**64-1, 'uid': 2**32-1, 'mode': 0o7777, 'sha256': '0'*64}
     log = dict(tx.get('restorations', {}))
     for e in changes:
         name = str(root/e['path'])
         if e['before'] is not None and name not in log:
-            log[name] = {'type': 'file', 'before': widest if e['after'] else None, 'stage': '.kit-' + '0'*32,
-                         'parents': '0'*64, 'identity': widest}
+            log[name] = widest_record(WIDEST if e['after'] else None)
     final = dict(tx, status='ROLLED_BACK')
     if log: final['restorations'] = log
-    if len(encode({**final, 'integrity': '0'*64})) > MAX:
-        raise ValueError('receipt would exceed the reader limit')
+    within_reader(final)
 
 
 def lineage(root, tx):
@@ -728,15 +732,15 @@ def recovery_state(root, history=None):
                 if re.fullmatch(r'[a-f0-9]{64}', entry.name):
                     if not owned(entry, 'file'):
                         return ambiguous()
-                    with open(entry, 'rb') as fh:
-                        if digest(fh.read()) != entry.name:
-                            return ambiguous()
+                    data = regular(entry)  # bounded read, as at backup time
+                    if data is None or digest(data) != entry.name:
+                        return ambiguous()
                     paths.append(rel(entry))
                 elif entry.name.startswith('.kit-'):
                     unproven.append(rel(entry))
                 else:
                     return ambiguous()
-        except OSError:
+        except (OSError, ValueError):
             return ambiguous()
 
     for name in ('pending.json', 'installed.json'):

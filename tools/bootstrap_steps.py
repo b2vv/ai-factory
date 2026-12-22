@@ -356,7 +356,8 @@ def plan_skills(kit, root, home):
     # A recorded object is judged by its record: replaced or doubled -> 'other';
     # a recorded stage -> 'absent' (publish_new resumes it).
     recorded = {'published': None, 'staged': 'absent', 'absent': 'absent', 'changed': 'other'}
-    shared_state = recorded.get(recorded_state(kit, owned, shared))
+    shared_recorded = recorded_state(kit, owned, shared)
+    shared_state = recorded.get(shared_recorded)
     if shared_state is None:
         if os.path.lexists(shared):
             st = os.lstat(shared)
@@ -378,7 +379,7 @@ def plan_skills(kit, root, home):
         else:
             link_state = 'absent'
     allowed = {('absent', 'absent'), ('dir', 'absent'), ('dir', 'ok')}
-    if link_recorded == 'published' and recorded_state(kit, owned, shared) == 'staged':
+    if link_recorded == 'published' and shared_recorded == 'staged':
         allowed.add(('absent', 'ok'))
     status = 'READY' if (shared_state, link_state) in allowed else 'BLOCKED'
     return {'status': status, 'shared': shared_state, 'link': link_state}

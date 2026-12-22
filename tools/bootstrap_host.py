@@ -424,7 +424,8 @@ def preflight(a):
                       and isinstance(data.get('children', {}), dict)
                       and isinstance(data.get('inputs', {}), dict)
                       and isinstance(data.get('history', []), list)
-                      and isinstance(data.get('attempts', []), list)):
+                      and isinstance(data.get('attempts', []), list)
+                      and isinstance(data.get('changed', False), bool)):
                 reasons.append('invalid run record')
     if run.exists():
         try:
@@ -454,11 +455,11 @@ def preflight(a):
                         pin_now.get(k) == approved.get(k) for k in ('path', 'resolved', 'sha256'))):
                     reasons.append('interpreter pin changed outside this run; finish or remove the run record first')
 
-    reasons.extend(preflight_more(a))
+    reasons.extend(preflight_more(a, payload))
     return (reasons, state)
 
-def preflight_more(a):
-    """Further read-only refusals; returns a list of reasons."""
+def preflight_more(a, payload):
+    """Further read-only refusals; returns a list of reasons. payload is preflight's source inventory (None: refused there)."""
     import stat
     reasons = []
     user = os.getuid()
@@ -510,9 +511,7 @@ def preflight_more(a):
     import re
     import json
     import tempfile
-    try:
-        payload = export_release.inventory(a.source)
-    except (ValueError, OSError):
+    if payload is None:
         return reasons
     try:
         text = (a.source / 'checksums.sha256').read_text()
@@ -694,18 +693,11 @@ def step_install(a, ctx):
             raise StepError(json.dumps(out)[:500])
         if kit.pending(a.kit) is not None:
             raise StepError('kit rollback left its pending marker')
-        ctx['children'].setdefault('recovered', []).append({'step': 'install', 'transaction': rs['id'], 'status': out.get('status')})
-        ctx['save']()
+        note_recovered(ctx, 'install', rs['id'], out.get('status'))
     if rs['state'] == 'ROLLED_BACK' and rs['id'] and rs['id'] in new and rs['plans'].get(rs['id']) in mine:
         # A rollback this run started finished, but its result was not recorded.
-        ctx['children'].setdefault('recovered', []).append(
-            {'step': 'install', 'transaction': rs['id'], 'status': 'ROLLED_BACK'})
-        ctx['save']()
-    attempt = ctx['children'].get('install') or {}
-    if attempt.get('plan_id'):
-        # Keep every earlier install attempt: the next dispatch replaces children['install'].
-        ctx['children'].setdefault('install_attempts', []).append(dict(attempt))
-        ctx['children']['install_attempts'] = ctx['children']['install_attempts'][-10:]
+        note_recovered(ctx, 'install', rs['id'], 'ROLLED_BACK')
+    attempt = keep_attempt(ctx, 'install')
     lost = (rs['state'] == 'COMMITTED' and rs['id'] not in earlier and attempt.get('transaction') is None
             and attempt.get('baseline') is not None and attempt.get('plan_id')
             and rs['plans'].get(rs['id']) == attempt.get('plan_id'))
@@ -939,9 +931,12 @@ def phase1(a):
     finished = old is not None and all(v in ('DONE', 'SKIPPED') for v in old.get('steps', {}).values())
     if old is None or finished:
         history = (old or {}).get('history', [])
-        if old is not None:
+        if old is not None and old.get('changed') is not False:
+            # A run known to have changed nothing adds nothing to history and must not push earlier
+            # evidence out. A record without the flag (earlier version) is kept.
             history = (history + [{k: v for k, v in old.items() if k != 'history'}])[-10:]
-        record = {'schema': 1, 'steps': {s: 'PLANNED' for s in STEPS}, 'children': {}, 'history': history}
+        record = {'schema': 1, 'steps': {s: 'PLANNED' for s in STEPS}, 'children': {}, 'history': history,
+                  'changed': False}
     else:
         record = old
         record.setdefault('attempts', []).append({
@@ -950,6 +945,8 @@ def phase1(a):
         })
         record['attempts'] = record['attempts'][-10:]
         record.setdefault('children', {})
+        # An interrupted attempt may have written before its result was saved: count it as a change.
+        record['changed'] = True
     ctx['children'] = record['children']
     record.update({'preview_id': pid, 'inputs': inputs, 'components': ctx['components'], 'action': ctx['action']})
     def save():
@@ -970,6 +967,8 @@ def phase1(a):
             return emit({'status': 'BLOCKED', 'step': step, 'reason': str(exc),
                          'steps': results}, 1)
         record['steps'][step] = 'SKIPPED' if result == 'SKIPPED' else 'DONE'
+        if result == 'DONE' and step != 'export':
+            record['changed'] = True  # saved with the step, in the same write
         if 'package' in ctx:
             record['package'] = str(ctx['package'])
         save_run(a.kit, record)
