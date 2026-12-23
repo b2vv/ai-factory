@@ -150,7 +150,7 @@
     },
     {
       "path": "AGENTS.md",
-      "sha256": "46769846b1539693e44eed01a89f9e79164c4b64612ca364a2de1b5b1cee0de7",
+      "sha256": "df09c804a9c0e2ebdff2e454248e3acb14291d4608e4ec9702602f2c0d264745",
       "component": "core"
     },
     {
@@ -4680,7 +4680,7 @@
     },
     {
       "path": "tests/collection/test_agents_owner_rules.py",
-      "sha256": "fdf03814822035b180a21ef44b02f4ad2e81595fefdb851cbde32542e5ab3552",
+      "sha256": "63104517813f7aab4077928489460d670c390e9e1b464256140ed42b1140a4f2",
       "component": "core"
     },
     {

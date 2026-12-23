@@ -29,6 +29,15 @@ Use `codex exec` for coding, plan critique, review and verification. Use only `c
 
 These commands match the kit's `coder` (balanced tier, medium effort) and `reviewer` (deep tier, high effort) roles with the shipped [Codex profile](ai-factory/vendors/codex.json). Always close stdin. Give each run its own working file and check within minutes that it is filling. Never use a broad `pkill codex`. Claude orchestrates the work, writes briefs, reads results and decides. A cheap Claude subagent may do mechanical bookkeeping only.
 
+### Research and fallback on Antigravity
+
+Use the Antigravity CLI `agy` only in print mode with stdin closed, and give each run its own working file. Never use its interactive mode or `--dangerously-skip-permissions`. It has two roles:
+
+- First-pass researcher: `agy -p "<brief>" --model gemini-helium-high --mode plan --output-format stream-json < /dev/null`, run in an empty folder with a brief that holds no private content. Check its main claims against primary sources before you rely on them.
+- Fallback coder, on probation: use it only after a Codex coder run refuses, with `--mode accept-edits` in the task's checkout. The usual Codex verifier reviews the result. Record each fallback run and its verdict until the owner accepts its quality.
+
+Never use `agy` as a critic or verifier. Its weekly quota is small, so check `agy usage` before a run.
+
 ### Commit messages
 
 Task commits follow [`rules/agent-entry.md`](rules/agent-entry.md) §8. Non-task commits keep their usual form.

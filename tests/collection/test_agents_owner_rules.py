@@ -100,6 +100,22 @@ class AgentsOwnerRulesTests(unittest.TestCase):
                 ]
                 self.assertEqual(shlex.split(command)[:6], launch_prefix)
 
+    def test_antigravity_research_and_fallback(self):
+        self.assert_obligations(self.subsection("Research and fallback on Antigravity"), (
+            "only in print mode with stdin closed",
+            "give each run its own working file",
+            "Never use its interactive mode or `--dangerously-skip-permissions`",
+            "First-pass researcher",
+            "--mode plan",
+            "a brief that holds no private content",
+            "Check its main claims against primary sources",
+            "Fallback coder, on probation",
+            "only after a Codex coder run refuses",
+            "The usual Codex verifier reviews the result",
+            "Never use `agy` as a critic or verifier",
+            "check `agy usage` before a run",
+        ))
+
     def test_commit_messages_point_to_shared_rule(self):
         self.assert_obligations(self.subsection("Commit messages"), (
             "Task commits follow [`rules/agent-entry.md`](rules/agent-entry.md) §8",
