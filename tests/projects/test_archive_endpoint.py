@@ -366,6 +366,14 @@ class PortChange(T.Base):
         plan = self.ok(*self.args(DEFAULT))
         self.assertNotIn('left_undelivered', plan); self.assertNotIn('endpoint_change', plan)
 
+    def test_waiting_codex_row_of_an_unknown_source_is_not_reported_as_stranded(self):
+        q = Queue(self.route['queue_dir'], {'provider': 'codex-hook-v2', 'endpoint': DEFAULT, 'project': self.ident,
+                                            'source': 'codex-own-name', 'principal': 'agent:fixture'}); self.addCleanup(q.close)
+        q.enqueue('row', b'{}', 1)
+        out = self.ok('list')
+        self.assertEqual({'waiting': 1, 'blocked': 0}, out['undelivered_unidentified'])
+        self.assertNotIn('undelivered_elsewhere', out)
+
     def test_list_survives_an_unreadable_queue(self):
         self.keyed(DEFAULT)
         (Path(self.route['queue_dir']) / 'broken.sqlite3').write_bytes(b'not a database' * 100)
@@ -398,7 +406,7 @@ class PortChangeWithoutProjectList(T.Base):
         q.enqueue('row', b'{}', 1)
         with self.assertRaisesRegex(P.Blocked, '1 undelivered'):
             P.check_endpoint_change(self.kit, self.kit / k.STATE / A.CONFIG, 'http://127.0.0.1:18777', None)
-        self.assertIn('undelivered_elsewhere', self.ok('list'))
+        self.assertEqual({'waiting': 1, 'blocked': 0}, self.ok('list')['undelivered_unidentified'])
 
 
 class RollbackWayOut(T.Base):

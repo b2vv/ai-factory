@@ -400,8 +400,11 @@ def cmd_list(root, dashboard_config=False):
             for e in out['projects']: e['capabilities']['handoff'] = {'enrolled': e['root'] in enrolled}
     try:
         now = recorded_endpoint(root / k.STATE / A.CONFIG)
-        stranded = [r for r in capture_rows(root, now, A.ENDPOINT) if r['endpoint'] != now]
-        if stranded: out['undelivered_elsewhere'] = {'endpoint_in_use': now or 'unreadable', 'rows': stranded}
+        for r in capture_rows(root, now, A.ENDPOINT):
+            if r['endpoint'] == UNIDENTIFIED:  # not a finding: these may simply wait for the endpoint in use
+                out['undelivered_unidentified'] = {'waiting': r['waiting'], 'blocked': r['blocked']}
+            elif r['endpoint'] != now:
+                out.setdefault('undelivered_elsewhere', {'endpoint_in_use': now or 'unreadable', 'rows': []})['rows'].append(r)
     except (ValueError, OSError, KeyError, TypeError) as exc:
         out['undelivered_elsewhere'] = {'status': 'NOT_READ', 'reason': str(exc) if isinstance(exc, ValueError) else type(exc).__name__}
     if (root / k.STATE / MARKER).exists(): out['interrupted'] = 'a project write was interrupted; the next write command restores it'

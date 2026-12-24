@@ -38,8 +38,9 @@ valid stops delivery with the status error `invalid archive configuration`; it n
 - `--leave-undelivered <count>` changes the endpoint anyway. The count must be exactly the refused
   one, and it is checked again under the lock. Every row stays on disk; it can be sent only while its
   own endpoint is the recorded one.
-- `kit.py project list` reports undelivered rows not keyed to the endpoint in use as
-  `undelivered_elsewhere`.
+- `kit.py project list` reports undelivered rows known to be keyed to an endpoint other than the one
+  in use as `undelivered_elsewhere`. Rows whose endpoint the kit cannot tell are counted under
+  `undelivered_unidentified`; they may simply be waiting for the endpoint in use.
 - Not checked: project-local hooks, a custom `AF_CODEX_QUEUE_DIR`, a custom queue directory of a
   project added with `project install` and removed since, and a turn that a hook queues at the moment
   of the change.
@@ -49,7 +50,8 @@ valid stops delivery with the status error `invalid archive configuration`; it n
   recorded, `kit.py rollback` to such a release is refused with `ARCHIVE_ENDPOINT_BLOCKS_ROLLBACK`
   and the ways out. Recovery of an unfinished transaction is never refused for this reason. Only
   `rollback` is guarded: `kit.py update` to such an older package is not refused, and capture then
-  posts to port 8780 again.
+  posts to port 8780 again. The guard also cannot see a host that has only Codex hooks, because the
+  kit does not register those.
 
 ## Adding or removing a project: the kit's project list
 
