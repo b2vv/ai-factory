@@ -84,6 +84,13 @@ def safe_root(root):
     return root
 
 
+def required_component(manifest):
+    """The one component every install of this package includes; `core` when the manifest marks none."""
+    marked = [name for name, entry in manifest['components'].items() if entry.get('required') is True]
+    if len(marked) > 1: raise ValueError('invalid required components')
+    return marked[0] if marked else 'core'
+
+
 def payload(package, components):
     package = absolute(package)
     raw = regular(package / 'release-manifest.json')
@@ -101,7 +108,7 @@ def payload(package, components):
         if not isinstance(deps, list) or any(not isinstance(d, str) for d in deps): raise ValueError('invalid dependencies')
         for dependency in deps: include(dependency)
         visiting.remove(name); selected_set.add(name)
-    for name in ['core'] + list(components): include(name)
+    for name in [required_component(m)] + list(components): include(name)
     selected = sorted(selected_set)
     files = {}; all_names = set()
     for e in m['files']:
@@ -167,12 +174,25 @@ def pending(root):
     return read_json(p)['id'] if p.exists() else None
 
 
+def check_same_package(root, before, manifest):
+    """One root holds one package: files the new release lacks are deleted, so another package would remove them all.
+
+    The installed release manifest decides, not the component list: an old kit may have installed a component that is
+    a package now."""
+    name = 'release-manifest.json'
+    if not before['files']: return
+    if signature(root/name) != before['files'].get(name): raise ValueError('local edit or unmanaged collision: '+name)
+    if required_component(read_json(root/name)) != required_component(manifest):
+        raise ValueError('package belongs to another root')
+
+
 def plan(package, root, components=()):
     root=safe_root(root); package=absolute(package)
     if root == package or root in package.parents or package in root.parents:
         raise ValueError('source and destination must not overlap')
     if pending(root): raise ValueError('unfinished transaction: rollback first')
     m, files, selected=payload(package,components); before=current(root)
+    check_same_package(root, before, m)
     changes=[]
     for name in sorted(set(before['files']) | set(files)):
         p=absolute(root/relative(name)); old=before['files'].get(name); observed=signature(p)
@@ -932,6 +952,8 @@ def blocked_reason(exc):
          'UNSAFE_OR_INVALID_PATH: a path is non-canonical, a symlink, reserved, or source/destination overlap; fix the path, do not weaken the guard.'),
         (('initial unpinned install requires a fresh root',),
          'Initial unpinned install requires a fresh root.'),
+        (('package belongs to another root',),
+         'WRONG_ROOT: the installation at --root belongs to another package; each package has its own root, check --root and --package.'),
         (('stale or wrong plan', 'plan changed before lock', 'plan never executes', 'stale rollback plan',
           'rollback state changed', 'plan id and exclusive writer window required'),
          'STALE_OR_MISSING_PLAN: recompute the plan and re-run with the fresh --plan-id and --exclusive-window.'),
@@ -968,7 +990,7 @@ def blocked_reason(exc):
         (('state directory must be private and owned',),
          'STATE_PERMISSIONS: the .ai-factory-state directory must be private (0700) and owned by the current user.'),
         (('missing release manifest', 'unsupported release schema', 'unknown component', 'component dependency cycle',
-          'invalid dependencies', 'duplicate/invalid component path', 'release hash mismatch', 'missing checksums',
+          'invalid dependencies', 'invalid required components', 'duplicate/invalid component path', 'release hash mismatch', 'missing checksums',
           'invalid checksums', 'checksum inventory mismatch', 'unlisted package file', 'checksum mismatch',
           'symlink in package', 'invalid root Git metadata file', 'missing metadata',
           'nonregular/hardlinked/oversized file refused', 'package required'),

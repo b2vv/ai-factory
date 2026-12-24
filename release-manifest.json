@@ -4829,6 +4829,11 @@
       "component": "core"
     },
     {
+      "path": "tests/install/test_packages.py",
+      "sha256": "0240e70c2b7d411d491b8d709ad92da5bcb3fe8dac5b47589400e0fbb7b3e498",
+      "component": "core"
+    },
+    {
       "path": "tests/install/test_kit_diagnostics.py",
       "sha256": "7c50773563bb060aedfb92b975d0662099faf31b08899819f7974b2311db465a",
       "component": "core"
@@ -5155,7 +5160,7 @@
     },
     {
       "path": "tools/kit.py",
-      "sha256": "dd442e8679020e08a446b3eefc32210c626753f31ec7d3497ab0c651b0418708",
+      "sha256": "772fb9671ff22d43bc6a5754b391cc547a0ec2a597b0a6242f5555ad0c8657ee",
       "component": "core"
     },
     {
