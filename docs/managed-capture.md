@@ -22,6 +22,30 @@ Once registration succeeds, later normal updates reconcile the pinned registrati
 without asking agents to repair each project by hand. Changing enrolled scope is a
 new explicit specification change, not an incidental package update.
 
+### First registration after the instructions are registered
+
+Once the global instructions are registered (for example by phase 1 of the bootstrap), an update
+refuses any change of the capture configuration with `CAPTURE_CHANGE_REFUSED`, except an interpreter
+rebuild and one **first** registration. The order is: update the kit's components as its own step,
+`project install --no-capture` for each project, the first registration, then
+`project capture --enable` for each project to capture.
+
+`kit.py update --capture-spec <file>` with the installed package and its complete component set is a
+first registration when all of these hold:
+
+- the kit payload and the instruction targets do not change;
+- there is no capture registration, and every earlier capture receipt is rolled back;
+- the project list exists, has no captured project and no interrupted write;
+- the specification names the same home, has `"projects": []` and no `retire`;
+- the only host file that changes is `~/.claude/settings.json`, by the one owned `Stop` hook.
+
+The mapping file appears with the first captured project; until then the hook ignores every turn. A
+stop at any point is undone with `kit.py rollback` of the outer instruction transaction, and the
+registration can then be run again. While it is unfinished, further updates are refused. If the
+transaction stopped before its capture part began, rollback also needs `settings.json` and the
+mapping unchanged. Rolling back a finished first registration is refused while a listed project is
+captured (`CAPTURED_PROJECTS_BLOCK_ROLLBACK`).
+
 ## Archive endpoint
 
 `<kit>/.ai-factory-state/archive.json` is the only source of the archive endpoint. The Claude
@@ -83,6 +107,15 @@ command below prints a plan; add `--apply` to write:
   a refused grant or a missing file stops with its name (remove and install again).
   `--no-capture` issues only the search grant. `--capture-credential <file>` instead uses an
   existing credential and issues nothing; the kit then does not manage that project's grants.
+- `kit.py project capture --root <kit> --project <root> --enable` turns capture on for one listed
+  project that was installed with `--no-capture` and has kit-managed archive access. The plan prints
+  a `plan_id`; write with `--apply --plan-id <id>`. It turns on capture consent, issues the
+  capture-only grant, writes its credential file, the mapping row and, with launchd workers, the
+  worker, which it starts. The project id, name, group, search grant and every other capability stay.
+  After a failure or an interruption run the same command again: it finishes the same project, and a
+  grant whose secret was lost is replaced. `install` never turns capture on for a listed project with
+  kit-managed access. There is no disable form: remove the project and install it again with
+  `--no-capture`.
 - `kit.py project remove --root <kit> --project <root>` removes the managed block, the entry
   and the mapping row. For kit-managed archive access it first revokes each recorded grant
   (stopping before any change if one fails), stops the worker and deletes the plist, route

@@ -931,6 +931,15 @@ def blocked_reason(exc):
         (('stale or wrong plan', 'plan changed before lock', 'plan never executes', 'stale rollback plan',
           'rollback state changed', 'plan id and exclusive writer window required'),
          'STALE_OR_MISSING_PLAN: recompute the plan and re-run with the fresh --plan-id and --exclusive-window.'),
+        (('instruction update cannot change capture configuration',),
+         'CAPTURE_CHANGE_REFUSED: with registered instructions only a first capture registration (--capture-spec) or an interpreter '
+         'rebuild is admitted. A first registration needs an unchanged kit payload and instruction targets, a project list without '
+         'captured projects, the same home, no earlier registration, and a specification with "projects": [] and no "retire".'),
+        (('captured projects block rollback of the first capture registration',),
+         'CAPTURED_PROJECTS_BLOCK_ROLLBACK: listed projects still use this capture registration; `kit.py project remove` them first.'),
+        (('unfinished instruction update',),
+         'UNFINISHED_INSTRUCTION_UPDATE: an instruction transaction did not finish; roll it back first (`kit.py rollback --transaction`: '
+         'the id is the name of its receipt in .ai-factory-state/instruction-updates).'),
         (('unfinished transaction: rollback first',),
          'UNFINISHED_TRANSACTION: a previous transaction did not finish; roll it back before planning again.'),
         (('local edit or unmanaged collision',),
@@ -997,7 +1006,7 @@ INTERPRETER_EFFECTS = {
     'python': {'status': 'c', 'set': 'a,b reviewed approval exception'},
     'projects': {'list': 'c', 'install': 'b worker plist; a worker start; c otherwise',
                  'remove': 'c', 'group': 'c', 'move-root': 'c', 'migrate': 'c',
-                 'archive': 'b launchd configuration; c none',
+                 'archive': 'b launchd configuration; c none', 'capture': 'b worker plist; a worker start; c otherwise',
                  'dashboard': 'b reminder write or repair; c remove/config-only with unchanged hooks; d pending undo',
                  'handoff': 'c', 'status': 'c', 'queue': 'c', 'dashboard-import': 'c'},
     'vendors': {'add': 'c', 'update': 'c', 'assign': 'c', 'show': 'c'},

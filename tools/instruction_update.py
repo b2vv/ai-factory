@@ -356,6 +356,35 @@ def check_home(k, home, root):
     return directory
 
 
+def first_capture(k, root, bp, home):
+    """The host baseline {path: signature} of an admitted first capture registration; None for any other change.
+
+    Admitted: the kit payload is a NOOP; no capture registration, and every earlier capture receipt is ROLLED_BACK;
+    a project list without capture rows and without an interrupted write; the same home; `projects: []` and no
+    `retire`; the one host file that changes is ~/.claude/settings.json. The caller checks the instruction targets.
+    """
+    binding = bp['_capture']['binding']; cp = bp['_capture']['connector']; spec = binding['spec']
+    settings = Path(home)/'.claude/settings.json'
+    if (bp['_capture']['kit']['status'] != 'NOOP' or binding['registration_before'] is not None
+            or cp['prior'] is not None or cp.get('operation') is not None
+            or spec['home'] != str(home) or spec['projects'] != [] or 'retire' in spec
+            or [e['path'] for e in cp['changes']] != [str(settings)] or set(cp['files']) != {str(settings)}):
+        return None
+    for directory in (root/k.STATE/capture.RECEIPTS, k.absolute(Path(spec['registration_root'])/k.STATE/'receipts')):
+        if any(read_receipt(k, path)['status'] != 'ROLLED_BACK' for path in directory.glob('*.json')): return None
+    projects = sibling('projects')
+    listed = projects.load(root)
+    if listed is None or projects.mapping_rows(listed) or (root/k.STATE/projects.MARKER).exists(): return None
+    mapping = k.absolute(spec['mapping_path'])
+    projects.check_mapping(root, {'mapping': mapping}, listed)
+    return {str(path): k.signature(path) for path in (settings, mapping)}
+
+
+def captured_projects(root):
+    projects = sibling('projects')
+    return projects.mapping_rows(projects.load(root) or projects.empty())
+
+
 def plan(k, package, root, components=(), spec_path=None, capture_spec=None, *, rebuild_path=None):
     root = k.safe_root(root); package = k.absolute(package)
     state = root/k.STATE
@@ -364,7 +393,8 @@ def plan(k, package, root, components=(), spec_path=None, capture_spec=None, *, 
     for path in (state/RECEIPTS).glob('*.json'):
         tx = read_receipt(k, path)
         if (tx['status'] not in ('APPLIED', 'ROLLED_BACK')
-                and (rebuild_path is not None or tx['plan']['base'].get('capture', {}).get('operation') == 'rebuild')):
+                and (rebuild_path is not None or tx['plan']['base'].get('capture', {}).get('operation') == 'rebuild'
+                     or tx['plan']['_instructions'].get('first_capture') is not None)):
             raise ValueError('unfinished instruction update receipt: explicit rollback required')
     if rebuild_path is not None and spec_path is not None: raise ValueError('capture rebuild is exclusive of instruction spec')
     combined = rebuild_path is not None or capture.active(k, root, capture_spec)
@@ -423,7 +453,11 @@ def plan(k, package, root, components=(), spec_path=None, capture_spec=None, *, 
     regafter = {'sha256': k.digest(rawreg), 'mode': 0o600}
     binding['registration_after'] = regafter
     if combined and (bp['capture']['changes'] or bp['capture']['registration_changed']):
-        if not (rebuild_path is not None and bp['capture'].get('operation') == 'rebuild'
+        first = (first_capture(k, root, bp, home) if capture_spec is not None and baseline[REG]['signature'] == regafter
+                 and all(e['before'] == e['after'] for e in files) else None)
+        if first is not None:
+            binding['first_capture'] = first
+        elif not (rebuild_path is not None and bp['capture'].get('operation') == 'rebuild'
                 and bp['_capture']['kit']['status'] == 'NOOP'
                 and bp['_capture']['connector'].get('operation') == 'rebuild'
                 and len(bp['capture']['changes']) == 1
@@ -701,12 +735,17 @@ def unstarted_delegation(k, root, tx, candidates):
     The kit writes its receipt before its pending marker and its marker before any payload
     write, so with the dependency fingerprint (installed and pending records) unchanged and
     every planned change still at its before state, nothing was published. The receipt is
-    kept as history. Capture delegation is never treated this way.
+    kept as history. A first capture registration counts only without a new receipt (the child
+    writes it before anything else) and with settings.json and the mapping unchanged as well.
+    No other capture delegation is treated this way.
     """
-    b = tx['plan']['_instructions']
+    b = tx['plan']['_instructions']; first = b.get('first_capture')
     resumed = tx.get('rollback_delegating') is True and tx['status'] in ('ROLLING_BACK', 'RESTORED')
-    if b['capture'] or not (tx['status'] == 'DELEGATING' or resumed) or tx.get('base_result') is not None:
+    if (b['capture'] and first is None) or not (tx['status'] == 'DELEGATING' or resumed) or tx.get('base_result') is not None:
         return False
+    if first is not None:
+        return (not candidates and fingerprint(k, root, capture_context(tx['plan']['base'], True)) == b['dependencies']
+                and all(k.signature(Path(path)) == signature for path, signature in first.items()))
     if fingerprint(k, root, None) != b['dependencies']:
         return False
     for e in tx['plan']['base']['changes']:
@@ -815,19 +854,22 @@ def verify_restored(k, root, b):
         raise ValueError('instruction rollback did not restore the current metadata')
 
 
-def unstarted_rebuild(k, root, tx, current):
+def unstarted_capture(k, root, tx, current):
+    """A rebuild or first registration of capture stopped before delegation, also without its pending marker."""
     b = tx['plan']['_instructions']; bp = tx['plan']['base']
     retry = tx['status'] in ('ROLLING_BACK', 'RESTORED', 'BASE_ROLLED_BACK') and tx.get('rollback_unstarted') is True
-    if (bp.get('capture', {}).get('operation') != 'rebuild'
+    first = b.get('first_capture') is not None
+    if (not (first or bp.get('capture', {}).get('operation') == 'rebuild')
             or not (tx['status'] == 'PREPARED' or retry)
             or tx.get('base_result') is not None or tx.get('post_dependencies') is not None):
         return False
     if (current != b['parent'] or inventory(k, root, b['capture']) != b['inventory']
             or fingerprint(k, root, capture_context(bp, b['capture'])) != b['dependencies']):
         raise ValueError('unstarted instruction rebuild baseline changed')
-    archive = bp['_capture']['connector']['archive']
-    if k.signature(Path(archive['path'])) != archive['before']:
-        raise ValueError('unstarted instruction rebuild archive changed')
+    if not first:
+        archive = bp['_capture']['connector']['archive']
+        if k.signature(Path(archive['path'])) != archive['before']:
+            raise ValueError('unstarted instruction rebuild archive changed')
     verify_restored(k, root, b)
     return True
 
@@ -841,7 +883,9 @@ def rollback_plan(k, root, ident):
     pending = private_json(k, root/k.STATE/PENDING); current = private_json(k, root/k.STATE/CURRENT)
     if pending and pending != {'id': ident}: raise ValueError('different pending instruction update')
     terminal = tx['status'] == 'ROLLED_BACK'
-    unstarted = not terminal and unstarted_rebuild(k, root, tx, current)
+    unstarted = not terminal and unstarted_capture(k, root, tx, current)
+    if tx['status'] == 'APPLIED' and not pending and b.get('first_capture') is not None and captured_projects(root):
+        raise ValueError('captured projects block rollback of the first capture registration')
     if terminal:
         if current != b['parent']: raise ValueError('rolled-back instruction lineage changed')
     elif not pending and not unstarted and (current or {}).get('id') != ident:
@@ -892,7 +936,7 @@ def rollback_plan(k, root, ident):
             if actual != b['dependencies']: raise ValueError('unowned dependency state')
     result = {'status': 'NOOP' if terminal else 'PLANNED', 'transaction': ident, 'files': files,
               'registration_current': regnow, '_current': curmeta, 'creations': stages, 'restorations': restorations, 'base_transaction': baseid, '_base_rollback': bp}
-    if unstarted: result['_unstarted_rebuild'] = True
+    if unstarted: result['_unstarted_capture'] = True
     result['plan_id'] = k.digest(k.encode(result)); return result
 
 
@@ -905,7 +949,7 @@ def rollback(k, root, ident, expected, exclusive):
         if p['plan_id'] != expected: raise ValueError('stale instruction rollback')
         if p['status'] == 'NOOP': clear_pending(k, root, ident); return public(p)
         b = tx['plan']['_instructions']
-        if p.get('_unstarted_rebuild'): tx['rollback_unstarted'] = True
+        if p.get('_unstarted_capture'): tx['rollback_unstarted'] = True
         # Keep the proof that delegation never began; a resumed rollback rechecks inventory and dependencies.
         if tx['status'] == 'PREPARED': tx['rollback_prepared'] = True
         # Likewise for a delegated plain kit update that never started (see unstarted_delegation).

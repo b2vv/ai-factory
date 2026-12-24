@@ -1147,5 +1147,235 @@ class CaptureInstructionTests(unittest.TestCase):
         self.assertEqual(self.target.read_text(),FRAGMENT)
 
 
+def killed_at(stop, action):
+    """Run `action` in a child process that dies, without any cleanup, at its `stop`-th file-system step.
+
+    Steps: before every fsync (each write syncs its file, then its directory) and after every replace, unlink and
+    mkdir. Returns True when it was killed, False when it finished first."""
+    pid = os.fork()
+    if pid == 0:
+        code = 1
+        try:
+            left = [stop]
+            def tick():
+                left[0] -= 1
+                if left[0] == 0: os._exit(9)
+            def after(real):
+                def run(*args, **kwargs):
+                    result = real(*args, **kwargs); tick(); return result
+                return run
+            fsync = os.fsync
+            def before(fd): tick(); return fsync(fd)
+            os.fsync = before
+            for name in ('replace', 'unlink', 'mkdir'): setattr(os, name, after(getattr(os, name)))
+            action(); code = 0
+        finally:
+            os._exit(code)
+    status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+    if status not in (0, 9): raise AssertionError(f'child failed at step {stop}')
+    return status == 9
+
+
+class FirstCaptureTests(unittest.TestCase):
+    """The one capture registration admitted after the instructions are registered (T52 phase 2, S3)."""
+
+    def setUp(self):
+        policy = fixture_policy(); policy.start(); self.addCleanup(policy.stop)
+        fixture = load('first_capture_fixture', ROOT/'tests/install/test_capture_update.py')
+        self.ck = fixture.k; self.cf = fixture.UpdateTests(); self.cf.setUp(); self.addCleanup(self.cf.doCleanups)
+        self.root, self.state = self.cf.root, self.cf.root/self.ck.STATE
+        self.add_payload()
+        p = self.ck.plan(self.cf.pkg, self.root, []); self.ck.apply(self.cf.pkg, self.root, [], p['plan_id'])
+        self.target = self.cf.home/'instruction-project/CLAUDE.local.md'
+        (self.target.parent/'.git').mkdir(parents=True); self.target.write_text(FRAGMENT)
+        self.ispec = {'schema':1, 'home':str(self.cf.home), 'managed_root':str(self.root),
+                      'targets':[{'recipe':'legacy-project-size-1','project':str(self.target.parent),'fragment':FRAGMENT}]}
+        self.isp = self.cf.private/'instructions.json'; self.isp.write_bytes(self.ck.encode(self.ispec)); self.isp.chmod(0o600)
+        p = u.plan(self.ck, self.cf.pkg, self.root, [], self.isp)
+        self.assertEqual('APPLIED', u.apply(self.ck, self.cf.pkg, self.root, [], self.isp, None, p['plan_id'], True)['status'])
+        self.settings = self.cf.home/'.claude/settings.json'; self.settings.parent.mkdir()
+        self.settings.write_text('{"model": "synthetic", "hooks": {}}\n'); self.settings.chmod(0o600)
+        self.registration = Path(self.cf.spec['registration_root'])/self.ck.STATE
+        self.row = self.cf.spec['projects'][0]
+        self.write_list(captured=False)
+        self.cf.spec['projects'] = []; self.cf.save_spec()
+
+    add_payload = CaptureInstructionTests.add_payload
+
+    def write_list(self, captured):
+        entry = {'id':self.row['project'], 'name':'fixture', 'root':self.row['root'], 'group':None,
+                 'capabilities':{'capture':{'enabled':captured, 'channel':'global' if captured else None}}}
+        route = {key:self.row[key] for key in ('source_instance','credential_file','queue_dir','status_file')}
+        self.ck.atomic(self.state/'projects.json', self.ck.encode(
+            {'schema':1, 'projects':[entry], 'routes':{self.row['project']:route} if captured else {}}))
+
+    def plan(self): return u.plan(self.ck, self.cf.pkg, self.root, [], None, self.cf.sp)
+    def apply(self): return u.apply(self.ck, self.cf.pkg, self.root, [], None, self.cf.sp, self.plan()['plan_id'], True)
+    def rollback(self, ident):
+        p = u.rollback_plan(self.ck, self.root, ident)
+        return u.rollback(self.ck, self.root, ident, p['plan_id'], True)
+
+    def host(self):
+        """What the transaction may change, and what it must not: {path: bytes or None}."""
+        paths = [self.settings, self.target, Path(self.cf.spec['mapping_path']), self.registration/'current.json',
+                 self.registration/'pending.json'] + [self.state/n for n in (
+                     'projects.json', 'installed.json', 'pending.json', u.REG, u.CURRENT, u.PENDING, u.capture.REG, u.capture.PENDING)]
+        return {str(p): p.read_bytes() if p.exists() else None for p in paths}
+
+    def unfinished(self):
+        found = [p.stem for p in (self.state/u.RECEIPTS).glob('*.json')
+                 if self.ck.read_tx(p)['status'] not in ('APPLIED', 'ROLLED_BACK')]
+        marker = self.state/u.PENDING
+        if marker.exists(): found = sorted({*found, self.ck.read_json(marker)['id']})
+        self.assertLessEqual(len(found), 1)
+        return found[0] if found else None
+
+    def refused(self, reason='instruction update cannot change capture configuration'):
+        before = self.cf.snapshot()
+        with self.assertRaisesRegex(ValueError, reason): self.plan()
+        self.assertEqual(before, self.cf.snapshot())
+
+    def test_admitted_changes_one_hook_then_noop_update_and_rollback(self):
+        before = self.host(); plan = self.plan()
+        self.assertEqual('NOOP', plan['base']['_capture']['kit']['status'])
+        self.assertEqual([str(self.settings)], [e['path'] for e in u.public(plan)['base']['capture']['changes']])
+        done = self.apply(); self.assertEqual('APPLIED', done['status'], done)
+        doc = json.loads(self.settings.read_text())
+        self.assertEqual('synthetic', doc['model'])
+        [group] = doc['hooks']['Stop']; self.assertEqual(1, len(group['hooks']))
+        self.assertIn('claude_capture_dispatcher.py', group['hooks'][0]['command'])
+        after = self.host()
+        self.assertEqual({str(self.settings), str(self.registration/'current.json'), str(self.state/u.CURRENT), str(self.state/u.capture.REG)},
+                         {path for path in after if after[path] != before[path]})
+        self.assertEqual('NOOP', u.plan(self.ck, self.cf.pkg, self.root, [])['status'])
+        self.assertEqual('NOOP', self.plan()['status'])  # the same command again
+        self.cf.release('3'); self.add_payload()          # an ordinary update and its rollback still work
+        p = u.plan(self.ck, self.cf.pkg, self.root, [])
+        update = u.apply(self.ck, self.cf.pkg, self.root, [], None, None, p['plan_id'], True)
+        self.assertEqual('APPLIED', update['status'], update)
+        self.assertEqual('ROLLED_BACK', self.rollback(update['transaction'])['status'])
+        self.cf.release('2'); self.add_payload()          # recovery uses the retained package
+        self.assertEqual('ROLLED_BACK', self.rollback(done['transaction'])['status'])
+        self.assertEqual(before, self.host())
+
+    def test_without_settings_file_it_is_created_and_removed_again(self):
+        self.settings.unlink(); before = self.host()
+        done = self.apply(); self.assertEqual('APPLIED', done['status'], done)
+        self.assertTrue(self.settings.exists())
+        self.assertEqual('ROLLED_BACK', self.rollback(done['transaction'])['status'])
+        self.assertEqual(before, self.host())
+
+    def test_changed_kit_payload_is_refused(self):
+        self.cf.release('3'); self.add_payload(); self.refused()
+
+    def test_changed_instruction_target_or_registration_is_refused(self):
+        after = self.target.read_bytes(); self.target.write_text(FRAGMENT); self.refused(); self.target.write_bytes(after)
+        reg = self.state/u.REG; raw = reg.read_bytes(); reg.write_bytes(raw+b'\n'); self.refused(); reg.write_bytes(raw)
+        self.assertEqual('PLANNED', self.plan()['status'])
+
+    def test_unregistered_instructions_are_refused(self):
+        self.assertEqual('ROLLED_BACK', self.rollback(self.ck.read_json(self.state/u.CURRENT)['id'])['status'])
+        with self.assertRaisesRegex(ValueError, 'cannot change capture configuration'):
+            u.plan(self.ck, self.cf.pkg, self.root, [], self.isp, self.cf.sp)
+
+    def test_project_list_absent_captured_interrupted_or_foreign_mapping_is_refused(self):
+        path = self.state/'projects.json'; raw = path.read_bytes()
+        path.unlink(); self.refused(); self.ck.atomic(path, raw)
+        self.write_list(captured=True); self.refused(); self.ck.atomic(path, raw)
+        marker = self.state/'project-op-pending.json'
+        self.ck.atomic(marker, self.ck.encode({'op':'0'*32})); self.refused(); marker.unlink()
+        mapping = Path(self.cf.spec['mapping_path']); mapping.parent.mkdir(mode=0o700, exist_ok=True)
+        self.ck.atomic(mapping, self.ck.encode({'schema':1, 'projects':[self.row]}))
+        self.refused('capture mapping differs from the project list'); mapping.unlink()
+        self.assertEqual('PLANNED', self.plan()['status'])
+
+    def test_specification_with_projects_retire_or_another_home_is_refused(self):
+        spec = dict(self.cf.spec)
+        other = self.cf.base/'other-home'; other.mkdir()
+        for change in ({'projects':[self.row]}, {'retire':[]}, {'home':str(other)}):
+            with self.subTest(change=list(change)):
+                self.cf.spec = {**spec, **change}; self.cf.save_spec(); self.refused()
+
+    def test_foreign_capture_hook_is_refused(self):
+        self.assertEqual('APPLIED', self.apply()['status'])
+        hooked = self.settings.read_bytes(); self.rollback(self.ck.read_json(self.state/u.CURRENT)['id'])
+        self.settings.write_bytes(hooked); self.refused('unowned global hook collision')
+
+    def test_earlier_registration_or_receipt_not_rolled_back_is_refused(self):
+        done = self.apply(); self.assertEqual('APPLIED', done['status'])
+        other = dict(self.cf.spec, mapping_path=str(self.cf.private/'second/map.json'), registration_root=str(self.cf.private/'second'))
+        first = self.cf.spec; self.cf.spec = other; self.cf.save_spec(); self.refused('cannot change capture|unowned global hook')
+        self.cf.spec = first; self.cf.save_spec()
+        self.rollback(done['transaction']); self.assertEqual('PLANNED', self.plan()['status'])
+        for receipts in (self.state/u.capture.RECEIPTS, self.registration/'receipts'):
+            [path] = receipts.glob('*.json'); raw = path.read_bytes()
+            self.ck.write_tx(path, dict(self.ck.read_tx(path), status='APPLIED')); self.refused(); path.write_bytes(raw)
+        self.assertEqual('PLANNED', self.plan()['status'])
+
+    def test_captured_projects_block_rollback_of_the_finished_registration(self):
+        done = self.apply(); self.write_list(captured=True); before = self.cf.snapshot()
+        with self.assertRaises(ValueError) as caught: u.rollback_plan(self.ck, self.root, done['transaction'])
+        self.assertIn('CAPTURED_PROJECTS_BLOCK_ROLLBACK', self.ck.blocked_reason(caught.exception))
+        self.assertEqual(before, self.cf.snapshot())
+        self.write_list(captured=False)
+        self.assertEqual('ROLLED_BACK', self.rollback(done['transaction'])['status'])
+
+    def test_kill_at_every_step_recovers_and_can_be_tried_again(self):
+        before = self.host(); stop = 1; left_unstarted = 0
+        while killed_at(stop, self.apply):
+            with self.subTest(stop=stop):
+                ident = self.unfinished()
+                if ident is None:
+                    current = self.ck.read_json(self.state/u.CURRENT)['id']
+                    if self.host() == before: stop += 1; continue     # nothing was started
+                    self.assertEqual('NOOP', self.plan()['status'])   # finished
+                    ident = current
+                else:
+                    tx = self.ck.read_tx(self.state/u.RECEIPTS/(ident+'.json'))
+                    if tx['status'] == 'DELEGATING' and self.host() == {**before, str(self.state/u.PENDING): self.ck.encode({'id':ident})}:
+                        left_unstarted += 1
+                    if tx['status'] != 'APPLIED':
+                        with self.assertRaisesRegex(ValueError, 'unfinished instruction'): self.plan()
+                self.assertEqual('ROLLED_BACK', self.rollback(ident)['status'])
+                self.assertEqual(before, self.host())
+            stop += 1
+        self.assertGreater(stop, 60); self.assertGreater(left_unstarted, 1)
+        self.assertEqual('NOOP', self.plan()['status'])  # the last run was not killed
+
+    def test_kill_at_every_step_of_the_rollback_resumes(self):
+        before = self.host()
+        def saved(status):
+            """Die right after the outer receipt records `status`."""
+            save = u.save
+            def cut(*args):
+                save(*args)
+                if args[-1]['status'] == status: os._exit(9)
+            def run():
+                with patch.object(u, 'save', side_effect=cut): self.apply()
+            return run
+        for start in ('DELEGATING', None):
+            stop, finished = 1, False
+            while not finished:
+                with self.subTest(start=start, stop=stop):
+                    self.assertEqual(start is not None, killed_at(10**6, saved(start) if start else self.apply))
+                    ident = self.unfinished() or self.ck.read_json(self.state/u.CURRENT)['id']
+                    finished = not killed_at(stop, lambda: self.rollback(ident))
+                    if self.ck.read_tx(self.state/u.RECEIPTS/(ident+'.json'))['status'] != 'ROLLED_BACK' or self.unfinished():
+                        self.assertIn(self.rollback(ident)['status'], ('ROLLED_BACK', 'NOOP'))
+                    self.assertEqual(before, self.host())
+                stop += 1
+                self.assertLess(stop, 400)
+
+    def test_unstarted_registration_with_edited_settings_or_mapping_still_blocks(self):
+        with patch.object(u.capture, 'apply', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt): self.apply()
+        ident = self.unfinished(); raw = self.settings.read_bytes(); mapping = Path(self.cf.spec['mapping_path'])
+        self.settings.write_bytes(raw+b'\n')
+        with self.assertRaisesRegex(ValueError, 'uncertain delegated transaction'): u.rollback_plan(self.ck, self.root, ident)
+        self.settings.write_bytes(raw); mapping.parent.mkdir(mode=0o700, exist_ok=True); mapping.write_text('{}')
+        with self.assertRaisesRegex(ValueError, 'uncertain delegated transaction'): u.rollback_plan(self.ck, self.root, ident)
+        mapping.unlink()
+        self.assertEqual('ROLLED_BACK', self.rollback(ident)['status'])
+        self.assertEqual('APPLIED', self.apply()['status'])
+
 
 if __name__=='__main__':unittest.main()

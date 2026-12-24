@@ -9,7 +9,8 @@ writes the list last and clears its marker; an interrupted write is restored fro
 the next write command. No secret values are printed; `list` prints no route or credential paths.
 With an archive configuration (`project archive`), install also issues the project's archive
 access (grants, credential files, search route and contract, worker) under the operator's
-authority and remove revokes it; see tools/project_archive.py. With a dashboard configuration
+authority and remove revokes it; see tools/project_archive.py. `project capture --enable` turns capture on
+for a project installed without it. With a dashboard configuration
 (`project dashboard`, which also registers the kit's publish reminder Stop hook for Claude Code and Codex,
 tools/dashboard_reminder.py; `--no-reminder` removes it), `project status` publishes an agent's task status (tools/project_dashboard.py)
 and install adds the publishing pointer to the project's managed block. `kit.py update` reports each listed project
@@ -496,7 +497,8 @@ def install(root, args):
     if rec is not None:
         if cfg is None: raise Blocked('this project has kit-managed archive access but the archive configuration is absent')
         if args.capture_credential or (args.no_capture and 'capture' in rec['principals']):
-            raise Blocked('archive access is managed by the kit for this project; remove and install it again to change capture')
+            raise Blocked('archive access is managed by the kit for this project: turn capture on with `kit.py project capture --enable`; '
+                          'to turn it off, remove and install the project again')
     capture = entry['capabilities']['capture']
     if args.no_dashboard:
         entry['capabilities'].pop('dashboard', None)
@@ -623,47 +625,133 @@ def install(root, args):
         else:
             op = commit(root, 'install', paths, steps)
     if rec is not None and rec['worker'] and (enroll or bootstrap_needed):
-        with k.lock(root):
-            k.approved_interpreter(root, cfg['worker']['python'])
-            if k.regular(Path(rec['files']['plist'])) != surface[Path(rec['files']['plist'])]:
-                raise Blocked('worker plist changed before bootstrap')
-            out['archive']['worker'] = ('started' if A.bootstrap(rec['files']['plist'])
-                                        else 'bootstrap failed; files are kept: rerun install to retry')
+        out['archive']['worker'] = start_worker(root, cfg, rec, surface, 'install')
     return {**out, 'status': 'APPLIED', 'op': op} | ({'restored_first': restored} if restored else {})
+
+
+def start_worker(root, cfg, rec, surface, command):
+    plist = Path(rec['files']['plist'])
+    with k.lock(root):
+        k.approved_interpreter(root, cfg['worker']['python'])
+        if k.regular(plist) != surface[plist]: raise Blocked('worker plist changed before bootstrap')
+        return 'started' if A.bootstrap(str(plist)) else f'bootstrap failed; files are kept: rerun {command} to retry'
 
 
 def enroll_apply(root, server, args, entry, rec, paths, steps):
     """Server side first (project, consent, grants), then the files in one guarded write.
-    Any failure after a grant was issued revokes the issued grants; the file write restores itself."""
-    with_capture = 'capture' in rec['principals']
+    See issue() for a failure after a grant was issued."""
     for role, path in rec['files'].items():
         if os.path.lexists(path): raise Blocked(f'{role} file appeared while planning')
     minted = server.mint(entry['id'], entry['name'], bool(args.id))
+    kept = f'archive project {entry["id"]} stays ({minted}, empty unless it was existing)'
+    return issue(root, server, 'install', entry, rec, sorted(rec['principals']), paths, steps, kept), minted
+
+
+def issue(root, server, command, entry, rec, ops, paths, steps, kept):
+    """Issue the grants for `ops` and write their credential files with `steps` in one guarded write.
+    Any failure after a grant was issued revokes the issued grants; the file write restores itself."""
     issued = []
     try:
-        if with_capture: server.consent(entry['id'])
         writes = []
-        if with_capture:
+        if 'capture' in ops:
+            server.consent(entry['id'])
             secret = A.new_secret(); principal = rec['principals']['capture']
             epoch = server.grant(principal, entry['id'], 'capture', secret); issued.append(principal)
             writes.append((rec['files']['capture_credential'], A.credential_bytes(principal, epoch, secret)))
-        secret = A.new_secret(); principal = rec['principals']['search']
-        epoch = server.grant(principal, entry['id'], 'search', secret); issued.append(principal)
-        writes += [(rec['files']['search_secret'], (secret + '\n').encode()),
-                   (rec['files']['search_epoch'], f'{epoch}\n'.encode())]
+        if 'search' in ops:
+            secret = A.new_secret(); principal = rec['principals']['search']
+            epoch = server.grant(principal, entry['id'], 'search', secret); issued.append(principal)
+            writes += [(rec['files']['search_secret'], (secret + '\n').encode()),
+                       (rec['files']['search_epoch'], f'{epoch}\n'.encode())]
         del secret
         creds = ('credentials', lambda: [guarded(Path(p), data) for p, data in writes])
-        op = commit(root, 'install', paths, [creds] + steps)
+        return commit(root, command, paths, [creds] + steps)
     except Exception as exc:
         failed = []
         for principal in issued:
             try: server.revoke(principal)
             except Exception: failed.append(principal)
-        note = f'archive project {entry["id"]} stays ({minted}, empty unless it was existing)'
+        note = kept
         if failed: note += '; STILL LIVE, revoke by hand: ' + ', '.join(failed)
         elif issued: note += '; issued grants were revoked'
         raise Blocked(f'{exc}; files restored; {note}') from exc
-    return op, minted
+
+
+def capture(root, args):
+    """Turn capture on for one listed project with kit-managed archive access. Everything else in its entry stays.
+
+    The plan id names the state to reach, so the same command finishes the project after a stop anywhere: before
+    the write, inside it (restored first) or before the worker starts. A grant whose secret was lost in a stop is
+    replaced by the retry; the server then refuses the lost one.
+    """
+    busy(root)
+    ctx = capture_context(root)
+    if ctx is None: raise Blocked('global capture is not registered in this kit: register it first (`kit.py update --capture-spec`)')
+    before = load(root)
+    if before is None: raise Blocked('no project list; install a project first')
+    check_mapping(root, ctx, before)
+    doc = json.loads(json.dumps(before))
+    entry = find(doc, root=k.absolute(args.project))
+    if entry is None: raise Blocked('project is not in the list; pass its listed root')
+    checkout_root(entry['root'])
+    rec, state = entry.get('archive'), entry['capabilities']['capture']
+    if state['channel'] == 'project-local': raise Blocked('captured by a project-local hook; converting it is a separate step')
+    if rec is None:
+        raise Blocked('this project has no kit-managed archive access: use `kit.py project install --capture-credential`, '
+                      'or remove and install it again')
+    cfg = A.load_config(root, private_json)
+    if cfg is None: raise Blocked('this project has kit-managed archive access but the archive configuration is absent')
+    server = A.Server(cfg); server.health()
+    problems = A.probe(server, entry['id'], rec)
+    if problems: raise Blocked('; '.join(problems) + ' — no grant is re-issued automatically; remove and install again')
+    enable, new = 'capture' not in rec['principals'], {}
+    if enable:
+        files, worker = A.plan_files(cfg, root, entry['id'], entry['name'], True)
+        new = {role: files[role] for role in ('capture_credential', 'plist') if role in files}
+        taken = [role for role, path in new.items() if os.path.lexists(path)]
+        if taken: raise Blocked('files for this project already exist: ' + ', '.join(sorted(taken)))
+        if worker and A.worker_loaded(worker): raise Blocked(f'worker {worker} is already loaded')
+        rec['principals'] = A.new_record(entry['id'], entry['name'], files, worker, True)['principals'] | rec['principals']
+        rec['files'].update(new); rec['worker'] = worker
+        doc['routes'][entry['id']] = capture_route(root, doc, entry['name'], argparse.Namespace(
+            capture_credential=files['capture_credential'], capture_queue=None, capture_status=None, source_instance=None))
+        state.update(enabled=True, channel='global')
+        validate(doc)
+        dispatcher(root).validate_mapping({'schema': 1, 'projects': mapping_rows(doc)})
+    plist = Path(rec['files']['plist']) if rec['worker'] else None
+    surface = {plist: A.plist_bytes(cfg, root, entry['id'], doc['routes'][entry['id']], rec, entry['name'])} if plist else {}
+    start = plist is not None and not A.worker_loaded(rec['worker'])
+    new_list, new_mapping = encode(doc), mapping_bytes(doc)
+    done = not enable and not start and all(k.regular(p) == data for p, data in surface.items())
+    plan_id = k.digest(k.encode({'command': 'capture-enable', 'project': entry['id'], 'endpoint': cfg['endpoint'],
+                                 'list': k.digest(new_list), 'mapping': k.digest(new_mapping),
+                                 'surface': {str(p): k.digest(data) for p, data in surface.items()}}))
+    out = {'status': 'NOOP' if done else 'PLANNED (dry-run; pass --apply --plan-id to write)', 'plan_id': plan_id,
+           'project': public_entry(entry), 'capture_rows': len(mapping_rows(doc)),
+           'archive': {'will_issue': [rec['principals']['capture']] if enable else [],
+                       'worker': 'none' if plist is None else 'bootstrap needed' if start else 'loaded'}}
+    if enable: out['archive']['authority'] = 'uses the operator secret file named in the archive configuration'
+    if cfg['worker']['kind'] == 'none':
+        out['supervise'] = 'no worker is installed on this OS: supervise `capture_bridge.py --worker` yourself'
+    if done or not args.apply: return out
+    if args.plan_id != plan_id: raise Blocked('stale or missing plan: run without --apply and pass its plan_id as --plan-id')
+    paths = [Path(p) for p in new.values()] + [p for p in surface if str(p) not in new.values()] + [ctx['mapping'], root / k.STATE / LIST]
+    steps = [('surface', lambda: [guarded(p, data) for p, data in surface.items()]),
+             ('mapping', lambda: guarded(ctx['mapping'], new_mapping)),
+             ('list', lambda: guarded(root / k.STATE / LIST, new_list))]
+    with operation(root, ctx) as restored:
+        if plist is not None: k.approved_interpreter(root, cfg['worker']['python'])
+        if load(root) != before: raise Blocked('project list changed while planning')
+        check_mapping(root, ctx, before)
+        if enable:
+            if any(os.path.lexists(path) for path in new.values()): raise Blocked('a file of this project appeared while planning')
+            op = issue(root, server, 'capture', entry, rec, ['capture'], paths, steps, 'the project keeps its archive access')
+        else:
+            op = commit(root, 'capture', paths, steps)
+    out['archive']['will_issue'] = []
+    if enable: out['archive']['issued'] = [rec['principals']['capture']]
+    if start: out['archive']['worker'] = start_worker(root, cfg, rec, surface, 'this command')
+    return {**out, 'status': 'APPLIED', 'op': op} | ({'restored_first': restored} if restored else {})
 
 
 def strip_block(text, begin, end):
@@ -1574,7 +1662,7 @@ def parser():
     ap = argparse.ArgumentParser(prog='kit.py project', description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='command', required=True)
-    for name in ('list', 'install', 'remove', 'group', 'move-root', 'migrate', 'archive', 'dashboard', 'handoff', 'status', 'queue', 'dashboard-import'):
+    for name in ('list', 'install', 'remove', 'group', 'move-root', 'migrate', 'archive', 'capture', 'dashboard', 'handoff', 'status', 'queue', 'dashboard-import'):
         p = sub.add_parser(name); p.add_argument('--root', required=True, help='installed kit root')
         if name != 'list': p.add_argument('--apply', action='store_true', help='write (default: dry-run plan)')
         if name == 'install':
@@ -1592,6 +1680,10 @@ def parser():
             p.add_argument('--project', required=True, help='listed root of the project')
             g = p.add_mutually_exclusive_group(required=True)
             g.add_argument('--group', help='group name ([A-Za-z0-9_.-], up to 64)'); g.add_argument('--ungroup', action='store_true')
+        if name == 'capture':
+            p.add_argument('--project', required=True, help='listed root of the project')
+            p.add_argument('--enable', action='store_true', required=True, help='turn global capture on (there is no disable form)')
+            p.add_argument('--plan-id', help='the plan_id of the dry-run; required with --apply')
         if name == 'move-root':
             p.add_argument('--project', required=True, help='listed (old) root of the project')
             p.add_argument('--to', required=True, help='main checkout root after the move')
@@ -1661,7 +1753,7 @@ def main(argv=None):
             ctx = capture_context(root)
             with k.lock(root), (k.lock(ctx['registration_root']) if ctx else nullcontext()):
                 restored = restore(root)
-        out = {'list': cmd_list, 'install': install, 'remove': remove, 'group': group, 'move-root': move_root, 'migrate': migrate, 'archive': archive,
+        out = {'list': cmd_list, 'install': install, 'remove': remove, 'group': group, 'move-root': move_root, 'migrate': migrate, 'archive': archive, 'capture': capture,
                'dashboard': dashboard, 'handoff': handoff, 'status': status, 'queue': queue, 'dashboard-import': dashboard_import}[a.command](
             *((root, a.dashboard_config) if a.command == 'list' else (root, a)))
         if restored: out['restored_first'] = restored

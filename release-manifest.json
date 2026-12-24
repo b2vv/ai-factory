@@ -341,12 +341,12 @@
     {
       "path": "docs/managed-capture.md",
       "component": "core",
-      "sha256": "bc2c488cd4f193a4053db7a7e2db78d4346cdaa8d9c94f238a6f744b030dd4a7"
+      "sha256": "2a4d42979e8de3d3e9c7e76ad27e2fc68830a499ffbc524946d9c87efc01a19a"
     },
     {
       "path": "docs/managed-kit-connections.md",
       "component": "core",
-      "sha256": "b35fe21ddda15db2e8af599220e507e8d20baee3acfd79e784d75480728fac86"
+      "sha256": "d8b47c6b84a5e224a185306f488cdca57ff88d7147a00c6a798ed0ccdea815fe"
     },
     {
       "path": "docs/managed-native-handoff.md",
@@ -4821,7 +4821,7 @@
     {
       "path": "tests/install/test_instruction_update.py",
       "component": "core",
-      "sha256": "4fa9cbe6bf960d645bd32a50c37ec1b0108d632b7188cc6ebb6bb94d8901af58"
+      "sha256": "4a61ddfdcaa2d09f4b1383935b7faf2e6f2a1911dbc5f27d761cdd450efd71c4"
     },
     {
       "path": "tests/install/test_kit.py",
@@ -5146,11 +5146,11 @@
     {
       "path": "tools/instruction_update.py",
       "component": "core",
-      "sha256": "0f7b8a7e26b73c4a1c5c0300c48eaeee06b538bb7672841c08b90b13d01fe49f"
+      "sha256": "30c4147d1a62e108f47928b698a27520e8d6d2dc869207462e66d3b0f207183d"
     },
     {
       "path": "tools/kit.py",
-      "sha256": "f459b79cc20a52dfa91a82605d0820ad7e5e00abcb095302754b4e74b95f01a6",
+      "sha256": "df203ea31766c33e25c7cefd87dd4799718059b01dec150caa9e02aea9da0a04",
       "component": "core"
     },
     {
@@ -5170,7 +5170,7 @@
     },
     {
       "path": "tools/projects.py",
-      "sha256": "c0d3e20c0dbd21954300c740805c099903e04c52d40eee03d97e1bfb8a79f1f9",
+      "sha256": "be7941b72c690800fa21ac79d71b26b19475d5be0700a3b98a7601c011830694",
       "component": "core"
     },
     {
@@ -5311,6 +5311,11 @@
     {
       "path": "tests/projects/test_archive_endpoint.py",
       "sha256": "6b55fa2872fffa36848f8a904b49666cbd08d8888a4456c74aaf506e0545c1e6",
+      "component": "core"
+    },
+    {
+      "path": "tests/projects/test_first_capture.py",
+      "sha256": "2ca9d7093d4a462838f26dcee1525366b5f59cd30ce22e52f88a7a26c7d11074",
       "component": "core"
     },
     {
