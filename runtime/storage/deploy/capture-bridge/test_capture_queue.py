@@ -464,8 +464,18 @@ class Deadline(unittest.TestCase):
                 self.assertEqual((proc.returncode,proc.stdout.strip()),(0,'survived'),proc.stderr)
 
     def test_expiry_raises_and_restores(self):
+        from unittest.mock import patch
+        start=time.monotonic()
+        # A received expiry is not waited for again: a huge MAX_WAIT must not show.
+        with patch.object(deadline,'MAX_WAIT',5), self.assertRaises(DeadlineExpired):
+            with deadline(.02):time.sleep(4)
+        self.assertLess(time.monotonic()-start,2)
+        self.assert_restored()
+
+    def test_nested_expiry_restores_handler_and_timer(self):
         with self.assertRaises(DeadlineExpired):
-            with deadline(.02):time.sleep(2)
+            with deadline(.05):
+                with deadline(1):time.sleep(2)
         self.assert_restored()
 
     def test_alarm_during_exit_neither_raises_nor_leaks(self):

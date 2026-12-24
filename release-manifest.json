@@ -1365,7 +1365,7 @@
     },
     {
       "path": "runtime/storage/deploy/capture-bridge/test_capture_queue.py",
-      "sha256": "38638bc1d4d64946e990fd57c717939ff02453ee35e1fab90ce1b0dc997b9951",
+      "sha256": "b686d073600ad2ad337f67238f2a8c2762f9f825ff2bdcc7d64f3f106e24bf73",
       "component": "capture-bridge"
     },
     {
