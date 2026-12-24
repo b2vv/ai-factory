@@ -59,6 +59,8 @@ NAME = re.compile(r'[A-Za-z0-9_.-]{1,64}')
 ROUTE_KEYS = {'source_instance', 'credential_file', 'queue_dir', 'status_file'}
 ENTRY_KEYS = {'id', 'name', 'root', 'group', 'capabilities'}
 CHANNELS = (None, 'global', 'project-local')
+SUPERVISE = ('no worker is installed on this OS: supervise `capture_bridge.py --worker` yourself, with the AF_CAPTURE_* variables of the '
+             'project. Without it each turn sends one queued item, so a backlog does not shrink by itself')
 FAULT = None  # tests only: (checkpoint name, exception)
 
 
@@ -596,7 +598,7 @@ def install(root, args):
     elif cfg is None:
         out['not_done'] = ['archive access: no archive configuration (`kit.py project archive`)']
     if cfg is not None and rec is not None and cfg['worker']['kind'] == 'none' and 'capture' in rec['principals']:
-        out['supervise'] = 'no worker is installed on this OS: supervise `capture_bridge.py --worker` yourself'
+        out['supervise'] = SUPERVISE
     if unchanged or not args.apply:
         if not unchanged: out['status'] = 'PLANNED (dry-run; pass --apply to write)'
         return out
@@ -732,7 +734,7 @@ def capture(root, args):
                        'worker': 'none' if plist is None else 'bootstrap needed' if start else 'loaded'}}
     if enable: out['archive']['authority'] = 'uses the operator secret file named in the archive configuration'
     if cfg['worker']['kind'] == 'none':
-        out['supervise'] = 'no worker is installed on this OS: supervise `capture_bridge.py --worker` yourself'
+        out['supervise'] = SUPERVISE
     if done or not args.apply: return out
     if args.plan_id != plan_id: raise Blocked('stale or missing plan: run without --apply and pass its plan_id as --plan-id')
     paths = [Path(p) for p in new.values()] + [p for p in surface if str(p) not in new.values()] + [ctx['mapping'], root / k.STATE / LIST]

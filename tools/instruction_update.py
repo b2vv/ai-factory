@@ -361,7 +361,8 @@ def first_capture(k, root, bp, home):
 
     Admitted: the kit payload is a NOOP; no capture registration, and every earlier capture receipt is ROLLED_BACK;
     a project list without capture rows and without an interrupted write; the same home; `projects: []` and no
-    `retire`; the one host file that changes is ~/.claude/settings.json. The caller checks the instruction targets.
+    `retire`; the one host file that changes is ~/.claude/settings.json, and none of its hooks names a capture
+    dispatcher yet (of any kit or mapping). The caller checks the instruction targets.
     """
     binding = bp['_capture']['binding']; cp = bp['_capture']['connector']; spec = binding['spec']
     settings = Path(home)/'.claude/settings.json'
@@ -375,6 +376,10 @@ def first_capture(k, root, bp, home):
     projects = sibling('projects')
     listed = projects.load(root)
     if listed is None or projects.mapping_rows(listed) or (root/k.STATE/projects.MARKER).exists(): return None
+    hooks = json.loads(k.regular(settings) or b'{}').get('hooks', {})  # its shape was checked by the connector's plan
+    if any(Path(capture.DISPATCHER).name in str(hook.get('command'))
+           for groups in hooks.values() for group in groups for hook in group['hooks']):
+        raise ValueError('settings.json already has a capture dispatcher hook')
     mapping = k.absolute(spec['mapping_path'])
     projects.check_mapping(root, {'mapping': mapping}, listed)
     return {str(path): k.signature(path) for path in (settings, mapping)}
@@ -744,8 +749,10 @@ def unstarted_delegation(k, root, tx, candidates):
     if (b['capture'] and first is None) or not (tx['status'] == 'DELEGATING' or resumed) or tx.get('base_result') is not None:
         return False
     if first is not None:
-        return (not candidates and fingerprint(k, root, capture_context(tx['plan']['base'], True)) == b['dependencies']
-                and all(k.signature(Path(path)) == signature for path, signature in first.items()))
+        if candidates or fingerprint(k, root, capture_context(tx['plan']['base'], True)) != b['dependencies']: return False
+        for path, signature in first.items():
+            if k.signature(Path(path)) != signature: raise ValueError('rollback target drift: ' + Path(path).name)
+        return True
     if fingerprint(k, root, None) != b['dependencies']:
         return False
     for e in tx['plan']['base']['changes']:
@@ -924,7 +931,9 @@ def rollback_plan(k, root, ident):
     else:
         baseid = recover_base(k, root, tx, unstarted=unstarted)
         if tx.get('post_dependencies') and tx['status'] not in ('ROLLING_BACK', 'RESTORED') and actual != tx['post_dependencies']:
-            raise ValueError('newer dependency update blocks rollback')
+            settings = str(Path(context['home'])/'.claude/settings.json') if context else None
+            edited = settings in actual and actual[settings] != tx['post_dependencies'].get(settings)
+            raise ValueError('newer dependency update blocks rollback' + (': settings.json' if edited else ''))
         if baseid:
             with delegate(k, root, ident):
                 bp = capture.rollback_plan(k, root, baseid) if b['capture'] else k.rollback_plan(root, baseid)

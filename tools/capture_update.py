@@ -268,7 +268,7 @@ def check_host_preimage(k, spec, host):
     before = {e['path']: e['before'] for e in host['changes']}
     for name, sig in host['files'].items():
         if k.signature(Path(name)) != before.get(name, sig):
-            raise ValueError('capture rollback target changed')
+            raise ValueError('capture rollback target changed: ' + Path(name).name)
 
 
 

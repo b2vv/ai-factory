@@ -1301,6 +1301,64 @@ class FirstCaptureTests(unittest.TestCase):
         hooked = self.settings.read_bytes(); self.rollback(self.ck.read_json(self.state/u.CURRENT)['id'])
         self.settings.write_bytes(hooked); self.refused('unowned global hook collision')
 
+    def test_dispatcher_hook_with_another_mapping_or_event_is_refused(self):
+        command = f'/usr/bin/python3 -I {self.cf.base}/other-kit/{u.capture.DISPATCHER} --mapping {self.cf.base}/other.json'
+        for event in ('Stop', 'SubagentStop'):
+            with self.subTest(event=event):
+                hook = {'type':'command', 'command':command, 'timeout':15}
+                self.settings.write_text(json.dumps({'hooks':{event:[{'matcher':'x', 'hooks':[{'type':'command','command':'true'}, hook]}]}}))
+                self.refused('already has a capture dispatcher hook')
+        with self.assertRaises(ValueError) as caught: self.plan()
+        self.assertIn('CAPTURE_HOOK_EXISTS', self.ck.blocked_reason(caught.exception))
+        self.settings.write_text(json.dumps({'hooks':{'Stop':[{'hooks':[{'type':'command','command':'true'}]}]}}))
+        self.assertEqual('PLANNED', self.plan()['status'])
+
+    def settings_edited(self, ident):
+        before = self.cf.snapshot()
+        with self.assertRaises(ValueError) as caught: u.rollback_plan(self.ck, self.root, ident)
+        reason = self.ck.blocked_reason(caught.exception)
+        self.assertTrue(reason.startswith('SETTINGS_EDITED: ~/.claude/settings.json'), (str(caught.exception), reason))
+        self.assertEqual(before, self.cf.snapshot())
+
+    def test_settings_edited_after_the_hook_was_written_is_named_and_the_documented_way_out_works(self):
+        before = self.host(); save = u.save
+        for status in ('CHILD', 'BASE_APPLIED', 'INSTRUCTIONS_APPLYING', 'APPLIED'):
+            with self.subTest(status=status):
+                def cut(*args):
+                    save(*args)
+                    if args[-1]['status'] == status != 'APPLIED': raise KeyboardInterrupt()
+                child = u.capture.apply
+                def lost(*args, **kwargs):  # the hook is written, the child's result is not saved
+                    result = child(*args, **kwargs)
+                    if status == 'CHILD': raise KeyboardInterrupt()
+                    return result
+                with patch.object(u, 'save', side_effect=cut), patch.object(u.capture, 'apply', side_effect=lost):
+                    if status == 'APPLIED': self.apply()
+                    else:
+                        with self.assertRaises(KeyboardInterrupt): self.apply()
+                ident = self.unfinished() or self.ck.read_json(self.state/u.CURRENT)['id']
+                doc = json.loads(self.settings.read_text()); doc['model'] = 'edited'
+                self.settings.write_text(json.dumps(doc)); self.settings_edited(ident)
+                receipt = self.ck.read_tx(max((self.registration/'receipts').glob('*.json'), key=lambda p: p.stat().st_mtime_ns))
+                [change] = receipt['plan']['changes']
+                self.settings.write_bytes(base64.b64decode(change['bytes']))
+                self.assertEqual('ROLLED_BACK', self.rollback(ident)['status'])
+                self.assertEqual(before, self.host())
+                self.assertEqual(before[str(self.settings)], base64.b64decode(receipt['backups'][str(self.settings)]))
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    def test_rebuild_before_the_first_captured_project_names_the_order(self):
+        done = self.apply(); self.cf.rebuild_spec(); before = self.cf.snapshot()
+        rebuild = lambda: u.plan(self.ck, self.cf.pkg, self.root, [], rebuild_path=self.cf.sp)
+        with self.assertRaises(ValueError) as caught: rebuild()
+        reason = self.ck.blocked_reason(caught.exception)
+        for part in ('CAPTURE_REBUILD_NEEDS_A_PROJECT', 'project capture --enable', 'roll the first registration back'): self.assertIn(part, reason)
+        self.assertEqual(before, self.cf.snapshot())
+        self.assertEqual('PLANNED', u.rollback_plan(self.ck, self.root, done['transaction'])['status'])
+        self.write_list(captured=True)
+        self.ck.atomic(Path(self.cf.spec['mapping_path']), self.ck.encode({'schema':1, 'projects':[self.row]}))
+        self.assertEqual('PLANNED', rebuild()['status'])
+
     def test_earlier_registration_or_receipt_not_rolled_back_is_refused(self):
         done = self.apply(); self.assertEqual('APPLIED', done['status'])
         other = dict(self.cf.spec, mapping_path=str(self.cf.private/'second/map.json'), registration_root=str(self.cf.private/'second'))
@@ -1370,9 +1428,9 @@ class FirstCaptureTests(unittest.TestCase):
         with patch.object(u.capture, 'apply', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt): self.apply()
         ident = self.unfinished(); raw = self.settings.read_bytes(); mapping = Path(self.cf.spec['mapping_path'])
         self.settings.write_bytes(raw+b'\n')
-        with self.assertRaisesRegex(ValueError, 'uncertain delegated transaction'): u.rollback_plan(self.ck, self.root, ident)
+        self.settings_edited(ident)
         self.settings.write_bytes(raw); mapping.parent.mkdir(mode=0o700, exist_ok=True); mapping.write_text('{}')
-        with self.assertRaisesRegex(ValueError, 'uncertain delegated transaction'): u.rollback_plan(self.ck, self.root, ident)
+        with self.assertRaisesRegex(ValueError, 'rollback target drift: map.json'): u.rollback_plan(self.ck, self.root, ident)
         mapping.unlink()
         self.assertEqual('ROLLED_BACK', self.rollback(ident)['status'])
         self.assertEqual('APPLIED', self.apply()['status'])

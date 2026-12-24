@@ -896,6 +896,10 @@ def blocked_reason(exc):
     if msg.startswith('interpreter differs'):
         return 'interpreter differs from host.json; use kit.py python set'
     # A hand-edited instruction target: re-emit only a strictly matched suffix (position, fixed recipe name, hash prefixes).
+    if re.fullmatch('(rollback target drift|capture rollback target changed|newer dependency update blocks rollback): settings[.]json', msg):
+        return ('SETTINGS_EDITED: ~/.claude/settings.json is not as this transaction left it, so it cannot be rolled back. Keep your '
+                'edit aside, put the file back to the bytes the transaction left, roll back, then make the edit again '
+                '(docs/managed-capture.md).')
     edited = 'instruction user edit blocks rollback'
     if msg.startswith(edited):
         reason = ('INSTRUCTION_TARGET_EDITED: a managed instruction target differs from both recorded states; '
@@ -935,6 +939,12 @@ def blocked_reason(exc):
          'CAPTURE_CHANGE_REFUSED: with registered instructions only a first capture registration (--capture-spec) or an interpreter '
          'rebuild is admitted. A first registration needs an unchanged kit payload and instruction targets, a project list without '
          'captured projects, the same home, no earlier registration, and a specification with "projects": [] and no "retire".'),
+        (('settings.json already has a capture dispatcher hook',),
+         'CAPTURE_HOOK_EXISTS: a hook in ~/.claude/settings.json already runs a capture dispatcher; a second one would capture every '
+         'turn twice. Remove that hook, or keep it and do not register.'),
+        (('capture rebuild needs a captured project',),
+         'CAPTURE_REBUILD_NEEDS_A_PROJECT: no project is captured yet. Turn capture on for one project first (`kit.py project capture '
+         '--enable`) and then rebuild, or roll the first registration back and register again.'),
         (('captured projects block rollback of the first capture registration',),
          'CAPTURED_PROJECTS_BLOCK_ROLLBACK: listed projects still use this capture registration; `kit.py project remove` them first.'),
         (('unfinished instruction update',),

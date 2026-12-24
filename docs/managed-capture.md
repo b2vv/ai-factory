@@ -37,14 +37,24 @@ first registration when all of these hold:
 - there is no capture registration, and every earlier capture receipt is rolled back;
 - the project list exists, has no captured project and no interrupted write;
 - the specification names the same home, has `"projects": []` and no `retire`;
-- the only host file that changes is `~/.claude/settings.json`, by the one owned `Stop` hook.
+- the only host file that changes is `~/.claude/settings.json`, by the one owned `Stop` hook, and no
+  hook in it runs a capture dispatcher yet, also not one with another mapping (`CAPTURE_HOOK_EXISTS`).
 
-The mapping file appears with the first captured project; until then the hook ignores every turn. A
-stop at any point is undone with `kit.py rollback` of the outer instruction transaction, and the
-registration can then be run again. While it is unfinished, further updates are refused. If the
-transaction stopped before its capture part began, rollback also needs `settings.json` and the
-mapping unchanged. Rolling back a finished first registration is refused while a listed project is
-captured (`CAPTURED_PROJECTS_BLOCK_ROLLBACK`).
+The mapping file appears with the first captured project; until then the hook ignores every turn, and
+`--capture-rebuild` is refused (`CAPTURE_REBUILD_NEEDS_A_PROJECT`): enable one project first, or roll
+the registration back. While a registration is unfinished, further updates are refused.
+
+A registration that stopped at any point is undone with `kit.py rollback` of the outer instruction
+transaction, and can then be run again, as long as nobody edited `settings.json` in between. Rollback
+compares the whole file, also for a finished registration: after any other edit it is refused with
+`SETTINGS_EDITED`. Keep that edit aside, put the file back to the bytes the transaction left, roll
+back, then make the edit again. The private receipts hold those bytes: of the capture registration
+(`<registration_root>/.ai-factory-state/receipts`), `plan.changes` has the file with the hook and
+`backups` the file before it, both base64. A mapping file changed by hand blocks the rollback too.
+
+Rolling back a finished first registration is refused while a listed project is captured
+(`CAPTURED_PROJECTS_BLOCK_ROLLBACK`): remove those projects first. Removing one revokes its grants, so
+the archive must answer; while it is down there is no way to roll the registration back.
 
 ## Archive endpoint
 
@@ -115,7 +125,12 @@ command below prints a plan; add `--apply` to write:
   After a failure or an interruption run the same command again: it finishes the same project, and a
   grant whose secret was lost is replaced. `install` never turns capture on for a listed project with
   kit-managed access. There is no disable form: remove the project and install it again with
-  `--no-capture`.
+  `--no-capture`. That install needs again everything the entry held: `--id` with the old id (without
+  it the project gets a new, empty archive project), `--name` if it is not the folder name, the
+  `--obsidian-*`, `--dashboard-*`, `--work-dir` and `--rules-path` options, and then `project group`.
+- Without a worker (`--worker none`, the default outside macOS) each captured turn sends one queued
+  item, possibly an older one. A backlog left by an outage therefore does not shrink by itself: run
+  `capture_bridge.py --worker` under your own supervisor, with the project's `AF_CAPTURE_*` variables.
 - `kit.py project remove --root <kit> --project <root>` removes the managed block, the entry
   and the mapping row. For kit-managed archive access it first revokes each recorded grant
   (stopping before any change if one fails), stops the worker and deletes the plist, route

@@ -410,6 +410,8 @@ def rebuild_plan(spec, paths, prior):
     if list_owned(paths):
         projects = local_module('_capture_projects', HERE / 'projects.py')
         projects.check_mapping(paths['managed_root'], {'mapping': mapping}, projects.load(paths['managed_root']))
+        # After a first registration the mapping appears with the first captured project.
+        if not os.path.lexists(mapping): raise ValueError('capture rebuild needs a captured project')
     elif prior['files'].get(str(mapping)) != installer.signature(mapping):
         raise ValueError('registered mapping drift')
     dispatcher.private_file(str(mapping))
@@ -576,7 +578,7 @@ def rollback_plan(spec, txid, *, recovering=False):
     for e in tx['plan']['changes']:
         permitted = (e['before'],) if terminal and archive else (e['before'], e['after'])
         now = installer.signature(canonical(e['path']))
-        if now not in permitted: raise ValueError('rollback target drift')
+        if now not in permitted: raise ValueError('rollback target drift: ' + Path(e['path']).name)
         if archive and archive_current is None and now == e['after']:
             raise ValueError('missing registration archive after settings publication')
         if archive and observation['staged'] and now != e['before']:

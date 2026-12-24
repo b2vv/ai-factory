@@ -341,7 +341,7 @@
     {
       "path": "docs/managed-capture.md",
       "component": "core",
-      "sha256": "2a4d42979e8de3d3e9c7e76ad27e2fc68830a499ffbc524946d9c87efc01a19a"
+      "sha256": "63a9dbd9f5f96ed7a03f113bb3d3c5c736ce9f9cfc181dfe2ebbb0c8297c0dd5"
     },
     {
       "path": "docs/managed-kit-connections.md",
@@ -4821,7 +4821,7 @@
     {
       "path": "tests/install/test_instruction_update.py",
       "component": "core",
-      "sha256": "4a61ddfdcaa2d09f4b1383935b7faf2e6f2a1911dbc5f27d761cdd450efd71c4"
+      "sha256": "bb92e08b768ae842d02235709a40c2b44842d09f439fa8e186c55db43f5482d6"
     },
     {
       "path": "tests/install/test_kit.py",
@@ -4855,7 +4855,7 @@
     },
     {
       "path": "tests/modules.json",
-      "sha256": "01d103e108442cf3aae435184dc7b091b053bf2603323104402596e6ea78ae7a",
+      "sha256": "d9114e43f2acd194db6cdc9856a6f2493e25a9a6ae27dba1e6a7e2015ae6f4d3",
       "component": "core"
     },
     {
@@ -5106,12 +5106,12 @@
     {
       "path": "tools/capture_update.py",
       "component": "core",
-      "sha256": "68bd37c530b4d366b3d74ff741ebc8c4c1670a3a074e6b7bab1e1f0c7f9daad3"
+      "sha256": "92ac939d32e5bb9515ab4a7cb5853bc0da091d0598d51b597bb4804de677aeac"
     },
     {
       "path": "tools/connect-capture.py",
       "component": "core",
-      "sha256": "913db752b7cf55597121cee007a5c3b3a1ac75a6561f547900566adc56bc551b"
+      "sha256": "409d3a8f0f49341e5e8fd11d8bdf8745fbac1a003b67ea801479319025001b3e"
     },
     {
       "path": "tools/connect-handoff.py",
@@ -5146,11 +5146,11 @@
     {
       "path": "tools/instruction_update.py",
       "component": "core",
-      "sha256": "30c4147d1a62e108f47928b698a27520e8d6d2dc869207462e66d3b0f207183d"
+      "sha256": "c2abac1fa3976d8c70d345b5e4a8f14b810e1210cfb2845185c6bdef469a6b89"
     },
     {
       "path": "tools/kit.py",
-      "sha256": "df203ea31766c33e25c7cefd87dd4799718059b01dec150caa9e02aea9da0a04",
+      "sha256": "dd442e8679020e08a446b3eefc32210c626753f31ec7d3497ab0c651b0418708",
       "component": "core"
     },
     {
@@ -5170,7 +5170,7 @@
     },
     {
       "path": "tools/projects.py",
-      "sha256": "be7941b72c690800fa21ac79d71b26b19475d5be0700a3b98a7601c011830694",
+      "sha256": "a1951cad42f24239bb86903e428a4ec1653c3e3148c3164e38a58b597db66794",
       "component": "core"
     },
     {
@@ -5315,7 +5315,7 @@
     },
     {
       "path": "tests/projects/test_first_capture.py",
-      "sha256": "2ca9d7093d4a462838f26dcee1525366b5f59cd30ce22e52f88a7a26c7d11074",
+      "sha256": "c18b8575ff67bba0e705fc388c0c4ee0624147289a3c20534c5bcacc5be78a57",
       "component": "core"
     },
     {

@@ -3,6 +3,7 @@
 The archive is the real local factory server of test_project_archive.py (no databases, random loopback port, synthetic
 operator token) and launchctl its recording fake. The end-to-end cases run the command line in a temporary home.
 """
+from contextlib import contextmanager
 import importlib.util
 import json
 import os
@@ -131,6 +132,39 @@ class Enable(unittest.TestCase):
         self.assertEqual(200, self.fx.operator('/v1/grants/revoke', {'principal_id': f'p-{self.ident}-search'}))
         refused('not accepted')
         self.fx.stop_server(); refused('not reachable')
+
+    def test_project_local_hook_is_refused(self):
+        doc = json.loads(self.fx.list_path.read_text())
+        entry = next(e for e in doc['projects'] if e['name'] == 'beta')
+        entry['capabilities']['capture'] = {'enabled': True, 'channel': 'project-local'}
+        k.atomic(self.fx.list_path, k.encode(doc)); before = self.files()
+        self.assertIn('project-local hook', self.fx.blocked(*self.argv())['reason'])
+        self.assertEqual(before, self.files())
+
+    def under_the_lock(self, change):
+        """Run the planned command while `change` happens between its plan and its locked check."""
+        plan_id, real, seen = self.plan_id(), P.operation, []
+        @contextmanager
+        def operation(*args):
+            with real(*args) as restored:
+                change(); seen.append(self.files()); yield restored
+        with patch.object(P, 'operation', operation):
+            out = self.fx.blocked(*self.argv('--apply', '--plan-id', plan_id))
+        self.assertEqual(seen, [self.files()])
+        # No grant was issued: the server knows no such principal to revoke.
+        self.assertNotEqual(200, self.fx.operator('/v1/grants/revoke', {'principal_id': f'p-{self.ident}-capture'}))
+        return out['reason']
+
+    def test_list_changed_after_the_plan_is_refused_under_the_lock(self):
+        def regroup():
+            doc = json.loads(self.fx.list_path.read_text()); doc['projects'][-1]['group'] = 'other'
+            k.atomic(self.fx.list_path, k.encode(doc))
+        self.assertIn('project list changed while planning', self.under_the_lock(regroup))
+
+    def test_credential_file_created_after_the_plan_is_refused_under_the_lock(self):
+        def appear(): self.credential.write_text('mine'); self.credential.chmod(0o600)
+        self.assertIn('appeared while planning', self.under_the_lock(appear))
+        self.assertEqual('mine', self.credential.read_text())
 
     def test_failure_in_the_write_revokes_restores_and_the_same_command_finishes(self):
         before, entry, plan_id, made = self.files(), self.entry(), self.plan_id(), []
@@ -297,6 +331,7 @@ class SetupOrder(unittest.TestCase):
         self.phase1()
         self.assertEqual('APPLIED', self.update()['status'])
         done = self.register(); self.assertEqual('APPLIED', done['status'])
+        self.assertIn('a backlog does not shrink by itself', self.project('capture', '--project', one, '--enable')['supervise'])
         self.assertEqual(['OK', 'OK'], [r['status'] for r in done['projects']])
         self.assertEqual(before, self.listed())
         self.assertEqual('APPLIED', self.enable(two)['status'])
