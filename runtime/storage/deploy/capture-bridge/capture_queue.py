@@ -74,23 +74,77 @@ class DeadlineExpired(BaseException):
     """Must not be swallowed by parser/transport generic Exception handlers."""
 
 
-@contextlib.contextmanager
-def deadline(seconds):
-    """POSIX main-thread wall bound; preserves an enclosing earlier deadline."""
-    previous = signal.getsignal(signal.SIGALRM)
-    old_delay, old_interval = signal.getitimer(signal.ITIMER_REAL)
-    start = time.monotonic()
-    def expired(*_):
+class deadline:
+    """POSIX main-thread wall bound; preserves an enclosing earlier deadline.
+
+    Cancelling a timer does not recall an expiry the kernel has already taken: on
+    macOS the alarm can arrive after setitimer(0) returned. Restoring SIG_DFL in that
+    window kills the process, so an expiry that is due is received before the previous
+    handler comes back. A class, not a generator: an alarm raised inside contextlib's
+    own frames would skip the cleanup.
+    """
+    TICK = .001      # retry delay, and "about to expire" margin on exit
+    MAX_WAIT = .25   # bound on waiting for an alarm that is already due
+
+    def __init__(self, seconds):
+        self.seconds = seconds
+        self.running = False   # an alarm may raise
+        self.received = False  # the armed one-shot expiry has arrived
+
+    def expired(self, _signum, frame):
+        if not self.running:
+            self.received = True
+            return
+        left = self.end - time.monotonic()
+        if left > 0 or (frame and frame.f_code in (deadline.__enter__.__code__, deadline.__exit__.__code__)):
+            # A stray alarm of a nested timer, or a half-done enter/exit: ask again.
+            signal.setitimer(signal.ITIMER_REAL, max(self.TICK, left))
+            return
+        self.running, self.received = False, True
         raise DeadlineExpired('deadline')
-    signal.signal(signal.SIGALRM, expired)
-    signal.setitimer(signal.ITIMER_REAL, min(seconds, old_delay) if old_delay else seconds)
-    try:
-        yield
-    finally:
+
+    def outer_left(self):
+        """Seconds left on the enclosing timer; None without one.
+
+        An overdue one gets a tick, so that a nested expiry finishes unwinding first:
+        Python 3.9 can run a handler just before `with` calls __exit__ and skip it.
+        """
+        outer = getattr(self.previous, '__self__', None)
+        if isinstance(outer, deadline) and outer.running:
+            # Its timer may read 0 with the alarm still on the way.
+            return max(self.TICK, outer.end - time.monotonic())
+        if self.old_delay:
+            return max(self.TICK, self.old_delay - (time.monotonic() - self.start))
+        return None
+
+    def __enter__(self):
+        self.previous = signal.getsignal(signal.SIGALRM)
+        self.start = time.monotonic()
+        self.old_delay, self.old_interval = signal.getitimer(signal.ITIMER_REAL)
+        left = self.outer_left()
+        limit = self.seconds if left is None else min(self.seconds, left)
+        self.end = time.monotonic() + limit
+        signal.signal(signal.SIGALRM, self.expired)
+        self.running, self.received = True, False
+        signal.setitimer(signal.ITIMER_REAL, limit)
+
+    def __exit__(self, *_):
+        self.running = False
+        self.settle()
+        signal.signal(signal.SIGALRM, self.previous)
+        left = self.outer_left()
+        if left is not None:
+            signal.setitimer(signal.ITIMER_REAL, left, self.old_interval)
+
+    def settle(self):
+        """Return only when this timer can no longer deliver an alarm."""
+        if (not self.received and signal.getitimer(signal.ITIMER_REAL)[0] > self.TICK
+                and signal.setitimer(signal.ITIMER_REAL, 0)[0] > 0):
+            return  # cancelled before it expired
+        give_up = time.monotonic() + self.MAX_WAIT
+        while not self.received and time.monotonic() < give_up:
+            time.sleep(.0001)
         signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGALRM, previous)
-        if old_delay:
-            signal.setitimer(signal.ITIMER_REAL, max(.000001, old_delay-(time.monotonic()-start)), old_interval)
 
 
 def private_path(path, directory=False):

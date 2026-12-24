@@ -417,6 +417,94 @@ class Spool(unittest.TestCase):
         self.assertEqual(self.q.status()['pending'],0)
 
 
+LATE_ALARM = """
+import os, signal, sys, threading, time
+from unittest.mock import patch
+sys.path.insert(0, sys.argv[1])
+import capture_queue as module
+real = signal.setitimer
+late = []
+def setitimer(which, seconds, interval=0.0):
+    # The kernel took the expiry just before the cancel: 0 left, alarm 20 ms later.
+    left = real(which, seconds, interval)
+    if seconds == 0 and sys.argv[2] == 'cancel' and not late:
+        late.append(threading.Timer(.02, os.kill, (os.getpid(), signal.SIGALRM)))
+        late[0].start()
+        return 0.0, 0.0
+    # The timer reads 0 as soon as it is due, but the alarm comes 20 ms later.
+    if seconds and sys.argv[2] == 'due' and not late:
+        real(which, 0)
+        late.append(threading.Timer(.02, os.kill, (os.getpid(), signal.SIGALRM)))
+        late[0].start()
+    return left
+with patch.object(signal, 'setitimer', setitimer):
+    with module.deadline(5):
+        pass
+    late[0].join()
+    time.sleep(.05)
+assert signal.getsignal(signal.SIGALRM) == signal.SIG_DFL
+print('survived')
+"""
+
+
+class Deadline(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(signal.signal,signal.SIGALRM,signal.getsignal(signal.SIGALRM))
+        self.addCleanup(signal.setitimer,signal.ITIMER_REAL,0)
+
+    def assert_restored(self,handler=signal.SIG_DFL):
+        self.assertEqual(signal.getsignal(signal.SIGALRM),handler)
+        self.assertEqual(signal.getitimer(signal.ITIMER_REAL)[0],0)
+
+    def test_alarm_in_flight_at_exit_does_not_kill_the_process(self):
+        for case in ('cancel','due'):
+            with self.subTest(case):
+                proc=subprocess.run([sys.executable,'-B','-c',LATE_ALARM,str(Path(__file__).resolve().parent),case],
+                                    capture_output=True,text=True,timeout=20)
+                self.assertEqual((proc.returncode,proc.stdout.strip()),(0,'survived'),proc.stderr)
+
+    def test_expiry_raises_and_restores(self):
+        with self.assertRaises(DeadlineExpired):
+            with deadline(.02):time.sleep(2)
+        self.assert_restored()
+
+    def test_alarm_during_exit_neither_raises_nor_leaks(self):
+        original=deadline.settle
+        def interrupted(timer):
+            os.kill(os.getpid(),signal.SIGALRM);time.sleep(.001)
+            original(timer)
+        from unittest.mock import patch
+        with patch.object(deadline,'settle',interrupted):
+            with deadline(5):pass
+        self.assert_restored()
+
+    def test_enclosing_deadline_survives_a_caught_nested_expiry(self):
+        reached=[];start=time.monotonic()
+        with self.assertRaises(DeadlineExpired):
+            with deadline(.2):
+                try:
+                    with deadline(.02):time.sleep(2)
+                except DeadlineExpired:reached.append(time.monotonic()-start)
+                time.sleep(2)
+        self.assertEqual(len(reached),1);self.assertGreaterEqual(time.monotonic()-start,.19)
+        self.assertLess(time.monotonic()-start,1.5)
+        self.assert_restored()
+
+    def test_stray_early_alarm_does_not_expire_the_deadline(self):
+        with deadline(5):
+            os.kill(os.getpid(),signal.SIGALRM);time.sleep(.01)
+            self.assertGreater(signal.getitimer(signal.ITIMER_REAL)[0],4)
+        self.assert_restored()
+
+    def test_foreign_handler_and_timer_are_restored(self):
+        def foreign(*_):pass
+        signal.signal(signal.SIGALRM,foreign);signal.setitimer(signal.ITIMER_REAL,5,7)
+        with deadline(1):self.assertLessEqual(signal.getitimer(signal.ITIMER_REAL)[0],1)
+        left,interval=signal.setitimer(signal.ITIMER_REAL,0)
+        self.assertGreater(left,3);self.assertLessEqual(left,5);self.assertEqual(interval,7)
+        self.assert_restored(foreign)
+
+
 class Loopback(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
