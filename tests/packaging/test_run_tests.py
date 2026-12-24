@@ -7,8 +7,9 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -178,6 +179,14 @@ class Selection(Tree):
         self.put(rt.CHECKSUMS, 'new')
         self.assertEqual([], self.picked())
 
+    def test_an_added_or_a_removed_manifest_row_selects_its_module(self):
+        rows = self.manifest['files']
+        for files, module in ((rows + [{'path': 'two/listed-only.txt'}], 'two'),
+                              ([r for r in rows if r['path'] != 'one/a.txt'], 'one')):
+            with self.subTest(module=module):
+                self.put(rt.MANIFEST, json.dumps({**self.manifest, 'files': files}))
+                self.assertEqual([module], self.picked())
+
     def test_path_without_a_module_is_an_error(self):
         self.put('elsewhere/x.txt', 'x')
         code, out = self.run_main('--changed', 'HEAD')
@@ -231,6 +240,7 @@ class Run(Tree):
         for text, reason in ((GOOD.replace('test_two(self): pass', 'test_two(self): self.fail()'), 'failed: test_one.T.test_two'),
                              (GOOD + '    def test_x(self): import os; os._exit(0)\n', 'ended without a report (exit 0)'),
                              ('import no_such_module\n', 'failed: unittest.loader._FailedTest.test_one'),
+                             (GOOD + '    @unittest.expectedFailure\n    def test_x(self): pass\n', 'failed: test_one.T.test_x'),
                              ('x = 1\n', 'no tests found'),
                              (GOOD + '    @classmethod\n    def setUpClass(cls): 1 / 0\n', 'collected but not run: test_one.T.test_one')):
             with self.subTest(reason=reason):
@@ -238,6 +248,146 @@ class Run(Tree):
                 code, out = self.run_main('--module', 'one')
                 self.assertEqual(1, code, out)
                 self.assertIn(reason, out)
+
+    def test_suite_killed_when_the_interpreter_ends_fails(self):
+        for end, code in (('os._exit(7)', 7), ('os.kill(os.getpid(), signal.SIGKILL)', -9)):
+            with self.subTest(end=end):
+                self.put('t/test_one.py', f'import atexit, os, signal\natexit.register(lambda: {end})\n' + GOOD)
+                result, out = self.run_main('--module', 'one')
+                self.assertEqual(1, result, out)
+                self.assertIn(f'FAIL: t/test_one.py: ended with exit code {code}', out)
+
+    def test_failed_test_is_the_only_reason(self):
+        self.put('t/test_one.py', GOOD.replace('test_two(self): pass', 'test_two(self): self.fail()'))
+        self.assertIn('FAIL: t/test_one.py: failed: test_one.T.test_two\n', self.run_main('--module', 'one')[1])
+
+    def test_failing_script_fails(self):
+        self.map['modules']['one']['suites'] = ['script:one/check.py']
+        for text, expected in (('', 0), ('raise SystemExit(1)\n', 1)):
+            self.put('one/check.py', text); self.save()
+            code, out = self.run_main('--module', 'one')
+            self.assertEqual(expected, code, out)
+            self.assertIn('  one/check.py', out)
+
+    def test_suite_that_runs_alone_is_run(self):
+        self.map['alone'] = ['t/test_one.py']
+        self.put('t/test_one.py', GOOD.replace('test_two(self): pass', 'test_two(self): self.fail()')); self.save()
+        code, out = self.run_main('--module', 'one')
+        self.assertEqual(1, code, out)
+        self.assertRegex(out, r'FAIL .* 2 tests  t/test_one\.py')
+
+    def tool(self, name, body):
+        """A stand-in for a tool, in a folder that is not on PATH."""
+        path = self.root.parent / 'tools' / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text('#!/bin/sh\n' + body)
+        path.chmod(0o755)
+        return path
+
+    def go(self, events='', code=0):
+        """A stand-in Go toolchain whose test run prints these events and ends with this code."""
+        self.put('one/go.mod', 'module x\n\ngo 1.20\n')
+        self.map['modules']['one']['suites'] = ['go:one']; self.save()
+        listed = json.dumps({'Action': 'output', 'Package': 'x', 'Output': 'TestA\n'})
+        lines = '\n'.join(json.dumps({'Package': 'x', **e}) for e in events)
+        return str(self.tool('go', f"""case "$*" in
+"env GOVERSION") echo go1.30 ;;
+"test "*"-list ."*) cat <<'END'
+{listed}
+END
+;;
+"test "*) cat <<'END'
+{lines}
+END
+exit {code} ;;
+esac
+"""))
+
+    def test_failing_go_suite_fails(self):
+        started = {'Action': 'run', 'Test': 'TestA'}
+        passed, failed = ({'Action': a, 'Test': 'TestA'} for a in ('pass', 'fail'))
+        for events, code, reason in (([started, passed], 0, None),
+                                     ([started, failed], 1, 'failed: x.TestA'),
+                                     ([started, passed, {'Action': 'fail'}], 1, 'failed: package x'),
+                                     ([started, passed], 1, 'ended with an error')):
+            with self.subTest(reason=reason), patch.dict(os.environ, {'AI_FACTORY_GO': self.go(events, code)}):
+                result, out = self.run_main('--module', 'one')
+                self.assertEqual(1 if reason else 0, result, out)
+                self.assertIn(f'FAIL: go:one: {reason}' if reason else '1 tests  go:one', out)
+
+    def test_failing_node_suite_fails(self):
+        self.put('one/ui/a.test.js', ''); self.put('one/node_modules/react/x', '')
+        self.map['modules']['one']['suites'] = ['node:one']; self.save()
+        for code in (0, 1):
+            path = f'{self.tool("node", f"exit {code}").parent}{os.pathsep}{os.environ["PATH"]}'
+            with self.subTest(code=code), patch.dict(os.environ, {'PATH': path}):
+                result, out = self.run_main('--module', 'one')
+                self.assertEqual(code, result, out)
+                self.assertIn('1 tests  node:one', out)
+
+    def test_suite_that_needs_go_finds_the_named_toolchain(self):
+        self.put('t/test_one.py', 'import shutil, unittest\nclass T(unittest.TestCase):\n'
+                 '    @unittest.skipUnless(shutil.which("go"), "Go toolchain unavailable")\n    def test_go(self): pass\n')
+        self.map['needs'] = {'go': ['t/test_one.py']}; self.save()
+        go = str(self.tool('go', 'exit 0'))
+        for value, expected in ((go, 0), ('', 3), (go + '-absent', 3)):
+            with self.subTest(value=value), patch.dict(os.environ, {'AI_FACTORY_GO': value, 'PATH': '/usr/bin:/bin'}):
+                code, out = self.run_main('--module', 'one')
+                self.assertEqual(expected, code, out)
+                self.assertEqual(not expected, 'Skipped' not in out, out)
+
+    def test_suite_that_skips_itself_for_its_declared_tool_is_blocked(self):
+        self.map['needs'] = {'sh': ['t/test_one.py']}
+        for reason, expected in (('Sh/server source absent', 3), ('needs a shell on Linux', 0)):
+            self.put('t/test_one.py', GOOD.replace('test_two(self): pass', f'test_two(self): self.skipTest({reason!r})')); self.save()
+            code, out = self.run_main('--module', 'one')
+            self.assertEqual(expected, code, out)
+            self.assertEqual(bool(expected), f'BLOCKED: t/test_one.py: skipped itself: {reason}' in out, out)
+
+    def test_module_cache_of_the_account_is_used_when_home_is_fresh(self):
+        account = self.root.parent / 'account'
+        own = self.root.parent / 'own'
+        own.mkdir()
+        fresh = self.root.parent / 'fresh/go/pkg/mod'
+        with patch.object(rt.pwd, 'getpwuid', return_value=Mock(pw_dir=str(account))):
+            for cache, exists, expected in ((fresh, False, fresh), (fresh, True, account / 'go/pkg/mod'), (own, True, own)):
+                if exists:
+                    (account / 'go/pkg/mod').mkdir(parents=True, exist_ok=True)
+                go = str(self.tool('go', f'[ "$2" = GOMODCACHE ] && echo "{cache}"; exit 0'))
+                with self.subTest(cache=cache, exists=exists), patch.dict(os.environ, {'AI_FACTORY_GO': go, 'GOPROXY': 'direct'}):
+                    env = rt.environment(self.root, None)
+                    self.assertEqual(str(expected), env['GOMODCACHE'])
+                    self.assertEqual('off' if str(account) in env['GOMODCACHE'] else 'direct', env['GOPROXY'])
+
+    def test_blocked_part_never_hides_a_failure(self):
+        self.map['needs'] = {'no-such-tool-anywhere': ['t/test_one.py']}
+        self.put('t/test_both.py', GOOD.replace('test_two(self): pass', 'test_two(self): self.fail()')); self.save()
+        code, out = self.run_main('--module', 'one')
+        self.assertEqual(1, code, out)
+        self.assertIn('BLOCKED: t/test_one.py', out)
+        self.assertRegex(out, r'\nFAIL: \d+ parts, .* 1 failed, 1 blocked')
+
+    def test_termination_removes_the_temporary_folders(self):
+        temp, started = self.root.parent / 'temp', self.root.parent / 'started'
+        temp.mkdir()
+        self.put('t/test_one.py', GOOD.replace('test_two(self): pass', 'test_two(self):\n'
+                 f'        import time; open({str(started)!r}, "w").close(); time.sleep(2)'))
+        for name in ('run_tests', 'package_view'):
+            self.put(f'tools/{name}.py', (ROOT / f'tools/{name}.py').read_text())
+        self.put('tools/export_release.py', 'def collect(tree): pass\n')
+        self.put('tools/verify_release.py', 'def verify(tree): return {"issues": []}\n')
+        self.save()
+        run = subprocess.Popen([sys.executable, '-B', str(self.root / 'tools/run_tests.py'), '--module', 'one', '--logs', str(self.logs)],
+                               env={**os.environ, 'TMPDIR': str(temp)}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(run.kill)
+        for _ in range(600):
+            if started.exists() or run.poll() is not None:
+                break
+            time.sleep(0.05)
+        self.assertTrue(started.exists())
+        run.terminate()
+        self.assertNotEqual(0, run.wait(60))
+        self.assertEqual([], os.listdir(temp))
 
     def test_lost_test_id_fails(self):
         # The file defines one test fewer when it runs than when it was collected.
@@ -310,6 +460,24 @@ open({str(self.root.parent / "seen")!r}, 'w').close()
         text = (self.logs / 't_test_one.py.log').read_text()
         self.assertIn('HOME=', text)
         self.assertNotIn('HOME=' + os.environ.get('HOME', '/') + '\n', text)
+
+
+class PackageChecks(unittest.TestCase):
+    def test_each_check_is_reported(self):
+        import package_view
+        import verify_release
+        clean = {(package_view, 'stale_manifest'): [], (package_view, 'export_check'): None,
+                 (verify_release, 'verify'): {'issues': []}}
+        for broken, value, text in ((None, None, None),
+                                    ('stale_manifest', ['a.txt'], 'manifest row is not current: a.txt'),
+                                    ('export_check', 'undeclared', 'the exporter refuses the tracked files: undeclared'),
+                                    ('verify', {'issues': ['bad']}, 'release check: "bad"')):
+            with self.subTest(broken=broken), contextlib.ExitStack() as stack:
+                for (module, name), good in clean.items():
+                    stack.enter_context(patch.object(module, name, return_value=value if name == broken else good))
+                problems = rt.package_problems(Path('source'), Path('view'))
+                self.assertEqual(1 if broken else 0, len(problems), problems)
+                self.assertIn(text or '', ''.join(problems))
 
 
 if __name__ == '__main__':

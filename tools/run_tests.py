@@ -19,8 +19,10 @@ import itertools
 import json
 import os
 from pathlib import Path
+import pwd
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -192,7 +194,7 @@ def go_child(job):
     """The hermetic Go unit suite of a module, offline. The Go binary is AI_FACTORY_GO if set, else `go` on PATH.
     Storage integration and e2e suites (real PG/Mongo) are not run here; see runtime/storage/deploy/test."""
     module, notes = Path(job['path']), []
-    go = find_tool('go', os.environ)
+    go = shutil.which(os.environ.get('AI_FACTORY_GO') or 'go')
     if not go:
         return {'blocked': 'no Go toolchain; set AI_FACTORY_GO or PATH'}
     env = dict(os.environ, GOPROXY='off', GOSUMDB='off', GOTOOLCHAIN='local', GOFLAGS='-mod=readonly')
@@ -267,8 +269,6 @@ def child(job_file):
 # --- parent ---
 
 def find_tool(name, env):
-    if name == 'go' and env.get('AI_FACTORY_GO'):
-        return env['AI_FACTORY_GO']
     if name == 'chrome':
         return env.get('CHROME_BIN') or next(filter(None, map(shutil.which, ('chromium', 'google-chrome', 'chrome'))),
                                              CHROME if os.access(CHROME, os.X_OK) else None)
@@ -279,9 +279,11 @@ def judge(report, code):
     """(status, reasons) of a finished part."""
     if report is None:
         return 'FAIL', [f'ended without a report (exit {code})']
-    if report.get('blocked'):
+    # A child that wrote its report exits 0, also when tests failed. Anything else happened after the report.
+    reasons = [f'ended with exit code {code} after its report'] if code else []
+    if report.get('blocked') and not reasons:
         return 'BLOCKED', [report['blocked']]
-    reasons = [f'failed: {t}' for t in report.get('failed', [])]
+    reasons += [f'failed: {t}' for t in report.get('failed', [])]
     # A class or module skipped in its setup never starts its tests; unittest names the holder instead.
     groups = [m[1] + '.' for t, _ in report.get('skipped', []) for m in [re.match(r'setUp(?:Class|Module) \((.+)\)$', t)] if m]
     lost = Counter(report['collected'])
@@ -356,11 +358,14 @@ class Runner:
         kind, path, label, ids = part
         report, code, seconds = self.start(kind, path, label, ids)
         status, reasons = judge(report, code)
-        missing = [tool for tool, users in self.plan['needs'].items()
-                   if any(covers(p, path) for p in users) and not find_tool(tool, self.env)]
-        if missing and status == 'OK':
-            status, reasons = 'BLOCKED', ['not installed: ' + ', '.join(missing)]
         report = report or {}
+        needs = [tool for tool, users in self.plan['needs'].items() if any(covers(p, path) for p in users)]
+        blocked = [f'not installed: {tool}' for tool in needs if not find_tool(tool, self.env)]
+        # The suite may look for the tool in another way: its own skip that names the tool is not a pass either.
+        blocked += sorted({f'skipped itself: {reason}' for _, reason in report.get('skipped', []) for tool in needs
+                           if re.search(rf'\b{re.escape(tool)}\b', reason, re.I)})
+        if blocked and status == 'OK':
+            status, reasons = 'BLOCKED', blocked
         self.finish(label, status, reasons, len(report.get('started', [])), seconds, report.get('skipped', []), report.get('notes', []))
 
     def finish(self, label, status, reasons, tests, seconds, skipped=(), notes=()):
@@ -409,11 +414,19 @@ def environment(source, previous):
     env.update(AI_FACTORY_SOURCE=str(source), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', PYTHONDONTWRITEBYTECODE='1')
     if previous:
         env['AI_FACTORY_PREVIOUS_RELEASE'] = str(previous.resolve())
-    go = find_tool('go', env)
+    named = env.get('AI_FACTORY_GO') and shutil.which(env['AI_FACTORY_GO'])
+    if named:  # suites that look for `go` on PATH must find the same toolchain
+        env['AI_FACTORY_GO'] = named = os.path.abspath(named)
+        env['PATH'] = os.path.dirname(named) + os.pathsep + env.get('PATH', os.defpath)
+    go = named or find_tool('go', env)
     for name in ('GOMODCACHE', 'GOCACHE') if go else ():  # each part gets its own HOME, so resolve these now
         value = subprocess.run([go, 'env', name], env=env, capture_output=True, text=True).stdout.strip()
         if value:
             env[name] = value
+    account = Path(pwd.getpwuid(os.getuid()).pw_dir) / 'go/pkg/mod'
+    if go and not os.path.isdir(env.get('GOMODCACHE', '')) and account.is_dir():
+        # HOME is a fresh folder: read the modules of the account's default cache, and never download into it.
+        env.update(GOMODCACHE=str(account), GOPROXY='off')
     return env
 
 
@@ -493,4 +506,5 @@ if __name__ == '__main__':
     if sys.argv[1:2] == ['--child']:
         child(sys.argv[2])
     else:
+        signal.signal(signal.SIGTERM, signal.default_int_handler)  # clean up as on Ctrl-C
         sys.exit(main())
