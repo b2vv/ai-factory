@@ -57,6 +57,19 @@ host_detect.EXTRA_BIN = ()
 host_detect.DOCKER_TIMEOUT = 2
 host_detect.archive.ENDPOINT = 'http://127.0.0.1:%d' % o['port']
 host_detect.DASHBOARD_PORT = o['dashboard_port']
+if o['mounts'] is not None:  # SIMULATION of Linux: file system types by folder, and no ACL anywhere
+    import errno, os, stat
+    trust = bootstrap_host.interpreter_trust
+    def file_system(path):
+        for folder in [str(path)] + [str(p) for p in pathlib.Path(path).parents]:
+            if folder in o['mounts']:
+                if o['mounts'][folder] is None: raise OSError(errno.EACCES, 'Permission denied')
+                return o['mounts'][folder]
+    def getxattr(path, name, *, follow_symlinks=True): raise OSError(errno.ENODATA, 'No data available')
+    trust.file_system, os.getxattr = file_system, getxattr
+    sibling = bootstrap_host.kit._sibling
+    bootstrap_host.kit._sibling = lambda name: trust if name == 'interpreter_trust' else sibling(name)
+    host_detect.PYTHON_PLACES = tuple(map(pathlib.Path, o['places']))
 if o['bind_errno']:
     def bind(self, address): raise OSError(o['bind_errno'], 'refused')
     socket.socket = type('Socket', (socket.socket,), {'bind': bind})
@@ -206,10 +219,11 @@ class SetupTableTests(unittest.TestCase):
         self.older_kit()
         return self.list_projects(self.config(port), 'alpha', 'beta')
 
-    def run_setup(self, *argv, platform=None, json_output=True):
+    def run_setup(self, *argv, platform=None, json_output=True, mounts=None, places=()):
         args = ['setup', '--home', str(self.H), '--kit', str(self.K), *argv] + (['--json'] if json_output else [])
         options = {'platform': platform, 'tools': str(self.C / 'tools'), 'root': str(self.root), 'port': self.port, 'argv': args,
-                   'dashboard_port': self.dashboard_port, 'bind_errno': self.bind_errno}
+                   'dashboard_port': self.dashboard_port, 'bind_errno': self.bind_errno,
+                   'mounts': mounts, 'places': list(map(str, places))}
         r = self.unchanged([sys.executable, '-B', '-c', DRIVER, json.dumps(options)])
         self.assertEqual((r.returncode, r.stderr), (0, ''), r.stdout)
         if not json_output:
@@ -608,17 +622,101 @@ class SetupTableTests(unittest.TestCase):
         self.run_setup()
         self.assertIn('ids in the project list', self.expect('CONFLICT', 'dashboard'))
 
-    def test_wsl_without_an_interpreter_trust_check(self):
+    def linux(self, *argv, **mounts):
+        """The table on SIMULATED Linux: ext4 everywhere except the given folders of the fixture."""
+        return self.run_setup(*argv, platform='linux', mounts={'/': 'ext4', **mounts})
+
+    def test_wsl_facts_and_a_changed_pin(self):
+        """SIMULATED Linux: a recorded pin is judged by the trust walk, as on macOS."""
         for name, data in (('proc/version', 'Linux 6 Microsoft'), ('mnt/c/Users/someone/AppData/Roaming/npm/claude.cmd', '')):
             (self.root / name).parent.mkdir(parents=True, exist_ok=True); (self.root / name).write_text(data)
         self.private(self.S / 'host.json', {'schema': 1, 'python': {
             'path': '/usr/bin/python3', 'resolved': '/usr/bin/python3', 'sha256': '0' * 64, 'approved_at': 'x'}})
-        out = self.run_setup(platform='linux')
-        self.assertEqual('WAITING_OWNER', self.state('python pin'), self.row('python pin'))
+        out = self.linux()
+        self.expect('CONFLICT', 'python pin')
         self.assertTrue(self.host['system'].startswith('WSL2'))
         self.assertEqual(('not running', 'off'), (self.host['systemd'], self.host['systemd lingering']))
         self.assertIn('Windows side: npm', self.host['claude'])
         self.assertNotIn('someone', json.dumps(out))
+
+    def test_linux_managed_folders_on_a_drive_mount(self):
+        """SIMULATED Linux."""
+        self.connected(self.server().server_port)
+        (self.H / '.codex').mkdir()
+        for label, folder in (('home', self.H), ('home/.codex', self.H / '.codex'), ('kit', self.K), ('kit state', self.S)):
+            for kind in ('9p', 'drvfs', 'virtiofs'):
+                with self.subTest(folder=label, kind=kind):
+                    self.linux(**{str(folder): kind})
+                    reason = self.expect('CONFLICT', 'kit')
+                    self.assertRegex(reason, r'(^|, )%s[,:]' % label)
+                    self.assertIn('Windows drive mount (%s)' % kind, reason)
+        self.linux(**{str(self.H / '.codex'): None})
+        self.assertIn('cannot be determined', self.expect('CONFLICT', 'kit'))
+        self.linux()
+        self.assertNotIn('mount', self.row('kit')['reason'])
+        self.expect('PRESENT', 'archive configuration')
+
+    def test_linux_secrets_and_queues_on_a_drive_mount(self):
+        """SIMULATED Linux."""
+        self.older_kit()
+        cfg = self.config(self.server().server_port)
+        doc = self.list_projects(cfg, 'alpha')
+        queue = self.base / 'queues'
+        doc['routes'][self.ids[0]] = {'source_instance': 'host', 'credential_file': str(self.base / 'capture/a.json'),
+                                      'queue_dir': str(queue / 'alpha'), 'status_file': str(self.base / 'capture/a.status')}
+        queue.mkdir()
+        doc['projects'][0]['capabilities']['capture'] = {'enabled': True, 'channel': 'global'}  # a route needs capture on
+        files, worker = P.A.plan_files(cfg, self.K, self.ids[0], 'alpha', True)
+        doc['projects'][0]['archive'] = P.A.new_record(self.ids[0], 'alpha', files, worker, True)
+        self.private(self.S / P.LIST, P.encode(doc).decode())
+        for label, folder in (('operator secret file', self.base / 'operator'), ('search dir', self.base / 'search'),
+                              ('capture dir', self.base / 'capture'), ('capture queue dir', queue)):
+            with self.subTest(place=label):
+                self.linux(**{str(folder): '9p'})
+                reason = self.expect('CONFLICT', 'archive configuration')
+                self.assertIn(label, reason)
+                self.assertIn('Windows drive mount (9p)', reason)
+
+    def test_linux_project_on_a_drive_mount(self):
+        """SIMULATED Linux: such a project is not a conflict, but writes there are not proven."""
+        self.connected(self.server().server_port)
+        new = self.checkout('gamma')
+        self.linux('--project', str(new), **{str(self.base / 'work'): '9p'})
+        self.assertIn('not proven', self.expect('PRESENT', 'project', 'alpha'))
+        self.assertIn('not proven', self.expect('WAITING_OWNER', 'project', 'gamma'))
+        self.linux('--project', str(new), **{str(new): None})
+        self.assertIn('not proven', self.expect('WAITING_OWNER', 'project', 'gamma'))
+        self.linux('--project', str(new))
+        self.expect('MISSING', 'project', 'gamma')
+        self.assertNotIn('not proven', self.expect('PRESENT', 'project', 'alpha'))
+
+    def test_linux_python_step_names_a_folder_that_passes(self):
+        """SIMULATED Linux: only a folder that passes the trust walk now is printed."""
+        python = self.bin / 'python3.13'
+        python.write_text(''); python.chmod(0o775)
+        shared, own = self.base / 'shared', self.base / 'own'
+        shared.mkdir(); shared.chmod(0o2775); own.mkdir(mode=0o755)
+        action = lambda places, **mounts: (self.run_setup(platform='linux', mounts={'/': 'ext4', **mounts}, places=places),
+                                           self.row('python pin')['action'])[1]
+        self.assertIn('below %s:' % own, action([shared, own]))
+        self.assertIn('refused', self.expect('WAITING_OWNER', 'python pin'))
+        self.assertIn('group-writable', self.row('python pin')['reason'])
+        self.assertIn('below ~:', action([shared]))
+        (self.H / '.local').mkdir(mode=0o755)
+        self.assertIn('below ~/.local:', action([shared]))
+        self.assertIn('none of the usual folders', action([own], **{'/': 'zfs'}))
+        python.chmod(0o755)
+        action([own])
+        self.expect('MISSING', 'python pin')
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'needs a real Linux host')
+    def test_real_linux_file_systems(self):
+        """REAL Linux answers, nothing simulated."""
+        self.connected(self.server().server_port)
+        self.run_setup()
+        for module in ('kit', 'archive configuration'):
+            self.assertNotRegex(self.row(module)['reason'], 'mount|cannot be determined')
+        self.expect('PRESENT', 'archive configuration')
 
     def test_broken_state_files(self):
         broken = {'projects.json': 'project list', 'archive.json': 'archive', 'installed.json': 'kit', 'host.json': 'python pin',

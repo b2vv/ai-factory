@@ -24,6 +24,7 @@ from pathlib import Path
 import bootstrap_host as host
 import bootstrap_steps as steps
 import instruction_update
+import interpreter_trust
 import kit
 import projects
 
@@ -36,6 +37,7 @@ COMPONENTS = ('core', 'skills', 'session-guard', 'capture-bridge', 'codex-captur
 # Programs may be missing from a non-login PATH.
 EXTRA_BIN = ('/opt/homebrew/bin', '/usr/local/bin', '/Applications/Docker.app/Contents/Resources/bin')
 HOME_BIN = ('.local/bin', '.claude/local', '.npm-global/bin')
+PYTHON_PLACES = (Path('/usr/local/bin'), Path('/opt'))  # Linux; the home follows
 PYTHONS = tuple('python3.%d' % n for n in range(20, 12, -1)) + ('python3',)
 # Scripts that mark a capture or handoff hook, whoever registered it.
 CLAUDE_HOOKS = ('claude-code-stop-hook.sh', 'claude_capture_dispatcher.py', 'capture_bridge.py')
@@ -396,6 +398,9 @@ class Survey:
     # --- phase 1 modules ---
 
     def kit(self):
+        problems = host.on_drive(host.kit_places(self.home, self.root))
+        if problems:
+            return self.add('kit', 'CONFLICT', '; '.join(problems))
         state = host.kit_state(self.root)
         run = host.load_run(self.root)
         steps_done = run is None or all(v in ('DONE', 'SKIPPED') for v in run['steps'].values())
@@ -423,15 +428,11 @@ class Survey:
         self.add('kit', 'PRESENT', 'same files as this clone, records match')
 
     def python(self):
-        # The trust check has no ACL query outside macOS yet, so there it cannot approve any interpreter.
-        unavailable = 'the interpreter trust check is not available on this system yet'
         pin = kit.read_pin(self.root)
         if pin is not None:
             try:
                 kit.approved_interpreter(self.root)
             except (ValueError, OSError) as exc:
-                if sys.platform != 'darwin':
-                    return self.add('python pin', 'WAITING_OWNER', 'a pin is recorded but not verified: ' + unavailable)
                 return self.add('python pin', 'CONFLICT', why(exc), 'review it, then `kit.py python set`')
             return self.add('python pin', 'PRESENT', 'the pinned interpreter is unchanged')
         refused = None
@@ -446,10 +447,23 @@ class Survey:
                 refused = refused or why(exc)
                 continue
             return self.add('python pin', 'MISSING', 'no pin; Python 3.%s can be pinned' % version.group(1))
-        if refused is None:
-            return self.add('python pin', 'WAITING_OWNER', 'no pin and no Python 3.13 or newer found', 'install Python 3.13 or newer')
-        self.add('python pin', 'WAITING_OWNER', 'no pin; ' + (unavailable if sys.platform != 'darwin' else 'refused: ' + refused),
-                 'wait for Linux support' if sys.platform != 'darwin' else 'install Python 3.13 or newer at a path that passes the trust check')
+        reason = 'no pin and no Python 3.13 or newer found' if refused is None else 'no pin; refused: ' + refused
+        action = 'install Python 3.13 or newer' + ('' if refused is None else ' at a path that passes the trust check')
+        if sys.platform.startswith('linux'):
+            action = 'install Python 3.13 or newer ' + self.python_place()
+        self.add('python pin', 'WAITING_OWNER', reason, action)
+
+    def python_place(self):
+        """Linux: where the owner can install Python. Only a folder that passes the trust walk now is named."""
+        for folder in PYTHON_PLACES + (self.home / '.local', self.home):
+            try:
+                interpreter_trust.trusted_folder(folder)
+            except (ValueError, OSError):
+                continue
+            return ('in or below %s: this folder passes the trust check now; keep new folders there writable only by you '
+                    'or root, then run setup again to check the interpreter itself' % folder)
+        return ('at a path where every folder is owned by root or you, not writable by group or others, and without an '
+                'ACL; none of the usual folders passes now')
 
     def instructions(self):
         instruction_update.check_home(kit, self.home, self.root)
@@ -645,6 +659,10 @@ class Survey:
         self.add('archive', 'EXTERNAL', '; '.join(notes))
 
     def archive_configuration(self):
+        if sys.platform.startswith('linux') and not (self.config_error or self.doc_error):
+            problems = host.on_drive(host.secret_places(self.root))
+            if problems:
+                return self.add('archive configuration', 'CONFLICT', '; '.join(problems))
         if self.config_error:
             return self.add('archive configuration', 'CONFLICT', self.config_error)
         if self.config is None:
@@ -688,9 +706,18 @@ class Survey:
             return self.add('project', 'CONFLICT', problem, project=name)
         if not listed and self.doc_error:
             return self.add('project', 'CONFLICT', UNKNOWN_LISTING, project=name)
+        try:
+            kind = interpreter_trust.drive_mount(path)
+            unproven = 'on a Windows drive mount (%s): kit writes there are not proven yet' % kind if kind else None
+        except OSError as exc:
+            unproven = 'its file system cannot be determined, so kit writes there are not proven: ' + why(exc)
+        if not listed and unproven:
+            return self.add('project', 'WAITING_OWNER', 'not in the project list; ' + unproven,
+                            'prove kit writes on this file system first, or use a checkout on the Linux file system', project=name)
         if not listed:
             return self.add('project', 'MISSING', 'not in the project list', project=name)
-        self.add('project', 'PRESENT', 'registered, checkout present; its managed block is not compared here', project=name)
+        self.add('project', 'PRESENT', 'registered, checkout present; its managed block is not compared here'
+                 + ('; ' + unproven if unproven else ''), project=name)
 
     # --- capture ---
 

@@ -9,9 +9,103 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[2]
 SRC = Path(os.environ.get('AI_FACTORY_SOURCE') or REPO).resolve()
+
+
+class DriveMountTests(unittest.TestCase):
+    """SIMULATED Linux: the preflight part that refuses Windows drive mounts."""
+
+    def setUp(self):
+        import bootstrap_host
+        self.host = bootstrap_host
+        self.base = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.base, True)
+        self.home, self.kit = self.base / 'home', self.base / 'kit'
+        self.home.mkdir()
+        self.mounts = {'/': 'ext4'}
+
+        def file_system(path):
+            for folder in [Path(path), *Path(path).parents]:
+                if str(folder) in self.mounts:
+                    kind = self.mounts[str(folder)]
+                    if kind is None:
+                        raise PermissionError(13, 'Permission denied')
+                    return kind
+        for target, name, value in ((self.host.interpreter_trust, 'file_system', file_system), (sys, 'platform', 'linux')):
+            change = patch.object(target, name, value)
+            change.start()
+            self.addCleanup(change.stop)
+
+    def reasons(self, **mounts):
+        self.mounts = {'/': 'ext4', **mounts}
+        return self.host.preflight_drives(SimpleNamespace(home=self.home, kit=self.kit))
+
+    def test_linux_file_system_passes(self):
+        self.assertEqual([], self.reasons())
+
+    def test_home_kit_and_managed_folders(self):
+        self.kit = self.base / 'drive' / 'new' / 'kit'  # not created yet: its nearest existing parent decides
+        (self.base / 'drive').mkdir()
+        self.assertEqual('kit, kit state: on a Windows drive mount (9p), must be on the Linux file system',
+                         self.reasons(**{str(self.base / 'drive'): '9p'})[0])
+        self.kit = self.base / 'kit'
+        self.kit.mkdir()
+        (self.home / '.codex').mkdir()
+        for label, folder in (('home', self.home), ('home/.codex', self.home / '.codex'), ('kit', self.kit)):
+            for kind in ('drvfs', '9p', 'virtiofs'):
+                with self.subTest(folder=label, kind=kind):
+                    found = self.reasons(**{str(folder): kind})
+                    self.assertEqual(1, len(found), found)
+                    self.assertTrue(found[0].startswith(label), found)
+                    self.assertIn('(%s)' % kind, found[0])
+
+    def test_name_of_the_folder_does_not_matter(self):
+        self.home = self.base / 'mnt' / 'c'
+        self.home.mkdir(parents=True)
+        self.assertEqual([], self.reasons())
+
+    def test_symbolic_link_into_a_drive(self):
+        drive = self.base / 'drive'
+        drive.mkdir()
+        (self.home / '.claude').symlink_to(drive)
+        self.assertIn('home/.claude', self.reasons(**{str(drive): '9p'})[0])
+
+    def test_unknown_file_system_blocks(self):
+        self.assertIn('cannot be determined', self.reasons(**{str(self.home): None})[0])
+
+    def test_recorded_secrets_and_queues(self):
+        import projects
+        state = self.kit / self.host.kit.STATE
+        state.mkdir(parents=True, mode=0o700)
+        drive = self.base / 'drive'
+        drive.mkdir()
+        config = state / projects.A.CONFIG
+        for name in ('operator_secret_file', 'capture_dir', 'search_dir'):
+            with self.subTest(name=name):
+                config.write_text(json.dumps({name: str(drive / 'x')}))
+                config.chmod(0o600)
+                self.assertIn(name.replace('_', ' '), self.reasons(**{str(drive): '9p'})[0])
+        with patch.object(projects, 'load', return_value={'projects': [], 'routes': {'p': {
+                'credential_file': '/a', 'queue_dir': str(drive / 'q'), 'status_file': '/b'}}}):
+            config.unlink()
+            self.assertIn('capture queue dir: on a Windows', self.reasons(**{str(drive): '9p'})[0])
+        config.write_text('{"broken')
+        self.assertIn('cannot be read', self.reasons()[0])
+
+    def test_phase1_preflight_uses_it(self):
+        self.mounts[str(self.home)] = '9p'
+        args = SimpleNamespace(home=self.home, kit=self.kit, source=self.base / 'clone', python=Path(sys.executable), agents=None)
+        with patch.object(self.host.kit, 'interpreter_identity', side_effect=ValueError('not judged here')):
+            reasons, _ = self.host.preflight(args)
+        self.assertTrue(any('Windows drive mount (9p)' in r for r in reasons), reasons)
+
+    def test_other_platforms_are_not_asked(self):
+        with patch.object(sys, 'platform', 'darwin'):
+            self.assertEqual([], self.reasons(**{'/': '9p'}))
 
 
 class BootstrapHostTests(unittest.TestCase):

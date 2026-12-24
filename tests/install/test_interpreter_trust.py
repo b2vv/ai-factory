@@ -4,6 +4,7 @@ import hashlib
 import os
 from pathlib import Path
 import platform
+import struct
 import subprocess
 import sys
 import tempfile
@@ -14,12 +15,24 @@ from unittest.mock import patch
 import interpreter_trust as trust
 
 
-@unittest.skipUnless(sys.platform == 'darwin', 'macOS interpreter path permission semantics')
+LINUX = sys.platform.startswith('linux')
+DARWIN_ONLY = unittest.skipUnless(sys.platform == 'darwin', 'macOS rule')
+
+
+def private_base(case):
+    """A temporary folder the walk can reach: on Linux a TMPDIR below /tmp is refused, as it should be."""
+    tmp = tempfile.TemporaryDirectory()
+    case.addCleanup(tmp.cleanup)
+    base = Path(tmp.name).resolve()
+    if any(p.stat().st_mode & 0o022 for p in base.parents):
+        case.skipTest('TMPDIR has a group- or world-writable parent')
+    return base
+
+
+@unittest.skipUnless(sys.platform == 'darwin' or LINUX, 'macOS and Linux path permission semantics')
 class InterpreterTrustTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.base = Path(self.tmp.name).resolve()
+        self.base = private_base(self)
         self.binary = self.base / 'python'
         self.binary.write_bytes(b'fixture interpreter')
         self.binary.chmod(0o755)
@@ -38,7 +51,8 @@ class InterpreterTrustTests(unittest.TestCase):
     def link(self, name, target):
         link = self.base / name
         link.symlink_to(target)
-        os.lchmod(link, 0o755)
+        if not LINUX:  # there a link always has mode 0777
+            os.lchmod(link, 0o755)
         return link
 
     def test_symlink_chain(self):
@@ -92,6 +106,7 @@ class InterpreterTrustTests(unittest.TestCase):
                 with self.assertRaisesRegex(trust.InterpreterTrustError, 'requires a directory'):
                     trust.trusted_interpreter(str(self.binary) + suffix)
 
+    @DARWIN_ONLY  # PATH_MAX is 1024 there, 4096 on Linux
     def test_requested_spelling_requires_executable_access(self):
         names = [self.link(str(number) + 'a' * 189, '.').name for number in range(5)]
         leaf = self.link('b' * 90, self.binary.name)
@@ -140,6 +155,7 @@ class InterpreterTrustTests(unittest.TestCase):
         with self.assertRaisesRegex(trust.InterpreterTrustError, 'group-writable'):
             trust.trusted_interpreter(self.binary)
 
+    @DARWIN_ONLY
     def test_admin_group_inside_prefix_accepted(self):
         self.prefix.chmod(0o775)
         binary = self.prefix / 'python'
@@ -177,7 +193,7 @@ class InterpreterTrustTests(unittest.TestCase):
     def test_signature_and_legacy_comparison(self):
         entry = self.link('entry', self.binary)
         self.binary.chmod(0o700)
-        self.assertEqual(0o755, entry.lstat().st_mode & 0o777)
+        self.assertEqual(0o777 if LINUX else 0o755, entry.lstat().st_mode & 0o777)
         spelling = str(self.base) + '/./entry'
         sig = trust.interpreter_signature(spelling)
         legacy = {'sha256': hashlib.sha256(b'fixture interpreter').hexdigest(), 'mode': 0o700}
@@ -219,6 +235,7 @@ class ComponentPolicyTests(unittest.TestCase):
             'x86_64': ('/usr/local/Homebrew', '/usr/local/Cellar', '/usr/local/bin', '/usr/local/opt'),
         }
         with patch.object(Path, 'lstat', return_value=metadata), \
+                patch.object(trust.sys, 'platform', 'darwin'), \
                 patch.object(trust, '_acl_present', return_value=False), \
                 patch.object(trust.grp, 'getgrnam', return_value=SimpleNamespace(gr_gid=80)) as group:
             for machine, allowed in prefixes.items():
@@ -264,6 +281,190 @@ class NativeACLTests(unittest.TestCase):
                 self.assertFalse(real_query(link))
                 with self.assertRaisesRegex(trust.InterpreterTrustError, 'has an ACL'):
                     trust.trusted_interpreter(binary)
+
+
+ACCESS, DEFAULT = 'system.posix_acl_access', 'system.posix_acl_default'
+
+
+class SimulatedLinuxTests(unittest.TestCase):
+    """SIMULATED Linux answers: they show the decisions, not how a Linux kernel behaves."""
+
+    def setUp(self):
+        self.base = private_base(self)
+        self.binary = self.base / 'python'
+        self.binary.write_bytes(b'fixture')
+        self.binary.chmod(0o755)
+        self.kind = 'ext4'
+        self.answers = {}   # (path, attribute) -> value or errno; anything else has no ACL
+        self.asked = []
+
+        def getxattr(path, name, *, follow_symlinks=True):
+            self.assertFalse(follow_symlinks)
+            self.asked.append((Path(path), name))
+            answer = self.answers.get((Path(path), name), errno.ENODATA)
+            if isinstance(answer, int):
+                raise OSError(answer, os.strerror(answer))
+            return answer
+        for change in (patch.object(trust.sys, 'platform', 'linux'),
+                       patch.object(trust, 'file_system', side_effect=lambda path: self.kind),
+                       patch.object(trust.os, 'getxattr', getxattr, create=True)):
+            change.start()
+            self.addCleanup(change.stop)
+
+    def test_file_answers(self):
+        for answer, expected in ((b'acl', True), (errno.ENODATA, False), (errno.ENOTSUP, False)):
+            with self.subTest(answer=answer):
+                self.answers = {(self.binary, ACCESS): answer}
+                self.assertIs(expected, trust._acl_present(self.binary))
+        self.assertNotIn((self.binary, DEFAULT), self.asked)
+        for code in (errno.EACCES, errno.EPERM, errno.EIO, errno.ENOSYS, errno.ERANGE, errno.E2BIG, errno.ENOENT):
+            with self.subTest(code=code):
+                self.answers = {(self.binary, ACCESS): code}
+                with self.assertRaises(OSError) as error:
+                    trust._acl_present(self.binary)
+                self.assertEqual(code, error.exception.errno)
+                with self.assertRaisesRegex(trust.InterpreterTrustError, 'cannot verify absence of ACL'):
+                    trust.trusted_interpreter(self.binary)
+
+    def test_folder_default_acl(self):
+        self.answers = {(self.base, DEFAULT): b'acl'}
+        self.assertTrue(trust._acl_present(self.base))
+        with self.assertRaisesRegex(trust.InterpreterTrustError, 'has an ACL'):
+            trust.trusted_interpreter(self.binary)
+        self.answers = {(self.base, DEFAULT): errno.EIO}
+        with self.assertRaises(OSError):
+            trust._acl_present(self.base)
+
+    def test_overlay_without_an_answer_is_unknown(self):
+        self.kind = 'overlay'
+        self.assertFalse(trust._acl_present(self.binary))
+        entry = self.base / 'entry'
+        entry.symlink_to(self.binary)
+        self.answers = {(self.binary, ACCESS): errno.ENOTSUP, (entry, ACCESS): errno.ENOTSUP}
+        self.assertFalse(trust._acl_present(entry))
+        with self.assertRaises(OSError):
+            trust._acl_present(self.binary)
+
+    def test_file_system_types(self):
+        for self.kind in trust.LINUX_ACL_TYPES:
+            self.assertFalse(trust._acl_present(self.binary))
+        self.asked.clear()
+        for self.kind in ('nfs', 'nfs4', 'zfs', 'cifs', '9p', 'drvfs', 'virtiofs', 'fuse.sshfs', 'proc', 'unknown'):
+            with self.subTest(kind=self.kind):
+                with self.assertRaisesRegex(trust.InterpreterTrustError, 'file system type ' + self.kind):
+                    trust.trusted_interpreter(self.binary)
+        self.assertEqual([], self.asked)
+
+    def test_link_mode_is_ignored_but_its_owner_and_target_are_not(self):
+        entry = self.base / 'entry'
+        entry.symlink_to(self.binary)
+        if hasattr(os, 'lchmod'):
+            os.lchmod(entry, 0o777)  # what Linux reports for every link
+        self.assertEqual(self.binary, trust.trusted_interpreter(entry))
+        self.binary.chmod(0o777)
+        with self.assertRaisesRegex(trust.InterpreterTrustError, 'world-writable'):
+            trust.trusted_interpreter(entry)
+        link = SimpleNamespace(st_uid=os.getuid() + 1, st_gid=0, st_mode=0o120777)
+        with patch.object(Path, 'lstat', return_value=link):
+            with self.assertRaisesRegex(trust.InterpreterTrustError, 'owned by root or the current user'):
+                trust._checked_stat(entry)
+
+    def test_no_homebrew_exception(self):
+        self.binary.chmod(0o775)
+        with patch.object(trust, 'HOMEBREW_PREFIXES', {platform.machine(): (self.base,)}), \
+                patch.object(trust, '_admin_gid', return_value=self.binary.stat().st_gid):
+            with self.assertRaisesRegex(trust.InterpreterTrustError, 'group-writable'):
+                trust.trusted_interpreter(self.binary)
+
+    def test_trusted_folder(self):
+        self.assertEqual(self.base, trust.trusted_folder(self.base))
+        with self.assertRaisesRegex(trust.InterpreterTrustError, 'not a folder'):
+            trust.trusted_folder(self.binary)
+        self.base.chmod(0o775)
+        self.addCleanup(self.base.chmod, 0o700)
+        with self.assertRaisesRegex(trust.InterpreterTrustError, 'group-writable'):
+            trust.trusted_folder(self.base)
+
+    def test_drive_mount(self):
+        for self.kind in trust.DRIVE_TYPES:
+            self.assertEqual(self.kind, trust.drive_mount(self.base / 'absent' / 'deeper'))
+        self.assertEqual(self.base, Path(trust.file_system.call_args.args[0]))
+        self.kind = 'ext4'
+        self.assertIsNone(trust.drive_mount(self.base))
+        trust.file_system.side_effect = PermissionError(errno.EACCES, 'Permission denied')
+        with self.assertRaises(OSError):
+            trust.drive_mount(self.base)
+        with patch.object(trust.sys, 'platform', 'darwin'):
+            self.assertIsNone(trust.drive_mount(self.base))
+
+
+class MountInfoTests(unittest.TestCase):
+    MOUNTS = ('22 1 8:32 / / rw,relatime - ext4 /dev/sdc rw\n'
+              '90 22 0:60 / /mnt/c rw,noatime - 9p C:\\134 rw,aname=drvfs;path=C:\\\n'
+              '91 22 0:61 / /mnt/a\\040-\\040b rw shared:1 master:2 - virtiofs drvfsaC rw\n'
+              '92 22 0:62 / /broken rw\n')
+
+    def test_type_by_mount_id(self):
+        for ident, kind in (('22', 'ext4'), ('90', '9p'), ('91', 'virtiofs')):
+            self.assertEqual(kind, trust.mount_type(ident, self.MOUNTS))
+        for ident in ('9', '92', ''):
+            with self.subTest(ident=ident), self.assertRaises(OSError):
+                trust.mount_type(ident, self.MOUNTS)
+
+
+@unittest.skipUnless(LINUX, 'needs a real Linux host')
+class NativeLinuxTests(unittest.TestCase):
+    """REAL Linux answers, nothing simulated."""
+
+    # struct posix_acl_xattr: version 2, then (tag, permissions, id): owner, one named user, group, mask, other.
+    ACL = struct.pack('<I', 2) + b''.join(struct.pack('<HHI', *entry) for entry in (
+        (0x01, 7, 0xffffffff), (0x02, 7, 12345), (0x04, 5, 0xffffffff), (0x10, 7, 0xffffffff), (0x20, 5, 0xffffffff)))
+
+    def setUp(self):
+        self.base = private_base(self)
+        self.binary = self.base / 'python'
+        self.binary.write_bytes(b'fixture')
+        self.binary.chmod(0o755)
+        self.assertIn(trust.file_system(self.base), trust.LINUX_ACL_TYPES, 'run this suite on a local file system')
+
+    def set_acl(self, path, name):
+        try:
+            os.setxattr(path, name, self.ACL)
+        except OSError as exc:
+            if exc.errno == errno.ENOTSUP:
+                self.skipTest('this mount has no ACL support')
+            raise
+
+    def test_ordinary_paths_and_links(self):
+        entry = self.base / 'entry'
+        entry.symlink_to(self.binary)
+        for path in (Path('/'), self.base, self.binary, entry):
+            self.assertFalse(trust._acl_present(path), path)
+        self.assertEqual(self.binary, trust.trusted_interpreter(entry))
+
+    def test_access_acl(self):
+        self.set_acl(self.binary, ACCESS)
+        self.assertTrue(trust._acl_present(self.binary))
+        self.binary.chmod(0o755)
+        with self.assertRaisesRegex(trust.InterpreterTrustError, 'has an ACL'):
+            trust.trusted_interpreter(self.binary)
+        entry = self.base / 'entry'
+        entry.symlink_to(self.binary)
+        self.assertFalse(trust._acl_present(entry))
+
+    def test_default_acl(self):
+        self.set_acl(self.base, DEFAULT)
+        with self.assertRaisesRegex(trust.InterpreterTrustError, 'has an ACL'):
+            trust.trusted_interpreter(self.binary)
+
+    def test_mounts(self):
+        self.assertEqual('proc', trust.file_system('/proc'))
+        with self.assertRaisesRegex(OSError, 'file system type proc'):
+            trust._acl_present(Path('/proc'))
+        self.assertIsNone(trust.drive_mount(self.base / 'absent'))
+
+    def test_running_interpreter(self):
+        self.assertEqual(Path(sys.executable).resolve(), trust.trusted_interpreter(sys.executable))
 
 
 class ACLPlatformTests(unittest.TestCase):

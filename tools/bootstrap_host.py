@@ -20,6 +20,7 @@ if str(TOOLS) not in sys.path:
 import kit  # noqa: E402
 import export_release  # noqa: E402
 import bootstrap_steps  # noqa: E402
+import interpreter_trust  # noqa: E402
 
 STEPS = ('export', 'install', 'python', 'seed', 'skills', 'agents', 'routing')
 RUN = 'bootstrap-run.json'
@@ -258,8 +259,57 @@ def foreign_entries(home, seeded=()):
     return out
 
 
+def on_drive(places):
+    """Linux: reasons for the (label, path) places on a Windows drive mount or on an unknown file system."""
+    found = {}
+    for label, path in places:
+        try:
+            kind = interpreter_trust.drive_mount(path)
+            reason = kind and 'on a Windows drive mount (%s), must be on the Linux file system' % kind
+        except OSError as e:
+            reason = 'the file system cannot be determined: %s' % (e.strerror or type(e).__name__)
+        if reason:
+            found.setdefault(reason, []).append(label)
+    return ['%s: %s' % (', '.join(dict.fromkeys(labels)), reason) for reason, labels in found.items()]
+
+
+def kit_places(home, root):
+    """The home and kit folders that hold managed or private files."""
+    home, root = Path(home), Path(root)
+    return [('home', home)] + [('home/' + n, home / n) for n in ('.agents', '.claude', '.codex')] + [
+        ('kit', root), ('kit state', root / kit.STATE)]
+
+
+def secret_places(root):
+    """Recorded secret files and capture queues; empty when none is recorded."""
+    import projects
+    config = projects.private_json(Path(root) / kit.STATE / projects.A.CONFIG) or {}
+    doc = projects.load(root) or projects.empty()
+    places = [(name.replace('_', ' '), config[name]) for name in ('operator_secret_file', 'capture_dir', 'search_dir')
+              if name in config]
+    for route in doc['routes'].values():
+        places += [('capture ' + name.replace('_', ' '), route[name]) for name in ('credential_file', 'queue_dir', 'status_file')]
+    for e in doc['projects']:
+        files = e.get('archive', {}).get('files', {})
+        places += [(name.replace('_', ' '), files[name]) for name in ('capture_credential', 'search_secret', 'search_epoch')
+                   if files.get(name)]
+    return places
+
+
+def preflight_drives(a):
+    """Linux only: neither managed folders nor recorded secrets and queues may be on a Windows drive."""
+    if not sys.platform.startswith('linux'):
+        return []
+    reasons = on_drive(kit_places(a.home, a.kit))
+    try:
+        reasons += on_drive(secret_places(a.kit))
+    except Exception as e:  # an unreadable record cannot prove where the secrets are
+        reasons.append('recorded secret and queue locations cannot be read (%s)' % type(e).__name__)
+    return reasons
+
+
 def preflight(a):
-    reasons = []
+    reasons = preflight_drives(a)
 
     for name, p in (('home', a.home), ('kit', a.kit), ('source', a.source), ('python', a.python)):
         if not Path(p).is_absolute():

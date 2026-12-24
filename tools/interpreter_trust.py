@@ -1,7 +1,19 @@
-"""Read-only trust checks for interpreter paths (macOS; Python 3.9+).
+"""Read-only trust checks for interpreter paths (macOS and Linux; Python 3.9+).
 
 Other platforms fail closed because this module has no verified native no-follow
 ACL query for them. An unavailable query cannot establish absence of ACLs.
+
+Linux ACL rule. acl(5) has two kinds: an access ACL on any object and a default ACL on a
+directory; the kernel shows them as system.posix_acl_access and system.posix_acl_default.
+Answers of lgetxattr, from getxattr(2) and posix_acl_xattr_get in the kernel's fs/posix_acl.c:
+- a value: an ACL exists beyond the mode bits; refused;
+- ENODATA: no such ACL;
+- ENOTSUP: the object is a symbolic link, which cannot carry an ACL, or ACLs are off for the
+  mount, so only the mode bits decide access;
+- anything else: unknown; refused.
+ENODATA and ENOTSUP prove nothing on a file system with another ACL model (NFSv4, ZFS, CIFS, 9p,
+FUSE), so they count only on LINUX_ACL_TYPES. listxattr(2) is not used: it may omit names that the
+caller cannot access.
 """
 import ctypes
 import errno
@@ -21,6 +33,10 @@ HOMEBREW_PREFIXES = {
 }
 MAX_SYMLINK_HOPS = 16
 ACL_TYPE_EXTENDED = 0x100  # macOS sys/acl.h
+# Linux file systems whose only ACLs are POSIX ACLs. Any other type refuses.
+LINUX_ACL_TYPES = ('ext2', 'ext3', 'ext4', 'xfs', 'btrfs', 'tmpfs', 'overlay')
+# How WSL mounts Windows drives (WSL source, src/linux/init/drvfs.cpp). Other hosts use the last two for shares.
+DRIVE_TYPES = ('drvfs', '9p', 'virtiofs')
 
 
 class InterpreterTrustError(ValueError):
@@ -34,7 +50,73 @@ def _admin_gid():
         return None
 
 
+def _linux():
+    return sys.platform.startswith('linux')
+
+
+def mount_type(mount_id, mountinfo):
+    """File system type of one mount in /proc/self/mountinfo text (proc_pid_mountinfo(5))."""
+    for line in mountinfo.splitlines():
+        fields = line.split(' ')
+        if fields[0] == mount_id and '-' in fields[6:-1]:
+            return fields[fields.index('-', 6) + 1]
+    raise OSError(errno.ENODATA, 'the mount is not listed in mountinfo')
+
+
+def file_system(path):
+    """Linux: type of the file system holding the object itself; a final symbolic link is not followed.
+
+    The kernel names the mount of an open descriptor (proc_pid_fdinfo(5)), so no path text is compared.
+    """
+    fd = os.open(path, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        info = Path('/proc/self/fdinfo/%d' % fd).read_text()
+        mounts = os.fsdecode(Path('/proc/self/mountinfo').read_bytes())
+    finally:
+        os.close(fd)
+    for line in info.splitlines():
+        if line.startswith('mnt_id:'):
+            return mount_type(line.split(':', 1)[1].strip(), mounts)
+    raise OSError(errno.ENODATA, 'the kernel does not report the mount')
+
+
+def drive_mount(path):
+    """Linux: the type when path, or its nearest existing parent, is on a Windows drive mount, else None.
+
+    Raises OSError when the file system cannot be determined. Other platforms have no such mounts.
+    """
+    if not _linux():
+        return None
+    place = os.path.realpath(path)
+    while not os.path.lexists(place) and place != os.path.dirname(place):
+        place = os.path.dirname(place)
+    kind = file_system(place)
+    return kind if kind in DRIVE_TYPES else None
+
+
+def _linux_acl_present(path):
+    kind = file_system(path)
+    if kind not in LINUX_ACL_TYPES:
+        raise OSError(errno.ENOTSUP, 'absence of ACLs cannot be proven on file system type ' + kind)
+    mode = os.lstat(path).st_mode
+    names = ['system.posix_acl_access'] + (['system.posix_acl_default'] if stat.S_ISDIR(mode) else [])
+    for name in names:
+        try:
+            os.getxattr(path, name, follow_symlinks=False)
+            return True
+        except OSError as exc:
+            if exc.errno == errno.ENODATA:
+                continue
+            # An overlay answers ENOTSUP for a layer it cannot ask, so there only a link is settled by it.
+            if exc.errno == errno.ENOTSUP and (stat.S_ISLNK(mode) or kind != 'overlay'):
+                continue
+            raise
+    return False
+
+
 def _acl_present(path):
+    if _linux():
+        return _linux_acl_present(path)
     if sys.platform != 'darwin':
         raise OSError(errno.ENOTSUP, 'native no-follow ACL query is unavailable on this platform')
     try:
@@ -65,9 +147,13 @@ def _checked_stat(path):
         raise InterpreterTrustError(f'{path}: cannot inspect interpreter component: {exc.strerror}') from exc
     if metadata.st_uid not in (0, os.getuid()):
         raise InterpreterTrustError(f'{path}: interpreter component must be owned by root or the current user')
-    if metadata.st_mode & stat.S_IWOTH:
+    # symlink(7): on Linux a link always has mode 0777 and the kernel ignores it; its folder decides.
+    mode = 0 if _linux() and stat.S_ISLNK(metadata.st_mode) else metadata.st_mode
+    if mode & stat.S_IWOTH:
         raise InterpreterTrustError(f'{path}: world-writable interpreter component refused')
-    if metadata.st_mode & stat.S_IWGRP:
+    if mode & stat.S_IWGRP and _linux():
+        raise InterpreterTrustError(f'{path}: group-writable interpreter component refused')
+    if mode & stat.S_IWGRP:
         try:
             admin = _admin_gid()
         except OSError as exc:
@@ -93,13 +179,8 @@ def _components(spelling):
     return parts
 
 
-def trusted_interpreter(path):
-    """Return a physical absolute path after inspecting every traversed component.
-
-    Callers must keep the interpreter and its trusted parent directories stable
-    during validation and subsequent use (the kit's exclusive writer window).
-    """
-    spelling = os.fspath(path)
+def _walk(spelling):
+    """The physical path and metadata of spelling after checking every traversed component."""
     if not isinstance(spelling, str) or not spelling.startswith('/') or '\x00' in spelling:
         raise InterpreterTrustError('Choose an absolute interpreter path without NUL characters')
     root = Path('/')
@@ -139,6 +220,25 @@ def trusted_interpreter(path):
             pending.extendleft(reversed(_components(target)))
         else:
             current = candidate
+    return current, metadata
+
+
+def trusted_folder(path):
+    """The physical path of a folder whose every traversed component passes the interpreter walk."""
+    current, metadata = _walk(os.fspath(path))
+    if not stat.S_ISDIR(metadata.st_mode):
+        raise InterpreterTrustError(f'{current}: not a folder')
+    return current
+
+
+def trusted_interpreter(path):
+    """Return a physical absolute path after inspecting every traversed component.
+
+    Callers must keep the interpreter and its trusted parent directories stable
+    during validation and subsequent use (the kit's exclusive writer window).
+    """
+    spelling = os.fspath(path)
+    current, metadata = _walk(spelling)
     if not stat.S_ISREG(metadata.st_mode) or not os.access(current, os.X_OK):
         raise InterpreterTrustError(f'{current}: interpreter must be a regular executable file')
     if not os.access(spelling, os.X_OK):
