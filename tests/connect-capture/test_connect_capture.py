@@ -57,6 +57,16 @@ class Connector(unittest.TestCase):
     def apply(self):
         p=c.plan(self.spec);return c.apply(self.spec,p['plan_id'],True)
 
+    def test_new_retirement_needs_the_endpoint_the_legacy_queue_is_keyed_by(self):
+        config = self.root/k.STATE/'archive.json'
+        k.atomic(config,k.encode({'schema':1,'endpoint':'http://127.0.0.1:18777'}))
+        with self.assertRaisesRegex(ValueError,'legacy hook queue is keyed by another archive endpoint'): c.plan(self.spec)
+        k.atomic(config,b'{')
+        with self.assertRaisesRegex(ValueError,'invalid archive configuration'): c.plan(self.spec)
+        k.atomic(config,k.encode({'schema':1,'endpoint':'http://127.0.0.1:8780'})); self.apply()
+        k.atomic(config,k.encode({'schema':1,'endpoint':'http://127.0.0.1:18777'}))
+        self.assertEqual('NOOP',c.plan(self.spec)['status'])  # completed retirements stay valid after a port change
+
     @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
     def test_symlink_interpreter_and_legacy_signature(self):
         link = self.private/'python-link'

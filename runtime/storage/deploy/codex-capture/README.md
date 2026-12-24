@@ -87,7 +87,7 @@ archive reads, search, consent changes, grant administration or deletion. Revoke
 grants fail closed. Scope is enforced by the server, not trusted from the caller.
 
 ## Transport and status boundaries
-The destination is pinned to `http://127.0.0.1:8780`. Other `AF_CODEX_ENDPOINT` values are refused before network access. Proxy environment variables and HTTP redirects are disabled.
+The only destination is the endpoint in the kit's `.ai-factory-state/archive.json` (`http://127.0.0.1:<port>`), or `http://127.0.0.1:8780` when that file is absent. An invalid file stops delivery with `invalid archive configuration`. Another `AF_CODEX_ENDPOINT` value is refused before network access. Proxy environment variables and HTTP redirects are disabled.
 
 ## Privacy / safety guarantees
 - **Server remains the redaction authority.** Before private local persistence, the
@@ -121,8 +121,8 @@ leave gaps. No backfill, transcript reading or Markdown parsing is performed.
 
 Mapping roots and credential paths must be canonical absolute paths without symlink
 components. Duplicate roots are refused. File/input/response reads are bounded.
-Production destination is pinned to http://127.0.0.1:8780; proxies and redirects are
-disabled. Fixtures substitute an ephemeral listener only within the test.
+Production destination is pinned to the kit's recorded archive endpoint; proxies and
+redirects are disabled. Fixtures substitute an ephemeral listener only within the test.
 
 
 ## Durable v2 delivery queue

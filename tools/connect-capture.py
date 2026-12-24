@@ -38,6 +38,7 @@ finally:
 DISPATCH = 'runtime/storage/deploy/capture-bridge/claude_capture_dispatcher.py'
 BRIDGE = 'runtime/storage/deploy/capture-bridge/capture_bridge.py'
 QUEUE = 'runtime/storage/deploy/capture-bridge/capture_queue.py'
+LEGACY_ENDPOINT = 'http://127.0.0.1:8780'
 dispatcher = local_module('_capture_dispatch', HERE.parent / DISPATCH)
 strict_json = dispatcher.strict_json
 canonical = dispatcher.canonical
@@ -110,7 +111,7 @@ def prove_legacy(cmd, spec, paths):
         if key in env: raise ValueError('duplicate legacy environment')
         env[key] = value
     allowed = {'AF_CAPTURE_ENDPOINT', 'AF_CAPTURE_PROJECT', 'AF_CAPTURE_SOURCE', 'AF_CAPTURE_AGENT_CREDENTIAL_FILE', 'AF_CAPTURE_QUEUE_DIR', 'AF_CAPTURE_STATUS_FILE'}
-    if set(env) - allowed or env.get('AF_CAPTURE_ENDPOINT') != 'http://127.0.0.1:8780':
+    if set(env) - allowed or env.get('AF_CAPTURE_ENDPOINT') != LEGACY_ENDPOINT:
         raise ValueError('not a recognized scoped legacy hook')
     wrapper = str(paths['managed_root'] / 'runtime/storage/deploy/capture-bridge/claude-code-stop-hook.sh')
     if tokens not in (['sh', wrapper], ['/bin/sh', wrapper]):
@@ -357,6 +358,12 @@ def plan(spec, *, rebuild=False):
         old_retires = previous.pop('retire', []); new_retires = current_spec.pop('retire', [])
         if previous != current_spec or any(entry not in new_retires for entry in old_retires):
             raise ValueError('scope change requires new explicit registration review')
+    # prove_legacy keeps the 8780 pin because it re-proves completed retirements on every plan. A new retirement moves
+    # the hook's work to the global hook, whose queue is keyed by the recorded endpoint: refuse if that differs.
+    done = prior['spec'].get('retire', []) if prior else []
+    if (any(entry not in done for entry in spec.get('retire', []))
+            and dispatcher.archive_endpoint(path=paths['managed_root'] / installer.STATE / 'archive.json') != LEGACY_ENDPOINT):
+        raise ValueError('legacy hook queue is keyed by another archive endpoint than archive.json records')
     binding = kit_binding(paths['managed_root'])
     wanted = command(paths)
     desired = {}

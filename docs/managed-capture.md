@@ -22,6 +22,22 @@ Once registration succeeds, later normal updates reconcile the pinned registrati
 without asking agents to repair each project by hand. Changing enrolled scope is a
 new explicit specification change, not an incidental package update.
 
+## Archive endpoint
+
+`<kit>/.ai-factory-state/archive.json` is the only source of the archive endpoint. The Claude
+dispatcher and the Codex catcher read it on every delivery; only `http://127.0.0.1:<port>` is
+accepted. Without the file both use `http://127.0.0.1:8780`. A file that cannot be read or is not
+valid stops delivery with the status error `invalid archive configuration`; it never falls back.
+
+- Delivery queues are keyed by endpoint. `kit.py project archive` refuses another endpoint while
+  a queue of a recorded capture route holds waiting or blocked rows. Queues of hooks the kit does
+  not record (project-local hooks, a custom `AF_CODEX_QUEUE_DIR`) are not checked.
+- After a change, rerun `project install` for each project with archive access (it updates the
+  search route and the worker file) and restart that project's capture worker.
+- A release older than this rule posts to port 8780 only. While capture is on and another port is
+  recorded, `kit.py rollback` to such a release is refused with `ARCHIVE_ENDPOINT_BLOCKS_ROLLBACK`
+  and the ways out. Recovery of an unfinished transaction is never refused for this reason.
+
 ## Adding or removing a project: the kit's project list
 
 Once the kit has a project list (`<kit>/.ai-factory-state/projects.json`), the list owns
@@ -37,6 +53,8 @@ command below prints a plan; add `--apply` to write:
   [--worker launchd --agents-dir <dir> --log-dir <dir> --python <python3>]` records, once per
   host, where archive access for new projects comes from: paths only (0600), never a secret.
   Without it, install behaves as below with `--capture-credential` or `--no-capture`.
+  `--endpoint http://127.0.0.1:<port>` names an archive on another port than 8780; see
+  [Archive endpoint](#archive-endpoint).
 - `kit.py project install --root <kit> --project <root> [--id <uuid>]` with the archive
   configured connects the project and issues its archive access under the operator's
   authority: mints the archive project (an existing one only with an explicit `--id`), turns

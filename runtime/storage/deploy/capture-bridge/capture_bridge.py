@@ -16,10 +16,67 @@
 #    so a future contentful type is observable rather than dropped in silence.
 #  - Visible status carries NO payload text and NO secret.
 #  - Fail-safe: any error -> status with an error field + exit 0; a Stop hook never blocks.
-import sys, json, os, time, stat, urllib.request, urllib.parse, urllib.error
+import sys, json, os, re, time, stat, urllib.request, urllib.parse, urllib.error
 # -I excludes cwd: import only the reviewed sibling module, never project modules.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from capture_queue import Queue, canonical_body, deadline, DeadlineExpired
+
+DEFAULT_ENDPOINT = "http://127.0.0.1:8780"
+# tools/project_archive.py accepts exactly the same form when it writes archive.json.
+ENDPOINT_FORM = re.compile(r"http://127\.0\.0\.1:([1-9][0-9]{0,4})")
+KIT_LAYOUT = ("runtime", "storage", "deploy", "capture-bridge")
+MAX_CONFIG = 64 * 1024
+
+
+class ArchiveConfigError(ValueError):
+    """archive.json exists but gives no usable endpoint: deliver nothing and say so."""
+
+
+def archive_config_path():
+    """<kit>/.ai-factory-state/archive.json of the kit that holds this file, or None outside a kit layout."""
+    parts = os.path.dirname(os.path.realpath(__file__)).split(os.sep)
+    if tuple(parts[-4:]) != KIT_LAYOUT:
+        return None
+    return os.path.join(os.sep.join(parts[:-4]) or os.sep, ".ai-factory-state", "archive.json")
+
+
+def unique_pairs(items):
+    result = dict(items)
+    if len(result) != len(items):
+        raise ValueError("duplicate key")
+    return result
+
+
+def archive_endpoint(default=DEFAULT_ENDPOINT, path=None):
+    """The endpoint recorded in archive.json, character for character (the queue identity hashes it).
+
+    Only an absent file means `default`. Anything unreadable or invalid raises ArchiveConfigError:
+    a silent fallback could hand a conversation and a credential to another local service."""
+    path = path or archive_config_path()
+    if path is None:
+        return default
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return default
+    except OSError:
+        raise ArchiveConfigError("invalid archive configuration") from None
+    try:
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                    or stat.S_IMODE(info.st_mode) & 0o077 or info.st_size > MAX_CONFIG):
+                raise ValueError("private regular file required")
+            config = json.loads(stream.read(MAX_CONFIG + 1), object_pairs_hook=unique_pairs)
+        endpoint = config["endpoint"]
+        if type(config["schema"]) is not int or config["schema"] != 1:
+            raise ValueError("unsupported schema")
+        if not 1 <= int(ENDPOINT_FORM.fullmatch(endpoint).group(1)) <= 65535:
+            raise ValueError("invalid port")
+        return endpoint
+    except Exception:
+        raise ArchiveConfigError("invalid archive configuration") from None
+
 
 # Top-level transcript record types that are known, non-conversation bookkeeping: skipped
 # quietly. Anything NOT here and NOT user/assistant is surfaced as unrecognized (never lost).

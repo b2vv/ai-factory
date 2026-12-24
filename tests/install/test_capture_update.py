@@ -38,7 +38,7 @@ class UpdateTests(unittest.TestCase):
         self.release('2')
     def save_spec(self):
         self.sp.write_bytes(k.encode(self.spec));self.sp.chmod(0o600)
-    def release(self,version,dispatcher=True):
+    def release(self,version,dispatcher=True,reads_endpoint=True):
         shutil.rmtree(self.pkg);self.pkg.mkdir()
         names=['tools/kit.py','tools/capture_update.py','tools/connect-capture.py','tools/connect-project.py','tools/interpreter_trust.py',
                'tools/projects.py','tools/project_archive.py','tools/project_dashboard.py',
@@ -47,6 +47,8 @@ class UpdateTests(unittest.TestCase):
                'runtime/storage/deploy/capture-bridge/claude_capture_dispatcher.py']
         if not dispatcher:names.remove(u.DISPATCHER)
         files={n:(ROOT/n).read_bytes() for n in names};files['rules/agent-entry.md']=b'fixture';files['docs/version.md']=version.encode()
+        if not reads_endpoint:  # a release whose dispatcher posts to port 8780 only
+            files[u.DISPATCHER]=files[u.DISPATCHER].replace(b'\nARCHIVE_ENDPOINT_API = 1\n',b'\n')
         if sys.platform != 'darwin':
             # Journal fixtures inject ACL absence in the disposable package only.
             files['tools/interpreter_trust.py'] += b'\n_acl_present = lambda path: False\n'
@@ -108,6 +110,94 @@ class UpdateTests(unittest.TestCase):
                                     'group':None, 'capabilities':{'capture':{'enabled':True,'channel':'global'}}})
             doc['routes'][row['project']] = {key:row[key] for key in ('source_instance','credential_file','queue_dir','status_file')}
         k.atomic(self.root/k.STATE/'projects.json', k.encode(doc))
+
+    # --- rollback to a release whose dispatcher ignores archive.json (T52 S2) ---
+
+    def archive_config(self, raw):
+        path = self.root/k.STATE/'archive.json'
+        if raw is None: path.unlink(missing_ok=True)
+        else: k.atomic(path, raw if isinstance(raw, bytes) else k.encode({'schema':1,'endpoint':raw}))
+
+    def old_then_new(self):
+        self.release('2',reads_endpoint=False); self.assertEqual('APPLIED',self.apply()['status'])
+        self.release('3'); return self.apply(False)['transaction']
+
+    def assert_gated(self, tx):
+        before = self.snapshot()
+        with self.assertRaisesRegex(ValueError,'^archive endpoint blocks rollback$'): u.rollback_plan(k,self.root,tx)
+        self.assertEqual(before,self.snapshot())
+
+    def test_rollback_to_a_fixed_port_release_is_refused_only_when_unsafe(self):
+        tx = self.old_then_new()
+        self.archive_config('http://127.0.0.1:18777'); self.assert_gated(tx)
+        r = subprocess.run([sys.executable,'-B',str(ROOT/'tools/kit.py'),'rollback','--root',str(self.root),'--transaction',tx],
+                           capture_output=True,text=True)
+        reason = json.loads(r.stdout)['reason']
+        self.assertEqual(1,r.returncode); self.assertIn('ARCHIVE_ENDPOINT_BLOCKS_ROLLBACK',reason)
+        for way in ('project install --no-capture','project remove','project archive --endpoint http://127.0.0.1:8780'): self.assertIn(way,reason)
+        self.archive_config(b'{'); self.assert_gated(tx)  # port 8780 is not proven
+        for safe in (None,'http://127.0.0.1:8780'):
+            self.archive_config(safe); self.assertEqual('PLANNED',u.rollback_plan(k,self.root,tx)['status'])
+        self.archive_config('http://127.0.0.1:18777'); self.project_list()
+        self.assert_gated(tx)
+        listed = self.root/k.STATE/'projects.json'; doc = k.read_json(listed)
+        for project in doc['projects']: project['capabilities']['capture'] = {'enabled':False,'channel':None}
+        k.atomic(listed,k.encode({**doc,'routes':{}}))
+        self.assertEqual('PLANNED',u.rollback_plan(k,self.root,tx)['status'])  # capture is off everywhere
+        listed.unlink(); self.archive_config(None)
+        self.assertEqual('ROLLED_BACK',self.rollback(tx)['status'])
+
+    def test_rollback_between_releases_that_read_the_endpoint_is_free(self):
+        self.apply(); self.release('3'); tx = self.apply(False)['transaction']
+        self.archive_config('http://127.0.0.1:18777')
+        self.assertEqual('ROLLED_BACK',self.rollback(tx)['status'])
+
+    def test_rollback_that_also_removes_the_registration_is_free(self):
+        self.release('2',reads_endpoint=False)
+        p = k.plan(self.pkg,self.root,[]); k.apply(self.pkg,self.root,[],p['plan_id'])
+        self.archive_config('http://127.0.0.1:18777')
+        self.release('3'); tx = self.apply()['transaction']
+        self.assertEqual('ROLLED_BACK',self.rollback(tx)['status'])
+        self.assertFalse((self.root/k.STATE/u.REG).exists())
+
+    def test_recovery_of_a_pending_transaction_is_never_gated(self):
+        self.release('2',reads_endpoint=False); self.apply()
+        old = (self.root/u.DISPATCHER).read_bytes()
+        self.archive_config('http://127.0.0.1:18777')
+        guard, write, atomic = k.guarded_write, u.write_receipt, k.atomic
+        def mid_payload(path,*a,**kw):
+            guard(path,*a,**kw)
+            if path == self.root/u.DISPATCHER: raise KeyboardInterrupt()
+        def after_kit(kit,path,tx):
+            write(kit,path,tx)
+            if tx['status'] == 'KIT_APPLIED': raise KeyboardInterrupt()
+        self.release('3')
+        for name, fault in (('payload',patch.object(k,'guarded_write',side_effect=mid_payload)),
+                            ('kit applied, capture pending',patch.object(u,'write_receipt',side_effect=after_kit))):
+            with self.subTest(name):
+                with fault, self.assertRaises(KeyboardInterrupt): self.apply(False)
+                self.assertNotEqual(old,(self.root/u.DISPATCHER).read_bytes())
+                tx = k.read_json(self.root/k.STATE/u.PENDING)['id']
+                self.assertEqual('ROLLED_BACK',self.rollback(tx)['status'])
+                self.assertEqual(old,(self.root/u.DISPATCHER).read_bytes())
+        # A rollback that was allowed and then interrupted also finishes, whatever archive.json says by then.
+        self.archive_config(None); tx = self.apply(False)['transaction']
+        def marker(path,*a,**kw):
+            atomic(path,*a,**kw)
+            if path == self.root/k.STATE/'pending.json': raise KeyboardInterrupt()
+        with patch.object(k,'atomic',side_effect=marker), self.assertRaises(KeyboardInterrupt): self.rollback(tx)
+        self.archive_config('http://127.0.0.1:18777')
+        self.assertEqual('ROLLED_BACK',self.rollback(tx)['status'])
+        self.assertEqual(old,(self.root/u.DISPATCHER).read_bytes())
+
+    def test_every_outer_pending_marker_passes_the_gate(self):
+        tx = self.old_then_new(); self.archive_config('http://127.0.0.1:18777')
+        receipt = k.read_tx(self.root/k.STATE/'receipts'/(k.current(self.root)['latest']+'.json'))
+        with self.assertRaises(ValueError): k.endpoint_gate(self.root,receipt)
+        for name in ('pending.json',u.PENDING,'instruction-update-pending.json'):
+            with self.subTest(name):
+                marker = self.root/k.STATE/name; marker.write_text('{}')
+                self.assertIsNone(k.endpoint_gate(self.root,receipt)); marker.unlink()
 
     @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
     def test_rebuild_with_five_retirements_preserves_other_files_and_order(self):

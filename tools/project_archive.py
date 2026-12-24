@@ -12,7 +12,9 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import secrets
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -30,6 +32,8 @@ CAPTURE_PROVIDERS = ('claude-code', 'codex-hook-v2')
 
 CONFIG = 'archive.json'
 ENDPOINT = 'http://127.0.0.1:8780'
+# The capture hooks accept exactly this form (capture_bridge.py ENDPOINT_FORM): they use the recorded string as is.
+ENDPOINT_FORM = re.compile(r'http://127\.0\.0\.1:([1-9][0-9]{0,4})')
 LAUNCHCTL = '/bin/launchctl'  # tests replace it with a recording fake
 BRIDGE = 'runtime/storage/deploy/capture-bridge/capture_bridge.py'
 SEARCH_CLIENT = 'runtime/storage/deploy/search-client/archive_search.py'
@@ -86,9 +90,8 @@ def check_endpoint(cfg):
                                                   'search_dir', 'search_routes', 'worker'}
             or cfg['schema'] != 1 or not isinstance(cfg['endpoint'], str)):
         raise Blocked('invalid archive configuration')
-    u = urllib.parse.urlsplit(cfg['endpoint'])
-    if (u.scheme != 'http' or u.hostname != '127.0.0.1' or u.port is None or u.username or u.password
-            or u.path or u.query or u.fragment):
+    form = ENDPOINT_FORM.fullmatch(cfg['endpoint'])
+    if form is None or int(form.group(1)) > 65535:
         raise Blocked('archive endpoint must be http://127.0.0.1:<port>')
     return cfg['endpoint']
 
@@ -119,6 +122,25 @@ def check_config(kit, cfg):
 def load_config(kit, private_json):
     cfg = private_json(Path(kit) / '.ai-factory-state' / CONFIG)
     return None if cfg is None else check_config(kit, cfg)
+
+
+def undelivered(directories):
+    """Rows not yet delivered (waiting or blocked) in the capture queues of these directories. Read-only."""
+    total = 0
+    for directory in sorted(set(map(str, directories))):
+        if not os.path.lexists(directory): continue
+        try:
+            for path in sorted(Path(directory).iterdir()):
+                if path.suffix != '.sqlite3': continue
+                db = sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=5)
+                try:
+                    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='items'").fetchone():
+                        total += db.execute("SELECT count(*) FROM items WHERE state!='done'").fetchone()[0]
+                finally:
+                    db.close()
+        except (OSError, sqlite3.Error) as exc:
+            raise Blocked(f'capture queue directory {directory} cannot be read ({type(exc).__name__})') from None
+    return total
 
 
 # --- archive server ------------------------------------------------------------------------

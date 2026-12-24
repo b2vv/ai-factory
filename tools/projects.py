@@ -1271,6 +1271,35 @@ def queue(root, args):
     return out
 
 
+def recorded_endpoint(path):
+    """The endpoint the capture hooks use now: 8780 without archive.json, None when that file is not usable."""
+    try:
+        doc = private_json(path)
+        if doc is None: return A.ENDPOINT
+        return doc['endpoint'] if A.ENDPOINT_FORM.fullmatch(doc['endpoint']) else None
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def check_endpoint_change(root, path, endpoint):
+    """Queues are keyed by endpoint: refuse a change that would leave undelivered rows behind. True when it changes."""
+    now = recorded_endpoint(path)
+    if now == endpoint: return False
+    doc, ctx = load(root), capture_context(root)
+    routes = list(doc['routes'].values()) if doc is not None else (ctx['rows'] if ctx else [])
+    # The Codex catcher keeps its queue beside the credential unless AF_CODEX_QUEUE_DIR says otherwise.
+    count = A.undelivered([r['queue_dir'] for r in routes]
+                          + [Path(r['credential_file']).parent / 'capture-queue' for r in routes])
+    if count and now is None:
+        raise Blocked(f'{count} undelivered capture row(s) are queued and the recorded archive endpoint is unreadable: '
+                      'first correct "endpoint" in archive.json to the endpoint those rows were queued for')
+    if count:
+        raise Blocked(f'{count} undelivered capture row(s) are queued for {now}; a new endpoint would strand them. Keep the '
+                      'archive on that endpoint until the capture workers deliver them (`capture_bridge.py --flush`, '
+                      '`--retry-blocked` for blocked rows; the same for codex_capture_catcher.py), then change it')
+    return True
+
+
 def archive(root, args):
     """Write the archive configuration: paths only, never a secret."""
     cfg = A.build_config(root, args)
@@ -1281,8 +1310,12 @@ def archive(root, args):
            'effect': 'later `project install` runs issue archive grants with the operator secret file named here'}
     if cfg['worker']['kind'] == 'none':
         out['supervise'] = 'no worker will be installed: supervise `capture_bridge.py --worker` yourself'
+    if check_endpoint_change(root, path, cfg['endpoint']):
+        out['endpoint_change'] = ('capture hooks use the new endpoint at once; for each project with archive access rerun '
+                                  '`project install`, and restart its capture worker')
     if out['status'] == 'NOOP' or not args.apply: return out
     with operation(root, None) as restored:
+        check_endpoint_change(root, path, cfg['endpoint'])  # again under the lock, after any restore
         if cfg['worker']['kind'] == 'launchd':
             k.approved_interpreter(root, cfg['worker']['python'])
         op = commit(root, 'archive', [path], [('config', lambda: guarded(path, data))])

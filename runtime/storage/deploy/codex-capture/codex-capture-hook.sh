@@ -6,7 +6,7 @@
 # own `cwd` field — never by this process's working directory.
 #
 #   AF_CODEX_CATCHER_MAP   path to the operator mapping JSON (required)   [local, not committed]
-#   AF_CODEX_ENDPOINT      default http://127.0.0.1:8780
+#   AF_CODEX_ENDPOINT      optional; must equal the endpoint in the kit's archive.json (8780 without it)
 #   AF_CODEX_STATUS_FILE   optional path for an appended, payload/secret-free status log
 #
 # A command hook must never block the turn: the catcher always exits 0.

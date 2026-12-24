@@ -585,13 +585,44 @@ def apply(package, root, components, expected_plan):
         return {'status':'APPLIED','transaction':txid,'receipt':str(txn),'plan_id':expected_plan}
 
 
-def rollback_plan(root, txid):
+CAPTURE_DISPATCHER = 'runtime/storage/deploy/capture-bridge/claude_capture_dispatcher.py'
+READS_ENDPOINT = re.compile(rb'^ARCHIVE_ENDPOINT_API = 1$', re.M)
+OLD_ENDPOINT = 'http://127.0.0.1:8780'
+
+
+def endpoint_gate(root, tx):
+    """Refuse to undo a completed update when capture would silently change its destination.
+
+    A dispatcher without the ARCHIVE_ENDPOINT_API line posts to port 8780 whatever archive.json says. Recovery
+    of any pending transaction passes: every rollback writes its marker before it restores a file."""
+    state = root/STATE
+    if tx['status'] != 'APPLIED' or any((state/name).exists() for name in
+            ('pending.json', 'capture-update-pending.json', 'instruction-update-pending.json')): return
+    entry = next((e for e in tx['plan']['changes'] if e['path'] == CAPTURE_DISPATCHER), None)
+    if entry is None or entry['before'] is None: return
+    restored = regular(state/'objects'/entry['before']['sha256'])
+    if restored is None or READS_ENDPOINT.search(restored): return  # a missing backup is refused by the plan itself
+    if not os.path.lexists(state/'archive.json') or not (state/'capture-registration.json').exists(): return
+    try:
+        if read_json(state/'archive.json')['endpoint'] == OLD_ENDPOINT: return
+    except (ValueError, KeyError, TypeError): pass  # unreadable: 8780 is not proven
+    try:
+        listed = state/'projects.json'
+        captured = (read_json(listed)['routes'] if listed.exists()
+                    else read_json(state/'capture-registration.json')['spec']['projects'])
+    except (ValueError, KeyError, TypeError): captured = True
+    if captured: raise ValueError('archive endpoint blocks rollback')
+
+
+def rollback_plan(root, txid, *, keeps_capture=True):
+    """keeps_capture=False: the same outer transaction also removes the capture registration."""
     root=safe_root(root)
     if not re.fullmatch('[a-f0-9]{32}',txid):raise ValueError('invalid transaction id')
     tx=read_tx(root/STATE/'receipts'/(txid+'.json'))
     if tx['id']!=txid or tx['plan']['root']!=str(root):raise ValueError('receipt/root mismatch')
     if tx['status']=='ROLLED_BACK':return {'status':'NOOP','transaction':txid,'changes':[]}
     if txid not in (current(root)['latest'],pending(root)):raise ValueError('rollback must target latest/pending transaction')
+    if keeps_capture: endpoint_gate(root, tx)
     allowed = {str(root/relative(e['path'])) for e in tx['plan']['changes'] if e['before'] is None}
     stages = creation_rollback(tx, allowed)
     restorations = {name: restoration_state(name, record) for name, record in tx.get('restorations', {}).items()}
@@ -877,6 +908,12 @@ def blocked_reason(exc):
         m = re.fullmatch(drift + r': (recipe seed-[a-z]+-entry sha256 (?:[0-9a-f]{12}|none) expected [0-9a-f]{12})', msg)
         return ('SEED_TARGET_CHANGED: a seeded global instruction entry is missing or edited; restore the generated '
                 'bytes or roll back the registration, then re-plan.' + (' ' + m.group(1) if m else ''))
+    if msg == 'archive endpoint blocks rollback':
+        return ('ARCHIVE_ENDPOINT_BLOCKS_ROLLBACK: capture is on and archive.json does not record port 8780, but the release to '
+                'restore posts captured turns to 127.0.0.1:8780 only. Nothing was changed. Keep this release, or first let the '
+                'queues empty and then either turn capture off for every project (`kit.py project install --no-capture`, or '
+                '`kit.py project remove` where the kit manages the archive access), or serve the archive on 127.0.0.1:8780 and '
+                'record it with `kit.py project archive --endpoint http://127.0.0.1:8780`; then roll back.')
     bound = 'home already bound to another managed root'
     if msg.startswith(bound):
         # The one path echoed: the existing kit root, only when it is a plain absolute path.

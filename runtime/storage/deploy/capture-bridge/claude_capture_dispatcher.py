@@ -12,12 +12,16 @@ import re
 import stat
 import subprocess
 import sys
+import time
 import uuid
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from capture_queue import deadline, DeadlineExpired
-from capture_bridge import emit_status
+from capture_bridge import ArchiveConfigError, archive_endpoint, emit_status
 
 CAPTURE_DISPATCH_API = 1
+# This dispatcher reads the endpoint from archive.json. tools/kit.py looks for this exact line
+# before a rollback restores an older dispatcher, which posts to port 8780 only.
+ARCHIVE_ENDPOINT_API = 1
 MAX_INPUT = 1024 * 1024
 MAX_MAPPING = 256 * 1024
 ROW_KEYS = {'root', 'project', 'source_instance', 'credential_file', 'queue_dir', 'status_file'}
@@ -184,8 +188,15 @@ def dispatch(raw, mapping_path):
     if git_root(row['root']) != Path(row['root']):
         raise ValueError('enrollment changed')
     private_file(row['credential_file'], limit=64 * 1024)
+    try:
+        endpoint = archive_endpoint()
+    except ArchiveConfigError as exc:
+        # The bridge never starts, so record the refusal where its status normally goes.
+        emit_status({'ts': int(time.time()), 'source': row['source_instance'], 'delivered': False,
+                     'queued': False, 'error': str(exc)}, row['status_file'])
+        return {'status': 'blocked', 'error': type(exc).__name__}
     env = {k: v for k, v in os.environ.items() if not k.startswith('AF_CAPTURE_')}
-    env.update(AF_CAPTURE_ENDPOINT='http://127.0.0.1:8780', AF_CAPTURE_PROJECT=row['project'],
+    env.update(AF_CAPTURE_ENDPOINT=endpoint, AF_CAPTURE_PROJECT=row['project'],
                AF_CAPTURE_SOURCE=row['source_instance'], AF_CAPTURE_AGENT_CREDENTIAL_FILE=row['credential_file'],
                AF_CAPTURE_QUEUE_DIR=row['queue_dir'], AF_CAPTURE_STATUS_FILE=row['status_file'])
     # Inherit stderr for bounded bridge status only, never relay transcript/payload stdout.

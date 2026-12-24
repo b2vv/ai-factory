@@ -24,7 +24,7 @@ the project**:
 | `AF_CAPTURE_PROJECT` (required) | storage project UUID — the explicit operator mapping |
 | `AF_CAPTURE_AGENT_CREDENTIAL_FILE` | private scoped credential JSON: `principal_id`, positive integer `epoch`, nonempty `secret` |
 | `AF_CAPTURE_OPERATOR_SECRET_FILE` | legacy operator credential file; choose exactly one credential mode |
-| `AF_CAPTURE_ENDPOINT` | default `http://127.0.0.1:8780` |
+| `AF_CAPTURE_ENDPOINT` | default `http://127.0.0.1:8780`; the global dispatcher and the kit's workers pass the endpoint of the kit's `.ai-factory-state/archive.json` |
 | `AF_CAPTURE_SOURCE` | `source_instance`, default `claude-code` |
 | `AF_CAPTURE_STATUS_FILE` | optional append-only status log (payload/secret-free) |
 

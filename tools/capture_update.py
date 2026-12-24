@@ -321,7 +321,7 @@ def rollback_plan(k, root, txid):
     if rebuild and not ctx:
         # No matching child receipt: the only acceptable local state is the exact preimage.
         check_host_preimage(k, b['spec'], b['host_changes'])
-    kp = k.rollback_plan(root, kt) if kt else None
+    kp = k.rollback_plan(root, kt, keeps_capture=b['registration_before'] is not None) if kt else None
     if now not in (b['registration_before'], b['registration_after']):
         raise ValueError('capture registration changed; rollback blocked')
     result = {'status': 'PLANNED', 'transaction': txid, 'capture_transaction': ctx,

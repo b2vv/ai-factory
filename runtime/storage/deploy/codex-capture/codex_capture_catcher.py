@@ -34,11 +34,11 @@ from pathlib import Path
 # Explicit managed sibling dependency, never cwd/project import resolution.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "capture-bridge"))
 from capture_queue import Queue, contains_credential, REDACTED, deadline, DeadlineExpired
-from capture_bridge import emit_status as bounded_status
+from capture_bridge import archive_endpoint, emit_status as bounded_status
 
 EVENT_ID = re.compile(r"^[A-Za-z0-9_-]{1,160}$")  # mirrors server codex_event.go eventID
 SUPPORTED_EVENTS = ("UserPromptSubmit", "Stop")
-ENDPOINT = "http://127.0.0.1:8780"
+ENDPOINT = "http://127.0.0.1:8780"  # only when the kit has no archive.json; see recorded_endpoint()
 MAX_INPUT = 1024 * 1024
 MAX_RESPONSE = 64 * 1024
 
@@ -200,6 +200,11 @@ def freeze_event(body):
     return key, raw, message_id
 
 
+def recorded_endpoint():
+    """The one allowed destination: archive.json of this kit, or ENDPOINT when that file is absent."""
+    return archive_endpoint(ENDPOINT)
+
+
 def post_event(endpoint, project, source, headers, body, timeout=1, opener=None):
     try:
         _,raw,_=freeze_event(body)
@@ -210,8 +215,11 @@ def post_event(endpoint, project, source, headers, body, timeout=1, opener=None)
 
 def post_bytes(endpoint, project, source, headers, raw_body, timeout=1, opener=None):
     """Send EXACT queued bytes; never re-sanitize/re-encode a persisted payload."""
-    if endpoint != ENDPOINT:
-        return {"error": "endpoint refused"}
+    try:
+        if endpoint != recorded_endpoint():
+            return {"error": "endpoint refused"}
+    except ValueError as e:
+        return {"error": str(e)}
     try:
         if len(raw_body)>MAX_INPUT:raise ValueError()
         body=json.loads(raw_body)
@@ -267,9 +275,9 @@ def emit_status(status, status_file):
     bounded_status(status,status_file,prefix='af-codex-capture ')
 
 
-def queue_for(row, env, principal):
+def queue_for(row, env, principal, endpoint=None):
     root=env.get('AF_CODEX_QUEUE_DIR') or str(Path(row['credential_file']).parent/'capture-queue')
-    return Queue(root,{'provider':'codex-hook-v2','endpoint':env.get('AF_CODEX_ENDPOINT',ENDPOINT),
+    return Queue(root,{'provider':'codex-hook-v2','endpoint':endpoint or env.get('AF_CODEX_ENDPOINT',ENDPOINT),
                       'project':row['project'],'source':row['source_instance'],'principal':'agent:'+principal})
 
 
@@ -277,11 +285,12 @@ def deliver(row, env, body=None, mode='hook'):
     status={'delivered':False,'queued':False}
     queue=None
     try:
-        if env.get('AF_CODEX_ENDPOINT',ENDPOINT)!=ENDPOINT:
+        endpoint=recorded_endpoint()
+        if env.get('AF_CODEX_ENDPOINT',endpoint)!=endpoint:
             return {**status,'error':'endpoint refused'}
         credential=read_json_file(row['credential_file'],16*1024)
         headers=agent_headers(credential)
-        queue=queue_for(row,env,credential['principal_id'])
+        queue=queue_for(row,env,credential['principal_id'],endpoint)
         if mode=='status':return {**status,'queue':queue.status()}
         if mode=='retry-blocked':return {**status,'requeued':queue.retry_blocked(),'queue':queue.status()}
         if body is not None:
@@ -291,7 +300,7 @@ def deliver(row, env, body=None, mode='hook'):
             if state=='done':return {**status,'delivered':True,'deduplicated':True,'queue':queue.status()}
         item=queue.claim()
         if item is not None:
-            result=post_bytes(env.get('AF_CODEX_ENDPOINT',ENDPOINT),row['project'],row['source_instance'],headers,item['body'])
+            result=post_bytes(endpoint,row['project'],row['source_instance'],headers,item['body'])
             result['queue_state']=queue.finish(item,result)
             status.update(result,attempted=True)
         else:status['attempted']=False
@@ -305,7 +314,7 @@ def deliver(row, env, body=None, mode='hook'):
         return status
     except Exception as e:
         reason='queue/credential failure: '+type(e).__name__
-        if isinstance(e,ValueError) and str(e) in ('invalid scoped capture credential','queue full; turn not queued','identity payload conflict'):
+        if isinstance(e,ValueError) and str(e) in ('invalid archive configuration','invalid scoped capture credential','queue full; turn not queued','identity payload conflict'):
             reason=str(e)
         return {**status,'error':reason}
     finally:
@@ -327,7 +336,6 @@ def run_admin(mode,env):
 def run(stdin_text, env):
     """Pure-ish core: decide and (maybe) deliver one event; return the status dict. Network is
     reached only through post_event. No sys.exit here so tests can assert the status."""
-    endpoint = env.get("AF_CODEX_ENDPOINT", "http://127.0.0.1:8780")
     map_path = env.get("AF_CODEX_CATCHER_MAP", "")
     status = {"ts": int(time.time()), "delivered": False}
     if len(stdin_text) > MAX_INPUT:
