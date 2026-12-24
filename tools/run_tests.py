@@ -281,8 +281,8 @@ def judge(report, code):
         return 'FAIL', [f'ended without a report (exit {code})']
     # A child that wrote its report exits 0, also when tests failed. Anything else happened after the report.
     reasons = [f'ended with exit code {code} after its report'] if code else []
-    if report.get('blocked') and not reasons:
-        return 'BLOCKED', [report['blocked']]
+    if report.get('blocked'):  # such a report holds no test ids
+        return ('FAIL' if reasons else 'BLOCKED'), reasons + [report['blocked']]
     reasons += [f'failed: {t}' for t in report.get('failed', [])]
     # A class or module skipped in its setup never starts its tests; unittest names the holder instead.
     groups = [m[1] + '.' for t, _ in report.get('skipped', []) for m in [re.match(r'setUp(?:Class|Module) \((.+)\)$', t)] if m]

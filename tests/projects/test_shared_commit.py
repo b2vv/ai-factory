@@ -510,6 +510,18 @@ class SharedCommitTests(unittest.TestCase):
             "--release-rows", "--new-row", "packages/unknown/a.txt=core")))
         self.assertEqual(self.git("rev-parse", "HEAD"), self.head)
 
+    def test_a_copy_of_the_shared_file_and_a_core_row_under_packages_are_refused(self):
+        self.release_fixture()
+        self.package_fixture("a.txt", shared_commit.SHARED)
+        self.lock()
+        for name, component, reason in ((f"packages/sample/{shared_commit.SHARED}", "sample", "holds no copy"),
+                                        ("packages/notes.md", "core", "inside a package folder")):
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"copy\n")
+            self.assertIn(reason, self.commit(name, code=2, options=("--release-rows", "--new-row", f"{name}={component}")))
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.head)
+
     def test_invalid_release_mappings_and_generated_inputs_refuse_before_publication(self):
         self.release_fixture()
         (self.repo / "unlisted.txt").write_bytes(b"unlisted\n")

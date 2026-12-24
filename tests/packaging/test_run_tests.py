@@ -74,6 +74,8 @@ class ModuleMap(unittest.TestCase):
                 'tests/projects/test_dashboard_reminder.py': ('dashboard', 'capture'),
                 'tests/connect-handoff/test_connect_handoff.py': ('session', 'installer'),
                 'tests/projects/test_check_run.py': ('checks', 'installer', 'projects', 'connect', 'session', 'capture', 'skills', 'docs'),
+                'tests/install/test_packages.py': ('installer', 'release'),
+                'tests/bootstrap/test_bootstrap_packages.py': ('bootstrap', 'installer'),
                 'tests/scanners/test_security_scan.py': ('scanners', 'checks', 'release')}.items():
             for name in both:
                 with self.subTest(path=path, module=name):
@@ -257,6 +259,11 @@ class Run(Tree):
                 self.assertEqual(1, result, out)
                 self.assertIn(f'FAIL: t/test_one.py: ended with exit code {code}', out)
 
+    def test_blocked_report_with_a_failed_exit_is_a_failure(self):
+        report = {'blocked': 'no tool'}
+        self.assertEqual(('BLOCKED', ['no tool']), rt.judge(report, 0))
+        self.assertEqual(('FAIL', ['ended with exit code 7 after its report', 'no tool']), rt.judge(report, 7))
+
     def test_failed_test_is_the_only_reason(self):
         self.put('t/test_one.py', GOOD.replace('test_two(self): pass', 'test_two(self): self.fail()'))
         self.assertIn('FAIL: t/test_one.py: failed: test_one.T.test_two\n', self.run_main('--module', 'one')[1])
@@ -374,7 +381,7 @@ esac
                  f'        import time; open({str(started)!r}, "w").close(); time.sleep(2)'))
         for name in ('run_tests', 'package_view'):
             self.put(f'tools/{name}.py', (ROOT / f'tools/{name}.py').read_text())
-        self.put('tools/export_release.py', 'def collect(tree): pass\n')
+        self.put('tools/export_release.py', 'def collect(tree): pass\ndef package_names(tree): return []\n')
         self.put('tools/verify_release.py', 'def verify(tree): return {"issues": []}\n')
         self.save()
         run = subprocess.Popen([sys.executable, '-B', str(self.root / 'tools/run_tests.py'), '--module', 'one', '--logs', str(self.logs)],

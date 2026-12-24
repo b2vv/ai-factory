@@ -165,8 +165,12 @@ def rebuild_release(args, paths, root, env):
     groups = {}
     for path in [*paths, *(path for path in mappings if path not in paths)]:
         folder = package_folder(path)
+        if path.startswith(PACKAGES + "/") and not folder:
+            raise Refused("A file under packages/ belongs inside a package folder")
         if folder and folder not in packages:
             raise Refused("Package has no manifest in the expected head")
+        if folder and path == folder + SHARED:
+            raise Refused("A package records the shared file and holds no copy of it")
         selected, new_rows = groups.setdefault(folder, ([], {}))
         if path in paths:
             selected.append(path)

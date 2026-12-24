@@ -34,9 +34,12 @@ RUN_ID = re.compile(r'[0-9]{8}T[0-9]{12}Z-[0-9a-f]{16}')
 
 
 def load(name, filename):
-    spec = importlib.util.spec_from_file_location(name, HERE / filename)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    """Compile the source bytes read here: cached bytecode could differ from the bytes the kit identity checks."""
+    path = HERE / filename
+    module = importlib.util.module_from_spec(importlib.util.spec_from_file_location(name, path))
+    source = path.read_bytes()
+    exec(compile(source, str(path), 'exec', dont_inherit=True), module.__dict__)
+    module.source_sha256 = hashlib.sha256(source).hexdigest()
     return module
 
 
@@ -86,9 +89,10 @@ def kit_identity():
                 sys.modules['kit'] = previous
         identity = connection.kit_identity(HERE.parent)
         receipt = kit.read_tx(Path(identity['install_receipt']))
-        for source in (__file__, snapshots.__file__):
-            entry = receipt['plan']['files'].get(f'tools/{Path(source).name}')
-            if not entry or entry['sha256'] != digest(Path(source).read_bytes()):
+        for name, loaded in ((Path(__file__).name, digest(Path(__file__).read_bytes())),
+                             ('checkout.py', snapshots.source_sha256)):
+            entry = receipt['plan']['files'].get(f'tools/{name}')
+            if not entry or entry['sha256'] != loaded:
                 raise Refused('runner missing from receipt or digest mismatch')
         return identity
     except (OSError, ValueError, ImportError, KeyError, TypeError, AttributeError, RuntimeError) as error:

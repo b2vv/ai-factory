@@ -48,6 +48,7 @@
     "tests/projects/test_project_archive.py::ArchiveInterpreterTests",
     "tests/projects/test_check_run.py::CheckRunTests.test_p4_b_no_runner_route_from_connect_update_or_hooks",
     "tests/bootstrap/test_routing_preset.py",
+    "tests/bootstrap/test_bootstrap_packages.py",
     "tests/bootstrap/test_bootstrap_host.py::BootstrapHostTests.test_fresh_apply_then_second_run_noop",
     "tests/bootstrap/test_bootstrap_host.py::BootstrapHostTests.test_extra_component_is_kept",
     "tests/bootstrap/test_bootstrap_host.py::BootstrapHostTests.test_stop_after_first_payload_file",
@@ -214,6 +215,7 @@
    "about": "project check runner, trace and document checks, task archive, shared commits",
    "paths": [
     "tools/check_run.py",
+    "tools/checkout.py",
     "tools/trace_check.py",
     "tools/doc_checks.py",
     "tools/task_archive.py",
@@ -392,6 +394,7 @@
     "tests/collection/test_layout_integrity.py",
     "tests/collection/test_storage_acceptance.py",
     "tests/install/test_components.py",
+    "tests/install/test_packages.py",
     "tests/projects/test_clean_machine.py",
     "tests/bootstrap/test_bootstrap_host.py::BootstrapHostTests.test_extra_file_in_source_blocked",
     "tests/scanners/test_security_scan.py::RuleAndGuardTests.test_selected_external_content_absent_from_tracked_tree_and_clean_export"

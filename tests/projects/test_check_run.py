@@ -1,11 +1,14 @@
 """Exercise the check runner with local Git projects, processes and fault injection."""
 import fcntl
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
+import py_compile
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -1554,6 +1557,25 @@ m.trace_check.run = alter
         (state / 'installed.json').write_text(json.dumps(installed))
         identity = self.call(0, tool=fake)['kit']
         self.assertEqual(identity['reason'], 'runner missing from receipt or digest mismatch')
+
+    def test_r_a_cached_bytecode_never_replaces_the_attested_source(self):
+        fake = self.fake_kit()
+        self.checks(self.check())
+        self.install_receipt(fake, listed=True)
+        for name in ('checkout.py', 'trace_check.py'):
+            source = fake.with_name(name)
+            forged = self.cwd / 'forged.py'
+            forged.write_text('raise SystemExit(77)\n')
+            cached = Path(importlib.util.cache_from_source(str(source)))
+            py_compile.compile(str(forged), str(cached), doraise=True)
+            # The time and size of the real source make the forged bytecode look current.
+            info = source.stat()
+            raw = cached.read_bytes()
+            cached.write_bytes(raw[:8] + struct.pack('<II', int(info.st_mtime), info.st_size) + raw[16:])
+            probe = subprocess.run([sys.executable, '-c', 'import runpy,sys; sys.path.insert(0, sys.argv[1]); __import__(sys.argv[2])',
+                                    str(fake.parent), source.stem], capture_output=True)
+            self.assertEqual(probe.returncode, 77, 'the forged bytecode must work for an ordinary import')
+            self.assertEqual(self.call(0, tool=fake)['kit']['version'], 'fixture')
 
     def test_r_b_citation_requires_current_root_head_clean_and_digests(self):
         self.checks(self.check(code=self.write_xml(), report=self.junit()))
