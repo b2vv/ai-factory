@@ -398,6 +398,12 @@ def cmd_list(root, dashboard_config=False):
             out['handoff'] = {'status': 'NOT_READ', 'reason': str(exc) if isinstance(exc, ValueError) else type(exc).__name__}
         else:
             for e in out['projects']: e['capabilities']['handoff'] = {'enrolled': e['root'] in enrolled}
+    try:
+        now = recorded_endpoint(root / k.STATE / A.CONFIG)
+        stranded = [r for r in capture_rows(root, now, A.ENDPOINT) if r['endpoint'] != now]
+        if stranded: out['undelivered_elsewhere'] = {'endpoint_in_use': now or 'unreadable', 'rows': stranded}
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        out['undelivered_elsewhere'] = {'status': 'NOT_READ', 'reason': str(exc) if isinstance(exc, ValueError) else type(exc).__name__}
     if (root / k.STATE / MARKER).exists(): out['interrupted'] = 'a project write was interrupted; the next write command restores it'
     return out
 
@@ -1281,23 +1287,44 @@ def recorded_endpoint(path):
         return None
 
 
-def check_endpoint_change(root, path, endpoint):
-    """Queues are keyed by endpoint: refuse a change that would leave undelivered rows behind. True when it changes."""
-    now = recorded_endpoint(path)
-    if now == endpoint: return False
+UNIDENTIFIED = 'another endpoint, or a route the kit does not know'
+
+
+def capture_rows(root, *endpoints):
+    """Undelivered rows by endpoint: [{endpoint, waiting, blocked}]. Queues are keyed by endpoint, so only a hook
+    or worker using that endpoint sends them. Only `endpoints` can be told apart."""
     doc, ctx = load(root), capture_context(root)
-    routes = list(doc['routes'].values()) if doc is not None else (ctx['rows'] if ctx else [])
+    # Registration rows are the first enrollment: they still name the queue of a project removed since.
+    routes = [(r['project'], r) for r in (ctx['rows'] if ctx else [])] + list((doc or empty())['routes'].items())
+    dirs = [r['queue_dir'] for _, r in routes]
     # The Codex catcher keeps its queue beside the credential unless AF_CODEX_QUEUE_DIR says otherwise.
-    count = A.undelivered([r['queue_dir'] for r in routes]
-                          + [Path(r['credential_file']).parent / 'capture-queue' for r in routes])
-    if count and now is None:
-        raise Blocked(f'{count} undelivered capture row(s) are queued and the recorded archive endpoint is unreadable: '
-                      'first correct "endpoint" in archive.json to the endpoint those rows were queued for')
-    if count:
-        raise Blocked(f'{count} undelivered capture row(s) are queued for {now}; a new endpoint would strand them. Keep the '
-                      'archive on that endpoint until the capture workers deliver them (`capture_bridge.py --flush`, '
-                      '`--retry-blocked` for blocked rows; the same for codex_capture_catcher.py), then change it')
-    return True
+    dirs += [Path(r['credential_file']).parent / 'capture-queue' for _, r in routes]
+    try: dirs.append(k.absolute(private_json(root / k.STATE / A.CONFIG)['capture_dir']) / 'capture-queue')
+    except (ValueError, KeyError, TypeError): pass
+    found = A.undelivered(dirs, A.queue_names(routes, [e for e in endpoints if e]))
+    return [{'endpoint': e or UNIDENTIFIED, 'waiting': found[e][0], 'blocked': found[e][1]}
+            for e in sorted(found, key=lambda e: (e is None, e or ''))]
+
+
+def check_endpoint_change(root, path, endpoint, accepted):
+    """None when the endpoint stays. Else the undelivered rows the change leaves behind; they must be exactly `accepted`."""
+    now = recorded_endpoint(path)
+    if now == endpoint: return None
+    # Rows already keyed to the new endpoint are not left behind: the change is what gets them sent.
+    rows = [r for r in capture_rows(root, now, endpoint, A.ENDPOINT) if r['endpoint'] != endpoint]
+    count = sum(r['waiting'] + r['blocked'] for r in rows)
+    if count == (accepted or 0): return rows
+    if not count:
+        raise Blocked(f'--leave-undelivered {accepted} does not match: no row would stay behind; rerun without it')
+    listed = '; '.join(f"{r['waiting']} waiting and {r['blocked']} blocked for {r['endpoint']}" for r in rows)
+    raise Blocked(
+        (f'--leave-undelivered {accepted} does not match: ' if accepted else '')
+        + f'{count} undelivered capture row(s) would stay behind: {listed}. '
+        + (f'The endpoint in use is {now}; rows for it can be delivered first (`capture_bridge.py --flush`, `--retry-blocked` '
+           'for blocked rows; the same for codex_capture_catcher.py). ' if now else
+           'The recorded endpoint is unreadable: if you know it, first correct "endpoint" in archive.json. ')
+        + f'To change the endpoint anyway, add --leave-undelivered {count}: every row stays on disk and can be sent only '
+          'while its own endpoint is the recorded one')
 
 
 def archive(root, args):
@@ -1310,12 +1337,16 @@ def archive(root, args):
            'effect': 'later `project install` runs issue archive grants with the operator secret file named here'}
     if cfg['worker']['kind'] == 'none':
         out['supervise'] = 'no worker will be installed: supervise `capture_bridge.py --worker` yourself'
-    if check_endpoint_change(root, path, cfg['endpoint']):
+    def left_behind(): return check_endpoint_change(root, path, cfg['endpoint'], args.leave_undelivered)
+    left = left_behind()
+    if left: out['left_undelivered'] = left
+    if left is not None:
         out['endpoint_change'] = ('capture hooks use the new endpoint at once; for each project with archive access rerun '
                                   '`project install`, and restart its capture worker')
     if out['status'] == 'NOOP' or not args.apply: return out
     with operation(root, None) as restored:
-        check_endpoint_change(root, path, cfg['endpoint'])  # again under the lock, after any restore
+        left = left_behind()  # again under the lock, after any restore
+        if left: out['left_undelivered'] = left
         if cfg['worker']['kind'] == 'launchd':
             k.approved_interpreter(root, cfg['worker']['python'])
         op = commit(root, 'archive', [path], [('config', lambda: guarded(path, data))])
@@ -1568,6 +1599,8 @@ def parser():
             w.add_argument('--project'); w.add_argument('--id')
         if name == 'archive':
             p.add_argument('--endpoint', help=f'loopback archive endpoint (default {A.ENDPOINT})')
+            p.add_argument('--leave-undelivered', type=int, metavar='COUNT', help='change the endpoint although exactly COUNT '
+                           'undelivered capture rows stay behind on disk (the refusal names the count)')
             p.add_argument('--operator-secret-file', required=True, help='private operator secret file (read by install/remove only)')
             p.add_argument('--capture-dir', required=True, help='private directory for capture credential files')
             p.add_argument('--search-dir', required=True, help='private directory for search credential files')

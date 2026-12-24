@@ -30,13 +30,26 @@ accepted. Without the file both use `http://127.0.0.1:8780`. A file that cannot 
 valid stops delivery with the status error `invalid archive configuration`; it never falls back.
 
 - Delivery queues are keyed by endpoint. `kit.py project archive` refuses another endpoint while
-  a queue of a recorded capture route holds waiting or blocked rows. Queues of hooks the kit does
-  not record (project-local hooks, a custom `AF_CODEX_QUEUE_DIR`) are not checked.
+  waiting or blocked rows would stay behind, and says how many and for which endpoint. Rows already
+  keyed to the new endpoint do not count: the change is what gets them sent. The kit names an
+  endpoint only for the Claude and Codex queues of routes it records; other rows are reported as
+  "another endpoint, or a route the kit does not know" (for example a Codex mapping with its own
+  source name, or a removed project).
+- `--leave-undelivered <count>` changes the endpoint anyway. The count must be exactly the refused
+  one, and it is checked again under the lock. Every row stays on disk; it can be sent only while its
+  own endpoint is the recorded one.
+- `kit.py project list` reports undelivered rows not keyed to the endpoint in use as
+  `undelivered_elsewhere`.
+- Not checked: project-local hooks, a custom `AF_CODEX_QUEUE_DIR`, a custom queue directory of a
+  project added with `project install` and removed since, and a turn that a hook queues at the moment
+  of the change.
 - After a change, rerun `project install` for each project with archive access (it updates the
   search route and the worker file) and restart that project's capture worker.
 - A release older than this rule posts to port 8780 only. While capture is on and another port is
   recorded, `kit.py rollback` to such a release is refused with `ARCHIVE_ENDPOINT_BLOCKS_ROLLBACK`
-  and the ways out. Recovery of an unfinished transaction is never refused for this reason.
+  and the ways out. Recovery of an unfinished transaction is never refused for this reason. Only
+  `rollback` is guarded: `kit.py update` to such an older package is not refused, and capture then
+  posts to port 8780 again.
 
 ## Adding or removing a project: the kit's project list
 

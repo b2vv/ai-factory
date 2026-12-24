@@ -341,7 +341,7 @@
     {
       "path": "docs/managed-capture.md",
       "component": "core",
-      "sha256": "de97e860c0022b64a8f6dbf4ac0fd1c1b1898a8fd401105082f0fc3575a029c4"
+      "sha256": "b6041860b900388b8ea77bb86cf81ce943b9abcee356d69e9668bf01326c39fd"
     },
     {
       "path": "docs/managed-kit-connections.md",
@@ -5160,7 +5160,7 @@
     },
     {
       "path": "tools/project_archive.py",
-      "sha256": "e1ec1cbc10eb5cb864bc4aebfb679de94020ea3b9b949d6b44662b6baf7eaf2f",
+      "sha256": "f399f42bcfb91d8414a7a2591e2291d0fe4b9c153245224d0cb3cd84c5654799",
       "component": "core"
     },
     {
@@ -5170,7 +5170,7 @@
     },
     {
       "path": "tools/projects.py",
-      "sha256": "e57f0b509eff844498abd3f8d216660538ece70055d26fdb22741888ad2435a7",
+      "sha256": "71ec05c84231441442dbec2a8670afac4a905a171804c1eec4b705799d029c21",
       "component": "core"
     },
     {
@@ -5310,7 +5310,7 @@
     },
     {
       "path": "tests/projects/test_archive_endpoint.py",
-      "sha256": "410093f02f1c01d33adcb034f1abd323b7e11dc121d35c60680e2c9c621f347d",
+      "sha256": "a869b6bf5e7d289e5d9794e9233fae2f5a9f28a38d4e4b7fabffb4a0d82b74c4",
       "component": "core"
     },
     {

@@ -7,6 +7,7 @@ search-only), writes their credential files 0600, adds a search route alias, a s
 and a launchd worker. Secrets are generated in memory, sent only to the loopback archive and
 written only to the 0600 credential files; nothing here prints them.
 """
+import hashlib
 import importlib.util
 import json
 import os
@@ -124,9 +125,23 @@ def load_config(kit, private_json):
     return None if cfg is None else check_config(kit, cfg)
 
 
-def undelivered(directories):
-    """Rows not yet delivered (waiting or blocked) in the capture queues of these directories. Read-only."""
-    total = 0
+def queue_names(routes, endpoints):
+    """{queue file name: endpoint} for these (project id, route) pairs: the identity both capture hooks hash
+    (capture_bridge.py run, codex_capture_catcher.py queue_for). Of a credential file only the principal id is used."""
+    names = {}
+    for ident, route in routes:
+        try: principal = json.loads(kit_tools.regular(Path(route['credential_file'])))['principal_id']
+        except (OSError, ValueError, KeyError, TypeError): continue  # its queues stay unidentified
+        for endpoint in endpoints:
+            scope = {'endpoint': endpoint, 'project': ident, 'source': route['source_instance'], 'principal': f'agent:{principal}'}
+            for full in (scope, {'provider': 'codex-hook-v2', **scope}):
+                names[hashlib.sha256(json.dumps(full, sort_keys=True).encode()).hexdigest() + '.sqlite3'] = endpoint
+    return names
+
+
+def undelivered(directories, names):
+    """{endpoint, or None when `names` does not know the queue: [waiting, blocked]} of these directories. Read-only."""
+    found = {}
     for directory in sorted(set(map(str, directories))):
         if not os.path.lexists(directory): continue
         try:
@@ -134,13 +149,17 @@ def undelivered(directories):
                 if path.suffix != '.sqlite3': continue
                 db = sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=5)
                 try:
-                    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='items'").fetchone():
-                        total += db.execute("SELECT count(*) FROM items WHERE state!='done'").fetchone()[0]
+                    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='items'").fetchone(): continue
+                    total, blocked = db.execute("SELECT count(*), coalesce(sum(state='blocked'),0) FROM items "
+                                                "WHERE state!='done'").fetchone()
                 finally:
                     db.close()
+                if total:
+                    row = found.setdefault(names.get(path.name), [0, 0])
+                    row[0] += total - blocked; row[1] += blocked
         except (OSError, sqlite3.Error) as exc:
             raise Blocked(f'capture queue directory {directory} cannot be read ({type(exc).__name__})') from None
-    return total
+    return found
 
 
 # --- archive server ------------------------------------------------------------------------

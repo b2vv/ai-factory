@@ -220,6 +220,24 @@ class PortChange(T.Base):
         self.dirs = {name: self.cf.private / name for name in ('capture', 'search')}
         for d in self.dirs.values(): d.mkdir(mode=0o700)
         self.token = self.cf.private / 'operator.json'; k.atomic(self.token, b'{}')
+        k.atomic(Path(self.route['credential_file']), json.dumps({'principal_id': 'fixture', 'epoch': 1, 'secret': 'SECRET_CANARY'}).encode())
+        self.ident = next(iter(P.load(self.kit)['routes']))
+
+    def keyed(self, endpoint, key='row', codex=False, directory=None):
+        """A row in the queue a real hook of the recorded route uses for this endpoint."""
+        scope = {'endpoint': endpoint, 'project': self.ident, 'source': self.route['source_instance'], 'principal': 'agent:fixture'}
+        q = Queue(directory or self.route['queue_dir'], {'provider': 'codex-hook-v2', **scope} if codex else scope); self.addCleanup(q.close)
+        q.enqueue(key, b'{}', 1)
+        return q
+
+    def record(self, endpoint):
+        k.atomic(self.config, k.encode({'schema': 1, 'endpoint': endpoint}))
+
+    def endpoint(self):
+        return json.loads(self.config.read_text())['endpoint']
+
+    def rows(self):
+        return sum(q[0] + q[1] for q in A.undelivered([self.route['queue_dir']], {}).values())
 
     def args(self, endpoint):
         return ('archive', '--endpoint', endpoint, '--operator-secret-file', str(self.token), '--worker', 'none',
@@ -274,10 +292,113 @@ class PortChange(T.Base):
         (Path(self.route['queue_dir']) / 'broken.sqlite3').write_bytes(b'not a database' * 100)
         self.assertIn('cannot be read', self.blocked(*self.args(DEFAULT), '--apply')['reason'])
 
+    def test_rows_keyed_to_the_new_endpoint_do_not_refuse_the_change(self):
+        # What a release that always posted to 8780 leaves on a host whose archive uses another port.
+        self.record(self.NEW)
+        self.keyed(DEFAULT); self.keyed(DEFAULT, codex=True)
+        self.assertEqual({'endpoint_in_use': self.NEW, 'rows': [{'endpoint': DEFAULT, 'waiting': 2, 'blocked': 0}]},
+                         self.ok('list')['undelivered_elsewhere'])
+        out = self.ok(*self.args(DEFAULT), '--apply')
+        self.assertIn('endpoint_change', out); self.assertNotIn('left_undelivered', out)
+        self.assertEqual((DEFAULT, 2), (self.endpoint(), self.rows()))
+        self.assertNotIn('undelivered_elsewhere', self.ok('list'))
+
+    def test_refusal_names_the_endpoint_of_each_row(self):
+        self.record(self.NEW)
+        self.keyed(self.NEW); self.keyed(DEFAULT); self.keyed('http://127.0.0.1:18888')
+        reason = self.blocked(*self.args('http://127.0.0.1:19999'))['reason']
+        for part in ('3 undelivered', f'1 waiting and 0 blocked for {self.NEW};', f'1 waiting and 0 blocked for {DEFAULT};',
+                     '1 waiting and 0 blocked for ' + P.UNIDENTIFIED, '--leave-undelivered 3'):
+            self.assertIn(part, reason)
+        self.assertNotIn('18888', reason); self.assertNotIn('SECRET_CANARY', reason)
+
+    def test_permanently_blocked_row_is_left_only_by_its_exact_count(self):
+        q = self.keyed(DEFAULT); q.finish(q.claim(), {'http_status': 403})
+        self.keyed(DEFAULT, 'second')
+        queues = {p: p.read_bytes() for p in Path(self.route['queue_dir']).glob('*.sqlite3')}
+        reason = self.blocked(*self.args(self.NEW), '--apply')['reason']
+        self.assertIn(f'1 waiting and 1 blocked for {DEFAULT}', reason); self.assertIn('--leave-undelivered 2', reason)
+        for wrong in ('-1', '0', '1', '3'):
+            with self.subTest(wrong):
+                self.assertIn('2 undelivered', self.blocked(*self.args(self.NEW), '--leave-undelivered', wrong, '--apply')['reason'])
+        self.assertFalse(self.config.exists())
+        left = [{'endpoint': DEFAULT, 'waiting': 1, 'blocked': 1}]
+        accept = (*self.args(self.NEW), '--leave-undelivered', '2')
+        plan = self.ok(*accept)
+        self.assertEqual(left, plan['left_undelivered']); self.assertTrue(plan['status'].startswith('PLANNED'))
+        self.assertFalse(self.config.exists())
+        out = self.ok(*accept, '--apply')
+        self.assertEqual(('APPLIED', left), (out['status'], out['left_undelivered']))
+        self.assertEqual(queues, {p: p.read_bytes() for p in queues})  # nothing deleted or changed
+        self.assertEqual({'endpoint_in_use': self.NEW, 'rows': left}, self.ok('list')['undelivered_elsewhere'])
+        self.assertEqual('NOOP', self.ok(*accept, '--apply')['status'])
+        self.assertEqual('APPLIED', self.ok(*self.args(DEFAULT), '--apply')['status'])  # and back: the rows are served again
+
+    def test_count_without_rows_left_behind_is_refused(self):
+        self.keyed(self.NEW)
+        self.assertIn('no row would stay behind', self.blocked(*self.args(self.NEW), '--leave-undelivered', '1', '--apply')['reason'])
+        self.assertFalse(self.config.exists())
+
+    def test_accepted_count_is_checked_again_under_the_lock(self):
+        q = self.keyed(DEFAULT); real = P.operation
+        def late(*a):
+            self.keyed(DEFAULT, 'late')
+            return real(*a)
+        with patch.object(P, 'operation', side_effect=late):
+            reason = self.blocked(*self.args(self.NEW), '--leave-undelivered', '1', '--apply')['reason']
+        self.assertIn('--leave-undelivered 1 does not match: 2 undelivered', reason)
+        self.assertFalse(self.config.exists())
+        def delivered(*a):
+            while True:
+                item = q.claim()
+                if item is None: return real(*a)
+                q.finish(item, {'delivered': True})
+        with patch.object(P, 'operation', side_effect=delivered):
+            self.assertIn('no row would stay behind',
+                          self.blocked(*self.args(self.NEW), '--leave-undelivered', '2', '--apply')['reason'])
+        self.assertFalse(self.config.exists())
+
+    def test_host_on_8780_sees_no_new_report(self):
+        self.keyed(DEFAULT); self.keyed(DEFAULT, codex=True)
+        for recorded in (None, DEFAULT):
+            if recorded: self.record(recorded)
+            self.assertNotIn('undelivered_elsewhere', self.ok('list'))
+        plan = self.ok(*self.args(DEFAULT))
+        self.assertNotIn('left_undelivered', plan); self.assertNotIn('endpoint_change', plan)
+
+    def test_list_survives_an_unreadable_queue(self):
+        self.keyed(DEFAULT)
+        (Path(self.route['queue_dir']) / 'broken.sqlite3').write_bytes(b'not a database' * 100)
+        out = self.ok('list')
+        self.assertEqual('NOT_READ', out['undelivered_elsewhere']['status']); self.assertEqual(1, len(out['projects']))
+
+    def test_rows_of_a_removed_project_still_count(self):
+        self.keyed(DEFAULT)
+        for e in P.load(self.kit)['projects']: self.ok('remove', '--project', e['root'], '--apply')
+        self.assertEqual({}, P.load(self.kit)['routes'])
+        self.assertIn(f'1 waiting and 0 blocked for {DEFAULT}', self.blocked(*self.args(self.NEW), '--apply')['reason'])
+        Queue(self.dirs['capture'] / 'capture-queue', {'endpoint': 'gone'}).close()
+        self.record(DEFAULT)
+        k.atomic(self.config, k.encode({**json.loads(self.config.read_text()), 'capture_dir': str(self.dirs['capture'])}))
+        self.enqueue(self.dirs['capture'] / 'capture-queue')  # the default queue of kit-managed access
+        self.assertIn('2 undelivered', self.blocked(*self.args(self.NEW), '--apply')['reason'])
+
     def test_configuration_accepts_only_the_form_the_hooks_accept(self):
         for value in ('http://127.0.0.1:08780', 'HTTP://127.0.0.1:8780', 'http://127.0.0.1:8780?', 'http://127.0.0.1:0', 'http://127.0.0.1:65536'):
             with self.subTest(value):
                 self.assertIn('must be http://127.0.0.1:<port>', self.blocked(*self.args(value))['reason'])
+
+
+class PortChangeWithoutProjectList(T.Base):
+    """Capture registered, `project migrate` not run yet: the registration rows name the queues."""
+
+    def test_registration_rows_are_checked(self):
+        self.assertFalse(self.list_path.exists())
+        q = Queue(self.cf.spec['projects'][0]['queue_dir'], {'endpoint': DEFAULT}); self.addCleanup(q.close)
+        q.enqueue('row', b'{}', 1)
+        with self.assertRaisesRegex(P.Blocked, '1 undelivered'):
+            P.check_endpoint_change(self.kit, self.kit / k.STATE / A.CONFIG, 'http://127.0.0.1:18777', None)
+        self.assertIn('undelivered_elsewhere', self.ok('list'))
 
 
 class RollbackWayOut(T.Base):
