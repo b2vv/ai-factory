@@ -13,7 +13,7 @@ authority and remove revokes it; see tools/project_archive.py. With a dashboard 
 (`project dashboard`, which also registers the kit's publish reminder Stop hook for Claude Code and Codex,
 tools/dashboard_reminder.py; `--no-reminder` removes it), `project status` publishes an agent's task status (tools/project_dashboard.py)
 and install adds the publishing pointer to the project's managed block. `kit.py update` reports each listed project
-through check_projects (read-only); `project group` sets an entry's group. Kit moves (P10) are not done here.
+through check_projects (read-only); `project group` sets an entry's group.
 """
 import argparse
 from contextlib import contextmanager, nullcontext, redirect_stdout
@@ -816,7 +816,7 @@ REMINDER_TIMEOUT = 15
 
 
 def reminder_home(root, explicit):
-    """The home a kit registration names (as kit_move.find_home does), or --home; never guessed from the environment."""
+    """The home a kit registration names, or --home; never guessed from the environment."""
     named = set()
     for name in (CAPTURE_REG, INSTRUCTION_REG):
         reg = private_json(root / k.STATE / name)

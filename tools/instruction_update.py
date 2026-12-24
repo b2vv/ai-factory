@@ -135,14 +135,14 @@ def read_receipt(k, path):
     return k.read_tx(path)
 
 
-MOVE_RECORDS = 'move-records'  # written by kit_move.py; read here only to verify a moved lineage start
+MOVE_RECORDS = 'move-records'  # left by an older release that moved the kit; read only to verify a moved lineage start
 
 
 def parent_receipt(k, root, parent, signature):
     """The receipt that wrote `parent`, or {} for a verified move-created lineage start.
 
-    `kit.py move` gives the moved root a fresh lineage start (parent None) and records the
-    created file's signature in its move record; no instruction transaction created it, so
+    The kit move of older releases gave the moved root a fresh lineage start (parent None) and recorded
+    the created file's signature in its move record; no instruction transaction created it, so
     there is nothing to adopt. Every other parent must have its own receipt.
     """
     if parent is None: return {}
@@ -151,7 +151,7 @@ def parent_receipt(k, root, parent, signature):
         return read_receipt(k, path)
     directory = root/k.STATE/MOVE_RECORDS
     if os.path.lexists(directory):
-        s = directory.lstat()  # kit_move creates it with the default umask; each record is private
+        s = directory.lstat()  # the move created it with the default umask; each record is private
         if not stat.S_ISDIR(s.st_mode) or s.st_uid != os.getuid(): raise ValueError('invalid move records directory')
         records = sorted(directory.glob('*.json'))
         if len(records) > MAX_RECEIPTS: raise ValueError('too many move records')

@@ -393,7 +393,7 @@ class KitTests(unittest.TestCase):
                 with self.subTest(name=name), self.assertRaises(Captured) as captured:
                     call()
                 expected = set(k.INTERPRETER_EFFECTS[name])
-                if name == 'kit': expected -= {'move', 'python', 'project', 'vendor'}
+                if name == 'kit': expected -= {'python', 'project', 'vendor'}
                 self.assertEqual(expected, captured.exception.args[0])
 
     def test_skills_explicit_interpreter_ignores_path_decoy(self):

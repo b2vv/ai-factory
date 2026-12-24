@@ -770,6 +770,90 @@ class InstructionTests(unittest.TestCase):
         self.assertRegex(str(cm.exception),r'expected [0-9a-f]{12}$')   # terminal: only the before state is accepted
 
 
+class MovedInstructionLineage(unittest.TestCase):
+    """A kit that an older release moved keeps updating and rolling back its instructions.
+
+    That move started the new root's lineage with a fresh current id and no instruction receipt; the
+    move record is its only creator. The state is built by hand: no supported command makes it.
+    """
+
+    def setUp(self):
+        self.t = t = InstructionTests('test_codex_empty_to_explicit_pointer_and_rollback')
+        t.setUp(); self.addCleanup(t.doCleanups)
+        env = patch.dict(os.environ, {}, clear=True); env.start(); self.addCleanup(env.stop)
+        t.spec['targets'] = []; self.codex = t.add_codex()
+        self.assertEqual('APPLIED', t.apply()['status'])
+        old = t.root; self.new = t.home/'kit2'
+        p = k.plan(t.package, self.new, []); k.apply(t.package, self.new, [], p['plan_id'])
+        self.state = self.new/k.STATE
+        registration = json.loads((old/k.STATE/u.REG).read_text().replace(str(old), str(self.new)))
+        registration['spec_sha256'] = k.digest(k.encode(registration['spec']))
+        k.atomic(self.state/u.REG, k.encode(registration))
+        self.codex.write_text(self.codex.read_text().replace(str(old), str(self.new)))
+        k.atomic(t.home/u.HOME_STATE/'owner.json', k.encode({'schema': 1, 'root': str(self.new)}))
+        current = self.state/u.CURRENT
+        k.atomic(current, k.encode({'id': 'a'*32, 'root': str(self.new), 'parent': None,
+                                    'dependencies': u.fingerprint(k, self.new, None)}))
+        self.record = self.state/'move-records'/('b'*32 + '.json')
+        k.atomic(self.record, k.encode({'op': 'b'*32, 'from': str(old), 'to': str(self.new), 'workers': [], 'entries': [
+            {'path': str(current), 'before': None, 'bytes': None, 'after': k.signature(current)}]}))
+        t.root = self.new
+        self.assertEqual('NOOP', t.plan(False)['status'])
+        self.moved = {name: (self.state/name).read_bytes() for name in (u.CURRENT, u.REG)}
+        self.moved_codex = self.codex.read_bytes()
+        t.release('3')
+
+    def assert_moved_baseline(self):
+        self.assertEqual(self.moved, {name: (self.state/name).read_bytes() for name in self.moved})
+        self.assertEqual(self.moved_codex, self.codex.read_bytes())
+        self.assertFalse((self.state/u.PENDING).exists())
+
+    def finish(self, ident):
+        t = self.t
+        self.assertEqual('ROLLED_BACK', t.rollback(ident)['status'])
+        self.assert_moved_baseline()
+        self.assertEqual('NOOP', u.rollback_plan(k, self.new, ident)['status'])
+        self.assertEqual('2', k.current(self.new)['version'])
+        t.release('2'); self.assertEqual('NOOP', t.plan(False)['status'])
+        t.release('3'); again = t.apply(False)  # the moved lineage start stays usable
+        self.assertEqual('APPLIED', again['status'], again)
+        self.assertEqual('ROLLED_BACK', t.rollback(again['transaction'])['status'])
+
+    def test_update_after_move_rolls_back(self):
+        update = self.t.apply(False)
+        self.assertEqual('APPLIED', update['status'], update)
+        self.assertEqual('3', k.current(self.new)['version'])
+        self.finish(update['transaction'])
+
+    def test_previous_writer_first_update_after_move_rolls_back(self):
+        update = self.t.apply(False)
+        self.assertEqual('APPLIED', update['status'], update)
+        # The previous writer recorded no creation or seed evidence in either receipt.
+        path = self.state/u.RECEIPTS/(update['transaction'] + '.json')
+        legacy = k.read_tx(path)
+        for key in ('creations', 'seed_ownership'): legacy.pop(key, None)
+        k.write_tx(path, legacy)
+        base = self.state/'receipts'/(update['base_transaction'] + '.json')
+        legacy = k.read_tx(base); legacy.pop('creations', None); k.write_tx(base, legacy)
+        self.finish(update['transaction'])
+
+    def test_unverified_parent_without_receipt_is_refused_before_writes(self):
+        hidden = self.record.with_suffix('.hidden'); self.record.rename(hidden)
+        with self.assertRaisesRegex(ValueError, 'missing instruction parent receipt'): self.t.apply(False)
+        self.assert_moved_baseline(); self.assertEqual('2', k.current(self.new)['version'])
+        hidden.rename(self.record)
+        update = self.t.apply(False); self.assertEqual('APPLIED', update['status'], update)
+        receipt = self.state/u.RECEIPTS/(update['transaction'] + '.json')
+        self.record.rename(hidden)
+        plan = u.rollback_plan(k, self.new, update['transaction'])
+        with self.assertRaisesRegex(ValueError, 'missing instruction parent receipt'):
+            u.rollback(k, self.new, update['transaction'], plan['plan_id'], True)
+        self.assertEqual('APPLIED', k.read_tx(receipt)['status'])  # resolved before ROLLING_BACK
+        self.assertFalse((self.state/u.PENDING).exists())
+        hidden.rename(self.record)
+        self.finish(update['transaction'])
+
+
 class CaptureInstructionTests(unittest.TestCase):
     def setUp(self):
         policy=fixture_policy();policy.start();self.addCleanup(policy.stop)

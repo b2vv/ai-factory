@@ -60,6 +60,29 @@ class CliBlocked(unittest.TestCase):
             self.assertRegex(out['reason'], r'^[A-Z_]+:')
             self.assertNotIn('invalid/stale input, unsafe path, conflict, lock or IO failure', out['reason'])
 
+class InterruptedMove(unittest.TestCase):
+    """An older release could leave a kit half-moved; every command refuses and names that release's recovery."""
+
+    def test_every_command_refuses_and_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve() / 'toolkit'
+            state = root / kit.STATE; state.mkdir(parents=True, mode=0o700)
+            (state / 'move-interrupted.json').write_text('{}')
+            before = sorted(root.rglob('*'))
+            commands = [['plan', '--package', str(ROOT)], ['install', '--package', str(ROOT)],
+                        ['update', '--package', str(ROOT)], ['rollback'], ['project', 'list'],
+                        ['python', 'status'], ['vendor', 'show'], ['move', '--recover']]
+            for command in commands:
+                for form in (['--root', str(root)], ['--root=' + str(root)]):
+                    with self.subTest(command=command[0], form=len(form)):
+                        r = subprocess.run([sys.executable, '-I', '-B', str(ROOT / 'tools/kit.py'), *command, *form],
+                                           capture_output=True, text=True)
+                        self.assertEqual(1, r.returncode, r.stderr)
+                        out = json.loads(r.stdout)
+                        self.assertEqual('BLOCKED', out['status'])
+                        self.assertIn("that release's `kit.py move --root " + str(root) + ' --recover`', out['reason'])
+            self.assertEqual(before, sorted(root.rglob('*')))
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

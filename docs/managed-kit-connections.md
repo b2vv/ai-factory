@@ -33,24 +33,18 @@ instructions or capture from another kit directory stops with HOME_BOUND_TO_ANOT
 names the existing kit; run the update from that kit. `connect-handoff.py` and
 `tools/connect-skills.sh` refuse the same way.
 
-To put the kit in another directory, install the same release there first
-(`kit.py install --package P --root K2`), then plan and run `kit.py move --root K --to K2
---package P [--apply]`. The move re-points every file that names K: the home binding, the
-global instruction targets, the capture and native handoff hooks and their registration
-records (pass `--handoff-registration <root>` when handoff is enrolled), the project list
-and its derived files, each listed project's managed block, the capture worker plists
-(reloaded with launchctl) and the skills links. Each part is then checked by its own module
-from K2, and the move completes only if every check is NOOP; otherwise every file is restored.
-K's payload and records are not changed. `kit.py move --root K2 --rollback` restores the
-exact bytes every file had before the move and refuses a file that changed since. In K2 the
-instruction lineage starts with a fresh current record that only the move record created; later
-instruction updates and their rollbacks accept that start when the move record matches it, and
-still require a receipt for every other parent. A move that
-was killed leaves a marker in both kits; every `kit.py` command on either refuses until
-`kit.py move --root <either> --recover` restores it. The move reports, but does not do:
-trusting the rewritten Codex hooks again in Codex, and restarting dashboard containers that
-mount K's dashboard projects file. When no registration names the home, pass `--home` to
-include its global files and skills links.
+A kit is not moved to another directory, and no command releases a home's binding; rolling
+back the registration does not either. For another home or computer, clone the repository,
+install a new kit there (see "Bootstrap a fresh home" below) and connect
+the projects to it with `kit.py project install`.
+
+Older releases had a `kit.py move` command. A kit they moved stays valid: its instruction
+lineage starts with a current record that only the move record in
+`.ai-factory-state/move-records` created, so keep that directory. Later instruction updates and
+their rollbacks accept that start when the move record matches it, and still require a receipt
+for every other parent. If such a move was interrupted, the kit holds
+`.ai-factory-state/move-interrupted.json` and every `kit.py` command on it refuses; recover it
+with the release that started the move: `kit.py move --root <root> --recover`.
 
 Keep checksums and receipts as integrity evidence. Projects reference the stable
 managed root rather than a development branch or commit-specific checkout. A kit
@@ -96,10 +90,6 @@ The comparison covers kit-initiated launches. The interpreter that starts
 `kit.py` itself is chosen by the caller. External hook and launchd invocations
 run the command already registered with their host. The exclusive window must
 keep the approved interpreter and its trusted directories stable during use.
-
-Moving or rolling back a move is refused when either kit holds `host.json`,
-`model-routing.json` or `bootstrap-run.json`. Interrupted move recovery remains
-available.
 
 ## Recovery of inconsistent historical metadata
 

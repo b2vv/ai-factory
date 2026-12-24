@@ -882,7 +882,8 @@ def blocked_reason(exc):
         # The one path echoed: the existing kit root, only when it is a plain absolute path.
         m = re.fullmatch(re.escape(bound) + r': (/[A-Za-z0-9._ /-]{1,512})', msg)
         return ('HOME_BOUND_TO_ANOTHER_KIT: the global kit for this home is installed at ' + (m.group(1) if m else 'another directory')
-                + '; run install/update from that kit, or move it with `kit.py move`.')
+                + '; run install/update from that kit. A kit is not moved: for another home or computer, clone the repository, '
+                  'install a new kit there and connect the projects to it.')
     groups = [
         (('explicit canonical absolute path required', 'symlink refused', 'noncanonical release path',
           'invalid release path', 'sensitive/reserved release path', 'choose a dedicated toolkit directory',
@@ -955,8 +956,7 @@ INTERPRETER_EFFECTS = {
     'kit': {'plan': 'c preview prospective effects', 'install': 'c (fresh unpinned initial installation)',
             'update': 'b capture registration; c otherwise',
             'rollback': 'b capture registration; c payload; d pending',
-            'move': 'c unpinned only; d recovery', 'project': 'dispatch',
-            'vendor': 'dispatch', 'python': 'dispatch'},
+            'project': 'dispatch', 'vendor': 'dispatch', 'python': 'dispatch'},
     'python': {'status': 'c', 'set': 'a,b reviewed approval exception'},
     'projects': {'list': 'c', 'install': 'b worker plist; a worker start; c otherwise',
                  'remove': 'c', 'group': 'c', 'move-root': 'c', 'migrate': 'c',
@@ -1096,15 +1096,13 @@ def python_main(argv):
         print(json.dumps({'status': 'BLOCKED', 'reason': blocked_reason(exc)})); return 1
 
 def main():
-    if sys.argv[1:2]==['move']:
-        return _sibling('kit_move').main(sys.argv[2:])
-    # An interrupted `kit.py move` is restored before anything else touches either kit (T30).
+    # Older releases could move a kit; one they left half-moved is recovered with that release before anything else touches it.
     roots=[sys.argv[i+1] for i,a in enumerate(sys.argv[1:-1],1) if a=='--root']+[a[7:] for a in sys.argv[1:] if a.startswith('--root=')]
     for value in roots:
         marked=Path(value)/STATE/'move-interrupted.json'
         if marked.is_absolute() and marked.exists():
-            print(json.dumps({'status':'BLOCKED','reason':'a kit move was interrupted: run `kit.py move --root '
-                              +str(marked.parent.parent)+' --recover` first'}));return 1
+            print(json.dumps({'status':'BLOCKED','reason':'an older release left this kit in an interrupted move: recover it with '
+                              'that release\'s `kit.py move --root '+str(marked.parent.parent)+' --recover` first'}));return 1
     if sys.argv[1:2]==['project']:
         # One project list: tools/projects.py (list/install/remove/migrate); no barrier, own lock and backups.
         import importlib.util

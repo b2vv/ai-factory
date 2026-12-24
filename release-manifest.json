@@ -346,7 +346,7 @@
     {
       "path": "docs/managed-kit-connections.md",
       "component": "core",
-      "sha256": "5b97b4e561fc2120327b1d6a905a420686d54be7fc6e9aa2b308f8bd539fc9da"
+      "sha256": "9e7b6719f691e03b063ca3bfbba7f8efa8689cdf241e757c3817ca61e9dd3e86"
     },
     {
       "path": "docs/managed-native-handoff.md",
@@ -4776,7 +4776,7 @@
     {
       "path": "tests/connect-handoff/test_connect_handoff.py",
       "component": "core",
-      "sha256": "97991a3d0af0d36533f0d82ca029649aa377eb0fe5592fe0fa29c1ee03b5f2cc"
+      "sha256": "555be73e18bc0b94693aa00ff731355a0a532df1d65ffa3b5b137125a3abb14a"
     },
     {
       "path": "tests/connect-handoff/test_shared_settings.py",
@@ -4796,7 +4796,7 @@
     {
       "path": "tests/connect/test_connect_skills.py",
       "component": "core",
-      "sha256": "1985e376ec8807ef471a766cdd80e7deb79e4d5999c25fa9e6edf43893a93828"
+      "sha256": "1572e1819baed1b97f3b00b8fbb3469aebb952a3b023fa85815a461da73c4e0a"
     },
     {
       "path": "tests/constraints/test_evidence.py",
@@ -4821,16 +4821,16 @@
     {
       "path": "tests/install/test_instruction_update.py",
       "component": "core",
-      "sha256": "c1969a652ed035aef10e64c2fc8004e4488174a3473243241760dc8b19c2cd29"
+      "sha256": "4fa9cbe6bf960d645bd32a50c37ec1b0108d632b7188cc6ebb6bb94d8901af58"
     },
     {
       "path": "tests/install/test_kit.py",
-      "sha256": "c7e660f812bd8aeb48c4e73d66f0974335f87a96d829e0e2a642ca1bcd2896d6",
+      "sha256": "24a142f77eaf20a227d43744d6b3890ff8b46d9863f4b7c8e9a83f377c175b1d",
       "component": "core"
     },
     {
       "path": "tests/install/test_kit_diagnostics.py",
-      "sha256": "141723d4f308627a30ae253a9ff15831219572e8b1f294ebca98d42959a685f6",
+      "sha256": "7c50773563bb060aedfb92b975d0662099faf31b08899819f7974b2311db465a",
       "component": "core"
     },
     {
@@ -4851,11 +4851,6 @@
     {
       "path": "tests/legacy-session/test_session_guard.py",
       "sha256": "dfe101ba9e14461badd6b7ab774d23a52a62e1bdc0e3677e0265fb4c73f0cbaf",
-      "component": "core"
-    },
-    {
-      "path": "tests/move/test_kit_move.py",
-      "sha256": "691e9f6d50a3bc6d917eaf4d5be4fa9fa266cd80e9698a4ffad6136aeb1283c3",
       "component": "core"
     },
     {
@@ -5141,16 +5136,11 @@
     {
       "path": "tools/instruction_update.py",
       "component": "core",
-      "sha256": "c600efbfcc4acc8218d372554046e43f76049140d45850b373ec242b4cd1c89d"
+      "sha256": "0f7b8a7e26b73c4a1c5c0300c48eaeee06b538bb7672841c08b90b13d01fe49f"
     },
     {
       "path": "tools/kit.py",
-      "sha256": "8bdb00efb0125e9f1459118618656a37d26c924fddec2caaa8d228fc3cfeb613",
-      "component": "core"
-    },
-    {
-      "path": "tools/kit_move.py",
-      "sha256": "dfe94c974dd6f469114897f21bf623baa4ee4b0b8d143f47a1a073d682665d70",
+      "sha256": "b4df26f362361b882534ddb31af23ed1fbb48d6df1b4ae472797e61467d36a22",
       "component": "core"
     },
     {
@@ -5170,12 +5160,12 @@
     },
     {
       "path": "tools/projects.py",
-      "sha256": "434e18d7a1db7b4fb1ac191235205bccaf5a7ac87483fb7ebadb03c6096d2287",
+      "sha256": "c2ce65e9e91b9edfe897030c83ca3768db72b02b336f8523199cc2013d3c8587",
       "component": "core"
     },
     {
       "path": "tools/run_tests.py",
-      "sha256": "d23c94a6e09172c80c01523d7cc3e71c66dfbb45592cd93610b7cb6d6b260ebb",
+      "sha256": "88b54800783a0edc3b489ef87ce5eb97c681afd0be08da51e205b9c1d05d17d2",
       "component": "core"
     },
     {
@@ -5206,7 +5196,7 @@
     {
       "path": "work/CTO-RESEARCH.md",
       "component": "core",
-      "sha256": "5c1333f78fcb6dfe5a81f2c5a3f35a74e4584ad66a14a89d4ca7c50a74756c8e"
+      "sha256": "d08a5bb504d4003c509196503bf136bd06596280c87049605d6dd08579d6d6a7"
     },
     {
       "path": "tests/collection/test_review_loop_and_handoff.py",

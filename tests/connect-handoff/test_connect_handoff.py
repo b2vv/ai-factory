@@ -664,6 +664,13 @@ class RegistrationTests(unittest.TestCase):
         doc['permissions'] = {'defaultMode': 'bypassPermissions'}; target.write_text(json.dumps(doc))
         with self.assertRaisesRegex(ValueError, 'registered permissions drift'): c.plan(self.spec)
 
+    def test_home_bound_to_another_kit_is_refused(self):  # T30 A6
+        state = self.home / '.agents/.ai-factory-instructions'; state.mkdir(parents=True); state.chmod(0o700)
+        owner = state / 'owner.json'
+        owner.write_text(json.dumps({'schema': 1, 'root': str(self.base / 'first-kit')})); owner.chmod(0o600)
+        with self.assertRaisesRegex(ValueError, 'first-kit'): c.plan(self.spec)
+        self.assertFalse(self.config('claude').exists())
+
     def test_wrong_plan_and_exclusive_required(self):
         before = self.snapshot()
         with self.assertRaises(ValueError): c.apply(self.spec, '0' * 64, True)

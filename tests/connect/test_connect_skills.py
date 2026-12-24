@@ -1,4 +1,4 @@
-import os,subprocess,tempfile,unittest,shutil
+import json,os,subprocess,tempfile,unittest,shutil
 from pathlib import Path
 ROOT=Path(os.environ.get('AI_FACTORY_TEST_ROOT',Path(__file__).resolve().parents[2]))
 class SkillLinks(unittest.TestCase):
@@ -283,3 +283,15 @@ class SkillLinks(unittest.TestCase):
    self.assertEqual(alias_lines[0], 'ALIAS shared -> arch/shared')
    self.assertTrue(alias_lines[1].startswith('CONFLICT shared (flat alias for plan/shared'))
   self.assertEqual((self.target / 'shared').readlink(), Path('arch/shared'))
+
+ def test_home_bound_to_another_kit_is_refused(self):  # T30 A6
+  owner = self.root / 'home/.agents/.ai-factory-instructions/owner.json'
+  owner.parent.mkdir(parents=True)
+  owner.write_text(json.dumps({'schema': 1, 'root': str(self.root / 'first-kit')}))
+  result = self.run_linker()
+  self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+  self.assertIn('first-kit', result.stderr)
+  owner.write_text(json.dumps({'schema': 1, 'root': str(self.kit)}))
+  result = self.run_linker()
+  self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+  self.assertEqual(list(self.target.iterdir()), [])
