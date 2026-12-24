@@ -3,6 +3,7 @@
 Docker is a fake script and the archive a fake loopback server; the real ones are never contacted.
 Every run compares a full snapshot of home, kit, clone (with its Git index) and TMPDIR.
 """
+import errno
 import hashlib
 import http.server
 import importlib.util
@@ -55,6 +56,10 @@ host_detect.ROOT = pathlib.Path(o['root'])
 host_detect.EXTRA_BIN = ()
 host_detect.DOCKER_TIMEOUT = 2
 host_detect.archive.ENDPOINT = 'http://127.0.0.1:%d' % o['port']
+host_detect.DASHBOARD_PORT = o['dashboard_port']
+if o['bind_errno']:
+    def bind(self, address): raise OSError(o['bind_errno'], 'refused')
+    socket.socket = type('Socket', (socket.socket,), {'bind': bind})
 sys.exit(bootstrap_host.main(o['argv']))
 """
 
@@ -64,7 +69,10 @@ def snapshot(*roots):
     for root in roots:
         for base, dirs, files in os.walk(root):
             for path in [base] + [os.path.join(base, n) for n in dirs + files]:
-                s = os.lstat(path)
+                try:
+                    s = os.lstat(path)
+                except PermissionError:  # a case with an unreadable folder
+                    continue
                 data = os.readlink(path) if os.path.islink(path) else (
                     hashlib.sha256(Path(path).read_bytes()).hexdigest() if os.path.isfile(path) else None)
                 out[path] = (s.st_mode, s.st_ino, s.st_mtime_ns, data)
@@ -116,7 +124,7 @@ class SetupTableTests(unittest.TestCase):
         self.tmp, self.bin, self.fake, self.root = (self.base / n for n in ('tmp', 'bin', 'fake', 'root'))
         for d in (self.H, self.tmp, self.bin, self.fake, self.root):
             d.mkdir()
-        self.port = free_port()
+        self.port, self.dashboard_port, self.bind_errno = free_port(), free_port(), None
         self.docker('default')
 
     # --- fixture ---
@@ -185,13 +193,23 @@ class SetupTableTests(unittest.TestCase):
         self.private(self.S / P.LIST, P.encode(doc).decode())
         return doc
 
+    def edit_list(self, change):
+        doc = json.loads((self.S / P.LIST).read_text())
+        change(doc['projects'])
+        self.private(self.S / P.LIST, P.encode(doc).decode())
+
+    def checkout(self, name):
+        (self.base / 'work' / name / '.git').mkdir(parents=True)
+        return self.base / 'work' / name
+
     def connected(self, port):
         self.older_kit()
         return self.list_projects(self.config(port), 'alpha', 'beta')
 
     def run_setup(self, *argv, platform=None, json_output=True):
         args = ['setup', '--home', str(self.H), '--kit', str(self.K), *argv] + (['--json'] if json_output else [])
-        options = {'platform': platform, 'tools': str(self.C / 'tools'), 'root': str(self.root), 'port': self.port, 'argv': args}
+        options = {'platform': platform, 'tools': str(self.C / 'tools'), 'root': str(self.root), 'port': self.port, 'argv': args,
+                   'dashboard_port': self.dashboard_port, 'bind_errno': self.bind_errno}
         r = self.unchanged([sys.executable, '-B', '-c', DRIVER, json.dumps(options)])
         self.assertEqual((r.returncode, r.stderr), (0, ''), r.stdout)
         if not json_output:
@@ -230,6 +248,10 @@ class SetupTableTests(unittest.TestCase):
     def state(self, module, project=None):
         return self.row(module, project)['state']
 
+    def expect(self, state, module, project=None):
+        self.assertEqual(state, self.state(module, project), self.row(module, project))
+        return self.row(module, project)['reason']
+
     # --- cases ---
 
     def test_empty_home(self):
@@ -244,7 +266,8 @@ class SetupTableTests(unittest.TestCase):
         (self.base / 'work/new/.git').mkdir(parents=True); (self.base / 'work/plain').mkdir()
         self.run_setup(*[x for n in ('new', 'plain', 'gone') for x in ('--project', str(self.base / 'work' / n))])
         self.assertEqual(['MISSING', 'CONFLICT', 'CONFLICT'], [self.state('project', n) for n in ('new', 'plain', 'gone')])
-        self.assertEqual('MISSING', self.state('claude capture', 'new'))
+        for module in ('claude capture', 'codex capture'):
+            self.assertEqual(['MISSING', 'CONFLICT', 'CONFLICT'], [self.state(module, n) for n in ('new', 'plain', 'gone')])
 
     @unittest.skipIf(sys.version_info < (3, 13), 'phase 1 pins Python 3.13 or newer')
     def test_phase1_end_state(self):
@@ -350,6 +373,76 @@ class SetupTableTests(unittest.TestCase):
         self.assertEqual('CONFLICT', self.state('archive'))
         self.assertIn('plain-volume', self.row('archive')['reason'])
 
+    def test_volumes_left_by_compose_down(self):
+        both = 'stack_pgdata\tstack\t\nstack_mongodata\tstack\t\n'
+        for expected, volumes, containers in (
+                ('CONFLICT', both, ''),
+                ('MISSING', 'mongo-app_postgres-data\tmongo-app\t\n', ''),  # the project name is not a database
+                ('MISSING', both, 'stack-web-1\tweb\trunning\tstack\tweb\t\n')):  # a live project that is not the archive
+            with self.subTest(volumes=volumes, containers=containers):
+                (self.fake / 'default.volumes').write_text(volumes); (self.fake / 'default.ps').write_text(containers)
+                self.run_setup()
+                self.expect(expected, 'archive')
+
+    def test_every_trace_of_a_lost_archive_counts(self):
+        def backup(path):
+            op = '0' * 32
+            self.private(self.S / P.BACKUPS / op / 'op.json', {'op': op, 'command': 'x', 'files': [{'path': path, 'before': None}]})
+        client = self.K / P.A.SEARCH_CLIENT
+        hook = lambda command: {'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': command}]}]}}
+        routes = {'version': 1, 'projects': {'alpha': {}}}
+        cases = {
+            'archive.json exists but holds no record': lambda: self.private(self.S / 'archive.json', 'null'),
+            'an interrupted project write': lambda: self.private(self.S / P.MARKER, {'op': '0' * 32}),
+            'backups of archive files': lambda: backup(str(self.S / 'archive.json')),
+            'a capture registration': lambda: self.private(self.S / P.CAPTURE_REG, {}),
+            'search routes': lambda: self.private(client.with_name('search-routes.json'), routes),
+            'search contracts': lambda: self.private(self.S / 'search-contracts/x.md', 'x'),
+            'Claude capture hooks': lambda: self.private(self.H / '.claude/settings.json', hook('/x/claude-code-stop-hook.sh')),
+            'Codex capture hooks': lambda: self.private(self.H / '.codex/hooks.json', hook('/x/codex-capture-hook.sh')),
+        }
+        if sys.platform == 'darwin':
+            cases['capture LaunchAgents'] = lambda: self.private(self.H / 'Library/LaunchAgents/local.ai-factory.capture.alpha.plist', '')
+        for reason, leave in cases.items():
+            with self.subTest(trace=reason):
+                leave()
+                self.run_setup()
+                self.assertIn(reason, self.expect('CONFLICT', 'archive'))
+                self.expect('CONFLICT', 'archive configuration')
+                for folder in (self.K, self.H):
+                    shutil.rmtree(folder, ignore_errors=True)
+                self.H.mkdir()
+        backup(str(self.S / 'handoff.json'))  # a write that had nothing to do with an archive
+        self.run_setup()
+        self.expect('MISSING', 'archive')
+
+    def test_interrupted_archive_connection(self):
+        cfg = self.config(self.server().server_port)
+        shutil.rmtree(self.K); self.older_kit()
+        command = ['archive', '--root', str(self.K), '--worker', 'none', '--apply', '--endpoint', cfg['endpoint']] + [
+            x for n in ('operator_secret_file', 'capture_dir', 'search_dir', 'search_routes') for x in ('--' + n.replace('_', '-'), cfg[n])]
+        code = ('import os, sys; sys.path.insert(0, sys.argv[1]); import projects\n'
+                'projects.checkpoint = lambda name: os._exit(7)\nprojects.main(sys.argv[2:])')
+        r = subprocess.run([sys.executable, '-B', '-c', code, str(self.C / 'tools'), *command], capture_output=True, text=True,
+                           stdin=subprocess.DEVNULL, env={'PATH': '/usr/bin:/bin', 'HOME': str(self.H), 'TMPDIR': str(self.tmp)})
+        self.assertEqual(7, r.returncode, r.stdout + r.stderr)
+        self.assertFalse((self.S / 'archive.json').exists())
+        self.run_setup()
+        self.expect('CONFLICT', 'archive')
+
+    @unittest.skipIf(os.getuid() == 0, 'root reads every folder')
+    def test_unreadable_kit_folder(self):
+        self.connected(self.port)
+        for folder in (self.K, self.S):
+            for mode in (0, 0o600):
+                with self.subTest(folder=folder.name, mode=mode):
+                    folder.chmod(mode)
+                    try:
+                        self.run_setup()
+                    finally:
+                        folder.chmod(0o700)
+                    self.assertEqual({'CONFLICT'}, {r['state'] for r in self.rows})
+
     def test_unproven_absence(self):
         self.docker('default', 'second')
         for marker in ('second.fails', 'second.hangs'):
@@ -365,11 +458,17 @@ class SetupTableTests(unittest.TestCase):
         self.run_setup()
         self.assertEqual('CONFLICT', self.state('archive'))
         self.assertNotIn('remote', (self.fake / 'calls').read_text())
+        (self.fake / 'contexts').write_text('')  # the command itself gives no list
+        self.run_setup()
+        self.assertIn('did not list', self.expect('CONFLICT', 'archive'))
 
     def test_unknown_listener_on_the_archive_port(self):
-        self.port = self.server().server_port
+        free, self.port = self.port, self.server().server_port
         self.run_setup()
         self.assertEqual('CONFLICT', self.state('archive'))
+        self.port, self.bind_errno = free, errno.EPERM  # a refused check does not prove a free port
+        self.run_setup()
+        self.assertIn('could not be checked', self.expect('CONFLICT', 'archive'))
 
     def test_no_docker_command(self):
         (self.bin / 'docker').unlink()
@@ -398,6 +497,116 @@ class SetupTableTests(unittest.TestCase):
         self.private(self.H / '.codex/hooks.json', hook('/x/codex-capture-hook.sh'))
         self.run_setup()
         self.assertEqual('CONFLICT', self.state('codex capture', 'beta'))
+
+    def test_listed_projects_without_access_are_off(self):
+        self.connected(self.server().server_port)
+        self.edit_list(lambda entries: entries[1].pop('archive'))
+        self.run_setup()
+        self.assertIn('off for: beta', self.expect('PRESENT', 'search'))
+        def change(entries):
+            entries[0].pop('archive'); entries[0]['capabilities']['capture'] = {'enabled': True, 'channel': 'project-local'}
+        self.edit_list(change)
+        self.private(self.base / 'work/alpha/.claude/settings.local.json', {'hooks': {'Stop': [{'hooks': [{
+            'type': 'command', 'command': 'AF_CAPTURE_PROJECT=%s /x/claude-code-stop-hook.sh' % self.ids[0]}]}]}})
+        self.run_setup()
+        self.expect('EXTERNAL', 'claude capture', 'alpha')
+        for row in (('codex capture', 'alpha'), ('codex capture', 'beta'), ('claude capture', 'beta'), ('search', None)):
+            self.assertIn('turn', self.expect('OFF', *row))
+            self.assertEqual('none', self.row(*row)['action'])
+
+    def test_a_listed_project_under_another_name(self):
+        doc = self.connected(self.server().server_port)
+        root = Path(doc['projects'][0]['root'])
+        link = self.base / 'work/link'; link.symlink_to(root)
+        spellings = [link] + ([root.with_name('ALPHA')] if root.with_name('ALPHA').exists() else [])
+        self.run_setup(*[x for p in spellings for x in ('--project', str(p))])
+        self.assertEqual({'alpha', 'beta'}, {r['project'] for r in self.rows if 'project' in r})
+        (self.S / P.LIST).write_text('{')
+        self.run_setup('--project', str(root))
+        for module in ('project', 'claude capture', 'codex capture'):
+            self.assertIn('unknown', self.expect('CONFLICT', module, 'alpha'))
+        self.run_setup()
+        for module in ('claude capture', 'codex capture', 'search', 'handoff', 'dashboard'):
+            self.expect('CONFLICT', module)
+
+    def test_a_linked_worktree_waits(self):
+        path = self.base / 'work/tree'; path.mkdir(parents=True); (path / '.git').write_text('gitdir: /x')
+        self.run_setup('--project', str(path))
+        for module in ('project', 'claude capture', 'codex capture'):
+            self.assertIn('worktree', self.expect('CONFLICT', module, 'tree'))
+
+    def test_a_new_project_captured_already(self):
+        self.connected(self.server().server_port)
+        hook = lambda command: {'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': command}]}]}}
+        for name in ('settings.json', 'settings.local.json'):
+            p = self.checkout(name[:-5])
+            self.private(p / '.claude' / name, hook('/x/claude-code-stop-hook.sh')); self.private(p / '.codex/hooks.json', hook('/x/codex-capture-hook.sh'))
+            self.run_setup('--project', str(p))
+            for module in ('claude capture', 'codex capture'):
+                self.expect('EXTERNAL', module, p.name)
+        self.private(self.H / '.claude/settings.json', hook('/x/claude-code-stop-hook.sh'))
+        self.private(self.H / '.codex/hooks.json', hook('/x/codex-capture-hook.sh'))
+        self.run_setup('--project', str(self.checkout('new')))
+        for module in ('claude capture', 'codex capture'):
+            self.expect('CONFLICT', module, 'new')
+
+    def test_enabled_capture_needs_its_hook_and_grant(self):
+        """Listed as captured by the global hook: PRESENT only when the hook is registered and the grant works."""
+        sys.path.insert(0, str(self.C / 'tools')); self.addCleanup(sys.path.remove, str(self.C / 'tools'))
+        import host_detect
+        s = host_detect.Survey(self.H, self.K, [], None)
+        s.archive_state = 'EXTERNAL'
+        entry = {'id': 'i', 'name': 'alpha', 'root': str(self.checkout('alpha')),
+                 'capabilities': {'capture': {'enabled': True, 'channel': 'global'}}}
+        for expected, problem, command, grant in (('PRESENT', None, 'hook', []), ('CONFLICT', None, None, []), ('CONFLICT', 'x', None, []),
+                                                  ('CONFLICT', None, 'hook', ['capture grant refused']),
+                                                  ('PRESENT', None, 'hook', ['search grant refused'])):
+            s.rows, s.grants = [], {'i': grant}
+            s.claude_project(entry, problem, command)
+            self.assertEqual([expected], [r['state'] for r in s.rows], (problem, command, grant))
+
+    def test_handoff(self):
+        doc = self.connected(self.server().server_port)
+        profile = self.private(self.base / 'profile.json', {'schema': 1, 'managed_root': str(self.K), 'store': 'x',
+                                                            'roots': [doc['projects'][0]['root']]})
+        hook = {'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': '/x/session-size/native.py --profile %s' % profile}]}]}}
+        self.private(self.S / P.HANDOFF, {'schema': 1, 'profile': str(profile)})
+        self.run_setup()
+        self.assertIn('no hook', self.expect('CONFLICT', 'handoff'))
+        self.private(self.H / '.claude/settings.json', hook)
+        self.run_setup()
+        self.assertIn('off for: beta', self.expect('PRESENT', 'handoff'))
+        (self.S / P.HANDOFF).write_text('null')
+        self.run_setup()
+        self.expect('CONFLICT', 'handoff')
+        (self.S / P.HANDOFF).unlink()
+        self.run_setup()
+        self.expect('EXTERNAL', 'handoff')
+        (self.H / '.claude/settings.json').unlink()
+        self.run_setup()
+        self.assertEqual('install', (self.expect('MISSING', 'handoff'), self.row('handoff')['action'])[1])
+
+    def test_dashboard_traces(self):
+        self.connected(self.server().server_port)
+        self.run_setup()
+        self.expect('MISSING', 'dashboard')
+        self.assertEqual('install', self.row('dashboard')['action'])
+        hook = {'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': '/x/dashboard_reminder.py --host claude'}]}]}}
+        for name, data in ((self.S / P.DB.CONFIG, 'null'), (self.S / P.REMINDER_REG, '{}'), (self.S / P.DB.GENERATED, '[]'),
+                           (self.H / '.claude/settings.json', hook),
+                           (self.fake / 'default.ps', 'factory-dashboard\tx\texited\t\t\t\n')):
+            with self.subTest(trace=name.name):
+                self.private(name, data)
+                self.run_setup()
+                self.expect('CONFLICT', 'dashboard')
+                name.unlink()
+        free, self.dashboard_port = self.dashboard_port, self.server().server_port
+        self.run_setup()
+        self.expect('CONFLICT', 'dashboard')
+        self.dashboard_port = free
+        self.edit_list(lambda entries: entries[0]['capabilities'].update(dashboard={'id': 'alpha', 'name': 'Alpha'}))
+        self.run_setup()
+        self.assertIn('ids in the project list', self.expect('CONFLICT', 'dashboard'))
 
     def test_wsl_without_an_interpreter_trust_check(self):
         for name, data in (('proc/version', 'Linux 6 Microsoft'), ('mnt/c/Users/someone/AppData/Roaming/npm/claude.cmd', '')):

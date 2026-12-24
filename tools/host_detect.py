@@ -41,6 +41,8 @@ PYTHONS = tuple('python3.%d' % n for n in range(20, 12, -1)) + ('python3',)
 CLAUDE_HOOKS = ('claude-code-stop-hook.sh', 'claude_capture_dispatcher.py', 'capture_bridge.py')
 CODEX_HOOKS = ('codex-capture-hook.sh', 'codex_capture_catcher.py')
 HANDOFF_HOOKS = ('session-size/native.py', 'session-size/session_guard.py')
+REMINDER_HOOKS = ('dashboard_reminder.py',)
+DASHBOARD_PORT = 8732  # runtime/dashboard/README.md
 HTTP_TIMEOUT = 5
 DOCKER_TIMEOUT = 5
 
@@ -55,6 +57,8 @@ ACTIONS = {
     'OFF': 'none',
     'WAITING_OWNER': 'owner step',
 }
+CAPTURE_OFF = 'listed with this capture not set up; `setup --capture PROJECT` will turn it on (not implemented yet)'
+UNKNOWN_LISTING = 'whether this project is already listed is unknown: the project list cannot be read'
 NEEDS = {
     'python pin': ('kit',), 'instructions': ('kit',), 'skills': ('kit',), 'agents': ('kit',), 'routing': ('kit',),
     'archive': ('kit',), 'archive configuration': ('archive',), 'project': ('kit', 'project list'),
@@ -71,6 +75,10 @@ NEEDS = {
 ARCHIVE_LABEL = 'ai-factory.archive'  # set by the archive installer (S5a) on everything it creates
 ARCHIVE_NAME = re.compile(r'(?:ai-?)?factory-storage(?![a-z0-9])', re.I)
 ARCHIVE_SERVICES = {'factory', 'postgres', 'mongo'}
+# After `docker compose down` only the volumes remain: a project without containers whose volumes hold both
+# databases counts as an archive too.
+DATABASE_VOLUMES = {'postgres': re.compile(r'postgres|pg', re.I), 'mongo': re.compile('mongo', re.I)}
+DASHBOARD_NAME = re.compile(r'factory-dashboard(?![a-z0-9])', re.I)
 DATABASE_IMAGE = re.compile(r'(?:^|/)(?:postgres|mongo)(?:[:@]|$)')
 COMPOSE = 'com.docker.compose.'
 # Named fields only: container commands and environment can hold secrets, so neither is ever requested.
@@ -106,6 +114,15 @@ def why(exc):
     if type(exc) is ValueError or type(exc).__name__ in ('Blocked', 'InterpreterTrustError'):  # the kit's own messages
         return str(exc)
     return 'unreadable or unexpected data (%s)' % type(exc).__name__
+
+
+def exists(path):
+    """Like os.path.lexists, but a folder that may not be searched raises instead of reading as absent."""
+    try:
+        os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    return True
 
 
 def names(items, limit=5):
@@ -185,13 +202,20 @@ def ask_docker(cli, home, ask, context=None):
 
 
 def archive_objects(containers, volumes):
-    """(matches, running, candidates) among one context's containers and volumes."""
+    """(matches, running, candidates, dashboards) among one context's containers and volumes."""
     services = {}
     for name, image, state, project, service, label in containers:
         if project:
             services.setdefault(project, set()).add(service)
     stacks = {p for p, found in services.items() if ARCHIVE_SERVICES <= found}
+    kept = {}
+    for name, project, label in volumes:
+        if project and project not in services:
+            short = name[len(project) + 1:] if name.startswith(project + '_') else name
+            kept.setdefault(project, set()).update(db for db, pattern in DATABASE_VOLUMES.items() if pattern.search(short))
+    stacks |= {p for p, found in kept.items() if found == set(DATABASE_VOLUMES)}
     matches, running, candidates = [], False, []
+    dashboards = [c[0] for c in containers if DASHBOARD_NAME.match(c[0]) or DASHBOARD_NAME.match(c[1].rsplit('/', 1)[-1])]
     for name, image, state, project, service, label in containers:
         if label or project in stacks or ARCHIVE_NAME.match(image.rsplit('/', 1)[-1]) or ARCHIVE_NAME.match(name):
             matches.append('container %s (%s)' % (name, state))
@@ -203,11 +227,11 @@ def archive_objects(containers, volumes):
             matches.append('volume ' + name)
         elif not re.fullmatch('[0-9a-f]{64}', name):
             candidates.append('volume ' + name)
-    return matches, running, candidates
+    return matches, running, candidates, dashboards
 
 
 def ask_context(cli, home, name, endpoint):
-    out = {'name': name, 'answered': False, 'matches': [], 'running': False, 'candidates': []}
+    out = {'name': name, 'answered': False, 'matches': [], 'running': False, 'candidates': [], 'dashboards': []}
     if not local_endpoint(endpoint):
         return {**out, 'answer': 'not asked: no endpoint on this machine'}
     version = ask_docker(cli, home, 'version', name)
@@ -215,9 +239,9 @@ def ask_context(cli, home, name, endpoint):
     volumes = ask_docker(cli, home, 'volumes', name) if containers is not None else None
     if volumes is None or any(len(r) != 6 for r in containers) or any(len(r) != 3 for r in volumes):
         return {**out, 'answer': 'did not answer'}
-    matches, running, candidates = archive_objects(containers, volumes)
+    matches, running, candidates, dashboards = archive_objects(containers, volumes)
     return {**out, 'answered': True, 'answer': 'answered, engine ' + version[0][0], 'matches': matches, 'running': running,
-            'candidates': candidates}
+            'candidates': candidates, 'dashboards': dashboards}
 
 
 def docker_facts(home, chosen):
@@ -238,10 +262,37 @@ def docker_facts(home, chosen):
 
 def hook_commands(path, *needles):
     """Commands in a Claude or Codex hooks file that mention one of the given scripts."""
-    raw = kit.regular(path)
+    raw = kit.regular(path) if exists(path) else None
     hooks = (projects.strict(raw).get('hooks') or {}) if raw else {}
     return sorted({h['command'] for groups in hooks.values() for g in groups for h in g.get('hooks', [])
                    if isinstance(h.get('command'), str) and any(n in h['command'] for n in needles)})
+
+
+def project_hooks(root, *needles):
+    return [c for f in ('.claude/settings.json', '.claude/settings.local.json', '.codex/hooks.json')
+            for c in hook_commands(Path(root) / f, *needles)]
+
+
+def folder_problem(path):
+    """Why a folder cannot be registered, or None. Git is not started: `project install` holds the full proof."""
+    if not path.is_dir():
+        return 'the folder does not exist'
+    if str(path.resolve()) != str(path):
+        return 'the path goes through a symbolic link'
+    if not exists(path / '.git'):
+        return 'the folder is not a Git checkout root'
+    if not (path / '.git').is_dir():
+        return 'a linked worktree; give its main checkout'
+    return None
+
+
+def same_folder(path):
+    """One key for every spelling of a folder (symbolic link, letter case)."""
+    try:
+        s = os.stat(path)
+    except OSError:
+        return str(path)
+    return s.st_dev, s.st_ino
 
 
 # --- the survey ----------------------------------------------------------------------------
@@ -259,6 +310,7 @@ class Survey:
         self.config_error = None
         self.grants = {}           # project id -> problems found by the archive probe
         self.archive_state = 'CONFLICT'
+        self.locked = None         # why the kit's records cannot be read at all
 
     def add(self, module, state, reason, action=None, project=None):
         row = {'module': module, 'state': state, 'reason': self.text(reason), 'action': self.text(action or ACTIONS[state])}
@@ -267,18 +319,37 @@ class Survey:
         self.rows.append(row)
 
     def guard(self, module, check, *args, project=None):
+        if self.locked:
+            return self.add(module, 'CONFLICT', self.locked, project=project)
         try:
             check(*args)
         except Exception as exc:  # one module's failure is a row, never the end of the table
             self.add(module, 'CONFLICT', why(exc), project=project)
 
+    def record(self, name, value):
+        """`value` as read from a state file; a file that exists without a record in it is not an absent file."""
+        if value is None and exists(self.state / name):
+            raise ValueError(name + ' exists but holds no record')
+        return value
+
+    def check_readable(self):
+        for folder in (self.root, self.state):
+            try:
+                os.listdir(folder)
+                os.stat(os.path.join(folder, '.'))  # listing alone does not prove that the entries can be opened
+            except FileNotFoundError:
+                return
+            except OSError as exc:
+                self.locked = 'the kit folder cannot be read: ' + why(exc)
+
     def run(self):
+        self.check_readable()
         try:
             docker = docker_facts(self.home, self.context)
         except Exception as exc:
             docker = {'problem': 'docker check failed: ' + why(exc), 'cli': None, 'contexts': [], 'chosen': self.context}
         try:
-            self.doc = projects.load(self.root)
+            self.doc = self.record(projects.LIST, projects.load(self.root))
         except Exception as exc:
             self.doc_error = why(exc)
         for module, check in (('kit', self.kit), ('python pin', self.python), ('instructions', self.instructions),
@@ -289,8 +360,9 @@ class Survey:
         self.guard('project list', self.projects)
         self.guard('claude capture', self.claude_capture)
         self.guard('codex capture', self.codex_capture)
-        for module, check in (('search', self.search), ('handoff', self.handoff), ('dashboard', self.dashboard)):
-            self.guard(module, check)
+        self.guard('search', self.search)
+        self.guard('handoff', self.handoff)
+        self.guard('dashboard', self.dashboard, docker)
         self.block_dependants()
         try:
             facts = host_facts(self.home, docker)
@@ -315,8 +387,11 @@ class Survey:
         return self.doc['projects'] if self.doc else []
 
     def new_projects(self):
-        listed = {e['root'] for e in self.entries()}
-        return [p for p in dict.fromkeys(self.wanted) if str(p) not in listed]
+        listed = {same_folder(e['root']) for e in self.entries()}
+        new = {}
+        for p in self.wanted:
+            new.setdefault(same_folder(p), p)
+        return [p for key, p in new.items() if key not in listed]
 
     # --- phase 1 modules ---
 
@@ -458,19 +533,34 @@ class Survey:
             found.append('the project list (unreadable)')
         look('archive records in the project list', lambda: any('archive' in e for e in self.entries()))
         look('capture routes in the project list', lambda: self.doc and self.doc['routes'])
-        look('a capture registration', lambda: os.path.lexists(self.state / projects.CAPTURE_REG))
+        look('an interrupted project write', lambda: exists(self.state / projects.MARKER))
+        look('backups of archive files', self.archive_backups)
+        look('a capture registration', lambda: exists(self.state / projects.CAPTURE_REG))
         look('search routes', lambda: archive.routes_doc(kit.regular(self.root / archive.SEARCH_CLIENT.replace(
             'archive_search.py', 'search-routes.json')))['projects'])
         contracts = self.state / 'search-contracts'
-        look('search contracts', lambda: os.path.lexists(contracts) and os.listdir(contracts))
+        look('search contracts', lambda: exists(contracts) and os.listdir(contracts))
         look('Claude capture hooks', lambda: hook_commands(self.home / '.claude/settings.json', *CLAUDE_HOOKS))
         look('Codex capture hooks', lambda: hook_commands(self.home / '.codex/hooks.json', *CODEX_HOOKS))
+        if sys.platform == 'darwin':
+            agents = self.home / 'Library/LaunchAgents'
+            look('capture LaunchAgents', lambda: exists(agents) and any(
+                n.startswith(archive.LABEL.format(name='')) for n in os.listdir(agents)))
         return found
+
+    def archive_backups(self):
+        """Whether a kept project write touched the archive configuration, search routes or search contracts."""
+        folder = self.state / projects.BACKUPS
+        for op in os.listdir(folder) if exists(folder) else []:
+            for path in (Path(f['path']) for f in projects.private_json(folder / op / 'op.json')['files']):
+                if path.name in (archive.CONFIG, 'search-routes.json') or path.parent.name == 'search-contracts':
+                    return True
+        return False
 
     def archive(self, docker):
         path = self.state / archive.CONFIG
         try:
-            config = projects.private_json(path)
+            config = self.record(archive.CONFIG, projects.private_json(path))
             if config is not None:
                 archive.check_endpoint(config)
         except Exception as exc:
@@ -485,9 +575,10 @@ class Survey:
                             'restore archive.json with `kit.py project archive`; no second archive is created')
         reasons, state = [], 'MISSING'
         port = urllib.parse.urlsplit(archive.ENDPOINT).port
-        if port_in_use(port):
+        listener = port_problem(port)
+        if listener:
             state = 'CONFLICT'
-            reasons.append('port %d is in use by something the kit has no record of' % port)
+            reasons.append(listener)
         for c in docker['contexts']:
             if c['matches']:
                 reasons.append('context %s holds archive-like objects: %s' % (c['name'], names(c['matches'])))
@@ -592,29 +683,32 @@ class Survey:
             self.guard('project', self.checkout, p, p.name, False, project=p.name)
 
     def checkout(self, path, name, listed):
-        # Git itself is not started: the full checkout proof belongs to `project install`.
-        problem = None
-        if not path.is_dir():
-            problem = 'the folder does not exist'
-        elif str(path.resolve()) != str(path):
-            problem = 'the path goes through a symbolic link'
-        elif not os.path.lexists(path / '.git'):
-            problem = 'the folder is not a Git checkout root'
-        elif not (path / '.git').is_dir():
-            problem = 'a linked worktree; give its main checkout'
+        problem = folder_problem(path)
         if problem:
             return self.add('project', 'CONFLICT', problem, project=name)
+        if not listed and self.doc_error:
+            return self.add('project', 'CONFLICT', UNKNOWN_LISTING, project=name)
         if not listed:
-            return self.add('project', 'MISSING', 'not in the project list' + (' (which cannot be read)' if self.doc_error else ''), project=name)
+            return self.add('project', 'MISSING', 'not in the project list', project=name)
         self.add('project', 'PRESENT', 'registered, checkout present; its managed block is not compared here', project=name)
 
     # --- capture ---
 
+    def new_capture(self, module, check, *args):
+        """Capture rows of the projects given with --project that are not listed yet."""
+        def one(p):
+            problem = UNKNOWN_LISTING if self.doc_error else folder_problem(p)
+            if problem:
+                return self.add(module, 'CONFLICT', problem, project=p.name)
+            check(p, *args)
+        for p in self.new_projects():
+            self.guard(module, one, p, project=p.name)
+
     def claude_registration(self):
         """(problem or None, registered hook command or None) of the kit's global Claude capture."""
-        if os.path.lexists(self.state / 'capture-update-pending.json'):
+        if exists(self.state / 'capture-update-pending.json'):
             return 'a capture update was interrupted', None
-        registration = projects.private_json(self.state / projects.CAPTURE_REG)
+        registration = self.record(projects.CAPTURE_REG, projects.private_json(self.state / projects.CAPTURE_REG))
         if registration is None:
             return None, None
         connector = projects._load('_detect_connect_capture', CLONE / 'tools/connect-capture.py')
@@ -636,11 +730,22 @@ class Survey:
         if foreign and not problem:
             self.add('claude capture', 'EXTERNAL', '%d user-level capture hooks the kit did not register' % len(foreign))
         if not self.entries() and not self.new_projects() and not foreign and not problem:
-            self.add('claude capture', 'MISSING', 'no project yet')
+            if self.doc_error:
+                self.add('claude capture', 'CONFLICT', 'the project list cannot be read')
+            elif command:
+                self.add('claude capture', 'PRESENT', 'the hook is registered; no project is listed')
+            else:
+                self.add('claude capture', 'MISSING', 'no project yet')
         for e in self.entries():
             self.guard('claude capture', self.claude_project, e, problem, command, project=e['name'])
-        for p in self.new_projects():
-            self.add('claude capture', 'MISSING', 'a new project gets capture on', project=p.name)
+        self.new_capture('claude capture', self.claude_new, problem, foreign)
+
+    def claude_new(self, p, problem, foreign):
+        if project_hooks(p, *CLAUDE_HOOKS):
+            return self.add('claude capture', 'EXTERNAL', 'captured by the project\'s own hook', project=p.name)
+        if problem or foreign:
+            return self.add('claude capture', 'CONFLICT', 'user-level capture is unclear, so this project may be captured already', project=p.name)
+        self.add('claude capture', 'MISSING', 'a new project gets capture on', project=p.name)
 
     def claude_project(self, e, problem, command):
         capture, name = e['capabilities']['capture'], e['name']
@@ -648,7 +753,7 @@ class Survey:
         if capture['channel'] != 'global' and local:
             return self.add('claude capture', 'EXTERNAL', 'captured by the project\'s own hook', project=name)
         if not capture['enabled']:
-            return self.add('claude capture', 'OFF', 'registered with capture off', 'none; capture is turned on only when asked for this project', name)
+            return self.add('claude capture', 'OFF', CAPTURE_OFF, project=name)
         if capture['channel'] == 'project-local':
             return self.add('claude capture', 'CONFLICT', 'recorded as a project hook, but the hook is absent', project=name)
         if problem or command is None:
@@ -683,21 +788,22 @@ class Survey:
                 'their mapping file is not visible in the command' if rows is None else
                 '%d mapping rows, %d outside the project list' % (len(rows), other)))
         elif not self.entries() and not self.new_projects():
-            self.add('codex capture', 'MISSING', 'no project yet')
+            if self.doc_error:
+                self.add('codex capture', 'CONFLICT', 'the project list cannot be read')
+            else:
+                self.add('codex capture', 'MISSING', 'no project yet')
         for e in self.entries():
-            self.guard('codex capture', self.codex_project, e, catcher, rows, project=e['name'])
-        for p in self.new_projects():
-            self.add('codex capture', 'MISSING', 'a new project gets capture on', 'install; trusting the Codex hook stays an owner step', p.name)
+            self.guard('codex capture', self.codex_project, Path(e['root']), e['name'], True, catcher, rows, project=e['name'])
+        self.new_capture('codex capture', lambda p: self.codex_project(p, p.name, False, catcher, rows))
 
-    def codex_project(self, e, catcher, rows):
-        name = e['name']
-        if hook_commands(Path(e['root']) / '.codex/hooks.json', *CODEX_HOOKS) or (rows and catcher.select_project(e['root'], rows)):
+    def codex_project(self, root, name, listed, catcher, rows):
+        if hook_commands(root / '.codex/hooks.json', *CODEX_HOOKS) or (rows and catcher.select_project(str(root), rows)):
             return self.add('codex capture', 'EXTERNAL', 'captured by hooks the kit did not register', project=name)
         if rows is None:
             return self.add('codex capture', 'CONFLICT', 'a hook exists, but which projects it captures is not visible', project=name)
-        if not e['capabilities']['capture']['enabled']:
-            return self.add('codex capture', 'OFF', 'registered with capture off', 'none; capture is turned on only when asked for this project', name)
-        self.add('codex capture', 'MISSING', 'no Codex capture hook for this project', 'install; trusting the Codex hook stays an owner step', name)
+        if listed:
+            return self.add('codex capture', 'OFF', CAPTURE_OFF, project=name)
+        self.add('codex capture', 'MISSING', 'a new project gets capture on', 'install; trusting the Codex hook stays an owner step', name)
 
     # --- search, handoff, dashboard ---
 
@@ -705,12 +811,15 @@ class Survey:
         enrolled = [e for e in self.entries() if 'archive' in e]
         if self.doc_error:
             return self.add('search', 'CONFLICT', 'the project list cannot be read')
-        if not enrolled:
-            return self.add('search', 'MISSING', 'no project has archive access')
+        if not enrolled and self.entries():
+            return self.add('search', 'OFF', 'no listed project has search access; a later version of this command turns it on per project')
         client = self.root / archive.SEARCH_CLIENT
+        routes = archive.routes_doc(kit.regular(client.with_name('search-routes.json')))['projects']
+        if not enrolled:
+            return self.add('search', 'CONFLICT', 'search routes exist, but no project is listed') if routes else self.add(
+                'search', 'MISSING', 'no project yet')
         if not client.is_file():
             return self.add('search', 'CONFLICT', 'projects have search access, but the search client is not installed')
-        routes = archive.routes_doc(kit.regular(client.with_name('search-routes.json')))['projects']
         broken = [e['name'] for e in enrolled if e['archive']['alias'] not in routes
                   or any(p.startswith(('search', 'grant', 'a credential')) for p in self.grants.get(e['id'], []))]
         if broken:
@@ -719,47 +828,68 @@ class Survey:
         if gone:
             return self.add('search', *gone)
         rest = [e['name'] for e in self.entries() if 'archive' not in e]
-        if rest:
-            return self.add('search', 'MISSING', 'works for %d projects; no archive access: %s' % (len(enrolled), names(rest)))
-        self.add('search', 'PRESENT', 'route and grant valid for %d projects' % len(enrolled))
+        self.add('search', 'PRESENT', 'route and grant valid for %d projects' % len(enrolled) + (
+            '; off for: %s (a later version of this command turns it on per project)' % names(rest) if rest else ''))
 
     def handoff(self):
         hooks = [c for f in ('.claude/settings.json', '.codex/hooks.json') for c in hook_commands(self.home / f, *HANDOFF_HOOKS)]
-        config = projects.private_json(self.state / projects.HANDOFF)
+        config = self.record(projects.HANDOFF, projects.private_json(self.state / projects.HANDOFF))
         if config is None:
-            if hooks:
+            if hooks or self.any_project_hooks(*HANDOFF_HOOKS):
                 return self.add('handoff', 'EXTERNAL', 'handoff hooks exist, but the kit has no record of their profile')
+            if self.doc_error:
+                return self.add('handoff', 'CONFLICT', 'the project list cannot be read')
             return self.add('handoff', 'MISSING', 'not registered')
         roots = projects.handoff_roots(self.root, config['profile'])
         if not any(config['profile'] in c for c in hooks):
             return self.add('handoff', 'CONFLICT', 'a profile is recorded, but no hook uses it')
         rest = [e['name'] for e in self.entries() if e['root'] not in roots]
-        if rest:
-            return self.add('handoff', 'MISSING', '%d folders enrolled; not enrolled: %s' % (len(roots), names(rest)))
-        self.add('handoff', 'PRESENT', '%d folders enrolled, all listed projects among them' % len(roots))
+        self.add('handoff', 'PRESENT', '%d folders enrolled' % len(roots) + ('; off for: ' + names(rest) if rest else ''))
 
-    def dashboard(self):
-        config = dashboard.load_config(self.root, projects.private_json)
-        if config is None:
-            return self.add('dashboard', 'MISSING', 'not configured')
+    def any_project_hooks(self, *needles):
+        return any(project_hooks(p, *needles) for p in [e['root'] for e in self.entries()] + self.new_projects())
+
+    def dashboard_traces(self, docker):
+        found = [text for name, text in ((projects.REMINDER_REG, 'a reminder record'), (dashboard.GENERATED, 'a generated projects file'))
+                 if exists(self.state / name)]
+        if any(hook_commands(self.home / f, *REMINDER_HOOKS) for f in ('.claude/settings.json', '.codex/hooks.json')) \
+                or self.any_project_hooks(*REMINDER_HOOKS):
+            found.append('reminder hooks')
+        if any('dashboard' in e['capabilities'] for e in self.entries()):
+            found.append('dashboard ids in the project list')
+        found += ['container %s in context %s' % (name, c['name']) for c in docker['contexts'] for name in c['dashboards']]
+        listener = port_problem(DASHBOARD_PORT)
+        return found + ([listener] if listener else [])
+
+    def dashboard(self, docker):
+        config = self.record(dashboard.CONFIG, dashboard.load_config(self.root, projects.private_json))
         if self.doc_error:
             return self.add('dashboard', 'CONFLICT', 'the project list cannot be read')
+        if config is None:
+            traces = self.dashboard_traces(docker)
+            if traces:
+                return self.add('dashboard', 'CONFLICT', 'the kit has no dashboard configuration, but found: ' + names(traces),
+                                'record it with `kit.py project dashboard`; no second dashboard is created')
+            return self.add('dashboard', 'MISSING', 'not configured')
         projects.check_dashboard(self.root, self.doc)
         off = [e['name'] for e in self.entries() if 'dashboard' not in e['capabilities']]
         self.add('dashboard', 'PRESENT', 'configured; whether it runs is not recorded' + ('; off for: ' + names(off) if off else ''))
 
 
 
-def port_in_use(port):
-    """True when a loopback listener holds the port. Binding and closing sends nothing to it."""
+def port_problem(port):
+    """Why the loopback port cannot be called free, or None. Binding and closing sends nothing to a listener."""
     for family, address in ((socket.AF_INET, '127.0.0.1'), (socket.AF_INET6, '::1')):
         try:
             with socket.socket(family, socket.SOCK_STREAM) as s:
                 s.bind((address, port))
         except OSError as exc:
             if exc.errno == errno.EADDRINUSE:
-                return True
-    return False
+                return 'port %d is in use by something the kit has no record of' % port
+            if family == socket.AF_INET6 and exc.errno in (errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT):
+                continue  # this host has no IPv6 loopback
+            return 'whether port %d is free could not be checked: %s' % (port, why(exc))
+    return None
 
 
 def survey(home, root, wanted=(), context=None):

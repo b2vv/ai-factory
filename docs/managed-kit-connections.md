@@ -288,12 +288,20 @@ implemented yet.
 
 - States: PRESENT; EXTERNAL (works, not created by the kit); MISSING (absence is proven); OUTDATED (another release or
   missing components); STOPPED (recorded or found, does not answer); PARTIAL (an interrupted write); CONFLICT (unknown or
-  contradictory; what depends on it waits); OFF (a listed project with capture off); WAITING_OWNER (an owner step).
-- The archive is MISSING only when no record of one exists, its default port is free and every Docker context answered
-  without an archive-like object. The match list is in `tools/host_detect.py`; a lone postgres or mongo and other named
+  contradictory; what depends on it waits); OFF (a listed project
+  without capture or search access; nothing is installed until you ask for it); WAITING_OWNER (an owner step).
+- The archive is MISSING only when no record or trace of one exists, its default port is free and every Docker context
+  answered without an archive-like object. Traces are an unfinished project write, kept backups of archive files, search
+  routes and contracts, capture hooks and, on macOS, the kit's capture LaunchAgent files. Credential files in a folder
+  the kit no longer has a record of cannot be found: when every record and trace is lost, check for them yourself. The
+  match list is in `tools/host_detect.py`; a lone postgres or mongo and other named
   volumes are listed for you to check. A silent context means CONFLICT, which is normal while an engine is stopped.
+- The handoff and the dashboard are MISSING only without a configuration, record, hook or other trace. A listed project
+  that does not use one of them is named in an "off for" note. An unreadable kit folder makes every row CONFLICT.
+- A folder given with `--project` that is already listed under another spelling is the listed project. A new one that
+  its own hooks already capture is EXTERNAL; when the project list or the folder cannot be used, its rows are CONFLICT.
 - Not checked, because it would start a process or needs a record that does not exist: whether capture workers and the
-  dashboard run, Codex hook trust, a project's managed block, and hooks inside projects that are not listed.
+  dashboard run, Codex hook trust, a project's managed block, and hooks inside projects that are neither listed nor given with `--project`.
 
 ## Exact legacy instruction migration in normal update
 
