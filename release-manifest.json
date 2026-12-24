@@ -5081,7 +5081,7 @@
     {
       "path": "tests/ui-measurements/test_browser.py",
       "component": "core",
-      "sha256": "e4dda7d9ce3068fba80a522b08816ca4741dbf31240a071d38f2369d36649937"
+      "sha256": "39f7d800d29c6bf3dbe760a8c1ce7a3de61c89f36fc750710388e4d090ab4bcc"
     },
     {
       "path": "tests/ui-measurements/test_contract_reasons.py",
