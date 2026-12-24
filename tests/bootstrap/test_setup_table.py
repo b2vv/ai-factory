@@ -649,7 +649,7 @@ class SetupTableTests(unittest.TestCase):
                     self.linux(**{str(folder): kind})
                     reason = self.expect('CONFLICT', 'kit')
                     self.assertRegex(reason, r'(^|, )%s[,:]' % label)
-                    self.assertIn('Windows drive mount (%s)' % kind, reason)
+                    self.assertIn('mount (%s)' % kind, reason)
         self.linux(**{str(self.H / '.codex'): None})
         self.assertIn('cannot be determined', self.expect('CONFLICT', 'kit'))
         self.linux()
@@ -675,7 +675,7 @@ class SetupTableTests(unittest.TestCase):
                 self.linux(**{str(folder): '9p'})
                 reason = self.expect('CONFLICT', 'archive configuration')
                 self.assertIn(label, reason)
-                self.assertIn('Windows drive mount (9p)', reason)
+                self.assertIn('host share mount (9p)', reason)
 
     def test_linux_project_on_a_drive_mount(self):
         """SIMULATED Linux: such a project is not a conflict, but writes there are not proven."""

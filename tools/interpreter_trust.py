@@ -14,6 +14,10 @@ Answers of lgetxattr, from getxattr(2) and posix_acl_xattr_get in the kernel's f
 ENODATA and ENOTSUP prove nothing on a file system with another ACL model (NFSv4, ZFS, CIFS, 9p,
 FUSE), so they count only on LINUX_ACL_TYPES. listxattr(2) is not used: it may omit names that the
 caller cannot access.
+Limit: overlay is judged by its own answer. Older kernels (v5.15) pass on ENOTSUP from a layer without
+POSIX ACLs; newer ones (v6.6, do_ovl_get_acl in fs/overlayfs/inode.c) turn it into ENODATA, so there an
+ACL of another model on a layer is not seen. Access through the overlay itself still follows the mode
+bits; such an ACL matters only to someone who can write to the layer at its own path.
 """
 import ctypes
 import errno
@@ -56,7 +60,7 @@ def _linux():
 
 def mount_type(mount_id, mountinfo):
     """File system type of one mount in /proc/self/mountinfo text (proc_pid_mountinfo(5))."""
-    for line in mountinfo.splitlines():
+    for line in mountinfo.split('\n'):  # splitlines() also breaks at characters the kernel does not escape
         fields = line.split(' ')
         if fields[0] == mount_id and '-' in fields[6:-1]:
             return fields[fields.index('-', 6) + 1]
@@ -81,7 +85,7 @@ def file_system(path):
 
 
 def drive_mount(path):
-    """Linux: the type when path, or its nearest existing parent, is on a Windows drive mount, else None.
+    """Linux: the type when path, or its nearest existing parent, is on a Windows drive or host share mount, else None.
 
     Raises OSError when the file system cannot be determined. Other platforms have no such mounts.
     """
@@ -107,7 +111,7 @@ def _linux_acl_present(path):
         except OSError as exc:
             if exc.errno == errno.ENODATA:
                 continue
-            # An overlay answers ENOTSUP for a layer it cannot ask, so there only a link is settled by it.
+            # On overlay ENOTSUP can come from a layer with another ACL model (see the limit above): only a link passes.
             if exc.errno == errno.ENOTSUP and (stat.S_ISLNK(mode) or kind != 'overlay'):
                 continue
             raise

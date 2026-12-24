@@ -50,7 +50,7 @@ class DriveMountTests(unittest.TestCase):
     def test_home_kit_and_managed_folders(self):
         self.kit = self.base / 'drive' / 'new' / 'kit'  # not created yet: its nearest existing parent decides
         (self.base / 'drive').mkdir()
-        self.assertEqual('kit, kit state: on a Windows drive mount (9p), must be on the Linux file system',
+        self.assertEqual('kit, kit state: on a Windows drive or host share mount (9p), must be on the Linux file system',
                          self.reasons(**{str(self.base / 'drive'): '9p'})[0])
         self.kit = self.base / 'kit'
         self.kit.mkdir()
@@ -74,6 +74,10 @@ class DriveMountTests(unittest.TestCase):
         (self.home / '.claude').symlink_to(drive)
         self.assertIn('home/.claude', self.reasons(**{str(drive): '9p'})[0])
 
+    def test_only_drvfs_is_called_a_windows_drive(self):
+        self.assertIn('on a Windows drive mount (drvfs)', self.reasons(**{str(self.home): 'drvfs'})[0])
+        self.assertIn('on a Windows drive or host share mount (virtiofs)', self.reasons(**{str(self.home): 'virtiofs'})[0])
+
     def test_unknown_file_system_blocks(self):
         self.assertIn('cannot be determined', self.reasons(**{str(self.home): None})[0])
 
@@ -94,14 +98,17 @@ class DriveMountTests(unittest.TestCase):
             config.unlink()
             self.assertIn('capture queue dir: on a Windows', self.reasons(**{str(drive): '9p'})[0])
         config.write_text('{"broken')
-        self.assertIn('cannot be read', self.reasons()[0])
+        config.chmod(0o644)
+        self.assertIn('cannot be read: archive.json must be private (0600)', self.reasons()[0])
+        config.chmod(0o600)
+        self.assertIn('cannot be read: unreadable or unexpected data (JSONDecodeError)', self.reasons()[0])
 
     def test_phase1_preflight_uses_it(self):
         self.mounts[str(self.home)] = '9p'
         args = SimpleNamespace(home=self.home, kit=self.kit, source=self.base / 'clone', python=Path(sys.executable), agents=None)
         with patch.object(self.host.kit, 'interpreter_identity', side_effect=ValueError('not judged here')):
             reasons, _ = self.host.preflight(args)
-        self.assertTrue(any('Windows drive mount (9p)' in r for r in reasons), reasons)
+        self.assertTrue(any('host share mount (9p)' in r for r in reasons), reasons)
 
     def test_other_platforms_are_not_asked(self):
         with patch.object(sys, 'platform', 'darwin'):

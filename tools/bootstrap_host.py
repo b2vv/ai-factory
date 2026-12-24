@@ -259,15 +259,29 @@ def foreign_entries(home, seeded=()):
     return out
 
 
+def why(exc):
+    """A reason without file names or file contents the exception may quote."""
+    if isinstance(exc, OSError):
+        return exc.strerror or type(exc).__name__
+    if type(exc) is ValueError or type(exc).__name__ in ('Blocked', 'InterpreterTrustError'):  # the kit's own messages
+        return str(exc)
+    return 'unreadable or unexpected data (%s)' % type(exc).__name__
+
+
+def mount_name(kind):
+    """Only drvfs proves a Windows drive; other hosts use 9p and virtiofs for their own shares."""
+    return 'a Windows drive%s mount (%s)' % ('' if kind == 'drvfs' else ' or host share', kind)
+
+
 def on_drive(places):
-    """Linux: reasons for the (label, path) places on a Windows drive mount or on an unknown file system."""
+    """Linux: reasons for the (label, path) places on a Windows drive or host share mount or on an unknown file system."""
     found = {}
     for label, path in places:
         try:
             kind = interpreter_trust.drive_mount(path)
-            reason = kind and 'on a Windows drive mount (%s), must be on the Linux file system' % kind
+            reason = kind and 'on %s, must be on the Linux file system' % mount_name(kind)
         except OSError as e:
-            reason = 'the file system cannot be determined: %s' % (e.strerror or type(e).__name__)
+            reason = 'the file system cannot be determined: ' + why(e)
         if reason:
             found.setdefault(reason, []).append(label)
     return ['%s: %s' % (', '.join(dict.fromkeys(labels)), reason) for reason, labels in found.items()]
@@ -297,14 +311,14 @@ def secret_places(root):
 
 
 def preflight_drives(a):
-    """Linux only: neither managed folders nor recorded secrets and queues may be on a Windows drive."""
+    """Linux only: neither managed folders nor recorded secrets and queues may be on a Windows drive or host share."""
     if not sys.platform.startswith('linux'):
         return []
     reasons = on_drive(kit_places(a.home, a.kit))
     try:
         reasons += on_drive(secret_places(a.kit))
     except Exception as e:  # an unreadable record cannot prove where the secrets are
-        reasons.append('recorded secret and queue locations cannot be read (%s)' % type(e).__name__)
+        reasons.append('recorded secret and queue locations cannot be read: ' + why(e))
     return reasons
 
 

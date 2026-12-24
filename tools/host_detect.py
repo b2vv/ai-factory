@@ -29,6 +29,7 @@ import kit
 import projects
 
 archive = projects.A
+why = host.why
 dashboard = projects.DB
 
 CLONE = Path(__file__).resolve().parents[1]
@@ -107,15 +108,6 @@ class Text:
         text = re.sub(r'(/mnt/c/Users/)[^/]+', r'\1<user>', text)
         text = re.sub(r'(?i)\S*/\S*(?:cred|secret|token|epoch)\S*', '<private path>', text)
         return text if len(text) <= 400 else text[:397] + '...'
-
-
-def why(exc):
-    """A reason without file names or file contents the exception may quote."""
-    if isinstance(exc, OSError):
-        return exc.strerror or type(exc).__name__
-    if type(exc) is ValueError or type(exc).__name__ in ('Blocked', 'InterpreterTrustError'):  # the kit's own messages
-        return str(exc)
-    return 'unreadable or unexpected data (%s)' % type(exc).__name__
 
 
 def exists(path):
@@ -708,7 +700,7 @@ class Survey:
             return self.add('project', 'CONFLICT', UNKNOWN_LISTING, project=name)
         try:
             kind = interpreter_trust.drive_mount(path)
-            unproven = 'on a Windows drive mount (%s): kit writes there are not proven yet' % kind if kind else None
+            unproven = 'on %s: kit writes there are not proven yet' % host.mount_name(kind) if kind else None
         except OSError as exc:
             unproven = 'its file system cannot be determined, so kit writes there are not proven: ' + why(exc)
         if not listed and unproven:

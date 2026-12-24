@@ -156,6 +156,13 @@ class InterpreterTrustTests(unittest.TestCase):
             trust.trusted_interpreter(self.binary)
 
     @DARWIN_ONLY
+    def test_link_mode_counts_on_macos(self):
+        entry = self.link('entry', self.binary)
+        os.lchmod(entry, 0o777)
+        with self.assertRaisesRegex(trust.InterpreterTrustError, 'entry: world-writable'):
+            trust.trusted_interpreter(entry)
+
+    @DARWIN_ONLY
     def test_admin_group_inside_prefix_accepted(self):
         self.prefix.chmod(0o775)
         binary = self.prefix / 'python'
@@ -402,10 +409,12 @@ class MountInfoTests(unittest.TestCase):
     MOUNTS = ('22 1 8:32 / / rw,relatime - ext4 /dev/sdc rw\n'
               '90 22 0:60 / /mnt/c rw,noatime - 9p C:\\134 rw,aname=drvfs;path=C:\\\n'
               '91 22 0:61 / /mnt/a\\040-\\040b rw shared:1 master:2 - virtiofs drvfsaC rw\n'
-              '92 22 0:62 / /broken rw\n')
+              '92 22 0:62 / /broken rw\n'
+              '94 22 0:64 /a\x0c93 22 0:9 / /x rw - tmpfs none rw /srv rw - nfs4 host:/ rw\n'
+              '93 22 0:63 / /srv rw - nfs4 host:/ rw\n')
 
     def test_type_by_mount_id(self):
-        for ident, kind in (('22', 'ext4'), ('90', '9p'), ('91', 'virtiofs')):
+        for ident, kind in (('22', 'ext4'), ('90', '9p'), ('91', 'virtiofs'), ('93', 'nfs4')):
             self.assertEqual(kind, trust.mount_type(ident, self.MOUNTS))
         for ident in ('9', '92', ''):
             with self.subTest(ident=ident), self.assertRaises(OSError):
@@ -456,6 +465,11 @@ class NativeLinuxTests(unittest.TestCase):
         self.set_acl(self.base, DEFAULT)
         with self.assertRaisesRegex(trust.InterpreterTrustError, 'has an ACL'):
             trust.trusted_interpreter(self.binary)
+
+    def test_link_belongs_to_its_own_folder(self):
+        entry = self.base / 'entry'
+        entry.symlink_to('/proc')
+        self.assertEqual(trust.file_system(self.base), trust.file_system(entry))
 
     def test_mounts(self):
         self.assertEqual('proc', trust.file_system('/proc'))
