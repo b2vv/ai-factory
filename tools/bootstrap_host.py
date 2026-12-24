@@ -201,8 +201,14 @@ def installed_components(root):
 
 
 def selection(root):
-    """Installed components plus the always-selected core and skills."""
-    return sorted(set(installed_components(root)) | {'core', 'skills'})
+    """Installed components plus the always-selected core and skills, without those that are packages now."""
+    return sorted((set(installed_components(root)) | {'core', 'skills'}) - set(kit.RETIRED))
+
+
+def package_steps(root):
+    """What the owner runs for installed components this release no longer holds; {} when there is none."""
+    steps = [kit.package_step(name) for name in installed_components(root) if name in kit.RETIRED]
+    return {'packages': steps} if steps else {}
 
 
 def collect_inputs(a):
@@ -980,13 +986,14 @@ def phase1(a):
         return emit({'status': 'BLOCKED', 'reasons': reasons}, 1)
     inputs = collect_inputs(a)
     pid = preview_id(inputs)
+    moved = package_steps(a.kit)  # read now: the update drops these components
     if not a.apply:
         return emit({'status': 'PREVIEW',
                      'preview_id': pid,
                      'kit_state': state,
                      'inputs': inputs,
                      'steps': {s: ('SKIPPED' if s == 'agents' and not a.agents
-                                   else 'PLANNED') for s in STEPS}}, 0)
+                                   else 'PLANNED') for s in STEPS}, **moved}, 0)
     if not a.preview_id or not a.exclusive_window:
         return emit({'status': 'BLOCKED',
                      'reasons': ['--apply requires --preview-id and --exclusive-window']}, 1)
@@ -1044,7 +1051,7 @@ def phase1(a):
         save_run(a.kit, record)
         results[step] = result
     changed = any(results[s] == 'DONE' for s in STEPS if s != 'export')
-    return emit({'status': 'APPLIED' if changed else 'NOOP', 'steps': results}, 0)
+    return emit({'status': 'APPLIED' if changed else 'NOOP', 'steps': results, **moved}, 0)
 
 
 def setup(a):

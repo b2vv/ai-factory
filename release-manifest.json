@@ -4830,7 +4830,7 @@
     },
     {
       "path": "tests/install/test_packages.py",
-      "sha256": "0240e70c2b7d411d491b8d709ad92da5bcb3fe8dac5b47589400e0fbb7b3e498",
+      "sha256": "b0d5c5c95f7fb306ab5cccbd5ca53d91a5de1d851fc3da68690601c6a4174f70",
       "component": "core"
     },
     {
@@ -4882,6 +4882,11 @@
       "path": "tests/packaging/test_package_view.py",
       "component": "core",
       "sha256": "193eb6226e624402d58e7516034a1a78e82c0d4a0f218d67918682b5a9a4d8c4"
+    },
+    {
+      "path": "tests/packaging/test_packages.py",
+      "sha256": "b52f0864d16133dcf131997d4dea6c663ec48f2b970a3ac817dd4ef9c9eb66d2",
+      "component": "core"
     },
     {
       "path": "tests/packaging/test_run_tests.py",
@@ -5150,7 +5155,7 @@
     },
     {
       "path": "tools/export_release.py",
-      "sha256": "a730a3c0ec2c881bdac4cb8b0f43d7e4e65fd6a76b1a27b90fb3fc97092cce8f",
+      "sha256": "8c7ed17ad426b157116ad1c20b996b58b490a17f238265d25a304fcaf2eea141",
       "component": "core"
     },
     {
@@ -5160,13 +5165,13 @@
     },
     {
       "path": "tools/kit.py",
-      "sha256": "772fb9671ff22d43bc6a5754b391cc547a0ec2a597b0a6242f5555ad0c8657ee",
+      "sha256": "6383d8788d10ecd46c117b25942b2d5b4b571655ff22b7ca235684ad5d7c42d7",
       "component": "core"
     },
     {
       "path": "tools/package_view.py",
       "component": "core",
-      "sha256": "0a792054ba520fff1b293058de4274800c4e88dfa7c9e3d86e72bab7aa33faab"
+      "sha256": "b7c32b4a4d144835cabbab395f74f703aff6512a4bccbdccdb1ea606e0de4a20"
     },
     {
       "path": "tools/project_archive.py",
@@ -5195,12 +5200,12 @@
     },
     {
       "path": "tools/verify_collection.py",
-      "sha256": "43d05b7ea84a39b22d84fe4e90522f37fc088b8a73f1cb0ef8d67d9395d52b95",
+      "sha256": "9a12a02dd7215912471b2afd9e912ee97627c9c7048620335a27fd62b939ce4b",
       "component": "core"
     },
     {
       "path": "tools/verify_release.py",
-      "sha256": "359f75bc2e9f08e9b8113a5fb9f4421c42ed6b20788bd3df0e647aa1bc16222d",
+      "sha256": "39958927e9ff6ed4db2019ec27b015f73460d3bda1f53a0c4515353944d7c614",
       "component": "core"
     },
     {
@@ -5345,12 +5350,12 @@
     },
     {
       "path": "tests/projects/test_shared_commit.py",
-      "sha256": "6ec461680f4783fa8333b3316186dd350e639e78042cc008df6ca2661b595926",
+      "sha256": "c95d64239512568d90280808b699a3bcad776cdce45a0e0bff0e518467853fa9",
       "component": "core"
     },
     {
       "path": "tools/shared_commit.py",
-      "sha256": "5c6f0899e8bfaaec7dbb473985063d45c8d751cfe871e56e128f4ae455c87e4c",
+      "sha256": "38dab438a7b1f8e1f66244e925999af1ca3ed23f15c213d7607b8dfbfe0b1e13",
       "component": "core"
     },
     {
@@ -5390,7 +5395,7 @@
     },
     {
       "path": "tools/bootstrap_host.py",
-      "sha256": "1bfd61c542e95fa38a41b93a1c95b52d4ff81e5f82699602d290e760a9c503e4",
+      "sha256": "14155c27a17cc81a1493ea118dbbf6aca7dfce567705201209890763073ccde9",
       "component": "core"
     },
     {
@@ -5399,8 +5404,13 @@
       "component": "core"
     },
     {
+      "path": "tests/bootstrap/test_bootstrap_packages.py",
+      "sha256": "bc71e6239233e5863dbe98a0f11740b4b1d53b17e2a632b8aea496d674d92f95",
+      "component": "core"
+    },
+    {
       "path": "tools/host_detect.py",
-      "sha256": "8be4e64a75abe846bce6a1c922b7c8b3927d104a579239577596af2bf2296d1e",
+      "sha256": "8169b4cd49a0f877991002234589fda57f164334dece70edabe91d9ed32610c9",
       "component": "core"
     },
     {

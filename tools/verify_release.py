@@ -7,8 +7,10 @@ import kit,verify_collection
 def verify(root):
     root=Path(root).resolve();manifest,_,_=kit.payload(root,[])
     issues=[];links=0
-    exceptions=json.loads((root/'provenance/link-exceptions.json').read_text())
-    allowed={(x['file'],x['target']) for x in exceptions['references']}
+    allowed=set()  # a package has no link exceptions
+    if kit.required_component(manifest)=='core':
+        exceptions=json.loads((root/'provenance/link-exceptions.json').read_text())
+        allowed={(x['file'],x['target']) for x in exceptions['references']}
     for item in manifest['files']:
         p=root/item['path']
         try:text=p.read_text()

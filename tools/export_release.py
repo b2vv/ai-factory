@@ -1,15 +1,68 @@
 #!/usr/bin/env python3
-"""Offline exact-manifest export; preserve but never distribute declared research archive."""
+"""Offline exact-manifest export; preserve but never distribute declared research archive.
+
+--package NAME exports packages/NAME, a package with its own manifest, instead of the core.
+"""
 import argparse
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import tempfile
 import kit
 
 ARCHIVE = 'provenance/research-archive.json'
 PREFIX = 'work/research/semgrep-ce-paused/'
+PACKAGES = 'packages'
+SHARED = 'tools/checkout.py'  # a package that lists it gets the core's bytes at export; its folder holds no copy
+
+def tree_files(root, git=False):
+    """Every regular file under root; with git, root may be a checkout and its Git metadata is not a file of it."""
+    actual = set()
+    for base, dirs, files in os.walk(root, followlinks=False):
+        top = git and Path(base) == root
+        if top and '.git' in dirs:
+            if (root / '.git').is_symlink(): raise ValueError('symlink Git directory')
+            dirs.remove('.git')
+        for name in dirs + files:
+            p = Path(base) / name
+            st = p.lstat()
+            if stat.S_ISLNK(st.st_mode): raise ValueError('symlink refused')
+            if stat.S_ISDIR(st.st_mode): continue
+            if top and name == '.git':
+                if not re.fullmatch(rb'gitdir: [^\x00\r\n]+\n?', kit.regular(p)): raise ValueError('invalid gitfile')
+                continue
+            if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1: raise ValueError('nonregular/hardlinked source')
+            actual.add(str(p.relative_to(root)))
+    return actual
+
+def validated(payload):
+    # Reuse unchanged strict installer validator on only the declared distribution.
+    with tempfile.TemporaryDirectory(prefix='factory-export-check-') as tmp:
+        temp = Path(tmp).resolve()
+        for name, data in payload.items():
+            p = temp / name; p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(data)
+        kit.payload(temp, [])
+    return payload
+
+def collect_package(root, name):
+    """The validated payload of packages/NAME; its required component must be NAME."""
+    if not re.fullmatch('[a-z0-9][a-z0-9-]*', name) or name == 'core': raise ValueError('invalid package name')
+    root = kit.absolute(root); folder = kit.absolute(root / PACKAGES / name)
+    manifest = kit.read_json(folder / 'release-manifest.json')
+    if kit.required_component(manifest) != name: raise ValueError('package folder and required component differ')
+    payload = {}
+    for path in sorted({e['path'] for e in manifest['files']} | {'release-manifest.json', 'checksums.sha256'}):
+        kit.relative(path)
+        payload[path] = kit.regular((root if path == SHARED else folder) / path)
+        if payload[path] is None: raise ValueError('missing payload')
+    if tree_files(folder) != set(payload) - {SHARED}: raise ValueError('undeclared package file')
+    return validated(payload)
+
+def package_names(root):
+    """Folders under packages/ with a manifest of their own; any other file there is undeclared."""
+    return sorted(p.parent.name for p in (Path(root) / PACKAGES).glob('*/release-manifest.json'))
 
 def inventory(root):
     root = kit.absolute(root)
@@ -28,23 +81,11 @@ def inventory(root):
         if not name.startswith(PREFIX) or name in expected: raise ValueError('invalid archive scope')
         raw = kit.regular(root / name)
         if raw is None or kit.digest(raw) != digest: raise ValueError('archive hash mismatch')
-    actual = set()
-    for base, dirs, files in os.walk(root, followlinks=False):
-        if Path(base) == root and '.git' in dirs:
-            if (root / '.git').is_symlink(): raise ValueError('symlink Git directory')
-            dirs.remove('.git')
-        for name in dirs + files:
-            p = Path(base) / name
-            st = p.lstat()
-            if stat.S_ISLNK(st.st_mode): raise ValueError('symlink refused')
-            if stat.S_ISDIR(st.st_mode): continue
-            if Path(base) == root and name == '.git':
-                import re
-                if not re.fullmatch(rb'gitdir: [^\x00\r\n]+\n?', kit.regular(p)): raise ValueError('invalid gitfile')
-                continue
-            if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1: raise ValueError('nonregular/hardlinked source')
-            actual.add(str(p.relative_to(root)))
-    if actual != expected | set(entries): raise ValueError('undeclared repository file')
+    if any(name.startswith(PACKAGES + '/') for name in expected): raise ValueError('core release lists a package file')
+    # Only a package whose own inventory validates is left out; the core release does not distribute it.
+    packaged = {f'{PACKAGES}/{name}/{path}' for name in package_names(root)
+                for path in collect_package(root, name) if path != SHARED}
+    if tree_files(root, git=True) != expected | set(entries) | packaged: raise ValueError('undeclared repository file')
     payload = {}
     for name in sorted(expected):
         kit.relative(name)
@@ -53,21 +94,14 @@ def inventory(root):
     return payload
 
 def collect(root):
-    payload = inventory(root)
-    # Reuse unchanged strict installer validator on only the declared distribution.
-    with tempfile.TemporaryDirectory(prefix='factory-export-check-') as tmp:
-        temp = Path(tmp).resolve()
-        for name, data in payload.items():
-            p = temp / name; p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(data)
-        kit.payload(temp, [])
-    return payload
+    return validated(inventory(root))
 
-def export(root, destination):
+def export(root, destination, package=None):
     root = kit.absolute(root); destination = kit.absolute(destination)
     if destination == root or root in destination.parents or destination in root.parents:
         raise ValueError('export must not overlap source')
     if destination.exists() or not destination.parent.is_dir(): raise ValueError('new export directory required')
-    payload = collect(root)
+    payload = collect(root) if package is None else collect_package(root, package)
     destination.mkdir(mode=0o700)
     # Failures leave a partial destination for diagnosis; never overwrite or auto-clean.
     for name, data in payload.items():
@@ -80,5 +114,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', required=True, type=Path)
     parser.add_argument('--destination', required=True, type=Path)
+    parser.add_argument('--package', help='export packages/PACKAGE instead of the core')
     args = parser.parse_args()
-    print(json.dumps(export(args.root, args.destination)))
+    print(json.dumps(export(args.root, args.destination, args.package)))

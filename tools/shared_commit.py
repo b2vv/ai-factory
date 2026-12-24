@@ -27,6 +27,8 @@ import time
 
 MANIFEST = "release-manifest.json"
 CHECKSUMS = "checksums.sha256"
+PACKAGES = "packages"
+SHARED = "tools/checkout.py"  # export_release.SHARED: packages record its hash without holding a copy
 
 
 class Refused(Exception):
@@ -131,13 +133,61 @@ def update_entries(root, env, records):
         ))
 
 
-def rebuild_release(args, paths, root, env):
-    head = args.expect_head
+def package_folder(path):
+    parts = path.split("/")
+    return "/".join(parts[:2]) + "/" if parts[0] == PACKAGES and len(parts) > 2 else ""
+
+
+def lists_shared_file(head, folder, root, env):
     try:
-        manifest = json.loads(git("show", f"{head}:{MANIFEST}", root=root, env=env))
+        manifest = json.loads(git("show", f"{head}:{folder}{MANIFEST}", root=root, env=env))
+        return any(row["path"] == SHARED for row in manifest["files"])
+    except (ValueError, KeyError, TypeError) as error:
+        raise Refused("Invalid release metadata in the expected head") from error
+
+
+def rebuild_release(args, paths, root, env):
+    """Rebuild the rows of every inventory the paths belong to: the core's, or the one of their package."""
+    head = args.expect_head
+    manifests = git("ls-tree", "-r", "-z", "--name-only", head, "--", PACKAGES, root=root, env=env)
+    packages = {package_folder(name) for name in map(os.fsdecode, manifests.split(b"\0"))
+                if name == package_folder(name) + MANIFEST}
+    mappings = {}
+    for mapping in args.new_row:
+        name, separator, component = mapping.rpartition("=")
+        if not separator:
+            raise Refused("New row must name a path and a known component")
+        path = normalize_path(name, root)
+        if path in mappings:
+            raise Refused("Duplicate new row mapping")
+        mappings[path] = component
+
+    groups = {}
+    for path in [*paths, *(path for path in mappings if path not in paths)]:
+        folder = package_folder(path)
+        if folder and folder not in packages:
+            raise Refused("Package has no manifest in the expected head")
+        selected, new_rows = groups.setdefault(folder, ([], {}))
+        if path in paths:
+            selected.append(path)
+        if path in mappings:
+            new_rows[path] = mappings[path]
+    if SHARED in paths:
+        users = [folder for folder in sorted(packages) if lists_shared_file(head, folder, root, env)]
+        if users and SHARED not in index_entries(root, env, [SHARED]):
+            raise Refused("A package still lists the shared file")
+        for folder in users:
+            groups.setdefault(folder, ([], {}))[0].append(SHARED)
+    for folder, (selected, new_rows) in groups.items():
+        rebuild_inventory(head, folder, selected, new_rows, root, env)
+
+
+def rebuild_inventory(head, folder, paths, mappings, root, env):
+    try:
+        manifest = json.loads(git("show", f"{head}:{folder}{MANIFEST}", root=root, env=env))
         rows = {row["path"]: row for row in manifest["files"]}
         components = manifest["components"]
-        checksum_lines = git("show", f"{head}:{CHECKSUMS}", root=root, env=env).decode()
+        checksum_lines = git("show", f"{head}:{folder}{CHECKSUMS}", root=root, env=env).decode()
         checksums = dict((path, digest) for digest, path in (
             line.split("  ", 1) for line in checksum_lines.removesuffix("\n").split("\n")
         ) if path != MANIFEST)
@@ -146,15 +196,8 @@ def rebuild_release(args, paths, root, env):
     if rows.keys() != checksums.keys():
         raise Refused("Release inventories differ in the expected head")
 
-    mappings = {}
-    for mapping in args.new_row:
-        name, separator, component = mapping.rpartition("=")
-        if not separator or component not in components:
-            raise Refused("New row must name a path and a known component")
-        path = normalize_path(name, root)
-        if path in mappings:
-            raise Refused("Duplicate new row mapping")
-        mappings[path] = component
+    if any(component not in components for component in mappings.values()):
+        raise Refused("New row must name a path and a known component")
 
     previous = tree_entries(head, root, env, paths)
     staged = index_entries(root, env, paths)
@@ -164,11 +207,12 @@ def rebuild_release(args, paths, root, env):
     if mappings.keys() - set(added):
         raise Refused("Extra new row mapping")
     for path in paths:
-        if path in previous and path not in rows:
+        name = path.removeprefix(folder)
+        if path in previous and name not in rows:
             raise Refused("Selected existing path is unlisted in the manifest")
         if path not in staged:
-            rows.pop(path, None)
-            checksums.pop(path, None)
+            rows.pop(name, None)
+            checksums.pop(name, None)
     for path in paths:
         if path not in staged:
             continue
@@ -177,19 +221,20 @@ def rebuild_release(args, paths, root, env):
             raise Refused("Release payload must be a regular file with a single-line path")
         blob = git("cat-file", "blob", oid.decode(), root=root, env=env)
         digest = hashlib.sha256(blob).hexdigest()
+        name = path.removeprefix(folder)
         if path in mappings:
-            rows[path] = {"path": path, "sha256": digest, "component": mappings[path]}
+            rows[name] = {"path": name, "sha256": digest, "component": mappings[path]}
         else:
-            rows[path]["sha256"] = digest
-        checksums[path] = digest
+            rows[name]["sha256"] = digest
+        checksums[name] = digest
 
     manifest["files"] = list(rows.values())
     manifest_bytes = (json.dumps(manifest, indent=2) + "\n").encode()
     checksums[MANIFEST] = hashlib.sha256(manifest_bytes).hexdigest()
     checksum_bytes = "".join(f"{digest}  {path}\n" for path, digest in checksums.items()).encode()
-    generated = tree_entries(head, root, env, [MANIFEST, CHECKSUMS])
+    generated = tree_entries(head, root, env, [folder + MANIFEST, folder + CHECKSUMS])
     records = []
-    for path, data in ((MANIFEST, manifest_bytes), (CHECKSUMS, checksum_bytes)):
+    for path, data in ((folder + MANIFEST, manifest_bytes), (folder + CHECKSUMS, checksum_bytes)):
         oid = git("hash-object", "-w", "--stdin", root=root, env=env, data=data).strip()
         records.append((generated[path][0][0], oid, path))
     update_entries(root, env, records)
@@ -261,7 +306,9 @@ def commit(args):
     if args.new_row and not args.release_rows:
         raise Refused("--new-row requires --release-rows")
     paths = list(dict.fromkeys(normalize_path(name, root) for name in args.path))
-    if args.release_rows and set(paths) & {MANIFEST, CHECKSUMS}:
+    if args.release_rows and any(
+        path.removeprefix(package_folder(path)) in (MANIFEST, CHECKSUMS) for path in paths
+    ):
         raise Refused("Release metadata paths are generated outputs")
     check_file_paths(paths, root, env)
     message_file = Path(args.message_file).absolute()

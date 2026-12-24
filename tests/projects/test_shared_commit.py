@@ -425,6 +425,91 @@ class SharedCommitTests(unittest.TestCase):
                         (root / member.name).write_bytes(tar.extractfile(member).read())
                     kit.payload(root, [])
 
+    def package_fixture(self, *files, component="sample"):
+        """A committed package folder; it lists the shared file, whose bytes stay in the core."""
+        folder = self.repo / "packages" / component
+        (self.repo / "tools").mkdir(exist_ok=True)
+        rows = []
+        for name in files:
+            path = (self.repo if name == shared_commit.SHARED else folder) / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"base\n")
+            rows.append({"path": name, "component": component, "sha256": hashlib.sha256(b"base\n").hexdigest()})
+        raw = (json.dumps({"schema_version": 2, "version": "1", "components": {component: {"required": True}},
+                           "files": rows}, indent=2) + "\n").encode()
+        (folder / "release-manifest.json").write_bytes(raw)
+        (folder / "checksums.sha256").write_text("".join(
+            f"{row['sha256']}  {row['path']}\n" for row in rows
+        ) + f"{hashlib.sha256(raw).hexdigest()}  release-manifest.json\n", encoding="utf-8")
+        self.git("add", ".")
+        self.git("commit", "-qm", "Package fixture")
+        self.head = self.git("rev-parse", "HEAD")
+
+    def rows(self, folder=""):
+        rows = json.loads(self.git("show", f"HEAD:{folder}release-manifest.json"))["files"]
+        listed = dict(reversed(line.split("  ", 1)) for line in
+                      self.git("show", f"HEAD:{folder}checksums.sha256").splitlines())
+        manifest = (self.git("show", f"HEAD:{folder}release-manifest.json") + "\n").encode()
+        self.assertEqual(listed.pop("release-manifest.json"), hashlib.sha256(manifest).hexdigest())
+        found = {row["path"]: row["sha256"] for row in rows}
+        self.assertEqual(found, listed)
+        return found
+
+    def test_release_rows_go_to_the_inventory_of_the_package(self):
+        self.release_fixture()
+        self.package_fixture("a.txt", "gone.txt")
+        self.lock()
+        core = self.git("show", "HEAD:release-manifest.json")
+        folder = self.repo / "packages/sample"
+        (folder / "a.txt").write_bytes(b"changed\n")
+        (folder / "new.txt").write_bytes(b"new\n")
+        (folder / "gone.txt").unlink()
+        paths = [f"packages/sample/{name}" for name in ("a.txt", "new.txt", "gone.txt")]
+        for component in ("core", "other"):
+            self.assertIn("component", self.commit(*paths, code=2, options=(
+                "--release-rows", "--new-row", f"packages/sample/new.txt={component}")))
+        self.commit(*paths, options=("--release-rows", "--new-row", "packages/sample/new.txt=sample"))
+        self.assertEqual(self.rows("packages/sample/"), {
+            "a.txt": hashlib.sha256(b"changed\n").hexdigest(), "new.txt": hashlib.sha256(b"new\n").hexdigest()})
+        self.assertEqual(self.git("show", "HEAD:release-manifest.json"), core)
+
+    def test_shared_file_updates_the_core_and_every_package_that_lists_it(self):
+        self.release_fixture()
+        self.package_fixture("a.txt", shared_commit.SHARED)
+        self.package_fixture("b.txt", component="other")
+        manifest = json.loads((self.repo / "release-manifest.json").read_text())
+        manifest["files"].append({"path": shared_commit.SHARED, "component": "core",
+                                  "sha256": hashlib.sha256(b"base\n").hexdigest()})
+        (self.repo / "release-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        with (self.repo / "checksums.sha256").open("a") as stream:
+            stream.write(f"{hashlib.sha256(b'base' + bytes([10])).hexdigest()}  {shared_commit.SHARED}\n")
+        self.git("commit", "-qam", "List the shared file")
+        self.head = self.git("rev-parse", "HEAD")
+        self.lock()
+        other = self.git("show", "HEAD:packages/other/release-manifest.json")
+        shared = self.repo / shared_commit.SHARED
+        shared.unlink()
+        self.assertIn("still lists", self.commit(shared_commit.SHARED, options=("--release-rows",), code=2))
+        shared.write_bytes(b"changed\n")
+        self.commit(shared_commit.SHARED, options=("--release-rows",))
+        changed = hashlib.sha256(b"changed\n").hexdigest()
+        self.assertEqual(self.rows()[shared_commit.SHARED], changed)
+        self.assertEqual(self.rows("packages/sample/")[shared_commit.SHARED], changed)
+        self.assertEqual(self.git("show", "HEAD:packages/other/release-manifest.json"), other)
+
+    def test_package_metadata_is_generated_and_an_unknown_package_is_refused(self):
+        self.release_fixture()
+        self.package_fixture("a.txt")
+        self.lock()
+        for name in ("release-manifest.json", "checksums.sha256"):
+            self.assertIn("generated", self.commit(f"packages/sample/{name}", options=("--release-rows",), code=2))
+        path = self.repo / "packages/unknown/a.txt"
+        path.parent.mkdir()
+        path.write_bytes(b"a\n")
+        self.assertIn("no manifest", self.commit("packages/unknown/a.txt", code=2, options=(
+            "--release-rows", "--new-row", "packages/unknown/a.txt=core")))
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.head)
+
     def test_invalid_release_mappings_and_generated_inputs_refuse_before_publication(self):
         self.release_fixture()
         (self.repo / "unlisted.txt").write_bytes(b"unlisted\n")

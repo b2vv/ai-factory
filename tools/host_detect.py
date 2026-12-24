@@ -414,7 +414,8 @@ class Survey:
         changed = sum(files.get(n) != clone.get(n) for n in set(files) | set(clone))
         absent = [c for c in COMPONENTS if c not in have]
         reasons = (['%d files differ from this clone' % changed] if changed else []) + (
-            ['components not installed: ' + ', '.join(absent)] if absent else [])
+            ['components not installed: ' + ', '.join(absent)] if absent else []) + [
+            kit.package_step(c) for c in have if c in kit.RETIRED]
         if reasons:
             return self.add('kit', 'OUTDATED', '; '.join(reasons))
         self.add('kit', 'PRESENT', 'same files as this clone, records match')

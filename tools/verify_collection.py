@@ -1,9 +1,29 @@
 """Read-only collection integrity, inventory coverage and safe metadata validation."""
 import hashlib,json,re
 from pathlib import Path
+import kit
+
+def leaks(root,names):
+    # All patterns are checked without emitting values. This is heuristic, not exhaustive DLP.
+    issues=[]
+    for name in names:
+        p=root/name
+        try:t=p.read_text()
+        except UnicodeDecodeError:continue
+        for label,pat in [('absolute-home',r'/Users/[A-Za-z]|/home/[A-Za-z]'),('access-token',r'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{24,}|AKIA[A-Z0-9]{16}')]:
+            if re.search(pat,t):issues.append(label+': '+name)
+        if re.search(r'-----BEGIN (?:RSA |OPENSSH |EC )?PRIVATE KEY-----',t) and not (p.name=='test_session_guard.py' and 'MII' not in t):issues.append('private-key marker: '+name)
+    return issues
 
 def verify(root):
-    root=Path(root).resolve();m=json.loads((root/'provenance/source-map.json').read_text());issues=[]
+    root=Path(root).resolve()
+    if (root/'release-manifest.json').is_file():
+        release=json.loads((root/'release-manifest.json').read_text())
+        # The source map and skill inventory describe the core collection; a package has only its own files.
+        if kit.required_component(release)!='core':
+            issues=leaks(root,[e['path'] for e in release['files']])
+            return {'status':'PASS' if not issues else 'FAIL','source_files':len(release['files']),'issues':issues,'runtime':'NOT_TESTED','independent_review':'PENDING'}
+    m=json.loads((root/'provenance/source-map.json').read_text());issues=[]
     recorded=set()
     for r in m['files']:
         p=root/r['destination']
@@ -43,14 +63,7 @@ def verify(root):
         if l['status']=='RESOLVED':
             p=(root/l['file']).parent/l['target']
             if not p.resolve().is_relative_to(root) or not p.exists():issues.append('resolved link lost: '+l['file'])
-    # All patterns are checked without emitting values. This is heuristic, not exhaustive DLP.
-    for name in recorded:
-        p=root/name
-        try:t=p.read_text()
-        except UnicodeDecodeError:continue
-        for label,pat in [('absolute-home',r'/Users/[A-Za-z]|/home/[A-Za-z]'),('access-token',r'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{24,}|AKIA[A-Z0-9]{16}')]:
-            if re.search(pat,t):issues.append(label+': '+name)
-        if re.search(r'-----BEGIN (?:RSA |OPENSSH |EC )?PRIVATE KEY-----',t) and not (p.name=='test_session_guard.py' and 'MII' not in t):issues.append('private-key marker: '+name)
+    issues.extend(leaks(root,recorded))
     return {'status':'PASS' if not issues else 'FAIL','source_files':len(recorded),'accounted_shared':len(shared),'authorized_added_skills':sum(Path(r['destination']).name=='SKILL.md' for r in additions['files']),'included_skills':sum(b['status']=='INCLUDED' for b in m['bundles']),'excluded_license':sum(b['status']=='EXCLUDED_EXPLICIT_LICENSE_RESTRICTION' for b in m['bundles']),'pending_scope':sum(b['status']=='PENDING_CONFIDENTIAL_SCOPE' for b in m['bundles']),'issues':issues,'runtime':'NOT_TESTED','independent_review':'PENDING'}
 
 if __name__=='__main__':

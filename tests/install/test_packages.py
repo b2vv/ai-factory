@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[2] / 'tools'
 spec = importlib.util.spec_from_file_location('kit', TOOLS / 'kit.py')
@@ -119,6 +120,18 @@ class PackageRoots(unittest.TestCase):
         # Nothing marked and no core: refused as before.
         with self.assertRaisesRegex(ValueError, 'unknown component'):
             k.payload(self.release('unmarked', {'x': {}}, {'a.md': 'a'}), [])
+
+    def test_retired_component_names_its_package(self):
+        with patch.object(k, 'RETIRED', ('gone',)):
+            with self.assertRaises(ValueError) as caught:
+                k.plan(self.core, self.kit_root, ['gone'])
+            reason = k.blocked_reason(caught.exception)
+            self.assertRegex(reason, '^COMPONENT_IS_A_PACKAGE: .*--package gone.*<kit>-packages/gone')
+            # The package itself may use the name.
+            gone = self.release('gone-1', {'gone': {'required': True}}, {'a.md': 'a'})
+            self.assertEqual(k.plan(gone, self.base / 'gone-root')['components'], ['gone'])
+            with self.assertRaisesRegex(ValueError, '^unknown component$'):
+                k.plan(self.core, self.kit_root, ['other'])
 
 
 if __name__ == '__main__':

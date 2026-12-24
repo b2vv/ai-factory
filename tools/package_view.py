@@ -16,18 +16,32 @@ def _entries(tree):
     return json.loads((Path(tree) / 'release-manifest.json').read_text())['files']
 
 
+def _source(tree, package, name):
+    """Where the checkout keeps a file of the core (package None) or of packages/PACKAGE."""
+    import export_release  # tools/ is on sys.path: the runner and the exporter live side by side
+    if package is None or name == export_release.SHARED: return Path(tree) / name
+    return Path(tree) / export_release.PACKAGES / package / name
+
+
 def stale_manifest(tree):
-    """Listed files that are missing or whose bytes no longer match the manifest."""
-    tree = Path(tree)
-    return [e['path'] for e in _entries(tree)
-            if not (tree / e['path']).is_file() or hashlib.sha256((tree / e['path']).read_bytes()).hexdigest() != e['sha256']]
+    """Listed files, of the core and of every package, that are missing or whose bytes no longer match the manifest."""
+    import export_release
+    tree, stale = Path(tree), []
+    for package in [None, *export_release.package_names(tree)]:
+        for e in _entries(_source(tree, package, 'release-manifest.json').parent):
+            source = _source(tree, package, e['path'])
+            if not source.is_file() or hashlib.sha256(source.read_bytes()).hexdigest() != e['sha256']:
+                stale.append(str(source.relative_to(tree)))
+    return list(dict.fromkeys(stale))
 
 
-def package_view(tree, dest):
-    """Copy the listed files plus the manifest and checksums into dest (bytes and permission bits only)."""
+def package_view(tree, dest, package=None):
+    """Copy the listed files plus the manifest and checksums into dest (bytes and permission bits only): the core's,
+    or those of packages/PACKAGE."""
     tree, dest = Path(tree), Path(dest)
-    for name in [e['path'] for e in _entries(tree)] + ['release-manifest.json', 'checksums.sha256']:
-        source = tree / name
+    listed = [e['path'] for e in _entries(_source(tree, package, 'release-manifest.json').parent)]
+    for name in listed + ['release-manifest.json', 'checksums.sha256']:
+        source = _source(tree, package, name)
         if not source.is_file() or source.is_symlink(): continue  # stale_manifest reports it; the suites then fail on it
         target = dest / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -60,7 +74,7 @@ def export_check(tree):
     """
     tree = Path(tree)
     listed = subprocess.run(['/usr/bin/git', '-C', str(tree), 'ls-files', '-z'], check=True, capture_output=True).stdout
-    import export_release  # tools/ is on sys.path: the runner and the exporter live side by side
+    import export_release
     with tempfile.TemporaryDirectory(prefix='ai-factory-export-check-') as tmp:
         dest = Path(tmp).resolve()
         for name in filter(None, listed.decode().split('\0')):

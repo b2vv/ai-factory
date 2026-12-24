@@ -18,6 +18,7 @@ import uuid
 
 STATE = '.ai-factory-state'
 MAX = 2_000_000
+RETIRED = ()  # components that became a package of the same name with its own root
 
 
 def digest(data):
@@ -84,6 +85,11 @@ def safe_root(root):
     return root
 
 
+def package_step(name):
+    return (f'component {name} is a package now: export it with tools/export_release.py --package {name}, then '
+            f'tools/kit.py install --root <kit>-packages/{name} --package <export>')
+
+
 def required_component(manifest):
     """The one component every install of this package includes; `core` when the manifest marks none."""
     marked = [name for name, entry in manifest['components'].items() if entry.get('required') is True]
@@ -100,7 +106,8 @@ def payload(package, components):
     names = m['components']
     selected_set = set(); visiting = set()
     def include(name):
-        if name not in names: raise ValueError('unknown component')
+        if name not in names:
+            raise ValueError('component is a package now: ' + name if name in RETIRED else 'unknown component')
         if name in visiting: raise ValueError('component dependency cycle')
         if name in selected_set: return
         visiting.add(name)
@@ -927,6 +934,9 @@ def blocked_reason(exc):
         m = re.fullmatch(edited + r': (target \d+ recipe [a-z0-9-]+ sha256 (?:[0-9a-f]{12}|none) expected '
                          r'(?:[0-9a-f]{12}|none)(?: or (?:[0-9a-f]{12}|none))?)', msg)
         return reason + (' ' + m.group(1) if m else '')
+    m = re.fullmatch(r'component is a package now: ([a-z0-9-]{1,64})', msg)
+    if m:
+        return 'COMPONENT_IS_A_PACKAGE: ' + package_step(m.group(1)) + '; run this command without that --component.'
     drift = 'owned seed drift'
     if msg.startswith(drift):
         m = re.fullmatch(drift + r': (recipe seed-[a-z]+-entry sha256 (?:[0-9a-f]{12}|none) expected [0-9a-f]{12})', msg)
