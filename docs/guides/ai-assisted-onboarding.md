@@ -157,10 +157,10 @@ Safe verification of the trusted package itself (disposable fixtures only, not u
 
 ```sh
 python3 -B "$FACTORY_SOURCE/tools/verify_release.py" --root "$FACTORY_SOURCE"
-python3 -B "$FACTORY_SOURCE/tools/run_tests.py" --previous-release '/absolute/trusted/previous-release'
+python3 -B "$FACTORY_SOURCE/tools/run_tests.py" --module installer --module projects --module onboarding --previous-release '/absolute/trusted/previous-release'
 ```
 
-Without `--previous-release`, the specific migration fixture is skipped, not PASS. Retain output/exit. Portable support requires separate OS/CLI proof; this run is not installs/graphs/models/browser QA.
+The runner has no run of everything: `--list` shows the modules; name each one you use. BLOCKED (a missing tool) is not PASS. Without `--previous-release`, the specific migration fixture is skipped, not PASS. Retain output/exit. Portable support requires separate OS/CLI proof; this run is not installs/graphs/models/browser QA.
 
 <a id="security-proposed"></a>
 ## 9. Security adoption — PROPOSED, not installed

@@ -219,7 +219,7 @@ route isolation, malformed ACK and recovery by a separately started worker.
 `test_capture_auth.py` and `test_capture_bridge.py` remain required.
 `test_sanitizer_parity.py` differentially checks 806 cases against the Go source
 patterns; it explicitly skips if Go or server source is absent. These suites are
-also included in `tools/run_tests.py` (non-storage-only mode).
+also included in `tools/run_tests.py --module capture`.
 
 The bridge itself does not install a supervisor, change live kit/hooks, migrate old missed
 turns, fix server latency or change Codex capture. Codex's separate v2 catcher still

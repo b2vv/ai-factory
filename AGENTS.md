@@ -16,7 +16,7 @@ Reply to the owner only in Ukrainian in chat, questions and summaries. Use Engli
 
 ### Tests before landing
 
-Before any merge or commit into `main`, run the project's tests. The configured pre-merge hook may run them. Land only when the tests pass. Close the task and archive its records only after its tested code is in `main`. Record the landed SHA from Git by running `git rev-parse HEAD` right after the merge. Never type the SHA by hand.
+Before any merge or commit into `main`, run the tests of every changed module: `python3 -B tools/run_tests.py --changed main`. [`tests/modules.json`](tests/modules.json) maps paths and suites to modules. There is no full run, also not before a push or a release. The configured pre-merge hook may run the command. Land only when the tests pass. A blocked run or a run that tested nothing is not a pass. Close the task and archive its records only after its tested code is in `main`. Record the landed SHA from Git by running `git rev-parse HEAD` right after the merge. Never type the SHA by hand.
 
 `tools/task_archive.py check` is an advisory check for archive readiness and does not parse commit SHAs. These rules apply to GitHub, GitLab and Bitbucket projects.
 

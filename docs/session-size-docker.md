@@ -188,7 +188,7 @@ receipt from a separate installed profile does not establish this package's beha
 
 ## Verification inputs for subsequent source changes
 
-`tools/run_tests.py` runs the offline suites, including connection, packaging and catcher fixtures.
+`tools/run_tests.py --module session-docker` runs the offline suites of this component and the package checks.
 The historical translation fixtures require `AI_FACTORY_TRANSLATION_BASELINE`
 (original commit `2c0960885926075502a319a19eafbed901690dde`) and
 `AI_FACTORY_HISTORY_BASELINE` (commit `12f51ed23cf664ac3b70e219a2d1a59a54bfeceb`).

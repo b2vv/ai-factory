@@ -22,7 +22,7 @@ kit* at its stable root, never this repository. A source change reaches them onl
 component list (a partial list is a removal) → re-plan NOOP (docs/managed-kit-connections.md; README.md "Update the kit
 once"). Corollary: the installer refuses any tree that is not a clean package (every file listed, no symlinks;
 tools/kit.py:120-134 `payload`). Tests that read the whole tree therefore run on a *package view* of manifest-listed
-files when they run in a checkout: the runner builds one (tools/run_tests.py:80-89) and the in-place whole-package
+files when they run in a checkout: the runner builds one (tools/run_tests.py `main`) and the in-place whole-package
 tests call `package_root` (tools/package_view.py:41). A raw-checkout export still refuses `runtime/dashboard/node_modules`
 symlinks by design; deliver from `git archive`.
 
@@ -66,7 +66,7 @@ Seams and what crosses them:
 | Question | Answer | Source |
 |---|---|---|
 | CI | None in the repository (no `.github/`); all checks are local | `ls .github` |
-| Test entry | `python3 tools/run_tests.py [--suite all|storage|dashboard|web-to-md]`: Python suites per directory on a package view, Go suites, dashboard node tests; `--in-place` runs on the checkout | tools/run_tests.py:12, :80-89 |
+| Test entry | `python3 -B tools/run_tests.py --changed main` or `--module NAME`: only the suites of the changed or named modules (tests/modules.json), Python on a package view, Go and node on the checkout; there is no full run | tools/run_tests.py; AGENTS.md "Tests before landing" |
 | Release integrity | `tools/verify_collection.py` (provenance/source-map hashes), `tools/verify_release.py` (package), manifest + checksums must match bytes | AGENTS.md; tools/verify_*.py |
 | Storage image | Digest-pinned OCI build (`deploy/oci/build-and-verify.sh`); integration (`deploy/test/run-integration.sh`) and process e2e (`deploy/test/e2e-process.sh`) need Docker | runtime/storage/deploy/oci/Dockerfile:1-12 |
 | Kit live state | `kit.py update` prints a per-project report (OK / NEEDS_REPAIR / PROBLEM) | tools/kit.py `project_report`; tools/projects.py `check_projects` |

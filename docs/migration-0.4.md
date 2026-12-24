@@ -34,6 +34,6 @@ Rollback requires the exact transaction and rollback plan ID. It restores previo
 
 ## Validation and independent review
 
-Run `tools/run_tests.py --previous-release <explicit immutable old release>` to exercise new install, upgrade, repeat NOOP, rollback, local edits and both runtime variants in temporary fake homes only. Missing the explicit old release is reported as a skipped upgrade test, not proof of upgrade success. Runtime tools and provider services are not installed by tests. No product e2e/reset/seed/browser probes are implied.
+Run `tools/run_tests.py --module installer --module session --module review --previous-release <explicit immutable old release>` to exercise new install, upgrade, repeat NOOP, rollback, local edits and both runtime variants in temporary fake homes only. Missing the explicit old release is reported as a skipped upgrade test, not proof of upgrade success. Runtime tools and provider services are not installed by tests. No product e2e/reset/seed/browser probes are implied.
 
 The three current project pins remain 626fd68. A future project upgrade needs fresh baseline, new isolated cache, route/hash-only adapter delta, preserved local QA/skills/tasks, and a new immutable package for the existing independent Claude reviewer. Neither author tests nor old reviewer acceptance imply acceptance of this future delta.

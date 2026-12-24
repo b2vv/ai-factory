@@ -150,7 +150,7 @@
     },
     {
       "path": "AGENTS.md",
-      "sha256": "df09c804a9c0e2ebdff2e454248e3acb14291d4608e4ec9702602f2c0d264745",
+      "sha256": "922600e27d528bd22c328ddf3b9686b212eec47b5a0e2e18a4671515348eea5b",
       "component": "core"
     },
     {
@@ -320,7 +320,7 @@
     },
     {
       "path": "docs/guides/ai-assisted-onboarding.md",
-      "sha256": "f5cc5089c318800a37fbff307af6eea764d50a80910893db28c058ec39b3788a",
+      "sha256": "e272c3dd044679cc6da5d6595609e38af6402ca47541f0d7d65aa84dd93bc387",
       "component": "core"
     },
     {
@@ -355,7 +355,7 @@
     },
     {
       "path": "docs/migration-0.4.md",
-      "sha256": "1551b559a9f48def912b6499357a5148dbb3adcb3f1b18f1898a6f33e1ac0be1",
+      "sha256": "f2bb99ab235af1cc2af660e4679284e2e5de5242727925c8e8cff00eb64ae274",
       "component": "core"
     },
     {
@@ -395,7 +395,7 @@
     },
     {
       "path": "docs/portable/onboarding.md",
-      "sha256": "e7222a163b0e32436625d63d85c570b33252628380b0c00fe45061b809c83622",
+      "sha256": "7636ab3a693ef256291245c9b629d6ea7150718bcec6ae57fa61450cc222c3bb",
       "component": "core"
     },
     {
@@ -431,7 +431,7 @@
     {
       "path": "docs/session-size-docker.md",
       "component": "core",
-      "sha256": "df6c43abc9210fd77868630b9adc1a27a68fe0d0487c5342156c4b6b99efc276"
+      "sha256": "7556cade15a766be01b0d76243d8d6115cfa32df9af25878cbc312e5ad6e3d99"
     },
     {
       "path": "docs/session-size.md",
@@ -1330,7 +1330,7 @@
     },
     {
       "path": "runtime/storage/deploy/capture-bridge/README.md",
-      "sha256": "d0bc4c03e6a0ae8b2b589d3dfffaa0bd64949936a90cbc89f6b3ba3ce1c18dad",
+      "sha256": "8805d3a9d43b5d4f76f8bed4b8daad04329adceb09617ae93246d507e7833a27",
       "component": "capture-bridge"
     },
     {
@@ -4680,7 +4680,7 @@
     },
     {
       "path": "tests/collection/test_agents_owner_rules.py",
-      "sha256": "63104517813f7aab4077928489460d670c390e9e1b464256140ed42b1140a4f2",
+      "sha256": "e15a59ba51e1d98344b04b5863359c60770b3ae4d9aa6af7f1af39b1d94b0c42",
       "component": "core"
     },
     {
@@ -4854,6 +4854,11 @@
       "component": "core"
     },
     {
+      "path": "tests/modules.json",
+      "sha256": "3a09267e26e8e308cdcff66a2ab7a50aaeab0050c3822e18574773f191ca31ac",
+      "component": "core"
+    },
+    {
       "path": "tests/onboarding/test_discovery_check.py",
       "sha256": "98931762d1d7f39978d85ac6dff46df337f9dd2dc9e518df4e70b37ddb6e76a5",
       "component": "core"
@@ -4872,6 +4877,11 @@
       "path": "tests/packaging/test_package_view.py",
       "component": "core",
       "sha256": "193eb6226e624402d58e7516034a1a78e82c0d4a0f218d67918682b5a9a4d8c4"
+    },
+    {
+      "path": "tests/packaging/test_run_tests.py",
+      "sha256": "d508b1f0579b2bf1de000a23b577ef2ddffb66dbceae6bc5cc4dc96fbafc40a6",
+      "component": "core"
     },
     {
       "path": "tests/projects/test_clean_machine.py",
@@ -5165,7 +5175,7 @@
     },
     {
       "path": "tools/run_tests.py",
-      "sha256": "88b54800783a0edc3b489ef87ce5eb97c681afd0be08da51e205b9c1d05d17d2",
+      "sha256": "834f4e08b9c861324ff8749f1313e981fa037b2c6204618c28c192de98fcff83",
       "component": "core"
     },
     {
@@ -5196,7 +5206,7 @@
     {
       "path": "work/CTO-RESEARCH.md",
       "component": "core",
-      "sha256": "d08a5bb504d4003c509196503bf136bd06596280c87049605d6dd08579d6d6a7"
+      "sha256": "47612042865527b34a3968c603935787f79ae0e41f603612b002ff10a48eff32"
     },
     {
       "path": "tests/collection/test_review_loop_and_handoff.py",

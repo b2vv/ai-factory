@@ -46,9 +46,12 @@ class AgentsOwnerRulesTests(unittest.TestCase):
 
     def test_tests_before_landing(self):
         self.assert_obligations(self.subsection("Tests before landing"), (
-            "Before any merge or commit into `main`, run the project's tests",
-            "The configured pre-merge hook may run them",
+            "Before any merge or commit into `main`, run the tests of every changed module",
+            "`python3 -B tools/run_tests.py --changed main`",
+            "There is no full run, also not before a push or a release",
+            "The configured pre-merge hook may run the command",
             "Land only when the tests pass",
+            "A blocked run or a run that tested nothing is not a pass",
             "Close the task and archive its records only after its tested code is in `main`",
             "Record the landed SHA from Git",
             "by running `git rev-parse HEAD` right after the merge",

@@ -1,0 +1,389 @@
+{
+ "schema": 1,
+ "always": [
+  "tests/packaging/",
+  "tests/collection/test_collection.py",
+  "tests/collection/test_layout_integrity.py",
+  "tests/collection/test_b2_release_a.py"
+ ],
+ "alone": [
+  "tests/session-size-docker/",
+  "tests/ui-measurements/",
+  "tests/install/test_session_component.py",
+  "runtime/storage/deploy/capture-bridge/test_capture_queue.py",
+  "runtime/storage/deploy/codex-capture/test_codex_queue.py"
+ ],
+ "needs": {
+  "go": [
+   "runtime/storage/deploy/capture-bridge/test_sanitizer_parity.py",
+   "runtime/storage/deploy/codex-capture/test_codex_queue.py",
+   "tests/projects/test_project_archive.py",
+   "tests/projects/test_project_dashboard.py",
+   "tests/projects/test_project_dashboard_list.py"
+  ],
+  "node": [
+   "tests/ui-measurements/"
+  ],
+  "chrome": [
+   "tests/ui-measurements/test_browser.py"
+  ]
+ },
+ "modules": {
+  "installer": {
+   "about": "install, update and rollback of the kit; instruction files; model profiles",
+   "paths": [
+    "tools/kit.py",
+    "tools/instruction_update.py",
+    "tools/interpreter_trust.py",
+    "tools/vendors.py",
+    "ai-factory/vendors/",
+    "tests/install/"
+   ],
+   "suites": [
+    "tests/install/",
+    "tests/projects/test_projects.py",
+    "tests/projects/test_clean_machine.py",
+    "tests/projects/test_project_archive.py::ArchiveInterpreterTests",
+    "tests/projects/test_check_run.py::CheckRunTests.test_p4_b_no_runner_route_from_connect_update_or_hooks",
+    "tests/bootstrap/test_routing_preset.py",
+    "tests/bootstrap/test_bootstrap_host.py::BootstrapHostTests.test_fresh_apply_then_second_run_noop",
+    "tests/bootstrap/test_bootstrap_host.py::BootstrapHostTests.test_extra_component_is_kept",
+    "tests/bootstrap/test_bootstrap_host.py::BootstrapHostTests.test_stop_after_first_payload_file",
+    "tests/connect-handoff/test_connect_handoff.py",
+    "tests/collection/test_agents_owner_rules.py"
+   ]
+  },
+  "bootstrap": {
+   "about": "first setup of a machine and the setup table",
+   "paths": [
+    "tools/bootstrap_host.py",
+    "tools/bootstrap_steps.py",
+    "tools/host_detect.py",
+    "tests/bootstrap/"
+   ],
+   "suites": [
+    "tests/bootstrap/"
+   ]
+  },
+  "connect": {
+   "about": "connecting a project and its skills",
+   "paths": [
+    "tools/connect-project.py",
+    "tools/connect-skills.sh",
+    "tests/connect/"
+   ],
+   "suites": [
+    "tests/connect/",
+    "tests/projects/test_projects.py",
+    "tests/projects/test_projects_obsidian.py",
+    "tests/projects/test_clean_machine.py",
+    "tests/bootstrap/test_skills.py",
+    "tests/install/test_kit.py::KitTests.test_skills_explicit_interpreter_ignores_path_decoy",
+    "tests/projects/test_check_run.py::CheckRunTests.test_p4_b_no_runner_route_from_connect_update_or_hooks"
+   ]
+  },
+  "projects": {
+   "about": "the project list of a kit",
+   "paths": [
+    "tools/projects.py",
+    "tests/projects/test_projects.py",
+    "tests/projects/test_projects_obsidian.py",
+    "tests/projects/test_clean_machine.py"
+   ],
+   "suites": [
+    "tests/projects/test_projects.py",
+    "tests/projects/test_projects_obsidian.py",
+    "tests/projects/test_clean_machine.py",
+    "tests/projects/test_project_archive.py",
+    "tests/projects/test_project_dashboard.py",
+    "tests/projects/test_project_dashboard_list.py",
+    "tests/projects/test_check_run.py::CheckRunTests.test_p4_b_no_runner_route_from_connect_update_or_hooks",
+    "tests/bootstrap/test_setup_table.py::SetupTableTests.test_listed_projects_without_access_are_off",
+    "tests/bootstrap/test_setup_table.py::SetupTableTests.test_a_listed_project_under_another_name"
+   ]
+  },
+  "archive-access": {
+   "about": "a project joins the conversation archive and searches it",
+   "paths": [
+    "tools/project_archive.py",
+    "tools/worker_repair.py",
+    "runtime/storage/deploy/search-client/",
+    "tests/projects/test_project_archive.py"
+   ],
+   "suites": [
+    "runtime/storage/deploy/search-client/",
+    "tests/projects/test_project_archive.py",
+    "tests/bootstrap/test_setup_table.py::SetupTableTests.test_archive_on_another_port_with_two_projects_and_capture_off",
+    "tests/bootstrap/test_setup_table.py::SetupTableTests.test_interrupted_archive_connection"
+   ]
+  },
+  "capture": {
+   "about": "capture hooks, their queues and registration",
+   "paths": [
+    "tools/connect-capture.py",
+    "tools/capture_update.py",
+    "runtime/storage/deploy/capture-bridge/",
+    "runtime/storage/deploy/codex-capture/",
+    "tests/connect-capture/",
+    "tests/install/test_capture_update.py"
+   ],
+   "suites": [
+    "script:runtime/storage/deploy/capture-bridge/test_capture_bridge.py",
+    "runtime/storage/deploy/capture-bridge/test_capture_auth.py",
+    "runtime/storage/deploy/capture-bridge/test_capture_queue.py",
+    "runtime/storage/deploy/capture-bridge/test_sanitizer_parity.py",
+    "runtime/storage/deploy/capture-bridge/test_claude_capture_dispatcher.py",
+    "script:runtime/storage/deploy/codex-capture/test_codex_catcher.py",
+    "script:runtime/storage/deploy/codex-capture/test_codex_catcher_auth.py",
+    "runtime/storage/deploy/codex-capture/test_catcher_security.py",
+    "runtime/storage/deploy/codex-capture/test_codex_queue.py",
+    "tests/connect-capture/",
+    "tests/install/test_capture_update.py",
+    "tests/install/test_components.py",
+    "tests/install/test_instruction_update.py::CaptureInstructionTests",
+    "tests/connect-handoff/test_shared_settings.py",
+    "tests/projects/test_projects.py",
+    "tests/projects/test_project_archive.py::WorkerBatch",
+    "tests/projects/test_dashboard_reminder.py::Registration.test_5_register_rerun_noop_and_owner_content_kept",
+    "tests/projects/test_check_run.py::CheckRunTests.test_p4_b_no_runner_route_from_connect_update_or_hooks",
+    "tests/bootstrap/test_setup_table.py::SetupTableTests.test_enabled_capture_needs_its_hook_and_grant"
+   ]
+  },
+  "storage": {
+   "about": "the conversation archive server",
+   "paths": [
+    "runtime/storage/"
+   ],
+   "suites": [
+    "go:runtime/storage",
+    "runtime/storage/operator/",
+    "runtime/storage/deploy/archive/",
+    "runtime/storage/deploy/capture-bridge/test_sanitizer_parity.py",
+    "runtime/storage/deploy/codex-capture/test_codex_queue.py::Identity",
+    "tests/projects/test_project_archive.py::Archive",
+    "tests/projects/test_project_archive.py::Consent",
+    "tests/collection/test_storage_acceptance.py"
+   ]
+  },
+  "dashboard": {
+   "about": "the status dashboard, its publisher and reminder",
+   "paths": [
+    "runtime/dashboard/",
+    "runtime/checkpoint/publish_status.py",
+    "runtime/checkpoint/dashboard-status.md",
+    "tools/project_dashboard.py",
+    "tools/dashboard_reminder.py",
+    "tests/checkpoint/test_publish_status.py",
+    "tests/projects/test_project_dashboard.py",
+    "tests/projects/test_project_dashboard_list.py",
+    "tests/projects/test_dashboard_reminder.py"
+   ],
+   "suites": [
+    "go:runtime/dashboard",
+    "node:runtime/dashboard",
+    "tests/checkpoint/test_publish_status.py",
+    "tests/projects/test_project_dashboard.py",
+    "tests/projects/test_project_dashboard_list.py",
+    "tests/projects/test_dashboard_reminder.py",
+    "tests/collection/test_dashboard_publish_rule.py",
+    "tests/bootstrap/test_setup_table.py::SetupTableTests.test_dashboard_traces"
+   ]
+  },
+  "web-to-md": {
+   "about": "the web page to Markdown helper",
+   "paths": [
+    "runtime/web-to-md/"
+   ],
+   "suites": [
+    "go:runtime/web-to-md"
+   ]
+  },
+  "checks": {
+   "about": "project check runner, trace and document checks, task archive, shared commits",
+   "paths": [
+    "tools/check_run.py",
+    "tools/trace_check.py",
+    "tools/doc_checks.py",
+    "tools/task_archive.py",
+    "tools/shared_commit.py",
+    "runtime/constraints/",
+    "tests/constraints/",
+    "tests/projects/test_check_run.py",
+    "tests/projects/test_trace_check.py",
+    "tests/projects/test_doc_checks.py",
+    "tests/projects/test_task_archive.py",
+    "tests/projects/test_shared_commit.py"
+   ],
+   "suites": [
+    "tests/projects/test_check_run.py",
+    "tests/projects/test_trace_check.py",
+    "tests/projects/test_doc_checks.py",
+    "tests/projects/test_task_archive.py",
+    "tests/projects/test_shared_commit.py",
+    "tests/constraints/",
+    "tests/collection/test_doc_validation.py",
+    "tests/collection/test_trace_check_routes.py",
+    "tests/collection/test_shared_commit_channels.py",
+    "tests/collection/test_task_archive_workflow.py",
+    "tests/scanners/test_security_scan.py::OutputTests.test_recovery_refuses_bad_runner_pid_and_accepts_legacy_marker",
+    "tests/scanners/test_security_scan.py::OutputTests.test_c4b_refuses_nested_git_control_and_runs_before_handoff",
+    "tests/scanners/test_security_scan.py::OutputTests.test_c4b_refuses_markerless_git_control_and_runs_before_handoff",
+    "tests/scanners/test_security_scan.py::OutputTests.test_c4b_requires_project_git_identity_before_handoff",
+    "tests/scanners/test_security_scan.py::OutputTests.test_c4b_two_checks_repeat_and_private_report_absent_from_evidence"
+   ]
+  },
+  "task-records": {
+   "about": "task checkpoints, pending actions and critique records",
+   "paths": [
+    "runtime/checkpoint/",
+    "examples/checkpoint/",
+    "tests/checkpoint/"
+   ],
+   "suites": [
+    "tests/checkpoint/"
+   ]
+  },
+  "onboarding": {
+   "about": "read-only repository preflight and discovery check",
+   "paths": [
+    "runtime/onboarding/",
+    "examples/onboarding/",
+    "tests/onboarding/"
+   ],
+   "suites": [
+    "tests/onboarding/"
+   ]
+  },
+  "review": {
+   "about": "review packages",
+   "paths": [
+    "runtime/review/",
+    "runtime/legacy/review/",
+    "examples/review/",
+    "tests/review/",
+    "tests/legacy-review/"
+   ],
+   "suites": [
+    "tests/review/",
+    "tests/legacy-review/"
+   ]
+  },
+  "session": {
+   "about": "session size guard and native handoff",
+   "paths": [
+    "runtime/session-size/",
+    "runtime/legacy/session-size/",
+    "tools/connect-handoff.py",
+    "tests/session-size/",
+    "tests/legacy-session/",
+    "tests/connect-handoff/",
+    "tests/handoff-integration/"
+   ],
+   "suites": [
+    "tests/session-size/",
+    "tests/legacy-session/",
+    "tests/connect-handoff/",
+    "tests/handoff-integration/",
+    "tests/session-size-docker/test_store_contract.py",
+    "tests/projects/test_check_run.py::CheckRunTests.test_p4_b_no_runner_route_from_connect_update_or_hooks",
+    "tests/bootstrap/test_setup_table.py::SetupTableTests.test_handoff"
+   ]
+  },
+  "session-docker": {
+   "about": "session handoff inside Docker",
+   "paths": [
+    "runtime/session-size-docker/",
+    "tests/session-size-docker/"
+   ],
+   "suites": [
+    "tests/session-size-docker/",
+    "tests/install/test_session_component.py"
+   ]
+  },
+  "scanners": {
+   "about": "the security scanner",
+   "paths": [
+    "runtime/scanners/",
+    "examples/security/",
+    "tests/scanners/"
+   ],
+   "suites": [
+    "tests/scanners/"
+   ]
+  },
+  "skills": {
+   "about": "skill texts and the skill routing set",
+   "paths": [
+    "skills/",
+    "evals/"
+   ],
+   "suites": [
+    "tests/collection/",
+    "skills/entity-e2e-coverage/scripts/",
+    "tests/projects/test_check_run.py::CheckRunTests.test_r_b_citation_requires_current_root_head_clean_and_digests"
+   ]
+  },
+  "ui-measurements": {
+   "about": "the browser measurement helper of its skill",
+   "paths": [
+    "skills/ui-measurements/",
+    "tests/ui-measurements/"
+   ],
+   "suites": [
+    "tests/ui-measurements/",
+    "tests/collection/"
+   ]
+  },
+  "docs": {
+   "about": "rules, workflow, prompts, documentation and provenance records",
+   "paths": [
+    "AGENTS.md",
+    "README.md",
+    "PROVENANCE.md",
+    "runtime/README.md",
+    "adapters/",
+    "ai-factory/",
+    "docs/",
+    "prompts/",
+    "provenance/",
+    "rules/",
+    "templates/",
+    "work/",
+    "tests/collection/"
+   ],
+   "suites": [
+    "tests/collection/",
+    "tests/checkpoint/test_critique.py",
+    "tests/checkpoint/test_precode.py",
+    "tests/bootstrap/test_routing_preset.py",
+    "tests/projects/test_check_run.py::CheckRunTests.test_p6_a_small_route_stays_optional"
+   ]
+  },
+  "release": {
+   "about": "the release package, its checks and the test runner",
+   "paths": [
+    "release-manifest.json",
+    "checksums.sha256",
+    ".gitattributes",
+    ".gitignore",
+    "tools/export_release.py",
+    "tools/package_view.py",
+    "tools/verify_release.py",
+    "tools/verify_collection.py",
+    "tools/run_tests.py",
+    "tests/modules.json",
+    "tests/packaging/"
+   ],
+   "suites": [
+    "tests/packaging/",
+    "tests/collection/test_collection.py",
+    "tests/collection/test_layout_integrity.py",
+    "tests/collection/test_storage_acceptance.py",
+    "tests/install/test_components.py",
+    "tests/projects/test_clean_machine.py",
+    "tests/bootstrap/test_bootstrap_host.py::BootstrapHostTests.test_extra_file_in_source_blocked",
+    "tests/scanners/test_security_scan.py::RuleAndGuardTests.test_selected_external_content_absent_from_tracked_tree_and_clean_export"
+   ]
+  }
+ }
+}

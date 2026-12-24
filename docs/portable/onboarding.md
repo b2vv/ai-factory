@@ -39,7 +39,7 @@ python3 -B "$CHECKOUT/tools/export_release.py" --root "$CHECKOUT" --destination 
 
 ```sh
 python3 -B "$SOURCE/tools/verify_release.py" --root "$SOURCE"
-python3 -B "$SOURCE/tools/run_tests.py"
+python3 -B "$SOURCE/tools/run_tests.py" --module installer --module projects --module onboarding  # --list shows the others
 python3 -B "$SOURCE/tools/kit.py" plan --package "$SOURCE" --root "$KIT" --component planning --component review --component session-guard --component graphify
 # Review changes, then explicit install under the writer-window contract:
 python3 -B "$SOURCE/tools/kit.py" install --package "$SOURCE" --root "$KIT" --component planning --component review --component session-guard --component graphify --execute --exclusive-window --plan-id '<plan-id>'
@@ -50,6 +50,6 @@ For a new project: acceptance is one agreed entry/adapter, preserved intended st
 
 For an existing project: preflight first; compare current instructions and installed kit version, propose only the local adapter delta, preserve existing skill contracts and task history, obtain the selected existing review session's verdict on the exact diff. A new kit version is not permission for project rollout.
 
-For a new PC: the isolated suite and staged installer must pass, repeat plan must yield NOOP, and selected files must match release hashes. Then separately check exact-file fallback/native discovery for each host, independent review route, Git/root requirements and explicit private session store. Hook activation/MCP/model access remain pending until separately configured and observed. Missing optional components are N/A only if the selected workflow does not require them.
+For a new PC: the isolated suites of the modules you use and the staged installer must pass, repeat plan must yield NOOP, and selected files must match release hashes. Then separately check exact-file fallback/native discovery for each host, independent review route, Git/root requirements and explicit private session store. Hook activation/MCP/model access remain pending until separately configured and observed. Missing optional components are N/A only if the selected workflow does not require them.
 
 For an update or rollback use the [implemented installer contract](../portability-design.md). Pass the complete desired component set on every update; omitted components are removed only with matching managed baselines. Do not replace local instructions wholesale or add another tracker.
