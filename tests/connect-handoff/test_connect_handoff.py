@@ -12,6 +12,8 @@ import unittest
 from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[2] / 'tools'
+sys.path.insert(0, str(TOOLS.parent / 'tests'))
+from native_trust import native_trust  # noqa: E402
 spec = importlib.util.spec_from_file_location('connector', TOOLS / 'connect-handoff.py')
 c = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(c)
@@ -78,7 +80,7 @@ class RegistrationTests(unittest.TestCase):
     def snapshot(self):
         return {str(p.relative_to(self.base)): (p.read_bytes(), stat.S_IMODE(p.stat().st_mode)) for p in self.base.rglob('*') if p.is_file()}
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_pin_defaults_and_refuses_explicit_mismatch_or_drift(self):
         python = self.spec['python']
         pin = {**k.interpreter_identity(python), 'approved_at': 'fixture'}
@@ -96,7 +98,7 @@ class RegistrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'interpreter changed'):
             c.plan(omitted)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_explicit_nonstring_python_refused_and_omission_rollback(self):
         self.write_pin()
         omitted = dict(self.spec); omitted.pop('python')
@@ -135,7 +137,7 @@ class RegistrationTests(unittest.TestCase):
         self.assertFalse((state / 'current.json').exists())
         self.assertFalse((state / 'pending.json').exists())
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_ordinary_rollback_refuses_prior_identity_superseded_by_pin(self):
         trust, sibling = k._sibling('interpreter_trust'), k._sibling
         def pin():
@@ -166,7 +168,7 @@ class RegistrationTests(unittest.TestCase):
     def write_pin(self):
         k.atomic(self.root / k.STATE / 'host.json', k.encode({'schema': 1, 'python': {**k.interpreter_identity(self.spec['python']), 'approved_at': 'fixture'}}))
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_pending_rollback_recovers_under_drift_but_new_writes_refused(self):
         self.write_pin(); self.assertEqual('APPLIED', self.apply()['status'])
         self.release('2'); self.install()
@@ -186,7 +188,7 @@ class RegistrationTests(unittest.TestCase):
         self.assertFalse((state / 'pending.json').exists())
         with self.assertRaisesRegex(ValueError, 'interpreter changed'): c.plan(self.spec)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_reconcile_apply_rechecks_pin_under_lock(self):
         self.write_pin(); self.apply()
         target = self.home / '.claude/settings.json'

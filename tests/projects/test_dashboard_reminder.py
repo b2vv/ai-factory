@@ -19,6 +19,8 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tests'))
+from native_trust import native_trust, restore_link, spoil_link, trust_link  # noqa: E402
 SCRIPT = ROOT / 'tools/dashboard_reminder.py'
 
 
@@ -404,7 +406,7 @@ class Registration(T.Base):
         self.settings.write_bytes(k.encode(doc))
         self.assertIn('was changed', self.dash('--apply')['reason'])
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_reminder_defaults_to_approved_selector(self):
         python = self.repair_python()
         pin = {**k.interpreter_identity(python), 'approved_at': 'fixture'}
@@ -460,7 +462,7 @@ class Registration(T.Base):
             self.assertIn('interpreter changed', out['reason'])
         self.assertEqual(files, {p: p.read_bytes() for p in files})
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_reminder_record_cannot_republish_an_unapproved_retained_command(self):
         python = self.cf.spec['python']
         self.cf.approve(python)
@@ -518,10 +520,10 @@ class Registration(T.Base):
         # Use the same trusted executable through another spelling.
         link = self.cf.private / 'reminder-python'
         link.symlink_to(Path(sys.executable).resolve())
-        os.lchmod(link, 0o755)
+        trust_link(link)
         return str(link)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_repair_dry_run_preserves_all_files(self):
         self.dash('--apply')
         python = self.repair_python()
@@ -532,7 +534,7 @@ class Registration(T.Base):
         self.assertTrue(out['status'].startswith('PLANNED'), out)
         self.assertEqual(before, self.cf.snapshot())
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_undo_dry_run_preserves_all_files(self):
         self.dash('--apply')
         out = self.dash('--python', self.repair_python(), '--apply')
@@ -546,7 +548,7 @@ class Registration(T.Base):
         self.assertTrue(out['status'].startswith('PLANNED'), out)
         self.assertEqual(before, self.cf.snapshot())
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_undo_requires_approved_prior_interpreter(self):
         python = self.cf.spec['python']
         self.cf.approve(python)
@@ -568,7 +570,7 @@ class Registration(T.Base):
         self.assertEqual('APPLIED', self.ok('dashboard', '--python-undo', repair['op'], '--apply')['status'])
         self.assertEqual(original, self.snapshot(*paths))
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_repair_exact_undo_and_noop(self):
         self.dash('--apply')
         python = self.repair_python()
@@ -637,23 +639,23 @@ class Registration(T.Base):
             self.assertEqual(raw, path.read_bytes())
             self.assertFalse(marker.exists())
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_claude_python_repair_at_size_limit(self):
         self.check_python_repair_size('claude', k.MAX)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_codex_python_repair_at_size_limit(self):
         self.check_python_repair_size('codex', k.MAX)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_claude_python_repair_over_size_limit(self):
         self.check_python_repair_size('claude', k.MAX + 1)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_codex_python_repair_over_size_limit(self):
         self.check_python_repair_size('codex', k.MAX + 1)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_repair_collision_and_missing_host_no_writes(self):
         self.dash('--apply')
         python = self.repair_python()
@@ -669,7 +671,7 @@ class Registration(T.Base):
         self.assertEqual('BLOCKED', self.dash('--python', python, '--apply')['status'])
         self.assertEqual(before, self.cf.snapshot())
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_repair_codex_command_collision_in_claude(self):
         self.assertEqual('APPLIED', self.dash('--apply')['status'])
         python = self.repair_python()
@@ -685,7 +687,7 @@ class Registration(T.Base):
                 self.assertEqual('BLOCKED', out['status'], out)
                 self.assertIn('already present', out['reason'])
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_repair_refuses_single_registered_host(self):
         codex = self.codex.read_bytes()
         self.codex.unlink()
@@ -703,7 +705,7 @@ class Registration(T.Base):
                 self.assertEqual('BLOCKED', out['status'], out)
                 self.assertIn('both recorded hosts', out['reason'])
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_repair_foreign_edits_block_recovery_and_undo(self):
         self.dash('--apply')
         python = self.repair_python()
@@ -726,7 +728,7 @@ class Registration(T.Base):
         self.blocked('dashboard', '--python-undo', out['op'], '--apply')
         self.assertEqual(before, self.cf.snapshot())
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_repair_home_binding_and_registration_drift(self):
         self.dash('--apply')
         python = self.repair_python()
@@ -751,7 +753,7 @@ class Registration(T.Base):
         self.assertEqual(before, self.cf.snapshot())
         k.atomic(reg, raw)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_undo_and_recovery_refuse_home_drift(self):
         self.dash('--apply')
         python = self.repair_python()
@@ -797,7 +799,7 @@ class Registration(T.Base):
                         k.atomic(path, original)
             self.ok('dashboard', '--python-undo', op, '--apply')
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_repair_config_and_permission_drift(self):
         self.dash('--apply')
         python = self.repair_python()
@@ -815,7 +817,7 @@ class Registration(T.Base):
         self.assertIn('permissions changed', self.dash('--python', python, '--apply')['reason'])
         self.assertEqual(before, self.cf.snapshot())
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_repair_rechecks_under_lock(self):
         self.dash('--apply')
         python = self.repair_python()
@@ -841,7 +843,7 @@ class Registration(T.Base):
                         elif fault == 'baseline':
                             k.atomic(cfg, cfg.read_bytes() + b' ')
                         else:
-                            os.lchmod(python, 0o777)
+                            spoil_link(python)
                         observed = self.cf.snapshot()
                         yield
                 with patch.object(P, 'operation', drift):
@@ -853,9 +855,9 @@ class Registration(T.Base):
                             path.unlink()
                     else:
                         k.atomic(path, original[str(path)])
-                os.lchmod(python, 0o755)
+                restore_link(python)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_undo_refuses_changed_old_interpreter(self):
         self.dash('--apply')
         python = self.repair_python()
@@ -916,15 +918,15 @@ class Registration(T.Base):
         self.assertFalse(marker.exists())
         self.assertEqual(original, self.snapshot(*paths))
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_generic_recovery_refuses_changed_old_interpreter(self):
         self.check_python_recovery_refuses_changed_old_interpreter(synchronous=False)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_synchronous_recovery_refuses_changed_old_interpreter(self):
         self.check_python_recovery_refuses_changed_old_interpreter(synchronous=True)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_repair_synchronous_foreign_edit_preserved(self):
         self.dash('--apply')
         python = self.repair_python()
@@ -942,7 +944,7 @@ class Registration(T.Base):
         self.assertEqual(foreign, self.settings.read_bytes())
         self.assertTrue((self.kit / k.STATE / P.MARKER).exists())
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_repair_wrong_kind_blocks_generic_recovery(self):
         self.dash('--apply')
         python = self.repair_python()
@@ -973,7 +975,7 @@ class Registration(T.Base):
         self.ok('dashboard', '--python-undo', op, '--apply')
         self.assertFalse(marker.exists())
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_repair_wrong_kind_blocks_synchronous_recovery(self):
         self.dash('--apply')
         python = self.repair_python()
@@ -1044,15 +1046,15 @@ class Registration(T.Base):
         self.assertFalse(marker.exists())
         self.assertEqual('NOOP', self.dash()['status'])
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_completed_undo_refuses_mode_conflicts(self):
         self.check_python_undo_mode_conflicts(pending=False)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_pending_recovery_refuses_mode_conflicts(self):
         self.check_python_undo_mode_conflicts(pending=True)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_repair_checks_full_after_set(self):
         self.dash('--apply')
         python = self.repair_python()
@@ -1069,7 +1071,7 @@ class Registration(T.Base):
         self.assertEqual(foreign, self.settings.read_bytes())
         self.assertTrue((self.kit / k.STATE / P.MARKER).exists())
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_undo_refuses_unrelated_pending_operation(self):
         self.cf.project_list()
         self.assertEqual('APPLIED', self.dash('--apply')['status'])
@@ -1092,7 +1094,7 @@ class Registration(T.Base):
         self.assertEqual('BLOCKED', out['status'], out)
         self.assertIn('another project operation is pending', out['reason'])
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_undo_retained_after_ordinary_commits(self):
         self.cf.project_list()
         self.assertEqual('APPLIED', self.dash('--apply')['status'])
@@ -1116,7 +1118,7 @@ class Registration(T.Base):
         self.assertEqual(before, self.snapshot(*paths))
         self.assertEqual(final_list, self.list_path.read_bytes())
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_undo_requires_completed_operation(self):
         self.dash('--apply')
         out = self.dash('--python', self.repair_python(), '--apply')
@@ -1130,7 +1132,7 @@ class Registration(T.Base):
         self.assertIn('no completed operation', self.blocked('dashboard', '--python-undo', out['op'], '--apply')['reason'])
         self.assertEqual(before, self.cf.snapshot())
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_undo_empty_id_refuses_setup_and_pending_recovery(self):
         self.dash('--apply')
         python = self.repair_python()
@@ -1153,7 +1155,7 @@ class Registration(T.Base):
             self.assertEqual(before, self.cf.snapshot())
             self.assertEqual(interrupted, marker.exists())
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_undo_incomplete_receipt_refuses_all_recovery(self):
         self.dash('--apply')
         python = self.repair_python()
@@ -1200,7 +1202,7 @@ class Registration(T.Base):
             k.atomic(receipt, original)
             self.ok('dashboard', '--python-undo', op, '--apply')
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_python_completed_undo_refuses_exact_before_hook(self):
         self.dash('--apply')
         original = self.codex.read_bytes()
@@ -1216,7 +1218,7 @@ class Registration(T.Base):
             write.assert_not_called()
         self.assertEqual(before, self.cf.snapshot())
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_capture_dashboard_reverse_sequence(self):
         doc = json.loads(self.settings.read_bytes())
         doc.pop('permissions')  # restore the capture registration's original pin

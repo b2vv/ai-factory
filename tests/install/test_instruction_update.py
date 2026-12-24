@@ -13,6 +13,8 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tests'))
+from native_trust import native_trust  # noqa: E402
 
 
 def load(name, path):
@@ -148,9 +150,11 @@ class InstructionTests(unittest.TestCase):
         self.assertEqual('SEED_TARGET_CHANGED: a seeded global instruction entry is missing or edited; restore the generated '
                          'bytes or roll back the registration, then re-plan. recipe seed-agents-entry sha256 '
                          f'{k.digest(raw + b"drift")[:12]} expected {k.digest(raw)[:12]}', refused({}))
-        owned.unlink()
+        # Moved aside, not unlinked: Linux may give a freed inode to the very next file.
+        first_file = self.base/'first-entry'; owned.rename(first_file)
         self.assertTrue(refused({}).endswith(f'recipe seed-agents-entry sha256 none expected {k.digest(raw)[:12]}'))
-        owned.write_bytes(raw); owned.chmod(0o644); refused({})  # equal bytes on a new inode stay foreign
+        owned.write_bytes(raw); owned.chmod(0o644); self.assertNotEqual(first_file.stat().st_ino, owned.stat().st_ino)
+        refused({})  # equal bytes on a new inode stay foreign
         self.assertEqual(raw, owned.read_bytes())
 
     def test_seed_rollback_restores_absent_codex(self):
@@ -881,7 +885,7 @@ class CaptureInstructionTests(unittest.TestCase):
     def rollback(self,ident):
         p=u.rollback_plan(self.ck,self.cf.root,ident);return u.rollback(self.ck,self.cf.root,ident,p['plan_id'],True)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_registered_instruction_rebuild_and_rollback(self):
         self.assertEqual('APPLIED',self.apply()['status'])
         settings = self.cf.home/'.claude/settings.json'; before = settings.read_bytes()
@@ -897,7 +901,7 @@ class CaptureInstructionTests(unittest.TestCase):
         self.assertEqual('ROLLED_BACK',self.rollback(result['transaction'])['status'])
         self.assertEqual(before,settings.read_bytes()); self.assertEqual(target,self.target.read_bytes())
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_rebuild_gate_refuses_instruction_or_kit_change(self):
         self.apply(); self.cf.rebuild_spec()
         before = self.target.read_bytes(); self.target.write_text(FRAGMENT)
@@ -917,7 +921,7 @@ class CaptureInstructionTests(unittest.TestCase):
         with self.assertRaises(ValueError): u.plan(self.ck,self.cf.pkg,self.cf.root,[],rebuild_path=self.cf.sp)
         self.assertEqual(snapshot,self.cf.snapshot())
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_rebuild_delegating_without_child_receipt_blocks(self):
         self.apply(); self.cf.rebuild_spec()
         p = u.plan(self.ck,self.cf.pkg,self.cf.root,[],rebuild_path=self.cf.sp)
@@ -927,7 +931,7 @@ class CaptureInstructionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'uncertain delegated transaction'):
             u.rollback_plan(self.ck,self.cf.root,ident)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_unstarted_rebuild_rollback_cuts(self):
         self.apply(); self.cf.rebuild_spec()
         state = self.cf.root/self.ck.STATE
@@ -967,7 +971,7 @@ class CaptureInstructionTests(unittest.TestCase):
         p = u.plan(self.ck,self.cf.pkg,self.cf.root,[],rebuild_path=self.cf.sp)
         self.assertEqual('APPLIED',u.apply(self.ck,self.cf.pkg,self.cf.root,[],None,None,p['plan_id'],True,rebuild_path=self.cf.sp)['status'])
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_rebuild_refuses_unmarked_ordinary_prepared_receipt(self):
         self.apply(); self.cf.rebuild_spec()
         package = self.cf.pkg; self.cf.pkg = self.cf.base/'next-release'
@@ -1041,7 +1045,7 @@ class CaptureInstructionTests(unittest.TestCase):
             u.capture.apply(self.ck,self.cf.pkg,self.cf.root,[],None,p['plan_id'],True,rebuild_path=self.cf.sp)
         self.assertEqual(snapshots,[self.cf.snapshot()])
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_rebuild_combined_archive_link_cut_rollback(self):
         self.apply(); self.cf.rebuild_spec()
         state = self.cf.root/self.ck.STATE
@@ -1063,7 +1067,7 @@ class CaptureInstructionTests(unittest.TestCase):
         self.assertFalse(stage.exists())
         self.assertEqual(before,[path.read_bytes() for path in targets])
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_rebuild_lost_capture_result_recovers_with_broken_new_link(self):
         self.apply(); link = self.cf.rebuild_spec()
         settings = self.cf.home/'.claude/settings.json'; before = settings.read_bytes()

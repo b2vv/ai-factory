@@ -13,6 +13,8 @@ import unittest
 from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tests'))
+from native_trust import native_trust, trust_link  # noqa: E402
 def load(name,path):
     s=importlib.util.spec_from_file_location(name,path);m=importlib.util.module_from_spec(s);sys.modules[name]=m;s.loader.exec_module(m);return m
 k=load('capture_update_fixture_kit',ROOT/'tools/kit.py')
@@ -49,9 +51,6 @@ class UpdateTests(unittest.TestCase):
         files={n:(ROOT/n).read_bytes() for n in names};files['rules/agent-entry.md']=b'fixture';files['docs/version.md']=version.encode()
         if not reads_endpoint:  # a release whose dispatcher posts to port 8780 only
             files[u.DISPATCHER]=files[u.DISPATCHER].replace(b'\nARCHIVE_ENDPOINT_API = 1\n',b'\n')
-        if sys.platform != 'darwin':
-            # Journal fixtures inject ACL absence in the disposable package only.
-            files['tools/interpreter_trust.py'] += b'\n_acl_present = lambda path: False\n'
         entries=[]
         for n,raw in files.items():
             p=self.pkg/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(raw)
@@ -66,7 +65,7 @@ class UpdateTests(unittest.TestCase):
     def rebuild_spec(self):
         link = self.private/'python-link'
         link.symlink_to(Path(self.spec['python']))
-        os.lchmod(link, 0o755)
+        trust_link(link)
         self.spec['python'] = str(link)
         self.save_spec()
         return link
@@ -199,7 +198,7 @@ class UpdateTests(unittest.TestCase):
                 marker = self.root/k.STATE/name; marker.write_text('{}')
                 self.assertIsNone(k.endpoint_gate(self.root,receipt)); marker.unlink()
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_rebuild_with_five_retirements_preserves_other_files_and_order(self):
         self.historical_retirements()
         self.assertEqual('APPLIED',self.apply()['status'])
@@ -238,10 +237,10 @@ class UpdateTests(unittest.TestCase):
         link.unlink()
         self.assertEqual('ROLLED_BACK',self.rollback(result['transaction'])['status'])
         self.assertEqual(rawsettings,settings.read_bytes()); self.assertEqual(rawcurrent,current.read_bytes()); self.assertEqual(rawreg,reg.read_bytes())
-        link.symlink_to(old['spec']['python']); os.lchmod(link,0o755)
+        link.symlink_to(old['spec']['python']); trust_link(link)
         self.assertEqual('APPLIED',self.rebuild_apply(self.rebuild_plan())['status'])  # identical archive reused
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_rebuild_refusals_have_zero_writes(self):
         self.historical_retirements(); self.apply(); self.project_list(); self.rebuild_spec()
         settings = self.home/'.claude/settings.json'; mapping = Path(self.spec['mapping_path'])
@@ -280,7 +279,7 @@ class UpdateTests(unittest.TestCase):
         blocked(archive,b'foreign archive')
         self.assertEqual(original,self.sp.read_bytes())
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_rebuild_interruptions_rollback_with_lost_child_result(self):
         self.apply(); link = self.rebuild_spec()
         settings = self.home/'.claude/settings.json'; current = Path(self.spec['registration_root'])/k.STATE/'current.json'
@@ -288,7 +287,7 @@ class UpdateTests(unittest.TestCase):
         real = u.connector
         for phase in ('prepared','pending','archive','settings','current','applied','lost-result','registration'):
             with self.subTest(phase=phase):
-                if not link.exists(): link.symlink_to(Path(json.loads(before[2])['spec']['python'])); os.lchmod(link,0o755)
+                if not link.exists(): link.symlink_to(Path(json.loads(before[2])['spec']['python'])); trust_link(link)
                 # Each phase starts from the same committed registration; an archived identical record may exist.
                 archive = current.parent/'archive'/(json.loads(before[1])['id']+'.json')
                 if phase == 'archive' and archive.exists(): archive.unlink()
@@ -331,7 +330,7 @@ class UpdateTests(unittest.TestCase):
                 self.assertEqual('ROLLED_BACK',self.rollback(ident)['status'])
                 self.assertEqual(before,[p.read_bytes() for p in (settings,current,reg)])
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_rebuild_parent_journal_interruption_phases(self):
         self.apply(); link = self.rebuild_spec()
         settings = self.home/'.claude/settings.json'; current = Path(self.spec['registration_root'])/k.STATE/'current.json'
@@ -353,9 +352,9 @@ class UpdateTests(unittest.TestCase):
                 link.unlink()
                 self.assertEqual('ROLLED_BACK',self.rollback(new.stem)['status'])
                 self.assertEqual(before,[p.read_bytes() for p in (settings,current,reg)])
-                link.symlink_to(json.loads(before[2])['spec']['python']); os.lchmod(link,0o755)
+                link.symlink_to(json.loads(before[2])['spec']['python']); trust_link(link)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_archive_link_cut_rollback_and_retry(self):
         self.apply(); self.rebuild_spec()
         settings = self.home/'.claude/settings.json'
@@ -399,7 +398,7 @@ class UpdateTests(unittest.TestCase):
                 foreign.unlink()
         self.assertEqual('APPLIED',self.rebuild_apply(self.rebuild_plan())['status'])
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_rebuild_rollback_prior_interpreter_refusals(self):
         old = self.private/'prior-python'; old.write_bytes(b'prior interpreter fixture'); old.chmod(0o700)
         real_python = self.spec['python']; self.spec['python'] = str(old); self.save_spec()
@@ -414,7 +413,7 @@ class UpdateTests(unittest.TestCase):
         old.write_bytes(original); old.chmod(0o700)
         self.assertEqual('ROLLED_BACK',self.rollback(ident)['status'])
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_rebuild_locked_plan_rejects_stale_archive_and_registration(self):
         self.apply(); self.rebuild_spec()
         state = Path(self.spec['registration_root'])/k.STATE
@@ -435,7 +434,7 @@ class UpdateTests(unittest.TestCase):
             if original is None: path.unlink()
             else: k.atomic(path,original)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_rebuild_connector_locked_plan_rejects_stale_settings(self):
         self.apply(); self.rebuild_spec()
         c = u.connector(k,self.pkg,[])
@@ -451,7 +450,7 @@ class UpdateTests(unittest.TestCase):
             c.apply(self.spec,plan['plan_id'],exclusive_window=True,rebuild=True)
         self.assertEqual(snapshots,[self.snapshot()])
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_rebuild_rollback_refuses_registration_edit_after_child_undo(self):
         self.apply(); self.rebuild_spec()
         ident = self.rebuild_apply(self.rebuild_plan())['transaction']
@@ -469,7 +468,7 @@ class UpdateTests(unittest.TestCase):
         reg.write_bytes(original)
         self.assertEqual('ROLLED_BACK',self.rollback(ident)['status'])
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_rebuild_cli_requires_exclusive_operation_and_plan(self):
         self.apply(); self.rebuild_spec()
         cmd = [sys.executable,str(ROOT/'tools/kit.py'),'update','--package',str(self.pkg),'--root',str(self.root)]
@@ -491,7 +490,7 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual('APPLIED',json.loads(r.stdout)['status'])
         self.assertEqual('NOOP',json.loads(subprocess.run(cmd,capture_output=True,text=True).stdout)['status'])
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_rebuild_rollback_interruptions_resume(self):
         self.apply(); link = self.rebuild_spec()
         settings = self.home/'.claude/settings.json'; current = Path(self.spec['registration_root'])/k.STATE/'current.json'
@@ -522,9 +521,9 @@ class UpdateTests(unittest.TestCase):
                     self.rollback(ident)
                 self.assertIn(self.rollback(ident)['status'],('ROLLED_BACK','NOOP'))
                 self.assertEqual(before,[p.read_bytes() for p in (settings,current,reg)])
-                link.symlink_to(json.loads(before[2])['spec']['python']); os.lchmod(link,0o755)
+                link.symlink_to(json.loads(before[2])['spec']['python']); trust_link(link)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_pending_child_rollback_recovers_before_parent_pin_gate(self):
         host = self.root/k.STATE/'host.json'
         pin = {**k.interpreter_identity(self.spec['python']), 'approved_at': 'fixture'}
@@ -615,15 +614,15 @@ class UpdateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'interpreter changed'):
             self.plan(False)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_rollback_recovers_after_connector_returns_before_core(self):
         self.assert_core_rollback_recovers_after_stop('connector')
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_legacy_core_only_rollback_recovers_without_parent_marker(self):
         self.assert_core_rollback_recovers_after_stop('legacy')
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_rollback_recovers_after_matching_core_pending_marker(self):
         self.assert_core_rollback_recovers_after_stop('core')
 
@@ -699,15 +698,15 @@ class UpdateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'interpreter changed'):
             self.apply(False)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_rebuild_rollback_recovers_after_matching_core_pending_marker(self):
         self.assert_rebuild_rollback_recovers_after_stop('core')
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_same_release_rebuild_rollback_recovers_after_connector_returns(self):
         self.assert_rebuild_rollback_recovers_after_stop('connector')
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_same_release_ordinary_rollback_recovers_after_connector_returns(self):
         python = self.spec['python']
         self.approve(python)
@@ -731,7 +730,7 @@ class UpdateTests(unittest.TestCase):
         self.assertTrue(all(raw != path.read_bytes() for raw, path in zip(before, targets)))
 
         link = self.private/'approved-python'
-        link.symlink_to(Path(python)); os.lchmod(link, 0o755)
+        link.symlink_to(Path(python)); trust_link(link)
         self.approve(str(link))
         snapshot = self.snapshot()
         with self.assertRaisesRegex(ValueError, 'interpreter differs'):
@@ -793,7 +792,7 @@ class UpdateTests(unittest.TestCase):
             self.apply(False)
         self.assertEqual(snapshot, self.snapshot())
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_combined_registration_rechecks_pin_under_kit_lock(self):
         self.approve(self.spec['python'])
         reg = self.root/k.STATE/u.REG; before = k.signature(reg)
@@ -806,10 +805,10 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(('BLOCKED', 'CAPTURE_APPLIED'), (out['status'], out['phase']))
         self.assertEqual(before, k.signature(reg))
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_pinned_rebuild_takes_new_pin_and_rollback_needs_old_approval(self):
         old = self.spec['python']; self.approve(old); self.apply()
-        link = self.private/'python-link'; link.symlink_to(Path(old)); os.lchmod(link, 0o755)
+        link = self.private/'python-link'; link.symlink_to(Path(old)); trust_link(link)
         self.approve(str(link))
         with self.assertRaisesRegex(ValueError, 'differs'): self.plan()
         self.spec.pop('python'); self.save_spec()
@@ -821,7 +820,7 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual('ROLLED_BACK', self.rollback(tx)['status'])
         self.assertEqual(old, json.loads(reg.read_bytes())['spec']['python'])
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_new_registration_root_rollback_requires_parent_prior_approval(self):
         old = self.spec['python']
         self.approve(old)
@@ -880,15 +879,15 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(before, reg.read_bytes())
         self.assertIn(self.plan(False)['status'], ('PLANNED', 'NOOP'))
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_standalone_child_rollback_requires_parent_approval_with_release_change(self):
         self.assert_standalone_child_rollback_requires_parent_approval(True)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_standalone_child_rollback_requires_parent_approval_same_release(self):
         self.assert_standalone_child_rollback_requires_parent_approval(False)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_rebuild_explicit_null_python_refused(self):
         old = self.spec['python']
         self.approve(old)
@@ -913,7 +912,7 @@ class UpdateTests(unittest.TestCase):
         self.approve(old)
         self.assertEqual('ROLLED_BACK', self.rollback(result['transaction'])['status'])
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_explicit_nonstring_python_refused_and_omission_rollback(self):
         python = self.spec.pop('python')
         self.approve(python)

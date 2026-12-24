@@ -12,6 +12,8 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tests'))
+from native_trust import native_trust, spoil_link, trust_link  # noqa: E402
 s = importlib.util.spec_from_file_location('capture_connector', ROOT/'tools/connect-capture.py')
 c = importlib.util.module_from_spec(s); s.loader.exec_module(c)
 k = c.installer
@@ -19,8 +21,6 @@ k = c.installer
 
 class Connector(unittest.TestCase):
     def setUp(self):
-        if sys.platform != 'darwin':
-            acl = patch.object(c.trust, '_acl_present', return_value=False); acl.start(); self.addCleanup(acl.stop)
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
         self.base = Path(self.tmp.name).resolve(); self.home = self.base/'home'; self.home.mkdir()
         self.root = self.base/'kit'; self.package = self.base/'package'; self.reg = self.base/'registration'
@@ -67,10 +67,10 @@ class Connector(unittest.TestCase):
         k.atomic(config,k.encode({'schema':1,'endpoint':'http://127.0.0.1:18777'}))
         self.assertEqual('NOOP',c.plan(self.spec)['status'])  # completed retirements stay valid after a port change
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_symlink_interpreter_and_legacy_signature(self):
         link = self.private/'python-link'
-        link.symlink_to(self.spec['python']); os.lchmod(link,0o755)
+        link.symlink_to(self.spec['python']); trust_link(link)
         self.spec['python'] = str(link)
         self.apply()
         current = self.reg/k.STATE/'current.json'; record = k.read_tx(current)
@@ -81,11 +81,11 @@ class Connector(unittest.TestCase):
         k.write_tx(current,record)
         self.assertEqual('NOOP',c.plan(self.spec)['status'])
         self.assertEqual('VERIFIED',c.verify(self.spec)['status'])
-        os.lchmod(link,0o777)
+        spoil_link(link)
         with self.assertRaisesRegex(ValueError,'world-writable'): c.plan(self.spec)
         with self.assertRaisesRegex(ValueError,'world-writable'): c.verify(self.spec)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_pin_defaults_and_refuses_explicit_mismatch_or_drift(self):
         python = self.spec['python']
         pin = {**k.interpreter_identity(python), 'approved_at': 'fixture'}
@@ -116,7 +116,7 @@ class Connector(unittest.TestCase):
     def tree(self):
         return {str(p): p.read_bytes() for p in self.base.rglob('*') if p.is_file()}
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_explicit_nonstring_python_refused_and_omission_rollback(self):
         self.pin()
         omitted = dict(self.spec); omitted.pop('python')
@@ -157,7 +157,7 @@ class Connector(unittest.TestCase):
         self.assertFalse((state / 'current.json').exists())
         self.assertFalse((state / 'pending.json').exists())
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_ordinary_rollback_refuses_prior_identity_superseded_by_pin(self):
         self.pin(); omitted = dict(self.spec); omitted.pop('python')
         self.assertEqual('APPLIED', c.apply(omitted, c.plan(omitted)['plan_id'], True)['status'])
@@ -170,7 +170,7 @@ class Connector(unittest.TestCase):
             c.rollback_plan(omitted, tx)
         self.assertEqual(before, self.tree())
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_pending_rollback_recovers_under_drift_but_new_writes_refused(self):
         self.pin(); self.assertEqual('APPLIED', self.apply()['status'])
         self.release(entry='entry 2'); self.install()

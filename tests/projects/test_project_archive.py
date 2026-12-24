@@ -23,6 +23,8 @@ import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tests'))
+from native_trust import native_trust, spoil_link, trust_link  # noqa: E402
 
 
 def load(name, path):
@@ -60,7 +62,7 @@ def factory_binary():
     return BUILD['path']
 
 
-@unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+@native_trust
 class ArchiveInterpreterTests(unittest.TestCase):
     def test_trusted_symlink_preserves_plist_argument(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -68,7 +70,7 @@ class ArchiveInterpreterTests(unittest.TestCase):
             dirs = [root/name for name in ('capture','search','agents','logs')]
             for directory in dirs: directory.mkdir(mode=0o700)
             token = root/'operator.json'; token.write_text('{}'); token.chmod(0o600)
-            link = root/'python-link'; link.symlink_to(Path(sys.executable).resolve()); os.lchmod(link,0o755)
+            link = root/'python-link'; link.symlink_to(Path(sys.executable).resolve()); trust_link(link)
             cfg = {'schema':1,'endpoint':A.ENDPOINT,'operator_secret_file':str(token),
                    'capture_dir':str(dirs[0]),'search_dir':str(dirs[1]),
                    'search_routes':str(root/A.SEARCH_CLIENT.replace('archive_search.py','search-routes.json')),
@@ -77,7 +79,7 @@ class ArchiveInterpreterTests(unittest.TestCase):
             route = {'source_instance':'fixture','credential_file':str(token),'queue_dir':str(dirs[0])}
             raw = A.plist_bytes(cfg,root,'fixture',route,{'worker':'fixture-worker'},'fixture')
             self.assertEqual(str(link),plistlib.loads(raw)['ProgramArguments'][0])
-            os.lchmod(link,0o777)
+            spoil_link(link)
             with self.assertRaisesRegex(A.Blocked,'world-writable'): A.check_config(root,cfg)
 
 
@@ -87,8 +89,6 @@ class Archive(T.Base):
 
     def setUp(self):
         super().setUp()
-        if sys.platform != 'darwin':
-            acl = patch.object(A.trust, '_acl_present', return_value=False); acl.start(); self.addCleanup(acl.stop)
         self.base = self.cf.base
         self.ops = self.private_dir('ops')
         self.token = self.ops / 'operator.json'
@@ -416,10 +416,6 @@ class WorkerBatch(T.Base):
         self.W.P = P
         self.W.k = k
         self.W.A = A
-        if sys.platform != 'darwin':
-            acl = patch.object(A.trust, '_acl_present', return_value=False)
-            acl.start()
-            self.addCleanup(acl.stop)
         base = self.cf.private
         dirs = {name: base / name for name in ('capture', 'search', 'agents', 'logs')}
         for directory in dirs.values():
@@ -435,10 +431,7 @@ class WorkerBatch(T.Base):
         k.atomic(self.config, k.encode(self.cfg))
         self.new = base / 'python-link'
         self.new.symlink_to(Path(sys.executable).resolve())
-        if hasattr(os, 'lchmod'):
-            os.lchmod(self.new, 0o755)
-        else:
-            self.skipTest('requires controllable symlink permissions')
+        trust_link(self.new)
         self.progress = base / 'worker-progress.json'
         doc = P.empty()
         self.jobs, self.loaded, self.disabled, self.calls = {}, {}, set(), []
@@ -497,7 +490,7 @@ class WorkerBatch(T.Base):
         self.assertEqual(self.before, self.snapshot(self.config, *self.jobs.values()))
         self.assertFalse(any(call[0] in ('bootout', 'bootstrap') for call in self.calls))
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_existing_worker_start_with_unchanged_plist_refuses_drift(self):
         python = self.cfg['worker']['python']
         pin = {**k.interpreter_identity(python), 'sha256': '0' * 64, 'approved_at': 'fixture'}
@@ -517,7 +510,7 @@ class WorkerBatch(T.Base):
         k.atomic(self.kit / k.STATE / 'host.json', k.encode({'schema': 1, 'python': {
             **identity, 'sha256': sha or identity['sha256'], 'approved_at': 'fixture'}}))
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_loaded_worker_missing_plist_requires_config_interpreter_approval(self):
         self.pin_python(str(self.new))
         entry = P.load(self.kit)['projects'][0]
@@ -533,7 +526,7 @@ class WorkerBatch(T.Base):
         launch.assert_not_called()
         self.assertEqual(before, self.snapshot(self.list_path, self.config, *self.jobs.values()))
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_existing_worker_start_rechecks_pin_after_commit(self):
         python = self.cfg['worker']['python']
         self.pin_python(python)
@@ -548,7 +541,7 @@ class WorkerBatch(T.Base):
         self.assertIn('interpreter changed', out['reason'])
         launch.assert_not_called()
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_worker_finish_rechecks_pin_before_each_bootstrap(self):
         self.pin_python(str(self.new))
         self.prepare()
@@ -561,7 +554,7 @@ class WorkerBatch(T.Base):
             self.W.run(self.kit, self.progress, query=query)
         self.assertFalse(any(call[0] == 'bootstrap' for call in self.calls))
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_worker_repair_requires_pin_match_before_writes_or_launch(self):
         pin = {**k.interpreter_identity(str(self.new)), 'approved_at': 'fixture'}
         path = self.kit / k.STATE / 'host.json'
@@ -579,7 +572,7 @@ class WorkerBatch(T.Base):
         with self.assertRaisesRegex(ValueError, 'interpreter changed'): self.finish()
         self.assert_unchanged()
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_interrupted_undo_under_new_pin_restores_files_and_defers_restart(self):
         host = self.kit / k.STATE / 'host.json'
         def approve(python):
@@ -609,7 +602,7 @@ class WorkerBatch(T.Base):
         self.assertEqual(set(self.labels), set(self.loaded))
         self.assertEqual('undone', json.loads(self.progress.read_bytes())['phase'])
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_completed_absent_worker_undo_requires_old_approval(self):
         self.loaded.clear()
         self.pin_python(str(self.new))
@@ -1409,7 +1402,7 @@ class WorkerBatch(T.Base):
         self.assertEqual(self.before, self.snapshot(self.config, *self.jobs.values()))
         self.assertEqual(set(self.labels), set(self.loaded))
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_full_capture_dashboard_worker_reverse_sequence(self):
         doc = P.load(self.kit)
         self.cf.spec['projects'] = P.mapping_rows(doc)

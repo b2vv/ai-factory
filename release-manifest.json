@@ -4771,12 +4771,12 @@
     {
       "path": "tests/connect-capture/test_connect_capture.py",
       "component": "core",
-      "sha256": "8fdb98a1c050e9e15c65daf79c4868a9c9d53a83fdbfe850b35daba025619b80"
+      "sha256": "053c5fd645558fd083a12a6aded2cbcf812cc36ca09bd82745045965b15b429e"
     },
     {
       "path": "tests/connect-handoff/test_connect_handoff.py",
       "component": "core",
-      "sha256": "555be73e18bc0b94693aa00ff731355a0a532df1d65ffa3b5b137125a3abb14a"
+      "sha256": "4ff734d0d1d8067c0de6c2f8f7fa1471a20fb53b02bbe59c81ee182aabbd1fe6"
     },
     {
       "path": "tests/connect-handoff/test_shared_settings.py",
@@ -4811,7 +4811,7 @@
     {
       "path": "tests/install/test_capture_update.py",
       "component": "core",
-      "sha256": "4390f5b9afdc6afec6a238478040385417bacacbb8188db0345488d3e8abd3af"
+      "sha256": "ea38b9d069c41722af893e1e9570a7fdaa75155018124547f9036a444e133f87"
     },
     {
       "path": "tests/install/test_components.py",
@@ -4821,7 +4821,7 @@
     {
       "path": "tests/install/test_instruction_update.py",
       "component": "core",
-      "sha256": "bb92e08b768ae842d02235709a40c2b44842d09f439fa8e186c55db43f5482d6"
+      "sha256": "ebd1bb5c83de596933e02369da63672165fa735ea9f0fa90f16e511e9c74cd28"
     },
     {
       "path": "tests/install/test_kit.py",
@@ -4855,7 +4855,7 @@
     },
     {
       "path": "tests/modules.json",
-      "sha256": "d9114e43f2acd194db6cdc9856a6f2493e25a9a6ae27dba1e6a7e2015ae6f4d3",
+      "sha256": "6f2030daf51a6c86bb6f2b1d7e808cd88f9cd4873da0acf87aeac9c1dff60bce",
       "component": "core"
     },
     {
@@ -4885,12 +4885,12 @@
     },
     {
       "path": "tests/projects/test_clean_machine.py",
-      "sha256": "95afa15259aa24d4f2d045318775102a19a8aa36ca0eb1633248789104131221",
+      "sha256": "ea3c07b068ef5a21641c7817d5d972b0f1c69872a1d759b8156b9d9af6e8cb24",
       "component": "core"
     },
     {
       "path": "tests/projects/test_dashboard_reminder.py",
-      "sha256": "3b7865be6a366634f8657833868cd883e089cc1958792f0144da93a62d784edd",
+      "sha256": "d21920c2f71b1e733ee48ca53c4b3bb53eafccbf4944f13e0d63840d5d16fcba",
       "component": "core"
     },
     {
@@ -4900,7 +4900,7 @@
     },
     {
       "path": "tests/projects/test_project_archive.py",
-      "sha256": "32f58dd51f729a581fe47925d5a883619e4e1baafc55a7ed518499129b57ce5a",
+      "sha256": "0faedadd56b9ed9f7e08262a49104223303c7ce5c0194acc7684a89706cf2512",
       "component": "core"
     },
     {
@@ -4911,6 +4911,11 @@
     {
       "path": "tests/projects/test_project_dashboard_list.py",
       "sha256": "30f3c804e76c720309e8bd1bc929a5a531ed4b05257a6ef597d8324d0006a7c1",
+      "component": "core"
+    },
+    {
+      "path": "tests/native_trust.py",
+      "sha256": "49625434665e3158d96f5462a9acf9efc62e71412265a9f26b5cb00fe70326fa",
       "component": "core"
     },
     {
@@ -5046,7 +5051,7 @@
     {
       "path": "tests/session-size-docker/test_lifecycle_state.py",
       "component": "core",
-      "sha256": "e6c546666770f6e90b82368c356c11df242b56c510c01a8ead0cf82fba67971c"
+      "sha256": "0ddb43ab47170e818f977f6df0ea6008caf26e1fc58655a610e15bd9d734b533"
     },
     {
       "path": "tests/session-size-docker/test_manual_route.py",

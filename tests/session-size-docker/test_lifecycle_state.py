@@ -2,10 +2,10 @@
 import hashlib,json,os,signal,subprocess,sys,tempfile,time,unittest
 from pathlib import Path
 CODE=Path(__file__).resolve().parents[2]/'runtime/session-size-docker'
+os.environ.setdefault('AF16_BUDGET_SECONDS','12')  # time budget for a loaded host; deadline tests pin 7 (C4)
 FAKE=r'''#!/usr/bin/env python3
 import hashlib,json,os,subprocess,sys,time
 from pathlib import Path
-os.environ.setdefault('AF16_BUDGET_SECONDS','12')  # time budget for a loaded host; deadline tests pin 7 (C4)
 a=sys.argv[1:];base=Path(os.environ['DAEMON_STATE']);fault=os.environ.get('DAEMON_FAULT','')
 if a[0]=='late':
  time.sleep(7.2);Path(a[1]).write_text(a[2]);sys.exit(0)
@@ -69,7 +69,7 @@ class StatefulLifecycle(unittest.TestCase):
  def launch(self,fault='',offset=0,work='work',extra=None,host='codex'):
   env=dict(os.environ,PATH=str(self.p/'bin')+':'+os.environ['PATH'],DAEMON_STATE=str(self.p/'daemon'),DAEMON_FAULT=fault,AF16_EVENT_STARTED=str(int(time.time())-offset))
   env.pop('AI_FACTORY_HANDOFF',None)
-  if fault=='hang' or offset:env['AF16_BUDGET_SECONDS']='7'  # deadline cases keep the product default
+  if fault in ('hang','late') or offset:env['AF16_BUDGET_SECONDS']='7'  # deadline cases keep the product default
   if extra:env.update(extra)
   cmd=['sh',str(CODE/'dispatch.sh'),'checkpoint','--root',str(self.p/'repo'),'--store',str(self.p/'store'),'--work',str(self.p/work),'--host',host,'--session','synthetic']
   return subprocess.Popen(cmd,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)

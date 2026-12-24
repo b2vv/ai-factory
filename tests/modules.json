@@ -38,7 +38,8 @@
     "tools/interpreter_trust.py",
     "tools/vendors.py",
     "ai-factory/vendors/",
-    "tests/install/"
+    "tests/install/",
+    "tests/native_trust.py"
    ],
    "suites": [
     "tests/install/",

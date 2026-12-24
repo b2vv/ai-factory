@@ -21,7 +21,7 @@ import export_release  # noqa: E402
 class CleanMachine(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
-        base = Path(tmp.name).resolve()
+        self.base = base = Path(tmp.name).resolve()
         self.home = base / 'home'; self.home.mkdir(mode=0o700)
         self.pkg = base / 'release'
         archive = json.loads((ROOT / export_release.ARCHIVE).read_text())['files']
@@ -79,6 +79,8 @@ class CleanMachine(unittest.TestCase):
         state = self.kit / '.ai-factory-state'
         texts += [p.read_text(errors='replace') for p in state.rglob('*') if p.is_file()]
         texts += [(self.project / n).read_text() for n in ('AGENTS.local.md', 'CLAUDE.local.md', '.gitignore')]
+        # The fixture's own folder is an input; TMPDIR may itself be below the user's home (Linux).
+        texts = [t.replace(str(self.base), '<fixture>') for t in texts]
         for token in tokens:
             hits = [t for t in texts if token in t]
             self.assertEqual([], [h[:200] for h in hits], f'host trace {token!r}')
