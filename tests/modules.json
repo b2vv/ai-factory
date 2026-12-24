@@ -50,7 +50,8 @@
     "tests/bootstrap/test_bootstrap_host.py::BootstrapHostTests.test_extra_component_is_kept",
     "tests/bootstrap/test_bootstrap_host.py::BootstrapHostTests.test_stop_after_first_payload_file",
     "tests/connect-handoff/test_connect_handoff.py",
-    "tests/collection/test_agents_owner_rules.py"
+    "tests/collection/test_agents_owner_rules.py",
+    "tests/projects/test_archive_endpoint.py"
    ]
   },
   "bootstrap": {
@@ -108,13 +109,15 @@
     "tools/project_archive.py",
     "tools/worker_repair.py",
     "runtime/storage/deploy/search-client/",
-    "tests/projects/test_project_archive.py"
+    "tests/projects/test_project_archive.py",
+    "tests/projects/test_archive_endpoint.py"
    ],
    "suites": [
     "runtime/storage/deploy/search-client/",
     "tests/projects/test_project_archive.py",
     "tests/bootstrap/test_setup_table.py::SetupTableTests.test_archive_on_another_port_with_two_projects_and_capture_off",
-    "tests/bootstrap/test_setup_table.py::SetupTableTests.test_interrupted_archive_connection"
+    "tests/bootstrap/test_setup_table.py::SetupTableTests.test_interrupted_archive_connection",
+    "tests/projects/test_archive_endpoint.py"
    ]
   },
   "capture": {
@@ -146,7 +149,8 @@
     "tests/projects/test_project_archive.py::WorkerBatch",
     "tests/projects/test_dashboard_reminder.py::Registration.test_5_register_rerun_noop_and_owner_content_kept",
     "tests/projects/test_check_run.py::CheckRunTests.test_p4_b_no_runner_route_from_connect_update_or_hooks",
-    "tests/bootstrap/test_setup_table.py::SetupTableTests.test_enabled_capture_needs_its_hook_and_grant"
+    "tests/bootstrap/test_setup_table.py::SetupTableTests.test_enabled_capture_needs_its_hook_and_grant",
+    "tests/projects/test_archive_endpoint.py"
    ]
   },
   "storage": {
