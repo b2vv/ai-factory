@@ -4,7 +4,6 @@ import datetime as dt
 import errno
 import hashlib
 import io
-import runpy
 import json
 import os
 from pathlib import Path
@@ -889,43 +888,26 @@ class RuleAndGuardTests(Fixture):
                     r.Private(stack, self.private_home)
             self.assertEqual(self.inventory(self.root), before)
 
-    def test_selected_external_content_absent_from_tracked_tree_and_clean_export(self):
+    def test_selected_external_content_absent_from_the_package(self):
         digest = self.manifest['rules']['files']['semgrep-rules/fixture.yaml']
-        if not (ROOT / '.git').exists():
-            for path in ROOT.rglob('*'):
-                if path.is_file():
-                    self.assertNotEqual(s.sha(path), digest, f'selected bytes in package path {path.name}')
-            return
-
-        tracked = subprocess.run(['git', 'ls-files', '-z'], cwd=ROOT, env=r.git_env(),
-                                 capture_output=True, check=True).stdout.split(b'\0')
-        for name in filter(None, tracked):
-            path = ROOT / os.fsdecode(name)
-            if path.is_file() and not path.is_symlink():
-                self.assertNotEqual(s.sha(path), digest, f'selected bytes in tracked path {path.name}')
-        source = self.root / 'source-export'
-        output = self.root / 'clean-export'
-        manifest = s.read_json(ROOT / 'release-manifest.json')
-        archive = s.read_json(ROOT / 'provenance/research-archive.json')
-        package = {row['path'] for row in manifest['files']}
-        package.update(archive['files'])
-        package.update(('release-manifest.json', 'checksums.sha256'))
-        for name in package:
-            destination = source / name
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            if name == '.gitignore':
-                committed = subprocess.run(['git', 'show', 'HEAD:.gitignore'], cwd=ROOT, env=r.git_env(),
-                                           capture_output=True, check=True).stdout
-                destination.write_bytes(committed)
-            else:
-                shutil.copyfile(ROOT / name, destination)
-        exported = subprocess.run(
-            [sys.executable, '-B', str(ROOT / 'tools/export_release.py'), '--root', str(source),
-             '--destination', str(output)], capture_output=True, timeout=30)
-        self.assertEqual(exported.returncode, 0, exported.stderr.decode() + exported.stdout.decode())
-        for path in output.rglob('*'):
+        for path in ROOT.rglob('*'):
             if path.is_file():
-                self.assertNotEqual(s.sha(path), digest, f'selected bytes exported as {path.name}')
+                self.assertNotEqual(s.sha(path), digest, f'selected bytes in package path {path.name}')
+
+    def test_guard_knows_the_kit_beside_the_installed_package(self):
+        home = self.root / 'home/factory'
+        runtime = self.root / 'factory-packages/scanners/runtime/scanners'
+        for path in (runtime, home, self.root / 'factory/inner', self.root / 'factory-packages/other', self.root / 'factory-notes'):
+            path.mkdir(parents=True, mode=0o700)
+        for path in (self.root / 'factory', self.root / 'factory-packages', runtime.parents[1]):
+            path.chmod(0o700)
+        with patch.object(s, 'HERE', runtime):
+            for path in ('factory', 'factory/inner', 'factory-packages', 'factory-packages/other', 'factory-packages/scanners'):
+                with self.subTest(path), ExitStack() as stack, self.assertRaisesRegex(s.Blocked, 'overlaps the kit'):
+                    r.Private(stack, self.root / path)
+            for path in (home, self.root / 'factory-notes', self.private_home):
+                with self.subTest(path.name), ExitStack() as stack:
+                    r.Private(stack, path)
 
     def test_direct_shell_refuses_checkout_or_kit_new_work_before_docker(self):
         self.now = dt.datetime.now(dt.timezone.utc)
@@ -2073,150 +2055,6 @@ class OutputTests(Fixture):
                 s.read_json(result)
             result_alias.unlink()
             self.assertEqual(s.read_json(result), {'code': 0})
-
-    def test_recovery_refuses_bad_runner_pid_and_accepts_legacy_marker(self):
-        out, _ = self.check_args('first')
-        out.mkdir(parents=True)
-        marker = out.parents[2] / '.inflight'
-        legacy = {'run_id': RUN, 'check': 'first', 'pgid': 2**31 - 1}
-        command = [sys.executable, '-I', '-B', str(ROOT / 'tools/check_run.py'),
-                   '--project', str(self.project), '--resolve-inflight']
-        for pid in (False, 0, -1, 2**31, '123'):
-            with self.subTest(pid=pid):
-                self.put(marker, dict(legacy, runner_pid=pid))
-                completed = subprocess.run(command, capture_output=True, timeout=10)
-                self.assertEqual(completed.returncode, 2, completed)
-                self.assertTrue(marker.is_file())
-        for valid in (legacy, dict(legacy, runner_pid=os.getpid())):
-            self.put(marker, valid)
-            completed = subprocess.run(command, capture_output=True, timeout=10)
-            self.assertEqual(completed.returncode, 0, completed)
-            self.assertFalse(marker.exists())
-
-    def test_c4b_refuses_nested_git_control_and_runs_before_handoff(self):
-        control = self.project / '.ai-factory'
-        runs = control / 'runs'
-        runs.mkdir(parents=True)
-        child_marker = self.root / 'launched'
-        self.put(control / 'checks.json', {'schema': 1, 'checks': [{
-            'name': 'clean', 'argv': [sys.executable, '-I', '-B', '-c',
-                                     'import pathlib,sys; pathlib.Path(sys.argv[1]).touch()',
-                                     str(child_marker)],
-        }]})
-        command = [sys.executable, '-I', '-B', str(ROOT / 'tools/check_run.py'),
-                   '--project', str(self.project), '--json']
-        for nested in (control, runs):
-            with self.subTest(nested=nested):
-                self.git('init', '-q', project=nested)
-                before = self.inventory(control)
-                try:
-                    completed = subprocess.run(command, capture_output=True, timeout=20)
-                    self.assertEqual(completed.returncode, 2, completed.stdout.decode())
-                    record = json.loads(completed.stdout)
-                    self.assertIn('nested Git', record['reasons'][0])
-                    self.assertFalse(child_marker.exists())
-                    self.assertEqual(self.inventory(control), before)
-                finally:
-                    shutil.rmtree(nested / '.git')
-
-    def test_c4b_refuses_markerless_git_control_and_runs_before_handoff(self):
-        control = self.project / '.ai-factory'
-        runs = control / 'runs'
-        control.mkdir()
-        child_marker = self.root / 'launched'
-        (self.project / 'tokenize.ts').write_text('const fixture = 1;\n')
-        self.commit()
-        self.put(control / 'scan-exclude.json',
-                 {'schema': 1, 'paths': {'tokenize.ts': 'owner fixture approval'}})
-        self.put(control / 'checks.json', {'schema': 1, 'checks': [{
-            'name': 'clean', 'argv': [sys.executable, '-I', '-B', '-c',
-                                     'import pathlib,sys; pathlib.Path(sys.argv[1]).touch()',
-                                     str(child_marker)],
-        }]})
-        command = [sys.executable, '-I', '-B', str(ROOT / 'tools/check_run.py'),
-                   '--project', str(self.project), '--json']
-        for directory, tracked in ((runs, ()), (control, ('checks.json', 'scan-exclude.json'))):
-            with self.subTest(directory=directory.relative_to(self.project)):
-                self.markerless_checkout(directory, *tracked)
-                before = self.inventory(control)
-                try:
-                    completed = subprocess.run(command, capture_output=True, timeout=20)
-                    self.assertEqual(completed.returncode, 2, completed.stdout.decode())
-                    self.assertIn('nested Git directory', json.loads(completed.stdout)['reasons'][0])
-                    self.assertFalse(child_marker.exists())
-                    self.assertEqual(list(control.rglob('result.json')), [])
-                    self.assertEqual(self.inventory(control), before)
-                finally:
-                    child_marker.unlink(missing_ok=True)
-                    if directory == runs:
-                        shutil.rmtree(runs)
-
-    def test_c4b_requires_project_git_identity_before_handoff(self):
-        control = self.project / '.ai-factory'
-        runs = control / 'runs'
-        runs.mkdir(parents=True)
-        self.put(control / 'checks.json', {'schema': 1, 'checks': [{
-            'name': 'clean', 'argv': [sys.executable, '-I', '-B', '-c', 'pass'],
-        }]})
-        main = runpy.run_path(str(ROOT / 'tools/check_run.py'))['main']
-        for boundary in (control, runs):
-            for code in (0, 128):
-                with self.subTest(boundary=boundary, probe_exit=code):
-                    before = self.inventory(control)
-                    response = subprocess.CompletedProcess(
-                        [], code, b'/other/git-directory\n' if code == 0 else b'', b'')
-                    with self.mock_git_directory(boundary, response), redirect_stdout(io.StringIO()) as output:
-                        self.assertEqual(main(['--project', str(self.project), '--json']), 2)
-                    reason = json.loads(output.getvalue())['reasons'][0]
-                    self.assertIn('nested Git directory' if code == 0 else 'git rev-parse failed', reason)
-                    self.assertEqual(self.inventory(control), before)
-
-    def test_c4b_two_checks_repeat_and_private_report_absent_from_evidence(self):
-        control = self.project / '.ai-factory'
-        control.mkdir()
-        child = self.root / 'check.py'
-        child.write_text('''
-import os
-from pathlib import Path
-import sys
-from contextlib import ExitStack
-sys.path.insert(0, sys.argv[1])
-import security_scan as scanner
-with ExitStack() as stack:
-    name = os.environ['AI_FACTORY_CHECK_NAME']
-    output = scanner.Outputs(stack, scanner.checkout(str(Path.cwd())),
-                             os.environ['AI_FACTORY_CHECK_RUN'], os.environ)
-    output.copy_reports(Path(sys.argv[2]))
-    output.publish({'code': int(name == 'finding')})
-raise SystemExit(int(name == 'finding'))
-''')
-        reports = self.root / 'reports'
-        reports.mkdir()
-        for name in r.REPORTS:
-            self.put(reports / name, {'fixture': PRIVATE_REPORT})
-        checks = [{'name': name, 'argv': [sys.executable, '-I', '-B', str(child), str(RUNTIME), str(reports)]}
-                  for name in ('clean', 'finding')]
-        self.put(control / 'checks.json', {'schema': 1, 'checks': checks})
-        runs = set()
-        for _ in range(2):
-            command = [sys.executable, '-I', '-B', str(ROOT / 'tools/check_run.py'),
-                       '--project', str(self.project), '--json']
-            completed = subprocess.run(command, capture_output=True, timeout=20)
-            self.assertEqual(completed.returncode, 1, completed.stdout.decode())
-            record = json.loads(completed.stdout)
-            self.assertEqual([item['exit_code'] for item in record['checks']], [0, 1])
-            self.assertNotIn(PRIVATE_REPORT, completed.stdout.decode())
-            folder = self.project / record['run_directory']
-            runs.add(folder)
-            for name, code in (('clean', 0), ('finding', 1)):
-                output = folder / 'checks' / name
-                self.assertEqual(s.read_json(output / 'result.json')['code'], code)
-                self.assertEqual(output.stat().st_mode & 0o777, 0o700)
-                self.assertEqual((output / 'semgrep.json').stat().st_mode & 0o777, 0o600)
-            for artifact in (folder / 'run.json', *folder.glob('*.log')):
-                self.assertNotIn(PRIVATE_REPORT, artifact.read_text())
-        self.assertEqual(len(runs), 2)
-        self.assertEqual(self.git('status', '--porcelain'), b'')
 
 
 class CodesTests(Fixture):

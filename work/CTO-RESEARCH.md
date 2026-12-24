@@ -47,7 +47,7 @@ symlinks by design; deliver from `git archive`.
 | `skills/`, `rules/`, `ai-factory/` | Skill bodies, cross-project rules, workflow docs; delivered as kit components, discovered globally through skill symlinks | README.md; tools/connect-skills.sh |
 | `runtime/storage` | Go archive server: wal, ingest, budget ledger, control, archive, search, summary, api … (~20k non-test lines) | `ls runtime/storage/internal` |
 | `runtime/dashboard` | Go server + React UI bundled with esbuild; reads a private feed and a generated projects file; a record older than 48 h or behind HEAD shows as Stale with its last known stages | runtime/dashboard/package.json; feed.go:24, :278; tools/project_dashboard.py |
-| `runtime/web-to-md`, `runtime/session-size*`, `runtime/scanners` | HTML→Markdown helper (Go); native handoff/session-size guard; optional scanners | runtime/README.md |
+| `runtime/web-to-md`, `runtime/session-size*`, `packages/scanners` | HTML→Markdown helper (Go); native handoff/session-size guard; optional scanners (a separate package) | runtime/README.md |
 
 Seams and what crosses them:
 

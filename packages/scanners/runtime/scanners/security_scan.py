@@ -20,7 +20,7 @@ import sys
 import urllib.parse
 
 HERE = Path(__file__).resolve().parent
-KIT = HERE.parent.parent
+PACKAGE = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 import scanner as s
 
@@ -180,7 +180,8 @@ class Private:
     def __init__(self, stack, path):
         self.stack = stack
         self.path = plain_path(path)
-        s.need(self.path != KIT and KIT not in self.path.parents, 'private destination overlaps the kit')
+        s.need(not any(root == self.path or root in self.path.parents for root in s.install_roots()),
+               'private destination overlaps the kit')
         fd = open_dir(stack, None, '/')
         self.entries = []
         for name in self.path.parts[1:]:
@@ -233,7 +234,7 @@ def scanner_home():
 
 
 def checkout(project):
-    spec = importlib.util.spec_from_file_location('_scanner_checkout', KIT / 'tools/check_run.py')
+    spec = importlib.util.spec_from_file_location('_scanner_checkout', PACKAGE / 'tools/checkout.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     root = plain_path(project)

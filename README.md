@@ -127,7 +127,7 @@ See [runtime helpers](runtime/README.md) for exact entry points and limits.
 | Find an architecture decision | [ADR index](docs/adr/README.md) |
 | Set up independent review | [Review handoff](ai-factory/review-handoff.md) |
 | Install, update or roll back the kit | [Installer contract](docs/portability-design.md) and [managed connections](docs/managed-kit-connections.md) |
-| Run optional security checks | [Scanner contract and limits](runtime/scanners/README.md) |
+| Run optional security checks | The scanner is a separate package with its own version and root: `packages/scanners/README.md` in the repository |
 | Trace history and licensing | [Provenance and notices](PROVENANCE.md), release notes ([0.9.0](docs/release-0.9.0.md), [0.8.0-alpha.1](docs/release-0.8.0-alpha.1.md), [0.7.0-rc.7](docs/release-0.7.0-rc.7.md)) and [layout migration](docs/migration-0.4.md) |
 
 ## Scope and requirements

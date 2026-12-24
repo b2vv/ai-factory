@@ -256,6 +256,34 @@ class Contracts(unittest.TestCase):
         self.config['reports'] = str(self.base)
         with self.assertRaises(s.Blocked): s.prepare(self.config, self.m)
 
+    def test_installed_package_refuses_the_kit_beside_it_and_nothing_else(self):
+        # The package has its own root, <kit>-packages/scanners; the guard must still find the kit.
+        here = self.base / 'kit-packages/scanners/runtime/scanners'
+        shutil.copytree(self.here, here)
+        checkout = self.base / 'checkout'
+        shutil.copytree(self.here, checkout / 'packages/scanners/runtime/scanners')
+        (checkout / 'release-manifest.json').write_text('{}')
+        folders = ('kit/out', 'kit-packages/out', 'kit-packages/scanners/out', 'checkout/out', 'checkout/packages/scanners/out')
+        for name in folders:
+            (self.base / name).mkdir()
+        for place, refused in ((here, folders[:3]), (checkout / 'packages/scanners/runtime/scanners', folders[3:]),
+                               (self.here, folders[:1])):
+            with patch.object(s, 'HERE', place):
+                for name in (*folders, '.'):
+                    with self.subTest(place=str(place.relative_to(self.base)), folder=name):
+                        self.config['reports'] = str(self.base / name / 'reports')
+                        store = self.base / name / 'new-store'
+                        if name in refused:
+                            with self.assertRaisesRegex(s.Blocked, 'paths overlap'): s.prepare(self.config, self.m)
+                            with self.assertRaisesRegex(s.Blocked, 'paths overlap'): u.initialize(store)
+                            self.assertFalse(store.exists())
+                        else:
+                            s.prepare(self.config, self.m)
+                            u.initialize(store); shutil.rmtree(store)
+                # A project that holds the kit is refused as well.
+                with self.assertRaisesRegex(s.Blocked, 'paths overlap'):
+                    s.disjoint(self.base, *s.install_roots())
+
     def test_snapshot_fresh_schema_and_immutable(self):
         s.validate_snapshot(self.store, self.snap.name, self.m)
         for kwargs in [{'age': 25}, {'age': -1}, {'version': 1}]:

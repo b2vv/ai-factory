@@ -26,11 +26,18 @@ class ModuleMap(unittest.TestCase):
         self.modules = self.plan['modules']
         listed = {row['path'] for row in json.loads((ROOT / rt.MANIFEST).read_text())['files']} | {rt.MANIFEST, rt.CHECKSUMS}
         source = Path(os.environ.get('AI_FACTORY_SOURCE') or ROOT)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.views = {**rt.make_views(source, Path(os.path.realpath(tmp.name))), '': ROOT}
+        if not (source / 'packages').is_dir():  # an exported core has no package folders
+            for module in self.modules.values():
+                for entries in module['paths'], module['suites']:
+                    entries[:] = [e for e in entries if not e.startswith('packages/')]
         tracked = rt.names(rt.git(source, 'ls-files', '-z')) if (source / '.git').exists() else set()
         self.paths = listed | {p for p in tracked if (source / p).is_file()}
 
     def suites_of(self, name):
-        return rt.chosen_files(ROOT, self.modules[name]['suites'])
+        return rt.chosen_files(self.views, self.modules[name]['suites'])
 
     def test_every_path_has_exactly_one_module(self):
         self.assertEqual([], sorted(p for p in self.paths if rt.owner(self.modules, p) is None))
@@ -50,12 +57,12 @@ class ModuleMap(unittest.TestCase):
             self.assertIn(suite, self.modules[rt.owner(self.modules, suite.split(':')[1] + '/x')]['suites'])
 
     def test_every_named_suite_exists(self):
-        rt.chosen_files(ROOT, self.plan['always'] + [s for m in self.modules.values() for s in m['suites']])
+        rt.chosen_files(self.views, self.plan['always'] + [s for m in self.modules.values() for s in m['suites']])
         for name in self.modules:
             for (_, path), selectors in self.suites_of(name).items():
                 for selector in selectors or ():
                     group, _, test = selector.partition('.')
-                    body = (ROOT / path).read_text().split(f'\nclass {group}(', 1)[1].split('\nclass ', 1)[0]
+                    body = Path(*rt.locate(self.views, path)).read_text().split(f'\nclass {group}(', 1)[1].split('\nclass ', 1)[0]
                     self.assertIn(f'def {test}(' if test else 'def test_', body, f'{path}::{selector}')
         for pattern in self.plan['alone'] + [p for users in self.plan['needs'].values() for p in users]:
             self.assertTrue(any(rt.covers(pattern, p) for p in self.paths), pattern)
@@ -76,7 +83,7 @@ class ModuleMap(unittest.TestCase):
                 'tests/projects/test_check_run.py': ('checks', 'installer', 'projects', 'connect', 'session', 'capture', 'skills', 'docs'),
                 'tests/install/test_packages.py': ('installer', 'release'),
                 'tests/bootstrap/test_bootstrap_packages.py': ('bootstrap', 'installer'),
-                'tests/scanners/test_security_scan.py': ('scanners', 'checks', 'release')}.items():
+                'tests/packages/test_scanners.py': ('scanners', 'checks', 'release', 'installer', 'bootstrap')}.items():
             for name in both:
                 with self.subTest(path=path, module=name):
                     self.assertIn(path, {p for _, p in self.suites_of(name)})
@@ -199,6 +206,42 @@ class Selection(Tree):
     def test_most_specific_entry_owns_a_path(self):
         modules = {'a': {'paths': ['x/']}, 'b': {'paths': ['x/y/', 'x/one.txt']}}
         self.assertEqual(['a', 'b', 'b', None], [rt.owner(modules, p) for p in ('x/z', 'x/y/z', 'x/one.txt', 'xy')])
+
+
+class PackageSuites(Tree):
+    """A package beside the core: its suites see its own files and tools, not the core's."""
+
+    def setUp(self):
+        super().setUp()
+        self.folder = 'packages/extra/'
+        self.map['modules']['extra'] = {'about': 'x', 'paths': [self.folder], 'suites': [self.folder + 't/']}
+        self.save()
+        self.put(self.folder + 'data.txt', 'x')
+        self.put(self.folder + 't/test_extra.py', 'import os, unittest\nclass T(unittest.TestCase):\n    def test_view(self):\n'
+                 '        self.assertEqual(["data.txt", "release-manifest.json", "t"], sorted(os.listdir()))\n')
+        self.rows('data.txt', 't/test_extra.py')
+        self.commit()
+
+    def rows(self, *names):
+        self.put(self.folder + rt.MANIFEST, json.dumps({'files': [{'path': n, 'sha256': '-', 'component': 'extra'} for n in names]}))
+
+    def test_a_package_suite_runs_on_the_view_of_the_package(self):
+        self.put(self.folder + 'data.txt', 'edited')
+        code, out = self.run_main('--changed', 'HEAD')
+        self.assertEqual(0, code, out)
+        self.assertIn('Changed modules: extra\n', out)
+        self.assertIn(' 1 tests  packages/extra/t/test_extra.py', out)
+
+    def test_a_changed_package_manifest_selects_the_package_only(self):
+        self.rows('data.txt')
+        self.assertEqual(['extra'], self.picked())
+
+    def test_an_unlisted_file_of_a_package_fails_a_change(self):
+        self.put(self.folder + 'new.txt', 'x')
+        code, out = self.run_main('--changed', 'HEAD')
+        self.assertEqual(1, code)
+        self.assertIn('so not tested: packages/extra/new.txt', out)
+        self.assertNotIn('packages/extra/data.txt', out)
 
 
 class Run(Tree):
@@ -482,7 +525,7 @@ class PackageChecks(unittest.TestCase):
             with self.subTest(broken=broken), contextlib.ExitStack() as stack:
                 for (module, name), good in clean.items():
                     stack.enter_context(patch.object(module, name, return_value=value if name == broken else good))
-                problems = rt.package_problems(Path('source'), Path('view'))
+                problems = rt.package_problems(Path('source'), {'': Path('view')})
                 self.assertEqual(1 if broken else 0, len(problems), problems)
                 self.assertIn(text or '', ''.join(problems))
 

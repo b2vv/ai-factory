@@ -7,7 +7,8 @@
     run_tests.py --list              module names and what they cover
 
 tests/modules.json maps paths and suites to modules. The package checks and the few suites that read the whole tree
-run every time. Python suites run on a package view of a checkout (manifest-listed files only), in parallel parts;
+run every time. Python suites run on a package view of a checkout (manifest-listed files only), those of packages/NAME
+on the view of that package, in parallel parts;
 timing-sensitive suites run alone at the end. No model sessions or product repositories.
 
 Exit: 0 passed, 1 failed, 3 blocked (a tool or its offline modules are missing; not a pass), 2 nothing was tested.
@@ -132,15 +133,35 @@ def split_suite(suite):
     return kind, path, selector
 
 
-def chosen_files(root, suites):
+def make_views(source, holder):
+    """{folder in the checkout: tree its Python suites run on}: '' is the core, packages/NAME/ a package. A tree without
+    Git is a release package already."""
+    if not (source / '.git').exists():
+        return {'': source}
+    import export_release
+    from package_view import package_view
+    views = {'': package_view(source, holder / 'core')}
+    for name in export_release.package_names(source):
+        views[f'{export_release.PACKAGES}/{name}/'] = package_view(source, holder / name, name)
+    return views
+
+
+def locate(views, path):
+    """(tree, path inside it) of a checkout path."""
+    folder = max((f for f in views if path.startswith(f)), key=len)
+    return views[folder], path[len(folder):]
+
+
+def chosen_files(views, suites):
     """{(kind, path): None for the whole file, or its selectors}."""
     files = {}
     for suite in suites:
         kind, path, selector = split_suite(suite)
         found = [path]
         if path.endswith('/'):
-            found = sorted(p.relative_to(root).as_posix() for p in (root / path).glob('test_*.py'))
-        if not found or not (root / found[0]).exists():
+            tree, inner = locate(views, path)
+            found = sorted(path + p.name for p in (tree / inner).glob('test_*.py'))
+        if not found or not Path(*locate(views, found[0])).exists():
             raise Refused(f'{MAP} names a suite that does not exist: {suite}')
         for name in found:
             if selector and files.get((kind, name), ()) is not None:
@@ -299,8 +320,8 @@ def judge(report, code):
 
 
 class Runner:
-    def __init__(self, source, root, logs, jobs, plan, env):
-        self.source, self.root, self.logs, self.jobs, self.plan, self.env = source, root, logs, jobs, plan, env
+    def __init__(self, source, views, logs, jobs, plan, env):
+        self.source, self.views, self.logs, self.jobs, self.plan, self.env = source, views, logs, jobs, plan, env
         self.numbers, self.results = itertools.count(1), []
 
     def start(self, kind, name, label, ids=None):
@@ -310,10 +331,12 @@ class Runner:
             (work / d).mkdir(parents=True)
         # Go and node suites do not treat their tree as a package: they run on the checkout itself. A Python part gets
         # its own copy of the package, because some tests leave __pycache__ where others read the whole tree.
-        base = self.source
+        base, inner = self.source, name
         if kind in ('py', 'script'):
-            base = self.root if kind == 'py' and ids is None else Path(shutil.copytree(self.root, work / 'v', symlinks=True))
-        job = {'kind': kind, 'name': name, 'path': str(base / name), 'ids': ids, 'report': str(work / 'report.json')}
+            base, inner = locate(self.views, name)
+            if kind == 'script' or ids is not None:
+                base = Path(shutil.copytree(base, work / 'v', symlinks=True))
+        job = {'kind': kind, 'name': name, 'path': str(base / inner), 'ids': ids, 'report': str(work / 'report.json')}
         (work / 'job.json').write_text(json.dumps(job))
         env = dict(self.env, HOME=str(work / 'h'), TMPDIR=str(work / 't'), GIT_TEMPLATE_DIR=str(work / 'g'),
                    PYTHONPATH=f'{base / "tools"}{os.pathsep}{base / "runtime/onboarding"}')
@@ -384,28 +407,31 @@ class Runner:
                     self.run_part(part)
 
 
-def package_problems(source, view):
-    """What keeps the tree from being a valid release package."""
+def package_problems(source, views):
+    """What keeps the tree and its packages from being valid release packages."""
     import package_view
     import verify_release
     problems = []
-    if view != source:
+    if views[''] != source:
         problems += [f'manifest row is not current: {n}' for n in package_view.stale_manifest(source)]
         refused = package_view.export_check(source)
         if refused:
             problems.append(f'the exporter refuses the tracked files: {refused} (declare every tracked file in {MANIFEST})')
-    try:
-        problems += [f'release check: {json.dumps(i)}' for i in verify_release.verify(view)['issues']]
-    except (ValueError, OSError, KeyError, TypeError) as error:
-        problems.append(f'release check: {error}')
+    for folder, view in views.items():
+        label = f'release check of {folder}' if folder else 'release check'
+        try:
+            problems += [f'{label}: {json.dumps(i)}' for i in verify_release.verify(view)['issues']]
+        except (ValueError, OSError, KeyError, TypeError) as error:
+            problems.append(f'{label}: {error}')
     return problems
 
 
-def unlisted(source, view):
-    """Untracked files the manifest does not list: the package view and so the tests do not see them."""
-    if view == source:
+def unlisted(source, views):
+    """Untracked files no manifest lists: the views and so the tests do not see them."""
+    if views[''] == source:
         return []
-    listed = {row['path'] for row in json.loads((source / MANIFEST).read_text())['files']}
+    listed = {folder + name for folder in views for name in (MANIFEST, CHECKSUMS, *(
+        row['path'] for row in json.loads((source / folder / MANIFEST).read_text())['files']))}
     return sorted(names(git(source, 'ls-files', '--others', '--exclude-standard', '-z')) - listed)
 
 
@@ -461,21 +487,19 @@ def main(argv=None, source=SOURCE):
         if args.changed and not changed:
             raise Refused(f'no changes against {args.changed}. This is not a pass for any code.')
         print(('Changed modules: ' if args.changed else 'Modules: ') + (', '.join(picked) or 'none, only the package inventory'), flush=True)
-        checkout = (source / '.git').exists()
         with tempfile.TemporaryDirectory(prefix='af-view-') as holder:
-            from package_view import package_view
-            root = package_view(source, Path(holder)) if checkout else source
-            problems = package_problems(source, root)
-            for name in unlisted(source, root):
+            views = make_views(source, Path(holder))
+            problems = package_problems(source, views)
+            for name in unlisted(source, views):
                 if args.changed:
                     problems.append(f'not listed in {MANIFEST}, so not tested: {name}')
                 else:
                     print(f'WARNING: not listed in {MANIFEST}, so not tested: {name}')
             suites = plan['always'] + [s for name in picked for s in modules[name]['suites']]
-            files = chosen_files(root, suites)
+            files = chosen_files(views, suites)
             logs = args.logs or Path(tempfile.mkdtemp(prefix='af-test-logs-'))
             logs.mkdir(parents=True, exist_ok=True)
-            runner = Runner(source, root, logs, args.jobs, plan, environment(source, args.previous_release))
+            runner = Runner(source, views, logs, args.jobs, plan, environment(source, args.previous_release))
             began = time.monotonic()
             runner.finish('package checks', 'FAIL' if problems else 'OK', problems, 0, 0)
             runner.run(files)

@@ -15,7 +15,7 @@ files does not enroll a project, register hooks, start databases or change grant
 | Archive search | [Read-only client](storage/deploy/search-client/README.md): configured project search-only access and bounded pagination |
 | Capture | [Claude bridge](storage/deploy/capture-bridge/README.md) and [Codex catcher](storage/deploy/codex-capture/README.md): delivery adapters, with separate consent, credentials and host activation |
 | Session excerpts | [Summary worker](storage/SESSION-SUMMARIES.md): opt-in asynchronous local extractive records, provenance and source-policy checks |
-| Security scanners | [Scanner runner](scanners/README.md): explicitly selected inputs and isolated checks, not automatic product scanning |
+| Security scanners | A separate package with its own root, `packages/scanners/` in the repository: explicitly selected inputs and isolated checks, not automatic product scanning |
 
 ## Compatibility components
 

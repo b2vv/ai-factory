@@ -148,6 +148,18 @@ def write_json(p, obj):
     p.write_text(json.dumps(obj, indent=2, sort_keys=True) + '\n')
 
 
+def install_roots():
+    """What this copy must not write into or scan as a whole. The package has its own root beside the kit, so the
+    kit is found from there: <kit>-packages/NAME when installed, packages/NAME in a checkout of the repository."""
+    package = HERE.parent.parent
+    beside = package.parent
+    if beside.name.endswith('-packages') and beside.name != '-packages':
+        return [beside, beside.with_name(beside.name[:-len('-packages')])]
+    if beside.name == 'packages' and path_entry(beside.parent / 'release-manifest.json') is not None:
+        return [beside.parent]
+    return [package]
+
+
 def disjoint(*paths):
     for i, p in enumerate(paths):
         for q in paths[i + 1:]:
@@ -479,7 +491,7 @@ def prepare(config, m):
     need(path_entry(reports) is None and parent is not None and stat.S_ISDIR(parent.st_mode),
          'fresh reports directory with existing parent required')
     store = store_root(config['db_store'])
-    disjoint(root, reports, store, HERE.parent.parent)
+    disjoint(root, reports, store, *install_roots())
     db, snapshot = validate_snapshot(store, config['db_snapshot'], m)
     rules_files(m)
     return root, reports, db, selected, locks, snapshot

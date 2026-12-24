@@ -18,7 +18,7 @@ import uuid
 
 STATE = '.ai-factory-state'
 MAX = 2_000_000
-RETIRED = ()  # components that became a package of the same name with its own root
+RETIRED = ('scanners',)  # components that became a package of the same name with its own root
 
 
 def digest(data):

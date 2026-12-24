@@ -194,7 +194,7 @@ def initialize(root):
     s.need(parent is not None and stat.S_ISDIR(parent.st_mode) and s.path_entry(root) is None,
            'new dedicated storage directory required')
     s.need(not any(s.path_entry(p / '.git') is not None for p in root.parents), 'storage must be outside Git')
-    s.disjoint(root, s.HERE.parent.parent)
+    s.disjoint(root, *s.install_roots())
     root.mkdir(mode=0o700)
     s.write_json(root / 'owner.json', {'owner': 'AI Factory', 'schema_version': 1})
     return {'status': 'INITIALIZED'}

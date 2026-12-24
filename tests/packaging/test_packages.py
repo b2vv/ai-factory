@@ -1,7 +1,9 @@
 """Packages in the checkout: export, views and verification, on a small synthetic package."""
 import hashlib
 import json
+import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import unittest
@@ -117,11 +119,27 @@ class Packages(unittest.TestCase):
         with self.assertRaises(OSError):
             verify_release.verify(pv.package_view(self.root, self.base / 'core-view'))
 
+    def test_core_tools_and_tests_do_not_reach_into_a_package(self):
+        # tests/packages holds the contract tests of the packages; the map only names their suites.
+        allowed = {'tests/modules.json', 'tests/packages/test_scanners.py'}
+        source = Path(os.environ.get('AI_FACTORY_SOURCE') or ROOT)
+        real = '|'.join(e.package_names(source))
+        if not real:
+            self.skipTest('no package folders in this tree')
+        # As one path or as its parts, and the places the files had before.
+        named = re.compile(rf"""packages['"]?\s*[/,]\s*['"]?(?:{real})\b|\b(?:runtime|tests)/(?:{real})\b""")
+        listed = [f['path'] for f in json.loads((ROOT / 'release-manifest.json').read_text())['files']]
+        found = {n for n in listed if n.startswith(('tools/', 'tests/')) and named.search((ROOT / n).read_text(errors='replace'))}
+        self.assertEqual(found, allowed)
+        for text in ("ROOT / 'packages' / 'NAME'", "'packages/NAME/tools'", "'packages', 'NAME'", "'runtime/NAME/x.py'"):
+            self.assertTrue(named.search(text.replace('NAME', e.package_names(source)[0])), text)
+
     def test_every_tool_names_the_same_shared_file(self):
         self.assertEqual((shared_commit.SHARED, shared_commit.PACKAGES), (e.SHARED, e.PACKAGES))
         # Every real package records the hash of the current source.
-        for name in e.package_names(ROOT):
-            rows = json.loads((ROOT / e.PACKAGES / name / 'release-manifest.json').read_text())['files']
+        source = Path(os.environ.get('AI_FACTORY_SOURCE') or ROOT)
+        for name in e.package_names(source):
+            rows = json.loads((source / e.PACKAGES / name / 'release-manifest.json').read_text())['files']
             for row in rows:
                 if row['path'] == e.SHARED:
                     self.assertEqual(row['sha256'], hashlib.sha256((ROOT / e.SHARED).read_bytes()).hexdigest(), name)

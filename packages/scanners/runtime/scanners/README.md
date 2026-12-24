@@ -9,7 +9,7 @@ and [Semgrep fixture evidence](ce-runtime-evidence.json) cover earlier scoped sy
 
 Use Python 3.9+, Git with `cat-file --batch-command`, Docker and the reviewed local Compose executable.
 Run as a nonroot user. Use canonical absolute paths, including the resolved temp directory path on macOS.
-Set `SCANNER_HOME` to a private directory outside any Git checkout and the kit, or use the default
+Set `SCANNER_HOME` to a private directory outside any Git checkout, the kit and its package folder, or use the default
 `~/.ai-factory/scanner`. The owner prepares that directory with mode 0700 and a private `settings.json`.
 
 ```json

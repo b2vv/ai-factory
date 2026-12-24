@@ -54,6 +54,7 @@
     "tests/bootstrap/test_bootstrap_host.py::BootstrapHostTests.test_stop_after_first_payload_file",
     "tests/connect-handoff/test_connect_handoff.py",
     "tests/collection/test_agents_owner_rules.py",
+    "tests/packages/test_scanners.py::Migration",
     "tests/projects/test_archive_endpoint.py",
     "tests/projects/test_first_capture.py::SetupOrder"
    ]
@@ -67,7 +68,8 @@
     "tests/bootstrap/"
    ],
    "suites": [
-    "tests/bootstrap/"
+    "tests/bootstrap/",
+    "tests/packages/test_scanners.py::Migration"
    ]
   },
   "connect": {
@@ -239,11 +241,7 @@
     "tests/collection/test_trace_check_routes.py",
     "tests/collection/test_shared_commit_channels.py",
     "tests/collection/test_task_archive_workflow.py",
-    "tests/scanners/test_security_scan.py::OutputTests.test_recovery_refuses_bad_runner_pid_and_accepts_legacy_marker",
-    "tests/scanners/test_security_scan.py::OutputTests.test_c4b_refuses_nested_git_control_and_runs_before_handoff",
-    "tests/scanners/test_security_scan.py::OutputTests.test_c4b_refuses_markerless_git_control_and_runs_before_handoff",
-    "tests/scanners/test_security_scan.py::OutputTests.test_c4b_requires_project_git_identity_before_handoff",
-    "tests/scanners/test_security_scan.py::OutputTests.test_c4b_two_checks_repeat_and_private_report_absent_from_evidence"
+    "tests/packages/test_scanners.py::CheckRunner"
    ]
   },
   "task-records": {
@@ -315,14 +313,14 @@
    ]
   },
   "scanners": {
-   "about": "the security scanner",
+   "about": "the security scanner, a package with its own release",
    "paths": [
-    "runtime/scanners/",
-    "examples/security/",
-    "tests/scanners/"
+    "packages/scanners/",
+    "tests/packages/"
    ],
    "suites": [
-    "tests/scanners/"
+    "packages/scanners/tests/scanners/",
+    "tests/packages/test_scanners.py"
    ]
   },
   "skills": {
@@ -358,6 +356,7 @@
     "adapters/",
     "ai-factory/",
     "docs/",
+    "examples/security/",
     "prompts/",
     "provenance/",
     "rules/",
@@ -397,7 +396,7 @@
     "tests/install/test_packages.py",
     "tests/projects/test_clean_machine.py",
     "tests/bootstrap/test_bootstrap_host.py::BootstrapHostTests.test_extra_file_in_source_blocked",
-    "tests/scanners/test_security_scan.py::RuleAndGuardTests.test_selected_external_content_absent_from_tracked_tree_and_clean_export"
+    "tests/packages/test_scanners.py::WholeTree"
    ]
   }
  }
