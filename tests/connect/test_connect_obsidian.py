@@ -27,6 +27,7 @@ FIXED = "obsidian plugin settings are not a readable regular JSON file of the ex
 
 
 class Stub(http.server.BaseHTTPRequestHandler):
+    timeout = 5  # a stuck client must not block shutdown()
     body = {"status": "OK", "service": "Obsidian Local REST API", "authenticated": False}
     seen = []
 

@@ -69,7 +69,7 @@ class StatefulLifecycle(unittest.TestCase):
  def launch(self,fault='',offset=0,work='work',extra=None,host='codex'):
   env=dict(os.environ,PATH=str(self.p/'bin')+':'+os.environ['PATH'],DAEMON_STATE=str(self.p/'daemon'),DAEMON_FAULT=fault,AF16_EVENT_STARTED=str(int(time.time())-offset))
   env.pop('AI_FACTORY_HANDOFF',None)
-  if fault in ('hang','late') or offset:env['AF16_BUDGET_SECONDS']='7'  # deadline cases keep the product default
+  if fault in ('hang','late') or offset:env.pop('AF16_BUDGET_SECONDS',None)  # deadline cases use the product default
   if extra:env.update(extra)
   cmd=['sh',str(CODE/'dispatch.sh'),'checkpoint','--root',str(self.p/'repo'),'--store',str(self.p/'store'),'--work',str(self.p/work),'--host',host,'--session','synthetic']
   return subprocess.Popen(cmd,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)

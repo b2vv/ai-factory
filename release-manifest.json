@@ -346,7 +346,7 @@
     {
       "path": "docs/managed-kit-connections.md",
       "component": "core",
-      "sha256": "97ccc9a5cebb84d6f7bfdf5312ee6490ef75a7d3895892bf2810f6d500921754"
+      "sha256": "93289f898310d542643cd9ae8b13226a4706c574cf2630342b79a8cc554bb9e9"
     },
     {
       "path": "docs/managed-native-handoff.md",
@@ -4785,7 +4785,7 @@
     },
     {
       "path": "tests/connect/test_connect_obsidian.py",
-      "sha256": "d57cdcfd381fb1c41fa8b8fe53e1c0cd0dd38d4ffd63547a7cfcb518b748f241",
+      "sha256": "47ed8c74cd4f4ae439fa06d4b3851d95ff2b6046a1787c5aaba289e3c928b4fc",
       "component": "core"
     },
     {
@@ -5051,7 +5051,7 @@
     {
       "path": "tests/session-size-docker/test_lifecycle_state.py",
       "component": "core",
-      "sha256": "0ddb43ab47170e818f977f6df0ea6008caf26e1fc58655a610e15bd9d734b533"
+      "sha256": "2d506d3b3fe93f10268d65aa3a0e38fb85bb1ef4a8f98238699e602ba80cb878"
     },
     {
       "path": "tests/session-size-docker/test_manual_route.py",
