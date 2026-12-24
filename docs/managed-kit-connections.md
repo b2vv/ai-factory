@@ -276,6 +276,25 @@ capture and never leaves its file except as the loopback operator header.
 - An unchanged second run reports overall NOOP (the export step still runs and reports DONE; agents is SKIPPED without `--agents`); it rewrites the run record, and earlier finished runs move to its history (last 10), except a run known to have changed nothing (an interrupted and resumed run counts as changed; a record from an earlier version is always kept). A failed step is retried by the next preview and apply. When a run was interrupted, the kit and instruction children classify their own state (clean, pending, receipt without marker, rolled back, committed, ambiguous): for a transaction the active child admits, the next apply of the same unfinished run rolls it back through the child's own guarded rollback and repeats the step; it records the rolled-back or committed transaction id when the child result or the classification identifies it (a stop right after an existing kit's rollback can leave no recorded id). Temporary files the active child reports block with those paths named; an ambiguous state, or a state the active child does not admit, blocks without necessarily naming a path. Once instructions are registered, kit updates go through the instruction child. An update interrupted after it started delegating but before the inner kit marker was written (no new kit receipt, or one receipt with no progress, installed and pending records unchanged and every planned file still at its old state) is rolled back by the instruction child, which keeps the kit receipt as history; a capture delegation or any other state there still blocks. A registered update that would change files is refused before any write when the kit already holds the maximum number of receipts (4096), so that its own receipt always fits. The receipt of an interrupted update is kept, so an update interrupted at the last free slot rolls back but its retry is then refused as full.
 - `--agents` must be outside the clone and hold exactly `gate-reviewer.md`, `spec-author.md`, `log-reader.md` and `SHA256SUMS`.
 
+## What is present and what is missing (phase 2, detection only)
+
+`python3 -B tools/bootstrap_host.py setup --home /absolute/home --kit /absolute/kit [--project PATH ...] [--context NAME] [--json]`
+prints one row per module (state, reason, planned action) and the host facts. It runs from a clone, on Python 3.9 or
+newer, also when the kit is absent or older (`-B` stops Apple's system Python from caching its own start-up modules in
+the home). It writes nothing and starts nothing except `docker context ls`, `version`,
+`ps -a` and `volume ls` with named output fields; a context whose endpoint is on another machine is not contacted. The
+only requests are `/health` and `/v1/whoami` GETs to the endpoint recorded in `archive.json`. `--apply` is not
+implemented yet.
+
+- States: PRESENT; EXTERNAL (works, not created by the kit); MISSING (absence is proven); OUTDATED (another release or
+  missing components); STOPPED (recorded or found, does not answer); PARTIAL (an interrupted write); CONFLICT (unknown or
+  contradictory; what depends on it waits); OFF (a listed project with capture off); WAITING_OWNER (an owner step).
+- The archive is MISSING only when no record of one exists, its default port is free and every Docker context answered
+  without an archive-like object. The match list is in `tools/host_detect.py`; a lone postgres or mongo and other named
+  volumes are listed for you to check. A silent context means CONFLICT, which is normal while an engine is stopped.
+- Not checked, because it would start a process or needs a record that does not exist: whether capture workers and the
+  dashboard run, Codex hook trust, a project's managed block, and hooks inside projects that are not listed.
+
 ## Exact legacy instruction migration in normal update
 
 `tools/kit.py update --instruction-spec /absolute/private/spec.json` is an explicit

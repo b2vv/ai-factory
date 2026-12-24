@@ -242,6 +242,22 @@ def inside(child, parent):
     return child == parent or parent in child.parents
 
 
+def foreign_entries(home, seeded=()):
+    """Global entry files the seed step may not replace. An empty single-link Codex AGENTS.md is accepted."""
+    out = [entry for entry in (home / '.agents' / 'AGENTS.md', home / '.claude' / 'CLAUDE.md')
+           if os.path.lexists(entry) and str(entry) not in seeded]
+    codex_entry = home / '.codex' / 'AGENTS.md'
+    if os.path.lexists(codex_entry) and str(codex_entry) not in seeded:
+        try:
+            st = os.lstat(codex_entry)
+            accepted = stat.S_ISREG(st.st_mode) and st.st_size == 0 and st.st_nlink == 1
+        except OSError:
+            accepted = False
+        if not accepted:
+            out.append(codex_entry)
+    return out
+
+
 def preflight(a):
     reasons = []
 
@@ -323,17 +339,7 @@ def preflight(a):
         reasons.append('unproven temporary paths left by an interrupted write (remove them after '
                        'checking they are temporary files): ' + ', '.join(stray))
     if not (Path(a.kit) / kit.STATE / 'instruction-registration.json').exists():
-        for entry in (home / '.agents' / 'AGENTS.md', home / '.claude' / 'CLAUDE.md'):
-            if os.path.lexists(entry) and str(entry) not in seeded:
-                reasons.append('entry file already present: ' + str(entry))
-        codex_entry = home / '.codex' / 'AGENTS.md'
-        if os.path.lexists(codex_entry) and str(codex_entry) not in seeded:
-            try:
-                st = os.lstat(codex_entry)
-                if not stat.S_ISREG(st.st_mode) or st.st_size != 0 or st.st_nlink != 1:
-                    reasons.append('entry file already present: ' + str(codex_entry))
-            except OSError:
-                reasons.append('entry file already present: ' + str(codex_entry))
+        reasons.extend('entry file already present: ' + str(entry) for entry in foreign_entries(home, seeded))
 
     owner = home / '.agents' / '.ai-factory-instructions' / 'owner.json'
     if owner.exists():
@@ -977,6 +983,17 @@ def phase1(a):
     return emit({'status': 'APPLIED' if changed else 'NOOP', 'steps': results}, 0)
 
 
+def setup(a):
+    if a.apply:
+        return emit({'status': 'BLOCKED', 'reasons': ['setup --apply is not implemented yet; without it the table is read-only']}, 1)
+    import host_detect
+    result = host_detect.survey(a.home, a.kit, a.project, a.context)
+    if a.json:
+        return emit(result, 0)
+    print(host_detect.render(result))
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='bootstrap_host.py')
     sub = parser.add_subparsers(dest='command', required=True)
@@ -989,9 +1006,16 @@ def main(argv=None):
     p.add_argument('--apply', action='store_true')
     p.add_argument('--preview-id')
     p.add_argument('--exclusive-window', action='store_true')
+    p = sub.add_parser('setup', help='read-only table of present and missing modules')
+    p.add_argument('--home', required=True)
+    p.add_argument('--kit', required=True)
+    p.add_argument('--project', action='append', default=[], help='a Git checkout to connect; repeatable')
+    p.add_argument('--context', help='Docker context to use for modules this command would create')
+    p.add_argument('--json', action='store_true')
+    p.add_argument('--apply', action='store_true', help='not implemented yet')
     a = parser.parse_args(argv)
     try:
-        return phase1(a)
+        return setup(a) if a.command == 'setup' else phase1(a)
     except (ValueError, OSError, KeyError) as exc:
         return emit({'status': 'BLOCKED', 'reasons': [str(exc)]}, 1)
 

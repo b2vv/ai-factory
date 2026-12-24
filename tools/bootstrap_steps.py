@@ -385,14 +385,31 @@ def plan_skills(kit, root, home):
     return {'status': status, 'shared': shared_state, 'link': link_state}
 
 
+def skill_problems(root, home):
+    """(skill count, alias count, names not linked to this kit's skills) for the shared skills folder."""
+    dirs, aliases = skill_inventory(root)
+    shared = Path(home) / '.agents' / 'skills'
+    problems = []
+    for rel_dir in dirs:
+        path = shared / rel_dir
+        if not path.is_symlink() or \
+                os.path.realpath(path) != os.path.realpath(
+                    Path(root) / 'skills' / rel_dir):
+            problems.append(rel_dir)
+    for leaf, rel_dir in aliases.items():
+        alias = shared / leaf
+        if not alias.is_symlink() or os.readlink(alias) != rel_dir:
+            problems.append(leaf)
+    return len(dirs), len(aliases), problems
+
+
 def apply_skills(kit, root, home, python):
     import subprocess
     p = plan_skills(kit, root, home)
     if p['status'] == 'BLOCKED':
         raise ValueError('blocked skills state: shared=%s link=%s'
                          % (p['shared'], p['link']))
-    dirs, aliases = skill_inventory(root)
-    if not dirs:
+    if not skill_inventory(root)[0]:
         raise ValueError('INCOMPLETE: no installed skills under '
                          + str(Path(root) / 'skills'))
     shared = Path(home) / '.agents' / 'skills'
@@ -415,16 +432,8 @@ def apply_skills(kit, root, home, python):
     for line in proc.stdout.splitlines():
         if line.startswith('CONFLICT') or line.startswith('IDENTICAL'):
             problems.append(line.strip())
-    for rel_dir in dirs:
-        path = shared / rel_dir
-        if not path.is_symlink() or \
-                os.path.realpath(path) != os.path.realpath(
-                    Path(root) / 'skills' / rel_dir):
-            problems.append(rel_dir)
-    for leaf, rel_dir in aliases.items():
-        alias = shared / leaf
-        if not alias.is_symlink() or os.readlink(alias) != rel_dir:
-            problems.append(leaf)
+    skills, aliases, unlinked = skill_problems(root, home)
+    problems += unlinked
     if problems:
         raise ValueError('INCOMPLETE: ' + '; '.join(problems))
-    return {'status': 'APPLIED', 'skills': len(dirs), 'aliases': len(aliases)}
+    return {'status': 'APPLIED', 'skills': skills, 'aliases': aliases}

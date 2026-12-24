@@ -80,7 +80,8 @@ def build_config(kit, args):
     return check_config(kit, cfg)
 
 
-def check_config(kit, cfg):
+def check_endpoint(cfg):
+    """The shape and the endpoint only: enough to ask a recorded archive when another part of the record is broken."""
     if (not isinstance(cfg, dict) or set(cfg) != {'schema', 'endpoint', 'operator_secret_file', 'capture_dir',
                                                   'search_dir', 'search_routes', 'worker'}
             or cfg['schema'] != 1 or not isinstance(cfg['endpoint'], str)):
@@ -89,6 +90,11 @@ def check_config(kit, cfg):
     if (u.scheme != 'http' or u.hostname != '127.0.0.1' or u.port is None or u.username or u.password
             or u.path or u.query or u.fragment):
         raise Blocked('archive endpoint must be http://127.0.0.1:<port>')
+    return cfg['endpoint']
+
+
+def check_config(kit, cfg):
+    check_endpoint(cfg)
     private_file(canonical(cfg['operator_secret_file'], 'operator secret file'), 'operator secret file')
     private_dir(canonical(cfg['capture_dir'], 'capture dir'), 'capture dir')
     private_dir(canonical(cfg['search_dir'], 'search dir'), 'search dir')
@@ -117,11 +123,19 @@ def load_config(kit, private_json):
 
 # --- archive server ------------------------------------------------------------------------
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Credential headers go to the recorded endpoint only: a redirect is an error answer."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class Server:
     """Loopback operator calls. The operator secret is read once, kept in memory, never printed."""
 
-    def __init__(self, cfg):
+    def __init__(self, cfg, timeout=None):
         self.endpoint = cfg['endpoint']
+        self.timeout = timeout or TIMEOUT
         self._secret_file = cfg['operator_secret_file']
         self._secret = None
 
@@ -142,9 +156,9 @@ class Server:
                                      data=None if body is None else json.dumps(body).encode())
         for key, value in (headers or {}).items(): req.add_header(key, value)
         if body is not None: req.add_header('Content-Type', 'application/json')
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
         try:
-            with opener.open(req, timeout=TIMEOUT) as r:
+            with opener.open(req, timeout=self.timeout) as r:
                 raw = r.read(1 << 20)
                 return r.status, (json.loads(raw) if raw.strip() else {})
         except urllib.error.HTTPError as e:
