@@ -1350,7 +1350,7 @@ class FirstCaptureTests(unittest.TestCase):
                 self.assertEqual(before, self.host())
                 self.assertEqual(before[str(self.settings)], base64.b64decode(receipt['backups'][str(self.settings)]))
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires native interpreter trust')
+    @native_trust
     def test_rebuild_before_the_first_captured_project_names_the_order(self):
         done = self.apply(); self.cf.rebuild_spec(); before = self.cf.snapshot()
         rebuild = lambda: u.plan(self.ck, self.cf.pkg, self.root, [], rebuild_path=self.cf.sp)

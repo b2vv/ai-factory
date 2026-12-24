@@ -4821,7 +4821,7 @@
     {
       "path": "tests/install/test_instruction_update.py",
       "component": "core",
-      "sha256": "ebd1bb5c83de596933e02369da63672165fa735ea9f0fa90f16e511e9c74cd28"
+      "sha256": "ca5664aaa527cfa5912e890131264438fa13643e7ec274cfc0978b7ddfddad7f"
     },
     {
       "path": "tests/install/test_kit.py",
