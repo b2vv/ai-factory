@@ -13,7 +13,6 @@ from pathlib import Path
 import re
 import secrets
 import selectors
-import shutil
 import signal
 import stat
 import subprocess
@@ -23,15 +22,11 @@ import unicodedata
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
-CONTROL = '.ai-factory'
-LIST = 'checks.json'
-RUNS = 'runs'
 MARKER = '.inflight'
 LOCK = '.lock'
 DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-READ = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW
 NEW = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-LIST_LIMIT = TAIL_LIMIT = 64 * 1024
+TAIL_LIMIT = 64 * 1024
 TERM_GRACE = 10
 KILL_GRACE = 2
 NAME = re.compile(r'[a-z0-9][a-z0-9-]{0,39}')
@@ -46,10 +41,12 @@ def load(name, filename):
 
 
 trace_check = load('_check_run_trace', 'trace_check.py')
-
-
-class Refused(ValueError):
-    pass
+# By path: the runner starts with -I, so its own folder is not importable.
+snapshots = load('_check_run_checkout', 'checkout.py')
+CONTROL, LIST, RUNS = snapshots.CONTROL, snapshots.LIST, snapshots.RUNS
+Checkout, Refused = snapshots.Checkout, snapshots.Refused
+digest, read_at, read_list, valid_ignore = (
+    snapshots.digest, snapshots.read_at, snapshots.read_list, snapshots.valid_ignore)
 
 
 def strict_json(data):
@@ -65,10 +62,6 @@ def strict_json(data):
         raise Refused(f'invalid JSON constant {value}')
 
     return json.loads(data.decode('utf-8'), object_pairs_hook=unique, parse_constant=invalid)
-
-
-def digest(data):
-    return hashlib.sha256(data).hexdigest()
 
 
 def encode(value):
@@ -93,9 +86,10 @@ def kit_identity():
                 sys.modules['kit'] = previous
         identity = connection.kit_identity(HERE.parent)
         receipt = kit.read_tx(Path(identity['install_receipt']))
-        entry = receipt['plan']['files'].get('tools/check_run.py')
-        if not entry or entry['sha256'] != digest(Path(__file__).read_bytes()):
-            raise Refused('runner missing from receipt or digest mismatch')
+        for source in (__file__, snapshots.__file__):
+            entry = receipt['plan']['files'].get(f'tools/{Path(source).name}')
+            if not entry or entry['sha256'] != digest(Path(source).read_bytes()):
+                raise Refused('runner missing from receipt or digest mismatch')
         return identity
     except (OSError, ValueError, ImportError, KeyError, TypeError, AttributeError, RuntimeError) as error:
         return {'status': 'unverified source copy', 'reason': str(error)}
@@ -111,26 +105,6 @@ def open_dir(stack, parent, name):
     fd = os.open(name, DIR, dir_fd=parent)
     stack.callback(close_control_fd, fd)
     return fd
-
-
-def read_at(parent, name, limit, kind, owner_only=False):
-    fd = os.open(name, READ, dir_fd=parent)
-    with os.fdopen(fd, 'rb') as stream:
-        info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode):
-            raise Refused(f'{kind} must be a regular file')
-        if owner_only and (info.st_uid != os.getuid() or info.st_mode & 0o022):
-            raise Refused(f'{kind} must be owned by the current user and not group/other writable')
-        if info.st_size > limit:
-            raise Refused(f'{kind} exceeds {limit} bytes')
-        data = stream.read(limit + 1)
-        if len(data) > limit:
-            raise Refused(f'{kind} exceeds {limit} bytes')
-        return data
-
-
-def read_list(control):
-    return read_at(control, LIST, LIST_LIMIT, LIST, owner_only=True)
 
 
 def argv_string(value):
@@ -184,133 +158,6 @@ def parse_list(raw, names):
         return [check for name, check in checks.items() if not names or name in names]
     except (ValueError, RecursionError) as error:
         raise Refused(f'invalid {LIST}: {error}') from error
-
-
-class Checkout:
-    def __init__(self, project, *, reject_replacements=False):
-        if not Path(project).is_absolute():
-            raise Refused('--project must be absolute')
-        self.root = Path(project).resolve(strict=True)
-        self.env = {key: value for key, value in os.environ.items() if not key.startswith('GIT_')}
-        git = shutil.which('git', path=self.env.get('PATH'))
-        if git is None:
-            raise Refused('git executable unavailable')
-        self.executable = str(Path(git).resolve(strict=True))
-        self.git_env = dict(self.env, GIT_CONFIG_NOSYSTEM='1', GIT_OPTIONAL_LOCKS='0',
-                            GIT_NO_LAZY_FETCH='1')
-        if reject_replacements:
-            self.git_env.update(GIT_NO_REPLACE_OBJECTS='1', GIT_ALLOW_PROTOCOL='')
-        self.verify_root()
-
-    def git(self, *args, allowed=(0,), directory=None):
-        command = [self.executable, '--no-optional-locks', '-c', 'core.fsmonitor=false', *args]
-        options = {}
-        if directory is not None:
-            # Change directory in the child without reopening the boundary by pathname.
-            command = [sys.executable, '-I', '-B', '-c',
-                       'import os, sys; fd = int(sys.argv[1]); os.fchdir(fd); os.close(fd); '
-                       'os.execv(sys.argv[2], sys.argv[2:])',
-                       str(directory), *command]
-            options.update(pass_fds=(directory,), timeout=5)
-        try:
-            result = subprocess.run(command, cwd=self.root if directory is None else None,
-                                    env=self.git_env, stdin=subprocess.DEVNULL,
-                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options)
-        except (OSError, subprocess.SubprocessError) as error:
-            raise Refused(f'git {args[0]} could not complete') from error
-        if result.returncode not in allowed:
-            raise Refused(f'git {args[0]} failed (exit {result.returncode})')
-        if result.stderr:
-            raise Refused(f'git {args[0]} emitted stderr')
-        return result
-
-    def git_directory(self, directory):
-        path = self.git('rev-parse', '--absolute-git-dir', directory=directory).stdout.removesuffix(b'\n')
-        if not os.path.isabs(path):
-            raise Refused('Git directory probe did not return an absolute path')
-        return path
-
-    def verify_root(self):
-        top = os.fsdecode(self.git('rev-parse', '--show-toplevel').stdout.removesuffix(b'\n'))
-        if top != str(self.root):
-            raise Refused('--project is not the git top level')
-        return top
-
-    def is_ignored(self, path):
-        return self.git('check-ignore', '-q', '--', path, allowed=(0, 1)).returncode == 0
-
-    def require_ignored_outputs(self, paths):
-        for path in paths:
-            if not self.is_ignored(path):
-                raise Refused(f'runner output is tracked or not ignored: {path}')
-
-    def ignore_state(self):
-        ignored = {
-            path: self.is_ignored(path)
-            for path in (CONTROL, CONTROL + '/', f'{CONTROL}/{LIST}', f'{CONTROL}/{RUNS}/x')
-        }
-        tracked = self.git('ls-files', '-z', '--', f':(icase){CONTROL}').stdout
-        return {'ignored': ignored, 'tracked_hex': tracked.hex()}
-
-    def snapshot(self, expected_list=None, control=None):
-        snapshot = {}
-        reasons = []
-        identity_errors = []
-
-        def probe(key, get, errors):
-            try:
-                snapshot[key] = get()
-            except (OSError, ValueError) as error:
-                snapshot[key] = None
-                errors.append(f'{key} probe failed: {error}')
-
-        probe('root', self.verify_root, identity_errors)
-        probe('head', lambda: self.git('rev-parse', '--verify', 'HEAD^{commit}').stdout
-              .strip().decode('ascii'), identity_errors)
-        probe('status_hex', lambda: self.git('status', '--porcelain=v1', '-z',
-              '--untracked-files=all', '--ignore-submodules=none').stdout.hex(), reasons)
-        probe('index', self.index_state, reasons)
-        if control is not None:
-            probe('ignore', self.ignore_state, reasons)
-            probe('list_sha256', lambda: digest(read_list(control)), identity_errors)
-            if snapshot['list_sha256'] is not None and snapshot['list_sha256'] != expected_list:
-                identity_errors.append(f'{LIST} changed')
-        if snapshot['status_hex']:
-            reasons.append('dirty tree')
-        index = snapshot['index']
-        if index and index['hidden']:
-            reasons.append('hidden index flag')
-        if index and index['gitlinks']:
-            reasons.append('unsupported layout: gitlinks')
-        ignore = snapshot.get('ignore')
-        if ignore and not valid_ignore(ignore):
-            identity_errors.append(f'{CONTROL}/ is tracked or not ignored')
-        snapshot['clean'] = not (reasons or identity_errors)
-        snapshot['reasons'] = identity_errors + reasons
-        return snapshot, bool(identity_errors)
-
-    def index_state(self):
-        raw = self.git('ls-files', '-v', '--stage', '-z').stdout
-        if raw and not raw.endswith(b'\0'):
-            raise Refused('incomplete index records')
-        tags = bytearray()
-        hidden = gitlinks = False
-        for line in raw.split(b'\0')[:-1]:
-            header, separator, _path = line.partition(b'\t')
-            fields = header.split(b' ')
-            if (not separator or len(fields) != 4 or len(fields[0]) != 1
-                    or fields[0] not in b'HSMRCKThsmrckt'
-                    or not re.fullmatch(rb'[0-7]{6}', fields[1])):
-                raise Refused('invalid index record')
-            tag, mode, _object, _stage = fields
-            tags.extend(tag)
-            hidden |= tag == b'S' or tag.islower()
-            gitlinks |= mode == b'160000'
-        return {'tags': tags.decode('ascii'), 'hidden': hidden, 'gitlinks': gitlinks}
-
-
-def valid_ignore(state):
-    return all(state['ignored'].values()) and not state['tracked_hex']
 
 
 def precheck_report(root, report):

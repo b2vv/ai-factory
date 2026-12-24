@@ -17,8 +17,8 @@ from test_trace_check import table
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOL = ROOT / 'tools/check_run.py'
-SIBLINGS = ('check_run.py', 'trace_check.py', 'doc_checks.py', 'task_archive.py',
-            'kit.py', 'connect-project.py')
+SIBLINGS = ('check_run.py', 'checkout.py', 'trace_check.py', 'doc_checks.py',
+            'task_archive.py', 'kit.py', 'connect-project.py')
 CONTROL = '.ai-factory'
 RUNS = f'{CONTROL}/runs'
 LIST = f'{CONTROL}/checks.json'
@@ -1533,6 +1533,27 @@ m.trace_check.run = alter
                     self.assertEqual(data['kit']['managed_root'], str(fake.parents[1]))
                 else:
                     self.assertEqual(data['kit']['status'], 'unverified source copy')
+
+    def test_r_a_identity_covers_the_shared_checkout_code(self):
+        fake = self.fake_kit()
+        self.checks(self.check())
+        self.install_receipt(fake, listed=True)
+        self.assertEqual(self.call(0, tool=fake)['kit']['version'], 'fixture')
+        shared = fake.with_name('checkout.py')
+        original = shared.read_bytes()
+        shared.write_bytes(original + b'# drift\n')
+        self.assertEqual(self.call(0, tool=fake)['kit']['status'], 'unverified source copy')
+        # A receipt of a release that did not record the shared file proves nothing about it.
+        shared.write_bytes(original)
+        state = fake.parents[1] / '.ai-factory-state'
+        receipt_path = state / 'receipts' / f"{'a' * 32}.json"
+        receipt, installed = json.loads(receipt_path.read_text()), json.loads((state / 'installed.json').read_text())
+        del receipt['integrity'], receipt['plan']['files']['tools/checkout.py'], installed['files']['tools/checkout.py']
+        receipt['integrity'] = sha(self.kit_encode(receipt))
+        receipt_path.write_text(json.dumps(receipt))
+        (state / 'installed.json').write_text(json.dumps(installed))
+        identity = self.call(0, tool=fake)['kit']
+        self.assertEqual(identity['reason'], 'runner missing from receipt or digest mismatch')
 
     def test_r_b_citation_requires_current_root_head_clean_and_digests(self):
         self.checks(self.check(code=self.write_xml(), report=self.junit()))

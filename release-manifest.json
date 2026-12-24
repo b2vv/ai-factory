@@ -5310,7 +5310,12 @@
     },
     {
       "path": "tools/check_run.py",
-      "sha256": "2c58d5a2b549cf36bc418e43bd767707f753a6c7b0162d28274ce44df70405db",
+      "sha256": "e3e0982917e95affc8e2fd79665c0e59303b3c111b04309fef1c382fed2b9e01",
+      "component": "core"
+    },
+    {
+      "path": "tools/checkout.py",
+      "sha256": "7482833da3fa85aff3f8025ffaac6dfc1da9c6804b85c380d0f4e789f04a3680",
       "component": "core"
     },
     {
@@ -5325,7 +5330,7 @@
     },
     {
       "path": "tests/projects/test_check_run.py",
-      "sha256": "ea5962062fad60b7288ae0b9bf9ff27012dbcedb7a16e3e6485870767bf01240",
+      "sha256": "94411905ea620596a3f82742c53209aafb0b595096450a1ca841a78789f7b936",
       "component": "core"
     },
     {
