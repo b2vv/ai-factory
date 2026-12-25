@@ -115,7 +115,9 @@
     "tests/projects/test_project_dashboard_list.py",
     "tests/projects/test_check_run.py::CheckRunTests.test_p4_b_no_runner_route_from_connect_update_or_hooks",
     "tests/bootstrap/test_setup_table.py::SetupTableTests.test_listed_projects_without_access_are_off",
-    "tests/bootstrap/test_setup_table.py::SetupTableTests.test_a_listed_project_under_another_name"
+    "tests/bootstrap/test_setup_table.py::SetupTableTests.test_a_listed_project_under_another_name",
+    "tests/bootstrap/test_setup_table.py::SetupTableTests.test_a_new_project_captured_already",
+    "tests/bootstrap/test_setup_apply.py::Apply.test_a_listed_project_with_its_own_capture_hook"
    ]
   },
   "archive-access": {

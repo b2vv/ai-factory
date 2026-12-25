@@ -141,6 +141,93 @@ class Enable(unittest.TestCase):
         self.assertIn('project-local hook', self.fx.blocked(*self.argv())['reason'])
         self.assertEqual(before, self.files())
 
+    @staticmethod
+    def own_hook(project, file='.claude/settings.json', script='/x/claude-code-stop-hook.sh', event='Stop'):
+        path = Path(project) / file; path.parent.mkdir(exist_ok=True)
+        command = f'AF_CAPTURE_PROJECT={uuid.uuid4()} {script}'  # another archive id than the listed one
+        path.write_text(json.dumps({'hooks': {event: [{'hooks': [{'type': 'command', 'command': command}]}]}}))
+        return path
+
+    def assert_own_hook(self, path, out):
+        self.assertIn(f'its own Claude capture hook in {path}:', out['reason'])
+        self.assertIn('Remove that hook, then repeat this command', out['reason'])
+
+    def test_own_capture_hook_is_refused_until_it_is_removed(self):
+        new = git_init(self.fx.base / 'new')
+        credential = str(self.fx.credential('own'))
+        config = self.fx.kit / k.STATE / A.CONFIG; raw = config.read_bytes()
+        config.unlink(); plain = git_init(self.fx.base / 'plain')
+        self.fx.ok('install', '--project', str(plain), '--no-capture', '--apply'); k.atomic(config, raw)
+        commands = {self.project: self.argv(), new: ('install', '--project', str(new)),
+                    plain: ('install', '--project', str(plain), '--capture-credential', credential)}
+        for project, argv in commands.items():
+            for file, script, event in (('.claude/settings.json', '/x/claude-code-stop-hook.sh', 'Stop'),
+                                        ('.claude/settings.local.json', '/x/claude-code-stop-hook.sh', 'Stop'),
+                                        ('.claude/settings.json', '/x/capture_bridge.py', 'SessionEnd'),
+                                        ('.codex/hooks.json', '/x/claude_capture_dispatcher.py', 'Stop')):
+                with self.subTest(project=project.name, file=file, script=script):
+                    path, before = self.own_hook(project, file, script, event), self.files()
+                    self.assert_own_hook(path, self.fx.blocked(*argv))
+                    self.assert_own_hook(path, self.fx.blocked(*argv, '--apply'))
+                    self.assertEqual(before, self.files()); path.unlink()
+            both = [self.own_hook(project, f'.claude/settings{x}.json') for x in ('', '.local')]
+            self.assertIn(f'{both[0]} and {both[1]}', self.fx.blocked(*argv)['reason'])
+            for path in both: path.write_text('{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "/x/other.sh"}]}]}}')
+            self.fx.ok(*argv)  # a hook that captures nothing is not in the way
+        # Without capture the project's own hook may stay.
+        path = self.own_hook(new)
+        self.assertEqual('APPLIED', self.fx.ok('install', '--project', str(new), '--no-capture', '--apply')['status'])
+        self.assertEqual('NOOP', self.fx.ok('install', '--project', str(new), '--apply')['status'])
+        self.assertTrue(path.exists())
+
+    def test_own_capture_hook_of_a_captured_project_changes_nothing(self):
+        self.fx.ok(*self.argv('--apply', '--plan-id', self.plan_id()))
+        plain = git_init(self.fx.base / 'plain'); credential = str(self.fx.credential('own'))
+        with_credential = ('install', '--project', str(plain), '--capture-credential', credential, '--apply')
+        self.fx.ok(*with_credential)
+        for project in (self.project, plain): self.own_hook(project)
+        for argv in (self.argv(), ('install', '--project', str(self.project), '--apply'), with_credential):
+            self.assertEqual('NOOP', self.fx.ok(*argv)['status'])
+
+    def test_settings_that_cannot_be_read_are_refused(self):
+        new = git_init(self.fx.base / 'new')
+        target = self.own_hook(self.fx.base / 'capture'); folder = target.parent
+        def text(raw): return lambda path: path.write_text(raw)
+        def closed(path): path.write_text('{}'); path.parent.chmod(0)
+        broken = {'not JSON': text('{'), 'empty': text(''), 'array': text('[]'), 'hooks array': text('{"hooks": []}'),
+                  'event object': text('{"hooks": {"Stop": {}}}'), 'group without hooks': text('{"hooks": {"Stop": [{}]}}'),
+                  'command list': text('{"hooks": {"Stop": [{"hooks": [{"command": ["/x/capture_bridge.py"]}]}]}}'),
+                  'link': lambda path: path.symlink_to(target), 'dangling link': lambda path: path.symlink_to('/nowhere/x'),
+                  'folder': lambda path: path.mkdir(), 'closed folder': closed}
+        for project, argv in ((self.project, self.argv()), (new, ('install', '--project', str(new)))):
+            for file in ('settings.json', 'settings.local.json'):
+                for name, make in broken.items():
+                    with self.subTest(project=project.name, file=file, broken=name):
+                        path = project / '.claude' / file; path.parent.mkdir(exist_ok=True); before = self.files()
+                        make(path)
+                        try:
+                            self.assertIn(f"the hooks in {path.parent / 'settings.json' if name == 'closed folder' else path} cannot be read",
+                                          self.fx.blocked(*argv, '--apply')['reason'])
+                            self.assertEqual(before, self.files())
+                        finally:
+                            path.parent.chmod(0o700)
+                            path.rmdir() if path.is_dir() and not path.is_symlink() else path.unlink()
+            (project / '.claude').rmdir(); (project / '.claude').symlink_to(folder)
+            self.assertIn('symlink refused', self.fx.blocked(*argv)['reason'])
+            (project / '.claude').unlink()
+
+    def test_own_capture_hook_added_after_the_plan_is_refused_under_the_lock(self):
+        self.assert_own_hook(self.project / '.claude/settings.json', {'reason': self.under_the_lock(lambda: self.own_hook(self.project))})
+        new, real = git_init(self.fx.base / 'new'), P.operation
+        @contextmanager
+        def operation(*args):
+            with real(*args) as restored: self.own_hook(new); yield restored
+        before = self.files()
+        with patch.object(P, 'operation', operation), patch.object(A.Server, 'operator', side_effect=AssertionError('asked')):
+            self.assert_own_hook(new / '.claude/settings.json', self.fx.blocked('install', '--project', str(new), '--apply'))
+        self.assertEqual(before, self.files())
+        self.assertNotIn('unfinished_installs', self.fx.ok('list'))
+
     def under_the_lock(self, change):
         """Run the planned command while `change` happens between its plan and its locked check."""
         plan_id, real, seen = self.plan_id(), P.operation, []

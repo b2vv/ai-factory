@@ -57,6 +57,9 @@ INSTRUCTION_REG = 'instruction-registration.json'
 BUSY = ('pending.json', 'capture-update-pending.json', 'instruction-update-pending.json')
 DISPATCH = 'runtime/storage/deploy/capture-bridge/claude_capture_dispatcher.py'
 WRAPPER = 'claude-code-stop-hook.sh'
+# Scripts that mark a Claude capture hook, whoever registered it, and the files of a project that can hold one.
+CLAUDE_HOOKS = (WRAPPER, 'claude_capture_dispatcher.py', 'capture_bridge.py')
+PROJECT_HOOK_FILES = ('.claude/settings.json', '.claude/settings.local.json', '.codex/hooks.json')
 NAME = re.compile(r'[A-Za-z0-9_.-]{1,64}')
 ROUTE_KEYS = {'source_instance', 'credential_file', 'queue_dir', 'status_file'}
 ENTRY_KEYS = {'id', 'name', 'root', 'group', 'capabilities'}
@@ -499,6 +502,43 @@ def check_mapping(root, ctx, doc):
         raise Blocked('capture mapping differs from the project list; it was edited outside the kit')
 
 
+def exists(path):
+    """Like os.path.lexists, but a folder that may not be searched raises instead of reading as absent."""
+    try:
+        os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    return True
+
+
+def hook_commands(path, *needles):
+    """Commands in a Claude or Codex hooks file that mention one of the given scripts. The setup table uses it too.
+    A file that cannot be understood is refused by name: it is not proof that there is no hook."""
+    try:
+        if not exists(path): return []
+        found = set()
+        for groups in hook_doc(k.regular(path)).get('hooks', {}).values():
+            for command in (h['command'] for g in groups for h in g['hooks'] if 'command' in h):
+                if not isinstance(command, str): raise Blocked('unsupported hooks configuration')
+                if any(n in command for n in needles): found.add(command)
+        return sorted(found)
+    except (ValueError, OSError) as exc:
+        raise Blocked(f'the hooks in {path} cannot be read: ' + (str(exc) if isinstance(exc, ValueError) else type(exc).__name__)) from exc
+
+
+def project_hooks(root, *needles):
+    """[(file, command)] of a project's own hooks that mention one of the given scripts."""
+    return [(path, command) for path in (Path(root) / f for f in PROJECT_HOOK_FILES) for command in hook_commands(path, *needles)]
+
+
+def refuse_own_hook(project):
+    """Before the kit starts to capture a project: its own hook would keep capturing it as well."""
+    files = sorted({str(path) for path, _ in project_hooks(project, *CLAUDE_HOOKS)})
+    if files:
+        raise Blocked('this project has its own Claude capture hook in ' + ' and '.join(files) + ': with the global hook every turn '
+                      'would be captured twice. Remove that hook, then repeat this command')
+
+
 def capture_route(root, doc, name, args):
     rows = list(doc['routes'].values())
     credential = k.absolute(args.capture_credential)
@@ -562,6 +602,7 @@ def install(root, args):
             raise Blocked('archive access is managed by the kit for this project: turn capture on with `kit.py project capture --enable`; '
                           'to turn it off, remove and install the project again')
     capture = entry['capabilities']['capture']
+    routed = capture['channel'] == 'global'  # captured by the kit before this command
     if args.no_dashboard:
         entry['capabilities'].pop('dashboard', None)
     elif args.dashboard_id:
@@ -609,6 +650,8 @@ def install(root, args):
         capture.update(enabled=True, channel='global')
     elif new_entry and ctx is not None:
         raise Blocked('capture needs an archive configuration (`kit.py project archive`), --capture-credential or --no-capture')
+    turns_on = capture['channel'] == 'global' and not routed
+    if turns_on: refuse_own_hook(project)
     validate(doc)
     if ctx and mapping_rows(doc) != mapping_rows(before or empty()):
         dispatcher(root).validate_mapping({'schema': 1, 'projects': mapping_rows(doc)})
@@ -678,6 +721,7 @@ def install(root, args):
                 k.approved_interpreter(root, cfg['worker']['python'])
         if load(root) != before: raise Blocked('project list changed while planning')
         if new_entry and enrolments(root, before) != unfinished: raise Blocked('the unfinished installs changed while planning')
+        if turns_on: refuse_own_hook(project)
         check_mapping(root, ctx, before)
         steps = [('surface', lambda: [guarded(p, data) for p, data in surface.items()]),
                  ('connect', lambda: connect(root, project, True, rec['files']['search_contract'] if rec else None, dash_id,
@@ -788,6 +832,7 @@ def capture(root, args):
     if problems: raise Blocked('; '.join(problems) + ' — no grant is re-issued automatically; remove and install again')
     enable, new = 'capture' not in rec['principals'], {}
     if enable:
+        refuse_own_hook(entry['root'])
         files, worker = A.plan_files(cfg, root, entry['id'], entry['name'], True)
         new = {role: files[role] for role in ('capture_credential', 'plist') if role in files}
         taken = [role for role, path in new.items() if os.path.lexists(path)]
@@ -826,6 +871,7 @@ def capture(root, args):
         if load(root) != before: raise Blocked('project list changed while planning')
         check_mapping(root, ctx, before)
         if enable:
+            refuse_own_hook(entry['root'])
             if any(os.path.lexists(path) for path in new.values()): raise Blocked('a file of this project appeared while planning')
             op = issue(root, server, 'capture', entry, rec, ['capture'], paths, steps, 'the project keeps its archive access')
         else:

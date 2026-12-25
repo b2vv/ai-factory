@@ -334,7 +334,9 @@ What `--apply` does:
   only the skills out. Once instructions are registered the kit update goes through them, so a conflict there also stops
   the kit update. A registration made with another `--instruction-spec` is left as it is.
 - A project with its own Claude capture hook stays EXTERNAL, listed or not, and gets no action: with the global hook every
-  turn would be captured twice. `kit.py project capture --enable` run by hand checks only hooks it has a record of.
+  turn would be captured twice. `kit.py project capture --enable` and a `kit.py project install` that turns capture
+  on refuse it too: they name the settings file; remove that hook, then repeat the command. A hooks file that cannot be
+  read is refused with its reason.
 - Capture is turned on for every other project named with `--project` or `--capture` (a listed name or a folder), and for no
   project you did not name. A project listed without archive access must be removed and installed again first. Projects and capture wait
   until the recorded archive answers; without `archive.json` the table prints the `kit.py project archive` step, which

@@ -32,6 +32,8 @@ import projects
 
 archive = projects.A
 why = host.why
+# One detector for the table and for the commands that turn capture on.
+exists, hook_commands, project_hooks = projects.exists, projects.hook_commands, projects.project_hooks
 dashboard = projects.DB
 
 CLONE = Path(__file__).resolve().parents[1]
@@ -43,7 +45,7 @@ HOME_BIN = ('.local/bin', '.claude/local', '.npm-global/bin')
 PYTHON_PLACES = (Path('/usr/local/bin'), Path('/opt'))  # Linux; the home follows
 PYTHONS = tuple('python3.%d' % n for n in range(20, 12, -1)) + ('python3',)
 # Scripts that mark a capture or handoff hook, whoever registered it.
-CLAUDE_HOOKS = ('claude-code-stop-hook.sh', 'claude_capture_dispatcher.py', 'capture_bridge.py')
+CLAUDE_HOOKS = projects.CLAUDE_HOOKS
 CODEX_HOOKS = ('codex-capture-hook.sh', 'codex_capture_catcher.py')
 HANDOFF_HOOKS = ('session-size/native.py', 'session-size/session_guard.py')
 REMINDER_HOOKS = ('dashboard_reminder.py',)
@@ -118,15 +120,6 @@ class Text:
         text = re.sub(r'(/mnt/c/Users/)[^/]+', r'\1<user>', text)
         text = re.sub(r'(?i)\S*/\S*(?:cred|secret|token|epoch)\S*', '<private path>', text)
         return text if len(text) <= 600 else text[:597] + '...'
-
-
-def exists(path):
-    """Like os.path.lexists, but a folder that may not be searched raises instead of reading as absent."""
-    try:
-        os.lstat(path)
-    except (FileNotFoundError, NotADirectoryError):
-        return False
-    return True
 
 
 def names(items, limit=5):
@@ -262,20 +255,7 @@ def docker_facts(home, chosen):
     return out
 
 
-# --- hooks of other origin -----------------------------------------------------------------
-
-def hook_commands(path, *needles):
-    """Commands in a Claude or Codex hooks file that mention one of the given scripts."""
-    raw = kit.regular(path) if exists(path) else None
-    hooks = (projects.strict(raw).get('hooks') or {}) if raw else {}
-    return sorted({h['command'] for groups in hooks.values() for g in groups for h in g.get('hooks', [])
-                   if isinstance(h.get('command'), str) and any(n in h['command'] for n in needles)})
-
-
-def project_hooks(root, *needles):
-    return [c for f in ('.claude/settings.json', '.claude/settings.local.json', '.codex/hooks.json')
-            for c in hook_commands(Path(root) / f, *needles)]
-
+# --- interpreters and folders --------------------------------------------------------------
 
 def python_problem(path):
     """Why this interpreter cannot be pinned, or None. The probe is the one `kit.py python set` runs; it writes nothing."""
