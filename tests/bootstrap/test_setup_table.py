@@ -680,6 +680,50 @@ class SetupTableTests(unittest.TestCase):
         for module in ('handoff', 'dashboard'):
             self.assertIn('project beta', self.expect('CONFLICT', module))
 
+    def test_unfinished_installs(self):
+        """project-enrolments.json as `kit.py project install` leaves it when it stops after its first archive change."""
+        self.connected(self.server().server_port)
+        gamma, delta, twin = (self.checkout(n) for n in ('gamma', 'delta', 'twin'))
+        def record(*rows):
+            self.ids += [i for i, *_ in rows]
+            self.private(self.S / 'project-enrolments.json', {'schema': 1, 'enrolments': [
+                {'id': i, 'name': name, 'root': str(root), 'endpoint': 'http://127.0.0.1:1', 'principals': ['p-%s-%s' % (i, op) for op in ops]}
+                for i, name, root, ops in rows]})
+        first, second = str(uuid.uuid4()), str(uuid.uuid4())
+        record((first, 'other-name', gamma, ('search',)), (second, 'twin', delta, ('capture', 'search')))
+        self.run_setup('--project', str(gamma), '--project', str(twin))
+        self.assertIn('interrupted', self.expect('PARTIAL', 'project', 'other-name'))
+        self.assertIn('repeat the same', self.row('project', 'other-name')['action'])
+        self.expect('MISSING', 'claude capture', 'other-name')
+        [named, shown] = [r for r in self.rows if r.get('project') == 'twin' and r['module'] == 'project']
+        self.assertEqual(('CONFLICT', 'PARTIAL'), (named['state'], shown['state']))  # its name belongs to the other install
+        self.assertIn('project remove --id', shown['action'])
+        # The loop repeats the command it started with, and only for a project that was named.
+        sys.path.insert(0, str(self.C / 'tools')); self.addCleanup(sys.path.remove, str(self.C / 'tools'))
+        import setup_host
+        for folder, options in ((gamma, ('--no-capture',)), (delta, ()), (twin, ('--no-capture',))):
+            s = setup_host.Setup.__new__(setup_host.Setup)
+            s.s = setup_host.detect.Survey(self.H, self.K, [], None); s.s.unfinished_installs = s.s.enrolments()
+            with patch.object(s, 'project', create=True) as project:
+                s.do_install({'folder': folder})
+            project.assert_called_once_with('install', folder, *options)
+        # A row whose id is listed is a finished install.
+        record((self.ids[0], 'alpha', self.base / 'work/alpha', ('search',)))
+        self.run_setup('--project', str(gamma))
+        self.expect('MISSING', 'project', 'gamma')
+        self.expect('PRESENT', 'project', 'alpha')
+        for broken in ('{', 'null', '{"schema": 2, "enrolments": []}', '{"schema": 1, "enrolments": [{"id": "x"}]}', '[]'):
+            with self.subTest(broken=broken):
+                self.private(self.S / 'project-enrolments.json', broken)
+                self.run_setup('--project', str(gamma))
+                for module in ('project', 'claude capture', 'codex capture'):
+                    self.assertIn('unfinished installs', self.expect('CONFLICT', module, 'gamma'))
+                self.expect('PRESENT', 'project', 'alpha')
+        (self.S / P.LIST).unlink(); shutil.rmtree(self.S / 'search-contracts')
+        (self.K / P.A.SEARCH_CLIENT).with_name('search-routes.json').unlink()
+        self.run_setup()
+        self.assertIn('unfinished installs', self.expect('CONFLICT', 'project list'))
+
     def test_temporary_files_are_named(self):
         self.older_kit()
         self.private(self.H / '.claude/.kit-abc', 'x'); self.private(self.S / '.kit-def', 'x')
@@ -854,9 +898,11 @@ class SetupTableTests(unittest.TestCase):
         self.assertEqual([], list(user.rglob('*host_detect*')) + list(user.rglob('*bootstrap*')))
         self.assertEqual((0, ''), (r.returncode, r.stderr))
         self.assertIn('Nothing was changed.', r.stdout)
-        r = self.unchanged(command + ['--apply'], user)
-        self.assertNotEqual(0, r.returncode)
-        self.assertIn('not implemented yet', r.stdout)
+        self.assertIn('Actions', r.stdout)
+        for extra in ([], ['--exclusive-window'], ['--exclusive-window', '--preview-id', '0' * 64]):
+            r = self.unchanged(command + ['--apply'] + extra, user)
+            self.assertEqual(1, r.returncode)
+            self.assertIn('BLOCKED: ', r.stdout)
         r = self.unchanged(command + ['--capture', 'x'], user)
         self.assertIn('no listed project has this name', r.stdout)
 

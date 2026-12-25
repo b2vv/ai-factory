@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Set up AI Factory on a fresh home in one command (plan T52 phase 1, P8 base).
+"""Set up AI Factory on a home: `phase1` (plan T52 phase 1) and `setup` (phase 2, tools/setup_host.py).
 """
 import sys
 
@@ -956,15 +956,19 @@ def dispatch_instruction(a, ctx, step, rs, earlier, spec=None):
     return status
 
 
-def step_seed(a, ctx):
-    spec = a.kit / kit.STATE / 'bootstrap-seed-spec.json'
-    spec_bytes = kit.encode({
+def seed_spec(a):
+    return {
         'schema': 1,
         'home': str(a.home),
         'managed_root': str(a.kit),
         'targets': [{'recipe': r, 'project': None, 'fragment': ''}
                     for r in ('seed-agents-entry', 'seed-claude-entry', 'seed-codex-entry')],
-    })
+    }
+
+
+def step_seed(a, ctx):
+    spec = a.kit / kit.STATE / 'bootstrap-seed-spec.json'
+    spec_bytes = kit.encode(seed_spec(a))
     try:
         current = spec.read_bytes()
     except OSError:
@@ -1123,14 +1127,16 @@ def run_steps(a, inputs, components, selected=STEPS, export=None):
 
 
 def setup(a):
-    if a.apply:
-        return emit({'status': 'BLOCKED', 'reasons': ['setup --apply is not implemented yet; without it the table is read-only']}, 1)
-    import host_detect
-    result = host_detect.Survey(a.home, a.kit, a.project, a.context, a.capture, a.python).run()
+    import setup_host
+    run = setup_host.Setup(a)
+    try:
+        result, code = run.run()
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        return emit({'status': 'BLOCKED', 'reasons': [run.text(why(exc))]}, 1)
     if a.json:
-        return emit(result, 0)
-    print(host_detect.render(result) + '\n\nNothing was changed.')
-    return 0
+        return emit(result, code)
+    print(setup_host.render(result))
+    return code
 
 
 def main(argv=None):
@@ -1145,7 +1151,7 @@ def main(argv=None):
     p.add_argument('--apply', action='store_true')
     p.add_argument('--preview-id')
     p.add_argument('--exclusive-window', action='store_true')
-    p = sub.add_parser('setup', help='read-only table of present and missing modules')
+    p = sub.add_parser('setup', help='what is present and missing; with --apply installs what has an installer')
     p.add_argument('--home', required=True)
     p.add_argument('--kit', required=True)
     p.add_argument('--project', action='append', default=[], help='a Git checkout to connect; repeatable')
@@ -1154,7 +1160,9 @@ def main(argv=None):
     p.add_argument('--python', help='absolute Python 3.13+ to pin; default: the pinned one, else the newest that passes')
     p.add_argument('--context', help='Docker context to use for modules this command would create')
     p.add_argument('--json', action='store_true')
-    p.add_argument('--apply', action='store_true', help='not implemented yet')
+    p.add_argument('--apply', action='store_true', help='run the actions of the preview')
+    p.add_argument('--preview-id')
+    p.add_argument('--exclusive-window', action='store_true')
     a = parser.parse_args(argv)
     try:
         return setup(a) if a.command == 'setup' else phase1(a)

@@ -68,6 +68,8 @@ CODEX_OFF = 'listed with this capture not set up; this command cannot turn it on
 ARCHIVE_STEP = ('owner step: kit.py project archive --root KIT --endpoint http://127.0.0.1:PORT --operator-secret-file FILE '
                 '--capture-dir DIR --search-dir DIR --search-routes KIT/%s --apply'
                 % projects.A.SEARCH_CLIENT.replace('archive_search.py', 'search-routes.json'))
+ENROLMENTS = 'project-enrolments.json'  # written by `kit.py project install` before its first archive change
+DROP = 'drop it with `kit.py project remove --id ID --apply` (`kit.py project list` shows the id)'
 REINSTALL = ('owner step: `kit.py project remove`, then `kit.py project install` for this project; then name it with --capture again')
 UNKNOWN_LISTING = 'whether this project is already listed is unknown: the project list cannot be read'
 NEEDS = {
@@ -333,6 +335,8 @@ class Survey:
         self.interpreter_problem = None
         self.registration = {'problem': 'the capture registration was not read', 'command': None, 'foreign': []}
         self.unfinished = None     # id of the outermost unfinished capture registration
+        self.interrupted = False   # a project write stopped; the list is read as its restore will leave it
+        self.unfinished_installs, self.enrolment_error = [], None
         self.waiting = set()       # new projects whose own row waits for the owner
         self.docker = None         # docker facts of an earlier survey in the same run
         self.notes = []
@@ -374,10 +378,20 @@ class Survey:
         except Exception as exc:
             docker = {'problem': 'docker check failed: ' + why(exc), 'cli': None, 'contexts': [], 'chosen': self.context}
         try:
-            self.doc = self.record(projects.LIST, projects.load(self.root))
-            self.lost_list()
+            self.interrupted = exists(self.state / projects.MARKER)
+            if self.interrupted:
+                raw = self.restored(projects.LIST)
+                self.doc = None if raw is None else projects.validate(projects.strict(raw))
+            else:
+                self.doc = self.record(projects.LIST, projects.load(self.root))
+            if not self.interrupted:
+                self.lost_list()
         except Exception as exc:
             self.doc_error = why(exc)
+        try:
+            self.unfinished_installs = self.enrolments()
+        except Exception as exc:
+            self.enrolment_error = 'the record of unfinished installs (%s) cannot be used: %s' % (ENROLMENTS, why(exc))
         unknown = self.wanted_captures()
         for module, check in (('kit', self.kit), ('python pin', self.python), ('instructions', self.instructions),
                               ('skills', self.skills), ('agents', self.agents), ('routing', self.routing)):
@@ -405,7 +419,7 @@ class Survey:
 
     def add_notes(self, facts):
         # A pending capture registration may still own its temporary files; its rollback comes first.
-        left = [] if self.locked or self.partial_registration() else host.leftovers(self.root, self.home)
+        left = [] if self.locked or self.unfinished else host.leftovers(self.root, self.home)
         if left:
             self.notes.append('temporary files of an interrupted write, to check and remove by hand: ' + names(left))
         if 'not found; Windows side: ' in facts.get('claude', '') and not facts['claude'].endswith('not found'):
@@ -414,6 +428,41 @@ class Survey:
         on = any(e['capabilities']['capture']['channel'] == 'global' for e in self.entries())
         if self.config and self.config['worker'] == {'kind': 'none'} and (on or self.captured):
             self.notes.append('worker kind none: each turn sends one queued item; ' + projects.SUPERVISE)
+
+    def restored(self, name):
+        """The bytes of a state file after the restore of the interrupted write, so that the preview knows what follows it."""
+        folder = self.state / projects.BACKUPS / projects.private_json(self.state / projects.MARKER)['op']
+        for entry in projects.private_json(folder / 'op.json').get('files', []):
+            if Path(entry['path']) == self.state / name:
+                return None if entry['before'] is None else kit.regular(folder / entry['before']['sha256'])
+        return kit.regular(self.state / name)
+
+    def enrolments(self):
+        """Installs that asked the archive for something and did not finish; one whose id is listed is finished."""
+        path = self.state / ENROLMENTS
+        saved = self.record(ENROLMENTS, projects.private_json(path))
+        if self.interrupted:
+            raw = self.restored(ENROLMENTS)
+            saved = None if raw is None else projects.strict(raw)
+        if saved is None:
+            return []
+        if set(saved) != {'schema', 'enrolments'} or saved['schema'] != 1:
+            raise ValueError('unsupported format')
+        for row in saved['enrolments']:
+            projects.canonical_uuid(row['id'])
+            if set(row) != {'id', 'name', 'root', 'endpoint', 'principals'} or not projects.NAME.fullmatch(row['name']) \
+                    or not os.path.isabs(row['root']) or not isinstance(row['principals'], list):
+                raise ValueError('invalid row')
+        return [row for row in saved['enrolments'] if row['id'] not in {e['id'] for e in self.entries()}]
+
+    def enrolment(self, path):
+        """The unfinished install of this folder, or None."""
+        return next((row for row in self.unfinished_installs if same_folder(row['root']) == same_folder(path)), None)
+
+    def new_name(self, path):
+        """The name a new project gets; an unfinished install keeps the one it started with."""
+        row = self.enrolment(path)
+        return row['name'] if row else path.name
 
     def lost_list(self):
         """An absent project list with traces of one is unknown, not empty."""
@@ -481,6 +530,10 @@ class Survey:
             return self.add('kit', 'PARTIAL', 'an install or update of this kit was interrupted')
         if state == 'fresh':
             return self.add('kit', 'MISSING', 'no kit at the given folder')
+        left = host.kit_strays(self.root) if state == 'other' else []
+        if left:
+            return self.add('kit', 'CONFLICT', 'temporary files of an interrupted write are in the way: ' + names(left),
+                            'check that they are temporary files, remove them, then run setup again')
         if state == 'other':
             return self.add('kit', 'CONFLICT', 'the folder is not empty and its kit records are missing or contradictory')
         installed = kit.current(self.root)
@@ -777,7 +830,7 @@ class Survey:
             return self.add('archive configuration', 'CONFLICT', self.config_error)
         if self.config is None:
             if self.archive_state == 'CONFLICT':
-                return self.add('archive configuration', 'CONFLICT', 'absent, and the archive state is unclear')
+                return self.add('archive configuration', 'CONFLICT', 'absent, and the archive state is unclear', 'when the archive row is settled, ' + ARCHIVE_STEP)
             return self.add('archive configuration', 'MISSING', 'no archive.json', ARCHIVE_STEP)
         try:
             archive.check_config(self.root, self.config)
@@ -799,16 +852,27 @@ class Survey:
             self.add('project list', 'CONFLICT', 'projects.json cannot be used: ' + self.doc_error)
         elif os.path.lexists(self.state / projects.MARKER):
             self.add('project list', 'PARTIAL', 'a project write was interrupted', 'the next `kit.py project` write restores it')
+        elif self.enrolment_error and not self.entries():
+            self.add('project list', 'CONFLICT', self.enrolment_error)
         elif not self.entries() and not self.wanted:
             self.add('project list', 'MISSING', 'no project is registered', 'name at least one with --project PATH')
         elif not self.entries():
             self.add('project list', 'MISSING', 'no project is registered')
         else:
-            self.add('project list', 'PRESENT', '%d registered' % len(self.entries()))
+            self.add('project list', 'PRESENT', '%d registered' % len(self.entries()) + (
+                '; ' + self.enrolment_error if self.enrolment_error else ''))
         for e in self.entries():
             self.guard('project', self.checkout, Path(e['root']), e['name'], True, project=e['name'])
         for p in self.new_projects():
-            self.guard('project', self.checkout, p, p.name, False, project=p.name)
+            self.guard('project', self.checkout, p, self.new_name(p), False, project=self.new_name(p))
+        named = {same_folder(p) for p in self.new_projects()}
+        listed = {same_folder(e['root']) for e in self.entries()}
+        for row in self.unfinished_installs:
+            if same_folder(row['root']) in listed:
+                self.notes.append('an unfinished install of the listed project %s is recorded under another id; %s' % (row['name'], DROP))
+            elif same_folder(row['root']) not in named:
+                self.add('project', 'PARTIAL', 'its install was interrupted; it was not named here, so nothing is done with it',
+                         'finish it by naming its folder with --project, or ' + DROP, row['name'])
 
     def checkout(self, path, name, listed):
         problem = folder_problem(path)
@@ -816,7 +880,11 @@ class Survey:
             return self.add('project', 'CONFLICT', problem, project=name)
         if not listed and self.doc_error:
             return self.add('project', 'CONFLICT', UNKNOWN_LISTING, project=name)
-        taken = [e['name'] for e in self.entries()] + [p.name for p in self.new_projects() if p != path]
+        if not listed and self.enrolment_error:
+            return self.add('project', 'CONFLICT', self.enrolment_error, project=name)
+        started = None if listed else self.enrolment(path)
+        taken = [e['name'] for e in self.entries()] + [self.new_name(p) for p in self.new_projects() if p != path] + [
+            row['name'] for row in self.unfinished_installs if row is not started]
         if not listed and (name in taken or not projects.NAME.fullmatch(name)):
             return self.add('project', 'CONFLICT', 'its folder name is %s' % ('taken by another project' if name in taken else 'not a valid project name'),
                             'owner step: `kit.py project install --name NAME` for it, then name it here again', name)
@@ -829,6 +897,8 @@ class Survey:
             self.waiting.add(same_folder(path))
             return self.add('project', 'WAITING_OWNER', 'not in the project list; ' + unproven,
                             'prove kit writes on this file system first, or use a checkout on the Linux file system', project=name)
+        if started:
+            return self.add('project', 'PARTIAL', 'its install was interrupted', 'repeat the same `kit.py project install`', name)
         if not listed:
             return self.add('project', 'MISSING', 'not in the project list', project=name)
         self.add('project', 'PRESENT', 'registered, checkout present; its managed block is not compared here'
@@ -839,14 +909,14 @@ class Survey:
     def new_capture(self, module, check, *args):
         """Capture rows of the projects given with --project that are not listed yet."""
         def one(p):
-            problem = UNKNOWN_LISTING if self.doc_error else folder_problem(p)
+            problem = (UNKNOWN_LISTING if self.doc_error else self.enrolment_error) or folder_problem(p)
             if problem:
-                return self.add(module, 'CONFLICT', problem, project=p.name)
+                return self.add(module, 'CONFLICT', problem, project=self.new_name(p))
             if same_folder(p) in self.waiting:
-                return self.add(module, 'WAITING_OWNER', 'kit writes in this project are not proven yet', 'waits for: project', project=p.name)
+                return self.add(module, 'WAITING_OWNER', 'kit writes in this project are not proven yet', 'waits for: project', project=self.new_name(p))
             check(p, *args)
         for p in self.new_projects():
-            self.guard(module, one, p, project=p.name)
+            self.guard(module, one, p, project=self.new_name(p))
 
     def unfinished_capture(self):
         """The outermost capture transaction that did not finish: (id or None, whether one exists). None as id: a kit
@@ -876,7 +946,8 @@ class Survey:
         record = connector.current(paths)
         if record is None:
             return 'the capture registration has no record', None
-        projects.check_mapping(self.root, projects.capture_context(self.root), self.doc)
+        if not self.interrupted:  # the restore puts the mapping back with the list
+            projects.check_mapping(self.root, projects.capture_context(self.root), self.doc)
         return None, record['command']
 
     def capture_registration(self):
@@ -914,8 +985,8 @@ class Survey:
 
     def claude_new(self, p):
         if project_hooks(p, *CLAUDE_HOOKS):
-            return self.add('claude capture', 'EXTERNAL', 'captured by the project\'s own hook', project=p.name)
-        self.claude_wanted(p.name, 'a new project gets capture on')
+            return self.add('claude capture', 'EXTERNAL', 'captured by the project\'s own hook', project=self.new_name(p))
+        self.claude_wanted(self.new_name(p), 'a new project gets capture on')
 
     def claude_wanted(self, name, reason):
         """Capture that is not on yet and is asked for."""
@@ -982,7 +1053,7 @@ class Survey:
                 self.add('codex capture', 'MISSING', 'no project yet')
         for e in self.entries():
             self.guard('codex capture', self.codex_project, Path(e['root']), e['name'], True, catcher, rows, project=e['name'])
-        self.new_capture('codex capture', lambda p: self.codex_project(p, p.name, False, catcher, rows))
+        self.new_capture('codex capture', lambda p: self.codex_project(p, self.new_name(p), False, catcher, rows))
 
     def codex_project(self, root, name, listed, catcher, rows):
         if hook_commands(root / '.codex/hooks.json', *CODEX_HOOKS) or (rows and catcher.select_project(str(root), rows)):
@@ -1037,7 +1108,7 @@ class Survey:
     def any_project_hooks(self, *needles):
         found = False
         for name, root in [(e['name'], e['root']) for e in self.entries()] + [
-                (p.name, p) for p in self.new_projects() if not folder_problem(p)]:
+                (self.new_name(p), p) for p in self.new_projects() if not folder_problem(p)]:
             try:
                 found = bool(project_hooks(root, *needles)) or found
             except Exception as exc:

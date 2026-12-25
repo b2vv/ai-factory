@@ -4763,7 +4763,7 @@
     },
     {
       "path": "tests/modules.json",
-      "sha256": "86ad55773abe1eb0482e5703633693dd1a487dd0feeb2e4f45251811f2315bad",
+      "sha256": "6d0f4a430a8375b4c5363dc13234820545c269ede61e4e562bc2f6b60cb3edb4",
       "component": "core"
     },
     {
@@ -5253,7 +5253,7 @@
     },
     {
       "path": "tools/bootstrap_host.py",
-      "sha256": "04f68e0635f077f421b392a51d6ace58be0082511f9703568465f84c5094c6c6",
+      "sha256": "2195d93e2b8d7715b2c8871f5c47508ff6572b0f03d85ef49bc75578bbe4b916",
       "component": "core"
     },
     {
@@ -5268,12 +5268,22 @@
     },
     {
       "path": "tools/host_detect.py",
-      "sha256": "77d3d7725df800787d718f2c8665f6fc78459a14864fd7d3916360744c5f4197",
+      "sha256": "6964f52af3e9ce33607a7782268b0511f9a454b4122b3157d977a9b989f9a08e",
+      "component": "core"
+    },
+    {
+      "path": "tools/setup_host.py",
+      "sha256": "5175462476353e8d10aa2f77e9cf2cf1f62da2e4ba549a1ee404c5c87b6f6830",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/test_setup_table.py",
-      "sha256": "e2c2e4ff103dac2624153ca0abda21e16bec086e0995f694917f6fd84d513bc3",
+      "sha256": "a8ec7e9bd535d6fbe0292aeead9e31c543c2e0ab07a156dd536bea5fc0bc7b51",
+      "component": "core"
+    },
+    {
+      "path": "tests/bootstrap/test_setup_apply.py",
+      "sha256": "58fa2be6fa381ea12cc4a3eaad979e6170b935bca770d2b41b54df9935aa0072",
       "component": "core"
     }
   ],

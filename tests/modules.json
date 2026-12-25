@@ -17,6 +17,7 @@
   "go": [
    "runtime/storage/deploy/capture-bridge/test_sanitizer_parity.py",
    "runtime/storage/deploy/codex-capture/test_codex_queue.py",
+   "tests/bootstrap/test_setup_apply.py",
    "tests/projects/test_enrolment_retry.py",
    "tests/projects/test_first_capture.py",
    "tests/projects/test_project_archive.py",
@@ -66,6 +67,7 @@
     "tools/bootstrap_host.py",
     "tools/bootstrap_steps.py",
     "tools/host_detect.py",
+    "tools/setup_host.py",
     "tests/bootstrap/"
    ],
    "suites": [

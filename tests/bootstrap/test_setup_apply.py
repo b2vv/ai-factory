@@ -1,0 +1,441 @@
+"""`bootstrap_host.py setup --apply` in a temporary home (T52 phase 2, S8a).
+
+The archive is the real local factory server of test_project_archive.py, docker and launchctl are fakes, and the clone is a
+copy whose tools/kit.py can kill itself and its caller with SIGKILL after a chosen durable write. AI_FACTORY_WRITE_TABLE=full
+stops at every durable write instead of a few.
+"""
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+import unittest
+import uuid
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools'))
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+AR = load('setup_apply_archive_base', ROOT / 'tests/projects/test_project_archive.py')
+BH = load('setup_apply_bootstrap_base', ROOT / 'tests/bootstrap/test_bootstrap_host.py')
+P, A, k, git_init = AR.P, AR.A, AR.k, AR.git_init
+OPERATOR = 'synthetic-operator-secret-0123456789'
+OLD_PYTHON = Path('/usr/bin/python3')
+FULL = os.environ.get('AI_FACTORY_WRITE_TABLE') == 'full'
+
+# Counts durable writes of the matching command; at the chosen one kills the caller (setup) and itself.
+KILLER = """
+import signal as _signal
+if not hasattr(os, '_real_fsync'):
+    os._real_fsync = os.fsync
+    def _fsync(fd):
+        os._real_fsync(fd)
+        try: plan = json.loads(Path({plan!r}).read_text())
+        except OSError: return
+        if not all(word in ' '.join(sys.argv) for word in plan['words']): return
+        with open(plan['log'], 'a') as log: log.write('x')
+        if os.path.getsize(plan['log']) == plan['at']:
+            if 'bootstrap_host.py' not in sys.argv[0]: os.kill(os.getppid(), _signal.SIGKILL)
+            os.kill(os.getpid(), _signal.SIGKILL)
+    os.fsync = _fsync
+"""
+
+
+@unittest.skipUnless(AR.GO and sys.platform == 'darwin' and sys.version_info >= (3, 13),
+                     'requires Go, native interpreter trust and Python 3.13 or newer')
+class Apply(unittest.TestCase):
+    def setUp(self):
+        self.bh = BH.BootstrapHostTests(); self.bh.setUp(); self.addCleanup(self.bh.doCleanups)
+        self.base, self.home, self.kit, self.clone = self.bh.base, self.bh.H, self.bh.K, self.bh.C
+        self.state, self.own = self.kit / k.STATE, self.home / '.ai-factory-host'
+        self.fake = self.private_dir('fake')
+        self.kill_plan, self.kill_log = self.fake / 'kill.json', self.fake / 'kill.log'
+        tool = self.clone / 'tools/kit.py'; text = tool.read_text()
+        self.assertEqual(1, text.count("\nif __name__=='__main__'"))
+        tool.write_text(text.replace("\nif __name__=='__main__'", KILLER.format(plan=str(self.kill_plan)) + "\nif __name__=='__main__'"))
+        self.script('launchctl', AR.FAKE_LAUNCHCTL.format(d=self.fake))
+        tool = self.clone / 'tools/project_archive.py'; text = tool.read_text()
+        self.assertEqual(1, text.count("LAUNCHCTL = '/bin/launchctl'"))
+        tool.write_text(text.replace("LAUNCHCTL = '/bin/launchctl'", 'LAUNCHCTL = %r' % str(self.fake / 'launchctl')))
+        self.rehash()
+        self.script('docker', "#!/bin/sh\n[ \"$1\" = context ] && printf 'remote\\tssh://user@host.test\\n'\n")
+        self.env = {'PATH': '%s:/usr/bin:/bin' % self.fake, 'HOME': str(self.home), 'LC_ALL': 'C', 'PYTHONDONTWRITEBYTECODE': '1',
+                    'TMPDIR': str(self.private_dir('tmp'))}
+        self.outputs, self.srv = [], None
+
+    def tearDown(self):
+        text = ''.join(self.outputs)
+        secrets = [OPERATOR]
+        for folder in ('capture', 'search'):
+            for path in (self.base / folder).glob('*'):
+                raw = path.read_text() if path.is_file() else ''
+                secrets += [json.loads(raw)['secret']] if path.name.endswith('.cred.json') else [raw.strip()] if path.suffix == '.secret' else []
+        for secret in secrets: self.assertNotIn(secret, text)
+
+    # --- fixture ---
+
+    def private_dir(self, name):
+        path = self.base / name; path.mkdir(mode=0o700); return path
+
+    def script(self, name, text):
+        path = self.fake / name; path.write_text(text); path.chmod(0o755)
+
+    def rehash(self):
+        """A new release from the edited clone."""
+        digest = lambda p: hashlib.sha256((self.clone / p).read_bytes()).hexdigest()
+        path = self.clone / 'release-manifest.json'; manifest = json.loads(path.read_text())
+        for e in manifest['files']: e['sha256'] = digest(e['path'])
+        path.write_text(json.dumps(manifest, indent=2) + '\n')
+        sums = self.clone / 'checksums.sha256'
+        sums.write_text(''.join('%s  %s\n' % (digest(n), n) for n in (line.split('  ', 1)[1] for line in sums.read_text().splitlines())))
+
+    def new_release(self):
+        with (self.clone / 'README.md').open('a') as f: f.write('\nFixture release change.\n')
+        self.rehash()
+
+    def run_json(self, argv, code=None):
+        r = subprocess.run([str(x) for x in argv], capture_output=True, text=True, env=self.env, cwd=self.home, stdin=subprocess.DEVNULL)
+        self.outputs.append(r.stdout + r.stderr)
+        if code is not None: self.assertEqual(code, r.returncode, r.stdout + r.stderr)
+        return json.loads(r.stdout) if r.returncode in (0, 1) else {'status': 'KILLED'}
+
+    def setup_command(self, *argv, runner=None):
+        return self.run_json([runner or sys.executable, '-B', self.clone / 'tools/bootstrap_host.py', 'setup', '--home', self.home,
+                              '--kit', self.kit, '--json', *argv])
+
+    def preview(self, *argv, **kw):
+        out = self.setup_command(*argv, **kw)
+        self.assertEqual('PREVIEW', out['status'], out)
+        return out
+
+    def apply(self, *argv, **kw):
+        return self.setup_command(*argv, '--apply', '--exclusive-window', '--preview-id', self.preview(*argv, **kw)['preview_id'], **kw)
+
+    def applied(self, *argv, **kw):
+        out = self.apply(*argv, **kw)
+        self.assertEqual('APPLIED', out['status'], (out.get('stopped'), out['reasons'], out.get('done')))
+        return out
+
+    def noop(self, *argv, **kw):
+        before = self.settled_files()
+        out = self.apply(*argv, **kw)
+        self.assertEqual(('NOOP', []), (out['status'], out['done']), out)
+        self.assertEqual(before, self.settled_files())
+
+    def settled_files(self):
+        return {str(p): (p.lstat().st_mtime_ns, None if p.is_symlink() else p.read_bytes()) for top in (self.home, self.kit) for p in top.rglob('*')
+                if p.is_symlink() or p.is_file()}
+
+    def kinds(self, out):
+        return [x['kind'] + (':' + x['project'] if 'project' in x else '') for x in out.get('actions', out.get('done'))]
+
+    def row(self, out, module, project=None):
+        [row] = [r for r in out['modules'] if r['module'] == module and r.get('project') == project]
+        return row
+
+    def kit_cli(self, *argv): return self.run_json([sys.executable, '-I', '-B', self.kit / 'tools/kit.py', *argv], 0)
+
+    def project(self, command, *argv): return self.kit_cli('project', command, '--root', self.kit, *argv)
+
+    def archive(self, worker='none'):
+        """Start the server once and record it, as the owner does."""
+        if self.srv is None:
+            self.srv = AR.Archive(); self.addCleanup(self.srv.doCleanups); self.srv.base = self.base
+            self.srv.token = self.private_dir('ops') / 'operator.json'
+            self.srv.token.write_text(json.dumps({'id': 'op-test', 'secret': OPERATOR})); self.srv.token.chmod(0o600)
+            self.srv.start_server()
+            for name in ('capture', 'search', 'agents', 'logs'): self.private_dir(name)
+        extra = ['--agents-dir', self.base / 'agents', '--log-dir', self.base / 'logs'] if worker == 'launchd' else []
+        return self.project('archive', '--endpoint', self.srv.endpoint, '--operator-secret-file', self.srv.token, '--capture-dir',
+                            self.base / 'capture', '--search-dir', self.base / 'search', '--search-routes',
+                            self.kit / A.SEARCH_CLIENT.replace('archive_search.py', 'search-routes.json'), '--worker', worker, *extra, '--apply')
+
+    def checkout(self, name): return git_init(self.home / 'work' / name)
+
+    def ready(self, worker='none'):
+        """Phase 1 by setup itself, then the owner's archive step."""
+        self.applied(); self.archive(worker)
+
+    def listed(self): return {e['name']: e for e in json.loads((self.state / P.LIST).read_text())['projects']}
+
+    def assert_captured(self, *names):
+        listed = self.listed()
+        self.assertEqual(set(names), {n for n, e in listed.items() if e['capabilities']['capture']['enabled']})
+        [group] = json.loads((self.home / '.claude/settings.json').read_text())['hooks']['Stop']
+        for name in names:
+            e = listed[name]
+            cap = json.loads(Path(e['archive']['files']['capture_credential']).read_text())
+            self.assertEqual(200, self.srv.whoami(e['id'], 'capture', cap['principal_id'], cap['epoch'], cap['secret']))
+            event = {'hook_event_name': 'Stop', 'cwd': e['root'], 'session_id': str(uuid.uuid4()), 'transcript_path': e['root'] + '/none.jsonl'}
+            r = subprocess.run(shlex.split(group['hooks'][0]['command']), input=json.dumps(event), capture_output=True, text=True, env=self.env)
+            self.assertIn('bridge_returned', r.stderr)
+
+    def killed(self, words, at, *argv):
+        """Run setup and kill it and the matching child at its `at`-th durable write. False: it has fewer writes."""
+        ident = self.preview(*argv)['preview_id']
+        self.kill_log.write_text('')
+        self.kill_plan.write_text(json.dumps({'words': words, 'log': str(self.kill_log), 'at': at}))
+        try:
+            out = self.setup_command(*argv, '--apply', '--exclusive-window', '--preview-id', ident)
+        finally:
+            self.kill_plan.unlink()
+        self.count = self.kill_log.stat().st_size
+        if out['status'] == 'KILLED': return True
+        self.assertEqual('APPLIED', out['status'], out)
+        return False
+
+    def points(self, count, few=4):
+        return range(1, count + 1) if FULL else sorted({1 + round(i * (count - 1) / (few - 1)) for i in range(few)})
+
+    def clear_named(self, *argv):
+        """The one manual step setup may ask for after a kill: remove temporary files that it names itself."""
+        out = self.preview(*argv)
+        named = [n for n in out['notes'] if 'by hand' in n]
+        if any('unproven' in r or 'temporary files' in r for r in out['reasons']):
+            self.assertTrue(named, out)
+            for path in named[0].split('by hand: ', 1)[1].split(', '):
+                Path(path.replace('<kit>', str(self.kit)).replace('~', str(self.home))).unlink()
+            out = self.preview(*argv)
+        return out
+
+    def finish(self, *argv):
+        self.clear_named(*argv)
+        return self.applied(*argv)
+
+    # --- cases ---
+
+    def test_new_host_in_two_runs(self):
+        before = self.settled_files()
+        out = self.preview()
+        self.assertEqual((before, False), (self.settled_files(), self.kit.exists()))
+        self.assertEqual(['phase1'], self.kinds(out))
+        self.assertEqual(['kit', 'python pin', 'instructions', 'skills', 'routing'], out['actions'][0]['modules'])
+        self.assertIn('close every running', ' '.join(out['notes']))
+        for argv in (('--apply',), ('--apply', '--exclusive-window', '--preview-id', '0' * 64)):
+            self.assertEqual('BLOCKED', self.setup_command(*argv)['status'])
+        self.assertEqual((before, False), (self.settled_files(), self.kit.exists()))
+        done = self.applied()
+        for module in ('kit', 'python pin', 'instructions', 'skills', 'routing'):
+            self.assertEqual('PRESENT', self.row(done, module)['state'], self.row(done, module))
+        self.assertEqual({'core', 'skills', 'graphify', 'session-guard', 'capture-bridge', 'codex-capture', 'search-client'},
+                         set(k.read_json(self.state / 'installed.json')['components']))
+        alpha, beta = self.checkout('alpha'), self.checkout('beta')
+        wanted = ('--project', alpha, '--project', beta)
+        out = self.preview(*wanted)
+        self.assertEqual([], out['actions'])  # no archive yet
+        self.assertIn('waits for: archive', self.row(out, 'project', 'alpha')['action'])
+        self.assertIn('kit.py project archive', self.row(out, 'archive configuration')['action'])
+        self.noop(*wanted)
+        self.archive()
+        out = self.applied(*wanted)
+        self.assertEqual(['install:alpha', 'install:beta', 'register', 'enable:alpha', 'enable:beta'], self.kinds(out))
+        self.assert_captured('alpha', 'beta')
+        self.assertEqual(0o600, (self.own / 'capture-spec.json').stat().st_mode & 0o777)
+        self.assertEqual(0o700, self.own.stat().st_mode & 0o777)
+        self.noop(*wanted)
+        self.assertEqual(['install:gamma', 'enable:gamma'], self.kinds(self.applied('--project', self.checkout('gamma'))))
+        self.assert_captured('alpha', 'beta', 'gamma')
+        self.srv.stop_server()
+        delta = self.checkout('delta')
+        out = self.preview('--project', delta)
+        self.assertEqual([], out['actions'])
+        self.assertIn('waits for: archive', self.row(out, 'project', 'delta')['action'])
+
+    def test_older_kit_two_listed_projects_and_an_old_runner(self):
+        """The PC: an older kit of two components, an archive on another port, two projects with capture off, Python 3.9 as runner."""
+        package = self.base / 'older'
+        import export_release
+        export_release.export(self.clone, package)
+        argv = ['install', '--package', package, '--root', self.kit, '--component', 'core', '--component', 'search-client']
+        tool = [sys.executable, '-I', '-B', package / 'tools/kit.py']
+        plan = self.run_json([*tool, *argv], 0)
+        self.run_json([*tool, *argv, '--execute', '--exclusive-window', '--plan-id', plan['plan_id']], 0)
+        self.archive()
+        one, two = self.checkout('one'), self.checkout('two')
+        for root in (one, two): self.project('install', '--project', root, '--no-capture', '--apply')
+        before = self.listed()
+        self.new_release()
+        runner = OLD_PYTHON if OLD_PYTHON.exists() else None
+        # An interpreter that is too old: nothing at all is written.
+        files = self.settled_files()
+        if runner:
+            out = self.apply('--capture', 'one', '--python', runner, runner=runner)
+            self.assertEqual(('NOOP', 'WAITING_OWNER'), (out['status'], self.row(out, 'python pin')['state']), out)
+            self.assertIn('not Python 3.13 or newer', ' '.join(out['reasons']))
+            self.assertEqual(files, self.settled_files())
+        argv = ('--capture', 'one', '--python', sys.executable)
+        out = self.preview(*argv, runner=runner)
+        self.assertEqual(['phase1', 'register', 'enable:one'], self.kinds(out))
+        self.assertIn('replace', out['actions'][0]['what'])
+        self.assertIn('may be older', out['releases']['relation'])
+        self.applied(*argv, runner=runner)
+        self.assert_captured('one')
+        self.assertEqual(before['two'], self.listed()['two'])
+        self.noop(*argv, runner=runner)
+        self.assertEqual(['enable:two'], self.kinds(self.applied('--capture', two)))
+        self.assert_captured('one', 'two')
+
+    def test_foreign_entry_file_leaves_only_its_module_out(self):
+        entry = self.home / '.claude/CLAUDE.md'; entry.parent.mkdir(); entry.write_text('mine')
+        out = self.applied()
+        self.assertEqual(['kit', 'python pin', 'skills', 'routing'], out['done'][0]['modules'])
+        self.assertEqual(['PRESENT', 'CONFLICT', 'PRESENT'], [self.row(out, m)['state'] for m in ('kit', 'instructions', 'skills')])
+        self.assertEqual('SKIPPED', self.bh.run_record()['steps']['seed'])
+        self.new_release()
+        self.assertEqual(['kit', 'skills'], self.applied()['done'][0]['modules'])
+        self.assertEqual('mine', entry.read_text())
+        self.archive()
+        out = self.applied('--project', self.checkout('alpha'))  # the project joins; its capture waits
+        self.assertEqual(['install:alpha'], self.kinds(out))
+        self.assertIn('waits for: capture registration, instructions', self.row(out, 'claude capture', 'alpha')['action'])
+        entry.unlink()
+        self.assertEqual(['phase1', 'register', 'enable:alpha'], self.kinds(self.applied('--project', self.home / 'work/alpha')))
+        self.assert_captured('alpha')
+
+    def test_another_instruction_registration_is_left_as_it_is(self):
+        (self.home / '.claude').mkdir(); (self.home / '.claude/CLAUDE.md').write_text('mine')
+        (self.home / '.codex').mkdir(); (self.home / '.codex/AGENTS.md').write_text('')
+        self.applied()
+        spec = self.fake / 'legacy.json'
+        spec.write_text(json.dumps({'schema': 1, 'home': str(self.home), 'managed_root': str(self.kit),
+                                    'targets': [{'recipe': 'empty-codex-entry', 'project': None, 'fragment': ''}]})); spec.chmod(0o600)
+        argv = ['update', '--package', self.own / 'release', '--root', self.kit, '--instruction-spec', spec, *(
+            x for c in k.read_json(self.state / 'installed.json')['components'] for x in ('--component', c))]
+        self.kit_cli(*argv, '--execute', '--exclusive-window', '--plan-id', self.kit_cli(*argv)['plan_id'])
+        self.new_release()
+        out = self.applied()
+        self.assertEqual((['kit', 'skills'], 'PRESENT'), (out['done'][0]['modules'], self.row(out, 'instructions')['state']))
+        self.assertIn('Fixture release change.', (self.kit / 'README.md').read_text())
+        self.assertEqual('mine', (self.home / '.claude/CLAUDE.md').read_text())
+        self.noop()
+
+    def test_no_pin_with_a_registered_capture(self):
+        self.ready()
+        alpha = self.checkout('alpha')
+        self.applied('--project', alpha)
+        pinned = k.read_pin(self.kit)['path']
+        (self.state / 'host.json').unlink()
+        self.new_release()
+        out = self.preview()
+        self.assertEqual(([], 'WAITING_OWNER'), (out['actions'], self.row(out, 'python pin')['state']))
+        self.assertIn('--python ' + pinned, self.row(out, 'python pin')['action'])
+        self.assertEqual([], self.preview('--python', os.path.realpath(pinned))['actions'])  # the same program, another spelling
+        out = self.applied('--python', pinned)
+        self.assertEqual(['kit', 'python pin', 'skills'], out['done'][0]['modules'])
+        self.assert_captured('alpha')
+
+    def test_kill_at_writes_of_the_registration(self):
+        """Every stop is finished by the same command; then the registration is taken back for the next one."""
+        self.ready()
+        alpha = self.checkout('alpha'); wanted = ('--project', alpha)
+        words = ['--capture-spec', '--execute']
+        self.assertFalse(self.killed(words, 0, *wanted))
+        count, lost = self.count, False
+        self.assertGreater(count, 40)
+        for at in self.points(count, 7):
+            self.project('remove', '--project', alpha, '--apply')
+            ident = k.read_json(self.state / 'instruction-current.json')['id']
+            argv = ['rollback', '--root', self.kit, '--transaction', ident]
+            self.kit_cli(*argv, '--execute', '--exclusive-window', '--plan-id', self.kit_cli(*argv)['plan_id'])
+            with self.subTest(write=at, of=count):
+                self.assertTrue(self.killed(words, at, *wanted))
+                out = self.preview(*wanted)
+                kinds = self.kinds(out)
+                if self.row(out, 'capture registration')['state'] == 'PARTIAL':
+                    self.assertEqual(['rollback', 'register', 'enable:alpha'], kinds)
+                    self.assertEqual('PRESENT', self.row(out, 'instructions')['state'])
+                    if not lost:  # the folder that the rollback reads is lost, and the clone moves on meanwhile
+                        lost = (self.state / 'capture-updates').exists() and any(
+                            k.read_tx(p)['status'] not in ('APPLIED', 'ROLLED_BACK') for p in (self.state / 'capture-updates').glob('*.json'))
+                        if lost: self.lose_release(wanted)
+                else:
+                    self.assertIn(kinds, (['register', 'enable:alpha'], ['enable:alpha']))
+                self.applied(*wanted)
+                self.assert_captured('alpha')
+        self.assertTrue(lost)
+        self.noop(*wanted)
+
+    def lose_release(self, wanted):
+        shutil.rmtree(self.own / 'release')
+        readme = self.clone / 'README.md'; old = readme.read_bytes()
+        self.new_release()
+        out = self.apply(*wanted)
+        self.assertEqual('BLOCKED', out['status']); self.assertIn('another release', out['stopped'])
+        readme.write_bytes(old); self.rehash()
+
+    def test_kill_at_writes_of_a_project(self):
+        """Install and capture --enable; a new project per stop. The register step ran before."""
+        self.ready(worker='launchd')
+        self.applied('--project', self.checkout('first'))
+        names = ['first']
+        for words in (['project install', '--apply'], ['project capture', '--apply']):
+            name = 'count-' + words[0].split()[1]
+            self.assertFalse(self.killed(words, 0, '--project', self.checkout(name)))
+            names.append(name); count = self.count
+            for at in self.points(count):
+                name = '%s-%d' % (words[0].split()[1], at); wanted = ('--project', self.checkout(name))
+                with self.subTest(command=words[0], write=at, of=count):
+                    self.assertTrue(self.killed(words, at, *wanted))
+                    out = self.preview(*wanted)
+                    self.assertEqual((self.state / P.MARKER).exists(), 'restore' in self.kinds(out), self.kinds(out))
+                    self.finish(*wanted)
+                    self.assertFalse((self.state / P.MARKER).exists())
+                    names.append(name); self.assert_captured(*names)
+        loaded = (self.fake / 'loaded').read_text().split()
+        self.assertEqual({A.LABEL.format(name=n) for n in names}, set(loaded))
+        # A stop after the list was written and before the worker started leaves only the worker.
+        (self.fake / 'loaded').write_text('')
+        out = self.applied('--project', self.home / 'work/first')
+        self.assertEqual(['enable:first'], self.kinds(out))
+        self.assertEqual([A.LABEL.format(name='first')], (self.fake / 'loaded').read_text().split())
+
+    def test_kill_in_phase_1(self):
+        """The first install and the pin; then an interrupted update of a host with registered capture."""
+        for words, at in ((['kit.py install', '--execute'], 40), (['python set', '--plan-id'], 1), (['--instruction-spec', '--execute'], 12)):
+            with self.subTest(words=words):
+                self.assertTrue(self.killed(words, at))
+                out = self.clear_named()
+                self.assertEqual(('PARTIAL', ['phase1']), (self.row(out, 'kit')['state'], self.kinds(out)))
+                self.assertIn('continue the interrupted run', out['actions'][0]['what'])
+        self.finish()
+        self.noop()
+        self.archive()
+        alpha = self.checkout('alpha')
+        self.applied('--project', alpha)
+        for at in self.points(60, 3) if not FULL else range(1, 200, 9):
+            with self.subTest(update=at):
+                self.new_release()
+                self.assertTrue(self.killed(['kit.py update', '--execute'], at))
+                shutil.rmtree(self.own / 'release')
+                self.assertEqual(['phase1'], self.kinds(self.finish()))
+                self.assert_captured('alpha')
+        self.noop('--project', alpha)
+
+    def test_a_step_that_was_not_listed_stops_the_run(self):
+        self.ready()
+        alpha, beta = self.checkout('alpha'), self.checkout('beta')
+        self.project('install', '--project', alpha, '--no-capture', '--apply')
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import setup_host
+        action = lambda kind, modules, folder=None: {'kind': kind, 'modules': modules, 'folder': folder}
+        s = setup_host.Setup.__new__(setup_host.Setup)
+        listed = [action('phase1', ['kit', 'skills']), action('enable', ['claude capture'], alpha)]
+        for asked, expected in ((action('phase1', ['skills']), True), (action('phase1', ['skills', 'routing']), False),
+                                (action('enable', ['claude capture'], beta), False), (action('enable', ['claude capture'], alpha), True)):
+            self.assertEqual(expected, s.allowed(asked, listed), asked)
+
+
+if __name__ == '__main__':
+    unittest.main()

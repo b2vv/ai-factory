@@ -1,0 +1,428 @@
+"""`bootstrap_host.py setup`: the preview and `--apply` (T52 phase 2, S8a).
+
+The loop detects, runs the first listed action that is still needed and detects again. It keeps no state of its own:
+truth is each tool's own receipt or pending file, so the same command continues after a stop anywhere. Every change goes
+through the tool that owns it: the phase 1 steps, `kit.py update --capture-spec`, `kit.py rollback` and `kit.py project`.
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from types import SimpleNamespace
+
+sys.dont_write_bytecode = True
+
+import bootstrap_host as host
+import export_release
+import host_detect as detect
+import instruction_update
+import kit
+import projects
+
+FOLDER = '.ai-factory-host'  # in the home: private, outside the kit and every managed folder
+GOOD = ('PRESENT', 'EXTERNAL')
+PHASE1 = {'kit': 'install', 'python pin': 'python', 'instructions': 'seed', 'skills': 'skills', 'routing': 'routing'}
+CLOSE_SESSIONS = ('before --apply, close every running Claude Code and Codex session of this home, the one running setup included: '
+                  'a session that writes its settings meanwhile stops the capture registration and its rollback')
+
+
+class Stop(Exception):
+    """The run ends here with this reason."""
+
+
+def git(*args):
+    """One read-only question about the clone, or None."""
+    env = {'PATH': '/usr/bin:/bin', 'HOME': '/', 'LC_ALL': 'C', 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null',
+           'GIT_OPTIONAL_LOCKS': '0', 'GIT_TERMINAL_PROMPT': '0', 'GIT_NO_LAZY_FETCH': '1'}
+    try:
+        r = subprocess.run(['/usr/bin/git', '-C', str(detect.CLONE), *args], env=env, stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def identities(root):
+    """The clone, the installed release, and whether the clone's history holds the installed release."""
+    manifest = (detect.CLONE / 'release-manifest.json').read_bytes()
+    listed = json.loads(manifest)
+    content = [(name, host.sha256_file(detect.CLONE / name)) for name in sorted(
+        {f['path'] for f in listed['files']} | {'release-manifest.json', 'checksums.sha256'})]
+    checkout = os.path.lexists(detect.CLONE / '.git')  # without it, git would answer for a folder above the clone
+    clone = {'version': listed['version'], 'commit': (git('rev-parse', 'HEAD') if checkout else None) or 'unknown',
+             'release': hashlib.sha256(manifest).hexdigest(), 'content': hashlib.sha256(json.dumps(content).encode()).hexdigest()}
+    path = Path(root) / 'release-manifest.json'
+    if not host.installed_components(root) or not path.exists():
+        return {'clone': clone, 'installed': None, 'relation': 'no kit is installed'}
+    raw = path.read_bytes()
+    installed = {'version': json.loads(raw).get('version'), 'release': hashlib.sha256(raw).hexdigest()}
+    if raw == manifest:
+        relation = 'the installed release is the one of this clone'
+    else:
+        blob = hashlib.sha1(b'blob %d\0' % len(raw) + raw).hexdigest()
+        known = git('log', '-1', '--format=%H', '--find-object=' + blob, 'HEAD', '--', 'release-manifest.json') if checkout else None
+        relation = 'the installed release is an ancestor of this clone' if known else (
+            'the installed release is not in the history of this clone, or that is unknown: this clone may be older or a different line')
+    return {'clone': clone, 'installed': installed, 'relation': relation}
+
+
+class Setup:
+    def __init__(self, a):
+        self.a = a
+        self.home, self.root = Path(os.path.abspath(a.home)), Path(os.path.abspath(a.kit))
+        self.base = self.home / FOLDER
+        self.package, self.spec, self.registration = (self.base / n for n in ('release', 'capture-spec.json', 'capture-registration'))
+        self.kit = self.root / 'tools/kit.py'
+        self.env = {'CODEX_HOME': str(self.home / '.codex')}
+        self.text = detect.Text(self.home, self.root)
+        self.docker = None
+        self.checked = None  # project rows of the last kit command
+
+    # --- what is needed ---
+
+    def look(self):
+        """Detect; sets the table, the actions still needed in their order and why nothing may run."""
+        self.s = s = detect.Survey(self.home, self.root, self.a.project, self.a.context, self.a.capture, self.a.python)
+        s.docker = self.docker
+        self.table = s.run()
+        self.docker = s.docker
+        self.actions, self.reasons, self.left_out = [], [], []
+        self.plan()
+        for row in s.rows:
+            if row['state'] in ('MISSING', 'OUTDATED', 'PARTIAL') and row['module'] in self.left_out:
+                row['action'] = 'left out: see the reasons'
+        return self.actions
+
+    def row(self, module, project=None):
+        name = None if project is None else self.text(project)
+        found = [r for r in self.s.rows if r['module'] == module and r.get('project') == name]
+        return found[0] if len(found) == 1 else {'state': 'CONFLICT', 'reason': 'no single row', 'action': ''}
+
+    def state(self, module, project=None):
+        return self.row(module, project)['state']
+
+    def add(self, kind, what, modules, project=None, folder=None):
+        self.actions.append({'kind': kind, 'modules': modules, 'what': what, 'folder': folder, 'project': project})
+
+    def plan(self):
+        s = self.s
+        if self.state('python pin') not in ('PRESENT', 'MISSING') or s.interpreter is None:
+            self.reasons.append('no action before the Python is settled: ' + self.row('python pin')['reason'])
+            return
+        if host.inside_same(self.base, self.root) or host.inside_same(self.root, self.base):
+            self.reasons.append('the kit folder overlaps ~/%s, which setup needs for itself' % FOLDER)
+            return
+        if s.unfinished:
+            self.add('rollback', 'roll back the interrupted capture registration %s' % s.unfinished, ['capture registration'])
+        run = host.load_run(self.root)
+        run = run if run is not None and host.open_run(run) else None
+        restore = os.path.lexists(self.root / kit.STATE / projects.MARKER)
+        if restore and run is None:
+            self.restore()
+        if not self.phase1_actions(run):
+            self.actions = []
+            return
+        if restore and run is not None:
+            self.restore()
+        self.project_actions()
+
+    def restore(self):
+        self.add('restore', 'restore the interrupted project write from its backup', ['project list'])
+
+    def phase1_actions(self, run):
+        """One action for every phase 1 module that is due. False: a common reason blocks all steps."""
+        s, rows = self.s, {m: self.state(m) for m in PHASE1}
+        due = {m for m, state in rows.items() if state in ('MISSING', 'OUTDATED', 'PARTIAL')}
+        routed = host.instruction_routed(SimpleNamespace(kit=self.root))
+        registered = projects.private_json(self.root / kit.STATE / projects.INSTRUCTION_REG)
+        if run is not None:  # finish what it began, except what is in conflict now
+            due |= {m for m, step in PHASE1.items() if run['steps'].get(step) != 'SKIPPED' and rows[m] != 'CONFLICT'}
+        if 'kit' in due and routed and rows['instructions'] == 'CONFLICT':
+            due.discard('kit')
+            self.left_out.append('kit')
+            self.reasons.append('the kit is not replaced: with registered instructions its update goes through them, and they are in conflict')
+        if rows['kit'] == 'CONFLICT' or (run is not None and 'kit' not in due):
+            self.left_out += sorted(due)
+            if rows['kit'] == 'CONFLICT':
+                self.reasons.append('the kit is in conflict, so nothing is installed into it: ' + self.row('kit')['reason'])
+            return True
+        if not due:
+            return True
+        if 'kit' in due and rows['skills'] != 'CONFLICT':
+            due.add('skills')  # a new release can bring new skills
+        a = SimpleNamespace(home=self.home, kit=self.root, source=detect.CLONE, python=s.interpreter, agents=None)
+        if not s.unfinished:  # its rollback changes what preflight reads; the next round asks again
+            refused = host.preflight(a)[0]
+            common = [r for r in refused if not isinstance(r, host.ModuleReason)]
+            if common:
+                self.reasons += ['nothing can run: ' + r for r in common]
+                return False
+            for reason in refused:
+                if reason.module in due:
+                    due.discard(reason.module)
+                    self.left_out.append(reason.module)
+                    self.reasons.append('%s left out: %s' % (reason.module, reason))
+        if not due:
+            return True
+        steps = {PHASE1[m] for m in due}
+        if registered is not None and rows['instructions'] == 'OUTDATED':
+            steps.add('install')  # the update writes registered entries
+        if registered is not None and registered['spec'] != host.seed_spec(a):
+            steps.discard('seed')  # another registration owns the entries; it is left as it is
+        if steps & {'install', 'seed'}:
+            steps.add('export')
+        verbs = {'kit': ('replace the installed kit with' if host.installed_components(self.root) else 'install') + ' the release of this clone, components: '
+                 + ', '.join(host.selection(self.root, detect.COMPONENTS)),
+                 'python pin': 'pin ' + s.interpreter, 'instructions': 'write the global entry files', 'skills': 'link the skills',
+                 'routing': 'write the model routing preset'}
+        modules = [m for m in PHASE1 if m in due]
+        self.add('phase1', ('continue the interrupted run: ' if run is not None else '') + '; '.join(verbs[m] for m in modules), modules)
+        self.steps, self.arguments = tuple(x for x in host.STEPS if x in steps), a
+        return True
+
+    def ready(self, module):
+        """Whether everything this module needs is good, or will be after the actions listed so far."""
+        listed = {m for a in self.actions for m in a['modules']}
+
+        def good(name):
+            if name == 'project list':
+                return self.state(name) == 'PRESENT' or bool(listed & {'project list', 'project'})
+            return (self.state(name) in GOOD and name not in self.left_out) or name in listed
+        needs, todo = set(), [module]
+        while todo:
+            for need in detect.NEEDS.get(todo.pop(), ()):
+                if need not in needs:
+                    needs.add(need); todo.append(need)
+        if module == 'project':
+            needs.discard('project list')  # the first project creates it
+        missing = sorted(n for n in needs if not good(n))
+        return missing
+
+    def project_actions(self):
+        s = self.s
+        listed = [(e['name'], Path(e['root']), True) for e in s.entries()]
+        wanted = [x for x in listed if detect.same_folder(x[1]) in s.captured] + [(s.new_name(p), p, False) for p in s.new_projects()]
+        for name, folder, here in wanted:
+            if here or self.state('project', name) not in ('MISSING', 'PARTIAL'):
+                continue
+            waits = self.ready('project')
+            if waits:
+                self.row('project', name)['action'] = 'waits for: ' + ', '.join(waits)
+                continue
+            self.add('install', 'finish its interrupted install' if s.enrolment(folder) else
+                     'add the project to the list, with archive search and without capture yet', ['project'], name, folder)
+        added = {a['folder'] for a in self.actions if a['kind'] == 'install'}
+        due = [(name, folder) for name, folder, here in wanted if self.state('claude capture', name) in ('MISSING', 'PARTIAL')
+               and (folder in added or (here and self.state('project', name) == 'PRESENT'))]
+        if not due:
+            return
+        waits = self.ready('capture registration')
+        if self.state('capture registration') in ('MISSING', 'PARTIAL') and (self.state('capture registration') == 'MISSING' or s.unfinished):
+            if waits or self.ready('project'):
+                self.row('capture registration')['action'] = 'waits for: ' + ', '.join(waits or self.ready('project'))
+            else:
+                self.add('register', 'register the global Claude Code capture hook in ~/.claude/settings.json', ['capture registration'])
+        for name, folder in due:
+            waits = self.ready('claude capture')
+            if waits:
+                self.row('claude capture', name)['action'] = 'waits for: ' + ', '.join(waits)
+            else:
+                self.add('enable', 'turn Claude Code capture on', ['claude capture'], name, folder)
+
+    # --- the actions ---
+
+    def private_base(self):
+        if not os.path.lexists(self.base):
+            self.base.mkdir(mode=0o700)
+        projects.A.private_dir(self.base, '~/' + FOLDER)
+        if self.base.resolve() != self.base:
+            raise Stop('~/%s goes through a symbolic link' % FOLDER)
+
+    @staticmethod
+    def release_id(folder):
+        """The release identity a receipt records, or None when the folder is not a complete release."""
+        try:
+            return kit.digest(kit.encode(kit.payload(folder, [])[0]))
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def release(self, needed=None):
+        """The release of this clone at its fixed path; `needed` names the release an open transaction was planned from.
+
+        An open transaction reads this folder when it is rolled back, so it is replaced only by another release and
+        exported again to the same path when it is lost."""
+        self.private_base()
+        own = kit.digest(kit.encode(kit.read_json(detect.CLONE / 'release-manifest.json')))
+        if self.release_id(self.package) == (needed or own):
+            return self.package
+        if needed not in (None, own):
+            raise Stop('the release folder of the interrupted registration is lost, and this clone holds another release: '
+                       'run setup from a clone of the release with manifest identity ' + needed[:12])
+        fresh = self.base / 'release.new'
+        for folder in (fresh, self.package):
+            if os.path.lexists(folder):
+                shutil.rmtree(folder)  # both names are this command's own; rmtree refuses a symbolic link
+            if folder is fresh:
+                export_release.export(detect.CLONE, fresh)
+        os.rename(fresh, self.package)
+        return self.package
+
+    def do_phase1(self, action):
+        inputs = host.collect_inputs(self.arguments)
+        out, rows = host.run_steps(self.arguments, inputs, host.selection(self.root, detect.COMPONENTS), self.steps, self.release)
+        self.checked = rows or self.checked
+        if out['status'] == 'BLOCKED':
+            raise Stop('step %s: %s' % (out['step'], out['reason']))
+
+    def do_rollback(self, action):
+        ident, state = self.s.unfinished, self.root / kit.STATE
+        outer = state / instruction_update.RECEIPTS / (ident + '.json')
+        if outer.exists():
+            plan, marker = instruction_update.read_receipt(kit, outer)['plan'], instruction_update.PENDING
+            plan = plan['base']
+        else:
+            marker = detect.capture_update.PENDING
+            plan = kit.read_tx(state / detect.capture_update.RECEIPTS / (ident + '.json'))['plan']
+        if Path(plan['package']) == self.package:
+            self.release(plan['release_sha256'])
+        elif not Path(plan['package']).is_dir():
+            raise Stop('the registration was planned from the release folder %s, which is gone: put that release back there' % plan['package'])
+        host.roll_back(self.kit, SimpleNamespace(kit=self.root, home=self.home), ident, marker)
+
+    def do_restore(self, action):
+        # Every `kit.py project` write command first restores an interrupted write. This one names no listed project, so it
+        # writes nothing else; its own refusal is expected.
+        _, out = host.run_child([self.kit, 'project', 'group', '--root', self.root, '--project', self.root / kit.STATE,
+                                 '--ungroup', '--apply'], self.home, self.env)
+        if os.path.lexists(self.root / kit.STATE / projects.MARKER):
+            raise Stop('the interrupted project write was not restored: %s' % out.get('reason'))
+
+    def project(self, command, folder, *options):
+        """Plan, then apply one `kit.py project` command. Its statuses are its own: PLANNED comes with a remark."""
+        argv = [self.kit, 'project', command, '--root', self.root, '--project', folder, *options]
+        _, plan = host.run_child(argv, self.home, self.env)
+        if plan.get('status') == 'NOOP':
+            return
+        if not str(plan.get('status')).startswith('PLANNED'):
+            raise Stop(str(plan.get('reason') or plan.get('status')))
+        _, out = host.run_child(argv + ['--apply'] + (['--plan-id', plan['plan_id']] if 'plan_id' in plan else []), self.home, self.env)
+        if out.get('status') not in ('APPLIED', 'NOOP'):
+            raise Stop(str(out.get('reason') or out.get('status')))
+
+    def do_install(self, action):
+        # An interrupted install is finished only by the options it started with; its record names what it asked for.
+        started = self.s.enrolment(action['folder'])
+        with_capture = started is not None and any(p.endswith('-capture') for p in started['principals'])
+        self.project('install', action['folder'], *([] if with_capture else ['--no-capture']))
+
+    def do_enable(self, action):
+        self.project('capture', action['folder'], '--enable')
+
+    def do_register(self, action):
+        package = self.release()
+        kit.atomic(self.spec, kit.encode({
+            'schema': 1, 'home': str(self.home), 'managed_root': str(self.root), 'python': self.s.interpreter, 'projects': [],
+            'registration_root': str(self.registration), 'mapping_path': str(self.registration / 'map.json')}), mode=0o600)
+        argv = [package / 'tools/kit.py', 'update', '--package', package, '--root', self.root, '--capture-spec', self.spec]
+        for name in host.selection(self.root, ()):  # exactly what is installed: the kit part changes nothing
+            argv += ['--component', name]
+        ctx = {}
+        try:
+            host.two_phase(argv, self.home, execute=True, extra_env=self.env, ctx=ctx)
+        finally:
+            self.checked = ctx.get('projects') or self.checked
+
+    # --- the command ---
+
+    def report(self, **more):
+        notes = list(self.table['notes'])
+        for row in self.checked or []:
+            if isinstance(row, dict) and row.get('status') in ('NEEDS_REPAIR', 'PROBLEM'):
+                notes.append('project %s: %s; run `kit.py project install` for it%s' % (
+                    row['project'], row['status'], ' after this is solved: ' + str(row['problem']) if 'problem' in row else ''))
+        return {**self.table, 'notes': [self.text(n) for n in notes], 'reasons': [self.text(r) for r in self.reasons], **more}
+
+    def public(self, action):
+        out = {'kind': action['kind'], 'modules': action['modules'], 'what': self.text(action['what'])}
+        return out if action['project'] is None else {**out, 'project': self.text(action['project'])}
+
+    def allowed(self, action, listed):
+        return any(action['kind'] == x['kind'] and action['folder'] == x['folder'] and set(action['modules']) <= set(x['modules'])
+                   for x in listed)
+
+    def identify(self):
+        """The preview id: the inputs, the clone, the installed release and the action list."""
+        self.releases = identities(self.root)
+        a = self.a
+        facts = {'home': str(self.home), 'kit': str(self.root), 'project': a.project, 'capture': a.capture, 'context': a.context,
+                 'python': kit.interpreter_identity(self.s.interpreter) if self.actions else None,
+                 'clone': self.releases['clone'], 'installed': self.releases['installed'],
+                 'actions': [{**x, 'folder': str(x['folder'])} for x in self.actions]}
+        return hashlib.sha256(json.dumps(facts, sort_keys=True).encode()).hexdigest()
+
+    def run(self):
+        """(report, exit code)."""
+        listed = list(self.look())
+        ident = self.identify()
+        if listed:
+            self.table['notes'].append(CLOSE_SESSIONS)
+        if not self.a.apply:
+            return self.report(status='PREVIEW', releases=self.releases, actions=[self.public(x) for x in listed], preview_id=ident), 0
+        if not self.a.preview_id or not self.a.exclusive_window:
+            return self.report(status='BLOCKED', done=[], stopped='--apply requires --preview-id and --exclusive-window'), 1
+        if self.a.preview_id != ident:
+            return self.report(status='BLOCKED', done=[], stopped='something changed since the preview; run a new preview'), 1
+        done, stopped = [], None
+        while self.actions and stopped is None:
+            action = self.actions[0]
+            if not self.allowed(action, listed):
+                stopped = 'a step that the preview did not list is needed now (%s); run a new preview' % self.text(action['what'])
+                break
+            try:
+                getattr(self, 'do_' + action['kind'])(action)
+            except (Stop, host.StepError, ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+                stopped = self.text(str(exc) if isinstance(exc, (Stop, host.StepError)) else host.why(exc))
+            self.look()
+            if stopped is None:
+                stopped = self.unsettled(action)
+            if stopped is None:
+                done.append(self.public(action))
+            else:
+                stopped = '%s: %s' % (', '.join(action['modules']) + (' of ' + self.text(action['project']) if action['project'] else ''), stopped)
+        status = 'BLOCKED' if stopped else 'APPLIED' if done else 'NOOP'
+        return self.report(status=status, done=done, **({'stopped': stopped} if stopped else {})), 1 if stopped else 0
+
+    def unsettled(self, action):
+        """Why a module is still not good after its action, or None."""
+        for module in action['modules']:
+            row = self.row(module, action['project'])
+            if row['state'] in GOOD or (action['kind'] in ('rollback', 'restore') and row['state'] != 'PARTIAL'):
+                continue
+            return '%s is %s after its action: %s' % (module, row['state'], row['reason'])
+        return None
+
+
+def render(result):
+    lines = [detect.render(result)]
+    if result['reasons']:
+        lines += ['', 'Reasons'] + ['  - ' + r for r in result['reasons']]
+    if 'releases' in result:
+        r = result['releases']
+        lines += ['', 'Releases', '  clone      %s, commit %s, manifest %s' % (r['clone']['version'], r['clone']['commit'][:12], r['clone']['release'][:12]),
+                  '  installed  ' + ('none' if r['installed'] is None else '%s, manifest %s' % (r['installed']['version'], r['installed']['release'][:12])),
+                  '  ' + r['relation']]
+    steps = result['actions'] if 'actions' in result else result['done']
+    lines += ['', 'Actions' if 'actions' in result else 'Done']
+    lines += ['  %d. %s%s: %s' % (n, ', '.join(x['modules']), ' [%s]' % x['project'] if 'project' in x else '', x['what'])
+              for n, x in enumerate(steps, 1)] or ['  none']
+    if result['status'] == 'PREVIEW':
+        lines += ['', 'Nothing was changed.'] + (['To run these actions, repeat the command with: --apply --exclusive-window --preview-id '
+                                                  + result['preview_id']] if steps else [])
+    else:
+        lines += ['', result['status'] + (': ' + result['stopped'] if 'stopped' in result else '')]
+        if 'stopped' in result:
+            lines.append('Run the same command without --apply for a new preview; it continues from here.')
+    return '\n'.join(lines)
