@@ -4763,7 +4763,7 @@
     },
     {
       "path": "tests/modules.json",
-      "sha256": "6d0f4a430a8375b4c5363dc13234820545c269ede61e4e562bc2f6b60cb3edb4",
+      "sha256": "209fdfd7bc8f7cf9568320c8e244de508f1f14a9c8a7906928f162bdb73bf0b2",
       "component": "core"
     },
     {

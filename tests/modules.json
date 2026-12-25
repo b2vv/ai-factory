@@ -44,6 +44,7 @@
     "tests/native_trust.py"
    ],
    "suites": [
+    "tests/bootstrap/test_setup_apply.py::Apply.test_new_host_in_two_runs",
     "tests/install/",
     "tests/projects/test_projects.py",
     "tests/projects/test_clean_machine.py",
@@ -103,6 +104,7 @@
     "tests/projects/test_first_capture.py"
    ],
    "suites": [
+    "tests/bootstrap/test_setup_apply.py::Apply.test_new_host_in_two_runs",
     "tests/projects/test_projects.py",
     "tests/projects/test_projects_obsidian.py",
     "tests/projects/test_clean_machine.py",
@@ -146,6 +148,7 @@
     "tests/install/test_capture_update.py"
    ],
    "suites": [
+    "tests/bootstrap/test_setup_apply.py::Apply.test_new_host_in_two_runs",
     "script:runtime/storage/deploy/capture-bridge/test_capture_bridge.py",
     "runtime/storage/deploy/capture-bridge/test_capture_auth.py",
     "runtime/storage/deploy/capture-bridge/test_capture_queue.py",
