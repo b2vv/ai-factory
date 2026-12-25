@@ -189,12 +189,53 @@ class Enable(unittest.TestCase):
         for argv in (self.argv(), ('install', '--project', str(self.project), '--apply'), with_credential):
             self.assertEqual('NOOP', self.fx.ok(*argv)['status'])
 
+    def test_blank_settings_hold_no_hook(self):
+        new = git_init(self.fx.base / 'new')
+        for project, argv in ((self.project, self.argv()), (new, ('install', '--project', str(new)))):
+            for file in P.PROJECT_HOOK_FILES:
+                for raw in ('', ' \n', '{"hooks": null}', '{"hooks": []}', '{}'):
+                    with self.subTest(project=project.name, file=file, raw=raw):
+                        path = project / file; path.parent.mkdir(exist_ok=True); path.write_text(raw)
+                        self.assertTrue(self.fx.ok(*argv)['status'].startswith('PLANNED'))
+                        self.assertEqual([], P.local_hook_ids(project)); path.unlink()
+
+    def test_a_user_level_hook_of_another_origin_is_refused(self):
+        settings = Path(json.loads((self.fx.kit / k.STATE / P.CAPTURE_REG).read_text())['spec']['home']) / '.claude/settings.json'
+        own = settings.read_bytes()
+        self.assertTrue(P.hook_commands(settings, *P.CLAUDE_HOOKS))  # the hook this kit registered does not count
+        new, plain = git_init(self.fx.base / 'new'), git_init(self.fx.base / 'plain')
+        config = self.fx.kit / k.STATE / A.CONFIG; raw = config.read_bytes()
+        config.unlink(); self.fx.ok('install', '--project', str(plain), '--no-capture', '--apply'); k.atomic(config, raw)
+        commands = (self.argv(), ('install', '--project', str(new)),
+                    ('install', '--project', str(plain), '--capture-credential', str(self.fx.credential('own'))))
+        registered = json.loads(own)['hooks']['Stop'][0]['hooks'][0]['command']
+        def foreign(command):
+            doc = json.loads(own); doc['hooks'].setdefault('SessionEnd', []).append({'hooks': [{'type': 'command', 'command': command}]})
+            settings.write_text(json.dumps(doc))
+        for argv in commands:
+            for command in ('/x/claude-code-stop-hook.sh', registered.replace(str(self.fx.kit), '/other/kit'), registered + ' --mapping /x'):
+                with self.subTest(argv=argv[0], command=command):
+                    foreign(command); before = self.files()
+                    for extra in ((), ('--apply',)):
+                        reason = self.fx.blocked(*argv, *extra)['reason']
+                        self.assertIn(f'{settings} holds a Claude capture hook that this kit did not register', reason)
+                    self.assertEqual(before, self.files())
+            settings.write_bytes(own)
+            self.assertTrue(self.fx.ok(*argv)['status'].startswith('PLANNED'))
+        self.assertIn('did not register', self.under_the_lock(lambda: foreign('/x/capture_bridge.py')))
+        self.assertEqual('APPLIED', self.fx.ok('install', '--project', str(new), '--no-capture', '--apply')['status'])  # capture stays off
+        settings.write_bytes(own)
+        self.fx.ok(*self.argv('--apply', '--plan-id', self.plan_id()))
+        foreign('/x/claude-code-stop-hook.sh')
+        self.assertEqual('NOOP', self.fx.ok(*self.argv())['status'])  # captured already: nothing is turned on
+
     def test_settings_that_cannot_be_read_are_refused(self):
         new = git_init(self.fx.base / 'new')
         target = self.own_hook(self.fx.base / 'capture'); folder = target.parent
         def text(raw): return lambda path: path.write_text(raw)
         def closed(path): path.write_text('{}'); path.parent.chmod(0)
-        broken = {'not JSON': text('{'), 'empty': text(''), 'array': text('[]'), 'hooks array': text('{"hooks": []}'),
+        broken = {'not JSON': text('{'), 'array': text('[]'), 'null': text('null'), 'hooks array': text('{"hooks": [{}]}'),
+                  'hooks false': text('{"hooks": false}'), 'hooks text': text('{"hooks": ""}'),
                   'event object': text('{"hooks": {"Stop": {}}}'), 'group without hooks': text('{"hooks": {"Stop": [{}]}}'),
                   'command list': text('{"hooks": {"Stop": [{"hooks": [{"command": ["/x/capture_bridge.py"]}]}]}}'),
                   'link': lambda path: path.symlink_to(target), 'dangling link': lambda path: path.symlink_to('/nowhere/x'),

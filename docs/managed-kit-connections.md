@@ -335,8 +335,10 @@ What `--apply` does:
   the kit update. A registration made with another `--instruction-spec` is left as it is.
 - A project with its own Claude capture hook stays EXTERNAL, listed or not, and gets no action: with the global hook every
   turn would be captured twice. `kit.py project capture --enable` and a `kit.py project install` that turns capture
-  on refuse it too: they name the settings file; remove that hook, then repeat the command. A hooks file that cannot be
-  read is refused with its reason. What counts is any command, on any event, that names one of the kit's Claude capture
+  on refuse it too, and also a user-level capture hook in `~/.claude/settings.json` that this kit did not register: they
+  name the settings file; remove that hook, then repeat the command. A blank hooks file, and an empty or `null` `hooks`
+  key, hold no hook; a file that cannot be read is refused with its reason. The capture hook itself cannot be written into
+  a `~/.claude/settings.json` of that empty kind: when a named project needs it, setup names the file and runs nothing. What counts is any command, on any event, that names one of the kit's Claude capture
   scripts (`claude-code-stop-hook.sh`, `claude_capture_dispatcher.py`, `capture_bridge.py`) in `.claude/settings.json`,
   `.claude/settings.local.json` or `.codex/hooks.json` at the checkout root; whether it really captures is not checked, so
   a named project that stays EXTERNAL is listed in the notes. A hook of a subfolder or of a linked worktree is not seen.

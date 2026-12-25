@@ -564,7 +564,7 @@ class SetupTableTests(unittest.TestCase):
             for module in ('claude capture', 'codex capture'):
                 self.expect('EXTERNAL', module, p.name)
             self.assertIn('project %s was named, but' % p.name, ' '.join(self.out['notes']))
-        p = self.checkout('unreadable'); self.private(p / '.claude/settings.json', {'hooks': []})  # not proof of no hook
+        p = self.checkout('unreadable'); self.private(p / '.claude/settings.json', {'hooks': [{}]})  # not proof of no hook
         self.run_setup('--project', str(p))
         self.assertIn('cannot be read', self.expect('CONFLICT', 'claude capture', p.name))
         self.private(self.H / '.claude/settings.json', hook('/x/claude-code-stop-hook.sh'))

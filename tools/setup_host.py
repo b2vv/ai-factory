@@ -135,6 +135,9 @@ class Setup:
         if problem:
             self.reasons.append(problem)
             return
+        if s.unwritable:  # the run would stop at the registration, after the steps before it
+            self.reasons.append('nothing can run: ' + s.unwritable)
+            return
         if s.unfinished:
             self.add('rollback', 'roll back the interrupted capture registration %s' % s.unfinished, ['capture registration'])
         run = host.load_run(self.root)

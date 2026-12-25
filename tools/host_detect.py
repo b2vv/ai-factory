@@ -313,6 +313,8 @@ class Survey:
         self.captured = set()      # folder keys of the projects whose capture is wanted
         self.interpreter_problem = None
         self.registration = {'problem': 'the capture registration was not read', 'command': None, 'foreign': []}
+        self.settings_problem = None
+        self.unwritable = None     # why the capture hook cannot be written into the user's settings, when it is needed
         self.unfinished = None     # id of the outermost unfinished capture registration
         self.interrupted = False   # a project write stopped; the list is read as its restore will leave it
         self.unfinished_installs, self.enrolment_error = [], None
@@ -932,7 +934,14 @@ class Survey:
             problem, command = self.claude_registration()
         except Exception as exc:
             problem, command = why(exc), None
-        foreign = [c for c in hook_commands(self.home / '.claude/settings.json', *CLAUDE_HOOKS) if c != command]
+        settings = self.home / '.claude/settings.json'
+        foreign = [c for c in hook_commands(settings, *CLAUDE_HOOKS) if c != command]
+        if not problem and command is None and exists(settings):
+            try:  # the writer is stricter than the reader: it takes no blank file and no "hooks" that is not an object
+                projects.hook_doc(kit.regular(settings))
+            except ValueError as exc:
+                problem = self.settings_problem = ('the capture hook cannot be written into %s (%s): write {} into a blank file, or '
+                                                   'remove the empty "hooks" key' % (settings, why(exc)))
         self.registration = {'problem': problem, 'command': command, 'foreign': foreign}
         if problem:
             return self.add('capture registration', 'CONFLICT', problem)
@@ -966,6 +975,7 @@ class Survey:
 
     def claude_wanted(self, name, reason):
         """Capture that is not on yet and is asked for."""
+        self.unwritable = self.settings_problem
         if self.registration['foreign'] or (self.registration['problem'] and not self.partial_registration()):
             return self.add('claude capture', 'CONFLICT', 'user-level capture is unclear, so this project may be captured already', project=name)
         self.add('claude capture', 'MISSING', reason, project=name)

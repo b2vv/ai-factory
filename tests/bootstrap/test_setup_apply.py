@@ -311,6 +311,37 @@ class Apply(unittest.TestCase):
         self.assertEqual(['enable:two'], self.kinds(self.applied('--capture', two)))
         self.assert_captured('one', 'two')
 
+    def test_a_codex_hooks_file_without_hooks_changes_nothing(self):
+        path = self.home / '.codex/hooks.json'; path.parent.mkdir(); path.write_text('')
+        self.assertEqual(['phase1'], self.kinds(self.applied()))
+        self.archive()
+        for raw, name in (('', 'alpha'), ('{"hooks": null}', 'beta'), ('{"hooks": []}', 'gamma')):
+            with self.subTest(raw=raw):
+                path.write_text(raw); wanted = ('--project', self.checkout(name))
+                steps = ['install:' + name] + (['register'] if name == 'alpha' else []) + ['enable:' + name]
+                seen = self.preview(*wanted)
+                path.unlink(); without = self.preview(*wanted); path.write_text(raw)
+                self.assertEqual((steps, without['modules']), (self.kinds(seen), seen['modules']))
+                self.applied(*wanted)
+                self.assertEqual(raw, path.read_text())
+        self.assert_captured('alpha', 'beta', 'gamma')
+
+    def test_settings_the_capture_hook_cannot_be_written_into(self):
+        path = self.home / '.claude/settings.json'; path.parent.mkdir()
+        wanted = ('--project', self.checkout('alpha'))
+        for raw in ('', '{"hooks": null}', '{"hooks": []}'):
+            with self.subTest(raw=raw):
+                path.write_text(raw)
+                self.assertIn('cannot be written into ~/.claude/settings.json', self.waits(*wanted))
+                self.assertEqual('CONFLICT', self.row(self.last, 'capture registration')['state'])
+                self.assertFalse(self.kit.exists())
+        self.assertEqual(['phase1'], self.kinds(self.applied()))  # no project asks for capture, so nothing would stop halfway
+        self.archive()
+        self.assertIn('~/.claude/settings.json', self.waits(*wanted))
+        self.assertFalse((self.state / P.LIST).exists())
+        path.write_text('{}')
+        self.applied(*wanted); self.assert_captured('alpha')
+
     def test_foreign_entry_file_leaves_only_its_module_out(self):
         entry = self.home / '.claude/CLAUDE.md'; entry.parent.mkdir(); entry.write_text('mine')
         out = self.applied()
