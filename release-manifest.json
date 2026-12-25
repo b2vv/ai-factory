@@ -339,7 +339,7 @@
     {
       "path": "docs/managed-kit-connections.md",
       "component": "core",
-      "sha256": "93289f898310d542643cd9ae8b13226a4706c574cf2630342b79a8cc554bb9e9"
+      "sha256": "409b485a24740680edac760292ae30f3049fc60ba9ddf3e48ba2f58cfc272513"
     },
     {
       "path": "docs/managed-native-handoff.md",
