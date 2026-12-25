@@ -252,9 +252,9 @@ def installed_components(root):
     return sorted(comps) if isinstance(comps, list) and all(isinstance(c, str) for c in comps) else []
 
 
-def selection(root):
-    """Installed components plus the always-selected core and skills, without those that are packages now."""
-    return sorted((set(installed_components(root)) | {'core', 'skills'}) - set(kit.RETIRED))
+def selection(root, wanted=('core', 'skills')):
+    """Installed components plus the wanted ones, without those that are packages now."""
+    return sorted((set(installed_components(root)) | set(wanted)) - set(kit.RETIRED))
 
 
 def package_steps(root):
@@ -380,7 +380,16 @@ def preflight_drives(a):
     return reasons
 
 
+class ModuleReason(str):
+    """A preflight refusal that concerns one module: `setup` leaves that module out. Every other reason blocks all steps."""
+    def __new__(cls, module, text):
+        reason = super().__new__(cls, text)
+        reason.module = module
+        return reason
+
+
 def preflight(a):
+    """(reasons, kit state). phase1 refuses on any reason; setup only on those that are not a ModuleReason."""
     reasons = preflight_drives(a)
 
     for name, p in (('home', a.home), ('kit', a.kit), ('source', a.source), ('python', a.python)):
@@ -435,8 +444,8 @@ def preflight(a):
             data = bootstrap_steps.read_agents(a.agents, kit.MAX)
             p = bootstrap_steps.plan_agents(kit, a.kit, a.home, a.agents, data)
             if p['status'] == 'BLOCKED':
-                reasons.append('agents destination: ' + ', '.join(
-                    sorted(n for n, v in p['files'].items() if v == 'BLOCK')))
+                reasons.append(ModuleReason('agents', 'agents destination: ' + ', '.join(
+                    sorted(n for n, v in p['files'].items() if v == 'BLOCK'))))
         except (ValueError, OSError) as e:
             reasons.append('agents input: ' + str(e))
 
@@ -450,7 +459,8 @@ def preflight(a):
         reasons.append('unproven temporary paths left by an interrupted write (remove them after '
                        'checking they are temporary files): ' + ', '.join(stray))
     if not (Path(a.kit) / kit.STATE / 'instruction-registration.json').exists():
-        reasons.extend('entry file already present: ' + str(entry) for entry in foreign_entries(home, seeded))
+        reasons.extend(ModuleReason('instructions', 'entry file already present: ' + str(entry))
+                       for entry in foreign_entries(home, seeded))
 
     owner = home / '.agents' / '.ai-factory-instructions' / 'owner.json'
     if owner.exists():
@@ -539,7 +549,7 @@ def preflight(a):
             rec = json.loads(run.read_text())
         except (ValueError, OSError):
             rec = None
-        finished = rec is not None and all(v in ('DONE', 'SKIPPED') for v in rec.get('steps', {}).values())
+        finished = rec is not None and not open_run(rec)
         if rec is not None and not finished:
             try:
                 current = {k: v for k, v in collect_inputs(a).items() if k != 'prior_pin'}
@@ -612,8 +622,9 @@ def preflight_more(a, payload):
             reasons.append('unsafe managed directory: %s' % managed)
     # 4. Codex override marker must not be present.
     if os.path.lexists(a.home / '.codex' / 'AGENTS.override.md'):
-        reasons.append('Codex AGENTS.override.md present: %s'
-                       % (a.home / '.codex' / 'AGENTS.override.md'))
+        text = 'Codex AGENTS.override.md present: %s' % (a.home / '.codex' / 'AGENTS.override.md')
+        # Once instructions are registered, the kit update itself goes through them and refuses it too.
+        reasons.append(text if instruction_routed(a) else ModuleReason('instructions', text))
     # 5. Checksum manifest must match the release exactly.
     import re
     import json
@@ -691,7 +702,7 @@ def preflight_more(a, payload):
     except (ValueError, OSError) as e:
         p = {'status': 'BLOCKED', 'shared': 'unknown', 'link': str(e)}
     if p['status'] == 'BLOCKED':
-        reasons.append('skills folder: shared=%s link=%s' % (p['shared'], p['link']))
+        reasons.append(ModuleReason('skills', 'skills folder: shared=%s link=%s' % (p['shared'], p['link'])))
     return reasons
 
 
@@ -718,6 +729,8 @@ class StepError(Exception):
 
 def two_phase(argv_plan, home, execute=False, extra_env=None, ctx=None, step=None, baseline=None, child=None):
     rc, out = run_child(argv_plan, home, extra_env)
+    if ctx is not None and 'projects' in out:
+        ctx['projects'] = out['projects']  # kit.py's read-only check of every listed project
     if out.get('status') == 'NOOP':
         return ('NOOP', out.get('plan_id'), out.get('transaction'))
     if rc != 0 or out.get('status') != 'PLANNED' or not out.get('plan_id'):
@@ -731,6 +744,8 @@ def two_phase(argv_plan, home, execute=False, extra_env=None, ctx=None, step=Non
         apply_argv.append('--execute')
     apply_argv += ['--plan-id', out['plan_id'], '--exclusive-window']
     rc, out = run_child(apply_argv, home, extra_env)
+    if ctx is not None and 'projects' in out:
+        ctx['projects'] = out['projects']
     if rc != 0 or out.get('status') not in ('APPLIED', 'NOOP'):
         if ctx is not None and step is not None and out.get('transaction'):
             ctx['children'][step]['transaction'] = out.get('transaction')
@@ -764,9 +779,11 @@ def step_export(a, ctx):
     base = export_base()
     if inside(base, a.kit) or inside(base, a.home) or inside(base, a.source):
         raise StepError('temporary directory overlaps kit, home or source')
-    d = Path(tempfile.mkdtemp(prefix='ai-factory-bootstrap-', dir=base))
-    pkg = d / 'package'
-    export_release.export(a.source, pkg)
+    if ctx.get('export'):
+        pkg = ctx['export']()
+    else:
+        pkg = Path(tempfile.mkdtemp(prefix='ai-factory-bootstrap-', dir=base)) / 'package'
+        export_release.export(a.source, pkg)
     rc, out = run_child([pkg / 'tools' / 'verify_release.py', '--root', pkg], a.home)
     if out.get('status') != 'PASS':
         raise StepError('verify_release: ' + str(out.get('status')))
@@ -862,6 +879,20 @@ def instruction_attempts(ctx):
     return out
 
 
+def roll_back(kp, a, ident, marker):
+    """Roll back an outer transaction through its own tool; its pending marker must be gone afterwards."""
+    marker = a.kit / kit.STATE / marker
+    argv = [kp, 'rollback', '--root', a.kit, '--transaction', ident]
+    env = {'CODEX_HOME': str(a.home / '.codex')}
+    rc, out = run_child(argv, a.home, env)
+    if out.get('status') == 'PLANNED' or (out.get('status') == 'NOOP' and marker.exists()):
+        # A NOOP plan with the marker still present is a finished rollback: the child clears its own marker.
+        rc, out = run_child(argv + ['--execute', '--plan-id', out.get('plan_id') or 'noop', '--exclusive-window'], a.home, env)
+    if out.get('status') not in ('ROLLED_BACK', 'NOOP') or marker.exists():
+        raise StepError(json.dumps(out)[:500])
+    return out['status']
+
+
 def recover_instruction(a, ctx, step):
     """Classify and recover the instruction child for this run. Returns (state, earlier receipt ids)."""
     import instruction_update
@@ -878,16 +909,7 @@ def recover_instruction(a, ctx, step):
         raise StepError('instruction state is not recoverable: ' + ', '.join(rs['unproven']))
     check_ours(rs, new, mine, 'instruction')
     if rs['state'] == 'PENDING':
-        argv = [kp, 'rollback', '--root', a.kit, '--transaction', rs['id']]
-        env = {'CODEX_HOME': str(a.home / '.codex')}
-        rc, out = run_child(argv, a.home, env)
-        if out.get('status') == 'PLANNED' or (
-                out.get('status') == 'NOOP' and (a.kit / kit.STATE / 'instruction-update-pending.json').exists()):
-            # A NOOP plan with the marker still present is a finished rollback: the child clears its own marker.
-            rc, out = run_child(argv + ['--execute', '--plan-id', out.get('plan_id') or 'noop', '--exclusive-window'], a.home, env)
-        if out.get('status') not in ('ROLLED_BACK', 'NOOP') or (a.kit / kit.STATE / 'instruction-update-pending.json').exists():
-            raise StepError(json.dumps(out)[:500])
-        note_recovered(ctx, step, rs['id'], out.get('status'))
+        note_recovered(ctx, step, rs['id'], roll_back(kp, a, rs['id'], 'instruction-update-pending.json'))
     if rs['state'] == 'ROLLED_BACK' and rs['id'] and rs['id'] in new and rs['plans'].get(rs['id']) in mine:
         note_recovered(ctx, step, rs['id'], 'ROLLED_BACK')
     return rs, earlier
@@ -1031,12 +1053,24 @@ def phase1(a):
     if a.preview_id != pid:
         return emit({'status': 'BLOCKED',
                      'reasons': ['inputs changed since the preview; run a new preview']}, 1)
+    out, _ = run_steps(a, inputs, selection(a.kit))
+    return emit(out, 1) if out['status'] == 'BLOCKED' else emit({**out, **moved}, 0)
+
+
+def run_steps(a, inputs, components, selected=STEPS, export=None):
+    """Run the selected steps in order and record them; the others are saved as SKIPPED.
+
+    export returns the folder of a verified release to use instead of a new temporary one.
+    Returns (report, project rows of the last kit command or None).
+    """
+    pid = preview_id(inputs)
     ctx = {'inputs': inputs,
            'children': {},
-           'components': selection(a.kit),
+           'components': components,
+           'export': export,
            'action': 'update' if kit_state(a.kit) == 'installed' else 'install'}
     old = load_run(a.kit)
-    finished = old is not None and all(v in ('DONE', 'SKIPPED') for v in old.get('steps', {}).values())
+    finished = old is not None and not open_run(old)
     if old is None or finished:
         history = (old or {}).get('history', [])
         if old is not None and old.get('changed') is not False:
@@ -1055,6 +1089,7 @@ def phase1(a):
         record.setdefault('children', {})
         # An interrupted attempt may have written before its result was saved: count it as a change.
         record['changed'] = True
+    record['steps'].update({s: 'SKIPPED' for s in STEPS if s not in selected})
     ctx['children'] = record['children']
     record.update({'preview_id': pid, 'inputs': inputs, 'components': ctx['components'], 'action': ctx['action']})
     def save():
@@ -1065,6 +1100,9 @@ def phase1(a):
     save()
     results = {}
     for step in STEPS:
+        if step not in selected:
+            results[step] = 'SKIPPED'
+            continue
         record['steps'][step] = 'APPLYING'
         ctx['save']()
         try:
@@ -1072,8 +1110,7 @@ def phase1(a):
         except (StepError, ValueError, OSError, subprocess.TimeoutExpired) as exc:
             record['steps'][step] = 'FAILED'
             ctx['save']()
-            return emit({'status': 'BLOCKED', 'step': step, 'reason': str(exc),
-                         'steps': results}, 1)
+            return {'status': 'BLOCKED', 'step': step, 'reason': str(exc), 'steps': results}, ctx.get('projects')
         record['steps'][step] = 'SKIPPED' if result == 'SKIPPED' else 'DONE'
         if result == 'DONE' and step != 'export':
             record['changed'] = True  # saved with the step, in the same write
@@ -1082,7 +1119,7 @@ def phase1(a):
         save_run(a.kit, record)
         results[step] = result
     changed = any(results[s] == 'DONE' for s in STEPS if s != 'export')
-    return emit({'status': 'APPLIED' if changed else 'NOOP', 'steps': results, **moved}, 0)
+    return {'status': 'APPLIED' if changed else 'NOOP', 'steps': results}, ctx.get('projects')
 
 
 def setup(a):

@@ -5253,12 +5253,12 @@
     },
     {
       "path": "tools/bootstrap_host.py",
-      "sha256": "a12c8e576ff814f26c3ab7f5801f84f6be782b7490552a9ac03190bac325f0ad",
+      "sha256": "04f68e0635f077f421b392a51d6ace58be0082511f9703568465f84c5094c6c6",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/test_bootstrap_host.py",
-      "sha256": "c9a72138a7f3862f00b42474eb081bbad91fd3fba511ebd2afd62789e68765b7",
+      "sha256": "d9042eb0db6d49bfd17fef2090aca32d878fd38642a98f95d3313bdfb400153c",
       "component": "core"
     },
     {

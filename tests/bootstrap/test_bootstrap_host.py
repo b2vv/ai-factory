@@ -236,6 +236,46 @@ class BootstrapHostTests(unittest.TestCase):
         self.assertEqual(preview['status'], 'BLOCKED')
         self.assertTrue(any('source export scope' in reason for reason in preview['reasons']))
 
+    def in_process(self):
+        sys.path[:0] = [p for p in (str(REPO / 'tools'),) if p not in sys.path]
+        import bootstrap_host
+        return bootstrap_host, SimpleNamespace(home=self.H, kit=self.K, source=self.C, python=sys.executable, agents=None)
+
+    def test_reasons_name_the_module_they_concern(self):
+        host, args = self.in_process()
+        (self.H / '.claude/skills').mkdir(parents=True)
+        (self.H / '.claude/CLAUDE.md').write_text('mine')
+        (self.H / '.codex').mkdir()
+        (self.H / '.codex/AGENTS.override.md').write_text('mine')
+        reasons, state = host.preflight(args)
+        self.assertEqual(('fresh', {'instructions', 'skills'}), (state, {getattr(r, 'module', None) for r in reasons}), reasons)
+        self.assertEqual(3, len(reasons), reasons)
+        _, preview = self.bootstrap()  # phase1 still refuses on every one of them
+        self.assertEqual(('BLOCKED', list(reasons)), (preview['status'], preview['reasons']))
+        self.H.chmod(0o777)
+        self.assertIn(None, {getattr(r, 'module', None) for r in host.preflight(args)[0]})
+        self.H.chmod(0o755)
+
+    def test_selected_steps_only(self):
+        """Unselected steps are saved as SKIPPED and an ordinary run finishes the rest."""
+        host, args = self.in_process()
+        (self.H / '.claude').mkdir()
+        (self.H / '.claude/CLAUDE.md').write_text('mine')
+        released = []
+        def export():
+            released.append(self.base / 'fixed'); host.export_release.export(self.C, released[0]); return released[0]
+        out, _ = host.run_steps(args, host.collect_inputs(args), host.selection(self.K), ('export', 'install', 'python'), export)
+        self.assertEqual('APPLIED', out['status'], out)
+        steps = self.run_record()['steps']
+        self.assertEqual({'export': 'DONE', 'install': 'DONE', 'python': 'DONE', 'seed': 'SKIPPED', 'skills': 'SKIPPED',
+                          'agents': 'SKIPPED', 'routing': 'SKIPPED'}, steps)
+        self.assertEqual(str(released[0]), self.run_record()['package'])
+        self.assertEqual('mine', (self.H / '.claude/CLAUDE.md').read_text())
+        self.assertFalse((self.H / '.agents').exists())
+        (self.H / '.claude/CLAUDE.md').unlink()
+        rc, out = self.preview_then_apply()
+        self.assertEqual(('APPLIED', 'NOOP', 'DONE'), (out['status'], out['steps']['install'], out['steps']['seed']), out)
+
     # slow test
     def test_fresh_apply_then_second_run_noop(self):
         agents = self.make_agents()
