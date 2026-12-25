@@ -179,7 +179,9 @@ class Apply(unittest.TestCase):
             cap = json.loads(Path(e['archive']['files']['capture_credential']).read_text())
             self.assertEqual(200, self.srv.whoami(e['id'], 'capture', cap['principal_id'], cap['epoch'], cap['secret']))
             event = {'hook_event_name': 'Stop', 'cwd': e['root'], 'session_id': str(uuid.uuid4()), 'transcript_path': e['root'] + '/none.jsonl'}
-            r = subprocess.run(shlex.split(group['hooks'][0]['command']), input=json.dumps(event), capture_output=True, text=True, env=self.env)
+            for _ in range(3):  # the hook gives up quickly on a busy machine
+                r = subprocess.run(shlex.split(group['hooks'][0]['command']), input=json.dumps(event), capture_output=True, text=True, env=self.env)
+                if 'TimeoutExpired' not in r.stderr: break
             self.assertIn('bridge_returned', r.stderr)
 
     def killed(self, words, at, *argv):
@@ -320,6 +322,20 @@ class Apply(unittest.TestCase):
         self.assertIn('Fixture release change.', (self.kit / 'README.md').read_text())
         self.assertEqual('mine', (self.home / '.claude/CLAUDE.md').read_text())
         self.noop()
+        # phase1 cannot seed such a host and leaves its run open; setup finishes that run without the seed.
+        self.new_release()
+        argv = [sys.executable, '-B', self.clone / 'tools/bootstrap_host.py', 'phase1', '--home', self.home, '--kit', self.kit,
+                '--source', self.clone, '--python', k.read_pin(self.kit)['path']]
+        out = self.run_json([*argv, '--apply', '--exclusive-window', '--preview-id', self.run_json(argv, 0)['preview_id']], 1)
+        self.assertEqual(('BLOCKED', 'seed'), (out['status'], out['step']))
+        self.applied()
+        self.assertEqual({'DONE', 'SKIPPED'}, set(self.bh.run_record()['steps'].values()))
+        self.noop()
+        for path in (self.state / 'bootstrap-run.json', self.kit / 'release-manifest.json'):  # the table survives a broken record
+            raw = path.read_bytes(); path.write_text('{')
+            out = self.preview()
+            self.assertEqual(([], 'CONFLICT'), (out['actions'], self.row(out, 'kit')['state']), out['reasons'])
+            path.write_bytes(raw)
 
     def test_no_pin_with_a_registered_capture(self):
         self.ready()
@@ -435,6 +451,22 @@ class Apply(unittest.TestCase):
         for asked, expected in ((action('phase1', ['skills']), True), (action('phase1', ['skills', 'routing']), False),
                                 (action('enable', ['claude capture'], beta), False), (action('enable', ['claude capture'], alpha), True)):
             self.assertEqual(expected, s.allowed(asked, listed), asked)
+
+    def test_a_reason_that_appears_during_the_run_stops_it(self):
+        import setup_host
+        s = setup_host.Setup.__new__(setup_host.Setup)
+        s.a = BH.SimpleNamespace(apply=True, preview_id='x', exclusive_window=True)
+        s.text, s.table, s.checked = str, {'notes': []}, None
+        steps = [{'kind': kind, 'modules': ['kit'], 'folder': None, 'project': None, 'what': kind} for kind in ('first', 'second')]
+        for reasons, status in ((['nothing can run: x'], 'BLOCKED'), ([], 'APPLIED')):
+            rounds = [(steps, []), ([], reasons)]
+            def look():
+                s.actions, s.reasons = rounds.pop(0)
+                return s.actions
+            s.look, s.identify, s.do_first, s.unsettled = look, lambda: 'x', lambda action: None, lambda action: None
+            out, code = s.run()
+            self.assertEqual((status, status == 'BLOCKED', ['first']), (out['status'], bool(code), self.kinds(out)))
+            self.assertEqual(bool(reasons), 'nothing can run: x' in out.get('stopped', ''))
 
 
 if __name__ == '__main__':

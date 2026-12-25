@@ -58,7 +58,11 @@ def identities(root):
     if not host.installed_components(root) or not path.exists():
         return {'clone': clone, 'installed': None, 'relation': 'no kit is installed'}
     raw = path.read_bytes()
-    installed = {'version': json.loads(raw).get('version'), 'release': hashlib.sha256(raw).hexdigest()}
+    try:
+        version = json.loads(raw)['version']
+    except (ValueError, KeyError, TypeError):
+        version = 'unreadable'
+    installed = {'version': version, 'release': hashlib.sha256(raw).hexdigest()}
     if raw == manifest:
         relation = 'the installed release is the one of this clone'
     else:
@@ -90,7 +94,10 @@ class Setup:
         self.table = s.run()
         self.docker = s.docker
         self.actions, self.reasons, self.left_out = [], [], []
-        self.plan()
+        try:
+            self.plan()
+        except Exception as exc:  # an unreadable record: its row says more; the table stays
+            self.actions, self.reasons = [], ['nothing can run: ' + host.why(exc)]
         for row in s.rows:
             if row['state'] in ('MISSING', 'OUTDATED', 'PARTIAL') and row['module'] in self.left_out:
                 row['action'] = 'left out: see the reasons'
@@ -375,7 +382,7 @@ class Setup:
             return self.report(status='BLOCKED', done=[], stopped='--apply requires --preview-id and --exclusive-window'), 1
         if self.a.preview_id != ident:
             return self.report(status='BLOCKED', done=[], stopped='something changed since the preview; run a new preview'), 1
-        done, stopped = [], None
+        done, stopped, known = [], None, list(self.reasons)
         while self.actions and stopped is None:
             action = self.actions[0]
             if not self.allowed(action, listed):
@@ -392,6 +399,9 @@ class Setup:
                 done.append(self.public(action))
             else:
                 stopped = '%s: %s' % (', '.join(action['modules']) + (' of ' + self.text(action['project']) if action['project'] else ''), stopped)
+        new = [r for r in self.reasons if r not in known]
+        if stopped is None and new and len(done) < len(listed):
+            stopped = self.text('listed actions were left out: ' + '; '.join(new))
         status = 'BLOCKED' if stopped else 'APPLIED' if done else 'NOOP'
         return self.report(status=status, done=done, **({'stopped': stopped} if stopped else {})), 1 if stopped else 0
 

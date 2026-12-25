@@ -5273,7 +5273,7 @@
     },
     {
       "path": "tools/setup_host.py",
-      "sha256": "5175462476353e8d10aa2f77e9cf2cf1f62da2e4ba549a1ee404c5c87b6f6830",
+      "sha256": "e883642e06f8f4a82b0e937eed7e57bcfceecc771b26d7f7f0c866d0ca05c800",
       "component": "core"
     },
     {
@@ -5283,7 +5283,7 @@
     },
     {
       "path": "tests/bootstrap/test_setup_apply.py",
-      "sha256": "58fa2be6fa381ea12cc4a3eaad979e6170b935bca770d2b41b54df9935aa0072",
+      "sha256": "ec5a200a2806c905a6c63e3865d2e5c56d796e781e1a199dfdd6be1000d478b5",
       "component": "core"
     }
   ],
