@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import unittest
+import unittest.mock
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,29 +33,38 @@ AR = load('setup_apply_archive_base', ROOT / 'tests/projects/test_project_archiv
 BH = load('setup_apply_bootstrap_base', ROOT / 'tests/bootstrap/test_bootstrap_host.py')
 P, A, k, git_init = AR.P, AR.A, AR.k, AR.git_init
 OPERATOR = 'synthetic-operator-secret-0123456789'
-OLD_PYTHON = Path('/usr/bin/python3')
+OLD_PYTHON = Path('/usr/bin/python3')  # Apple's 3.9; another system may have a newer one there
+if not OLD_PYTHON.exists() or subprocess.run([OLD_PYTHON, '-I', '-B', '-c', 'import sys; sys.exit(sys.version_info >= (3, 13))']).returncode:
+    OLD_PYTHON = None
 FULL = os.environ.get('AI_FACTORY_WRITE_TABLE') == 'full'
 
-# Counts durable writes of the matching command; at the chosen one kills the caller (setup) and itself.
+# Counts durable writes (or another call, while the path in `while` exists) of the matching command; at the chosen one kills
+# the caller (setup) and itself.
 KILLER = """
 import signal as _signal
 if not hasattr(os, '_real_fsync'):
     os._real_fsync = os.fsync
-    def _fsync(fd):
-        os._real_fsync(fd)
+    def _tick(event):
         try: plan = json.loads(Path({plan!r}).read_text())
         except OSError: return
+        if event != plan.get('event', 'fsync') or not os.path.lexists(plan.get('while', '/')): return
         if not all(word in ' '.join(sys.argv) for word in plan['words']): return
         with open(plan['log'], 'a') as log: log.write('x')
         if os.path.getsize(plan['log']) == plan['at']:
             if plan.get('caller', True) and 'bootstrap_host.py' not in sys.argv[0]: os.kill(os.getppid(), _signal.SIGKILL)
             os.kill(os.getpid(), _signal.SIGKILL)
-    os.fsync = _fsync
+    def _counted(event, real):
+        def call(*args, **kw):
+            result = real(*args, **kw)
+            _tick(event)
+            return result
+        return call
+    for _event in ('fsync', 'rename', 'unlink', 'mkdir'): setattr(os, _event, _counted(_event, getattr(os, _event)))
 """
 
 
-@unittest.skipUnless(AR.GO and sys.platform == 'darwin' and sys.version_info >= (3, 13),
-                     'requires Go, native interpreter trust and Python 3.13 or newer')
+@AR.native_trust
+@unittest.skipUnless(AR.GO and sys.version_info >= (3, 13), 'requires Go and Python 3.13 or newer')
 class Apply(unittest.TestCase):
     def setUp(self):
         self.bh = BH.BootstrapHostTests(); self.bh.setUp(); self.addCleanup(self.bh.doCleanups)
@@ -194,11 +204,11 @@ class Apply(unittest.TestCase):
                 if 'TimeoutExpired' not in r.stderr: break
             self.assertIn('bridge_returned', r.stderr)
 
-    def killed(self, words, at, *argv):
+    def killed(self, words, at, *argv, **plan):
         """Run setup and kill it and the matching child at its `at`-th durable write. False: it has fewer writes."""
         ident = self.preview(*argv)['preview_id']
         self.kill_log.write_text('')
-        self.kill_plan.write_text(json.dumps({'words': words, 'log': str(self.kill_log), 'at': at}))
+        self.kill_plan.write_text(json.dumps({'words': words, 'log': str(self.kill_log), 'at': at, **plan}))
         try:
             out = self.setup_command(*argv, '--apply', '--exclusive-window', '--preview-id', ident)
         finally:
@@ -282,7 +292,7 @@ class Apply(unittest.TestCase):
         for root in (one, two): self.project('install', '--project', root, '--no-capture', '--apply')
         before = self.listed()
         self.new_release()
-        runner = OLD_PYTHON if OLD_PYTHON.exists() else None
+        runner = OLD_PYTHON
         # An interpreter that is too old: nothing at all is written.
         files = self.settled_files()
         if runner:
@@ -358,7 +368,8 @@ class Apply(unittest.TestCase):
         out = self.preview()
         self.assertEqual(([], 'WAITING_OWNER'), (out['actions'], self.row(out, 'python pin')['state']))
         self.assertIn('--python ' + pinned, self.row(out, 'python pin')['action'])
-        self.assertEqual([], self.preview('--python', os.path.realpath(pinned))['actions'])  # the same program, another spelling
+        if os.path.realpath(pinned) != pinned:
+            self.assertEqual([], self.preview('--python', os.path.realpath(pinned))['actions'])  # the same program, another spelling
         out = self.applied('--python', pinned)
         self.assertEqual(['kit', 'python pin', 'skills'], out['done'][0]['modules'])
         self.assert_captured('alpha')
@@ -465,6 +476,7 @@ class Apply(unittest.TestCase):
             out = self.preview(*argv)
             self.assertEqual([], out['actions'])
             self.assertEqual(['EXTERNAL'] * 3, [self.row(out, 'claude capture', n)['state'] for n in names])
+            self.assertEqual(list(names) if argv else [], [n for n in names if 'project %s was named, but' % n in '\n'.join(out['notes'])])
             self.noop(*argv)
         # Beside another project whose capture is turned on, they still get nothing; without its hook a project does.
         plain = self.checkout('plain')
@@ -505,6 +517,47 @@ class Apply(unittest.TestCase):
         self.assertIn('bootstrap-run.json away', self.waits())
         (self.state / 'bootstrap-run.json').unlink()
         self.applied(); self.noop()
+
+    def test_kill_while_the_release_folder_is_replaced(self):
+        self.applied()
+        fresh, old = self.own / 'release.new', self.own / 'release.old'
+        inside_old = {'event': 'unlink', 'while': str(old)}
+        # (at, plan, what is on disk then): in the export, between the two renames, before and inside the deletion.
+        for at, plan, left in ((9, {'event': 'mkdir', 'while': str(fresh)}, {'release', 'release.new'}),
+                               (1, {'event': 'rename', 'while': str(old)}, {'release.new', 'release.old'}),
+                               (2, {'event': 'rename', 'while': str(old)}, {'release', 'release.old'}),
+                               (1, inside_old, {'release', 'release.old'}), (300, inside_old, {'release', 'release.old'})):
+            with self.subTest(at=at, **plan):
+                self.new_release()
+                self.assertTrue(self.killed(['bootstrap_host.py'], at, **plan))
+                self.assertEqual(left, {p.name for p in self.own.glob('release*')})
+                out = self.preview()
+                self.assertEqual(([], ['phase1']), (out['reasons'], self.kinds(out)))
+                self.applied()
+                self.assertEqual({'release'}, {p.name for p in self.own.glob('release*')})
+                self.assertIsNotNone(k.payload(self.own / 'release', []))
+        self.noop()
+
+    def test_how_to_finish_a_run_with_other_inputs(self):
+        import setup_host
+        s = setup_host.Setup(BH.SimpleNamespace(home=self.home, kit=self.kit))
+        package = self.private_dir('package'); (package / 'tools').mkdir()
+        (package / 'release-manifest.json').write_text('{}')
+        python = lambda path, sha: {'path': path, 'resolved': path, 'sha256': sha}
+        now = {'release': 'r', 'python': python('/x/python3', 'new'), 'agents': None}
+        def reasons(package=package, **then):
+            with unittest.mock.patch.object(setup_host.host, 'collect_inputs', return_value=now), \
+                    unittest.mock.patch.object(s, 'nothing_pending', return_value=False):
+                return '\n'.join(s.other_inputs({'inputs': {**now, **then}, 'package': str(package)}, None))
+        self.assertEqual('', reasons())
+        release = hashlib.sha256(b'{}').hexdigest()
+        phase1 = 'phase1 --python /x/python3'
+        self.assertRegex(reasons(release=release), 'run `bootstrap_host.py %s` there' % phase1)
+        self.assertRegex(reasons(release='unknown'), r'run setup \(or .*%s.* there' % phase1)
+        (package / 'tools/setup_host.py').write_text('')
+        self.assertIn('run setup there', reasons(release=release))
+        self.assertIn('program behind --python /x/python3 changed', reasons(python=python('/x/python3', 'old')))
+        self.assertIn('finish it with --python /y/python3', reasons(python=python('/y/python3', 'new')))
 
     def test_the_folder_of_setup_is_checked_before_the_first_write(self):
         target = self.private_dir('elsewhere'); (target / 'mine').write_text('mine')

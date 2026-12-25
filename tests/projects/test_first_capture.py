@@ -302,7 +302,8 @@ class Enable(unittest.TestCase):
         self.assert_on(entry)
 
 
-@unittest.skipUnless(AR.GO and sys.platform == 'darwin', 'requires Go and native interpreter trust')
+@AR.native_trust
+@unittest.skipUnless(AR.GO and sys.version_info >= (3, 13), 'requires Go and Python 3.13 or newer')
 class SetupOrder(unittest.TestCase):
     """The order `setup` will use, on the command line: phase 1, components, projects, registration, capture."""
     COMPONENTS = ('core', 'skills', 'capture-bridge', 'search-client')

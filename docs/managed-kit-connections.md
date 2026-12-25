@@ -336,7 +336,10 @@ What `--apply` does:
 - A project with its own Claude capture hook stays EXTERNAL, listed or not, and gets no action: with the global hook every
   turn would be captured twice. `kit.py project capture --enable` and a `kit.py project install` that turns capture
   on refuse it too: they name the settings file; remove that hook, then repeat the command. A hooks file that cannot be
-  read is refused with its reason.
+  read is refused with its reason. What counts is any command, on any event, that names one of the kit's Claude capture
+  scripts (`claude-code-stop-hook.sh`, `claude_capture_dispatcher.py`, `capture_bridge.py`) in `.claude/settings.json`,
+  `.claude/settings.local.json` or `.codex/hooks.json` at the checkout root; whether it really captures is not checked, so
+  a named project that stays EXTERNAL is listed in the notes. A hook of a subfolder or of a linked worktree is not seen.
 - Capture is turned on for every other project named with `--project` or `--capture` (a listed name or a folder), and for no
   project you did not name. A project listed without archive access must be removed and installed again first. Projects and capture wait
   until the recorded archive answers; without `archive.json` the table prints the `kit.py project archive` step, which

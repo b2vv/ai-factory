@@ -956,8 +956,13 @@ class Survey:
 
     def claude_new(self, p):
         if project_hooks(p, *CLAUDE_HOOKS):
+            self.note_own_hook(self.new_name(p))
             return self.add('claude capture', 'EXTERNAL', 'captured by the project\'s own hook', project=self.new_name(p))
         self.claude_wanted(self.new_name(p), 'a new project gets capture on')
+
+    def note_own_hook(self, name):
+        self.notes.append('project %s was named, but it has its own Claude capture hook, so nothing is turned on for it; whether that '
+                          'hook works is not checked' % name)
 
     def claude_wanted(self, name, reason):
         """Capture that is not on yet and is asked for."""
@@ -971,12 +976,15 @@ class Survey:
     def claude_project(self, e, problem, command):
         capture, name = e['capabilities']['capture'], e['name']
         local = e['id'] in projects.local_hook_ids(Path(e['root']))
+        wanted = same_folder(e['root']) in self.captured
+        own = capture['channel'] != 'global' and local or not capture['enabled'] and bool(project_hooks(e['root'], *CLAUDE_HOOKS))
+        if own and wanted:
+            self.note_own_hook(name)
         if capture['channel'] != 'global' and local:
             return self.add('claude capture', 'EXTERNAL', 'captured by the project\'s own hook', project=name)
-        if not capture['enabled'] and project_hooks(e['root'], *CLAUDE_HOOKS):  # also one the kit has no record of
+        if own:  # also one the kit has no record of
             return self.add('claude capture', 'EXTERNAL', 'the project has its own capture hook; remove that hook first to capture it '
                             'through the kit', project=name)
-        wanted = same_folder(e['root']) in self.captured
         if not capture['enabled'] and not wanted:
             return self.add('claude capture', 'OFF', CAPTURE_OFF, project=name)
         if not capture['enabled'] and 'archive' not in e:

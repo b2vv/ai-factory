@@ -213,10 +213,14 @@ class Setup:
         now, then = host.collect_inputs(a), run.get('inputs', {})
         out = []
         if then.get('release') != now['release']:
-            out.append('an unfinished run was started from another release (%s): check that release out in the clone, run setup there to '
-                       'finish it, then return to this one' % self.recorded_release(run))
-        if then.get('python') != now['python']:
-            out.append('an unfinished run was started with another Python: finish it with --python %s' % (then.get('python') or {}).get('path'))
+            name, command = self.recorded_release(run)
+            out.append('an unfinished run was started from another release (%s): check that release out in the clone, run %s there to '
+                       'finish it, then return to this one' % (name, command))
+        python = then.get('python') or {}
+        if python != now['python']:
+            out.append('the program behind --python %s changed since the unfinished run began: put that program back to finish the run'
+                       % python['path'] if python.get('path') == now['python']['path'] else
+                       'an unfinished run was started with another Python: finish it with --python %s' % python.get('path'))
         if then.get('agents'):
             out.append('an unfinished run of `phase1 --agents` can only be finished by that command')
         if out and self.nothing_pending():
@@ -225,15 +229,19 @@ class Setup:
         return out
 
     def recorded_release(self, run):
-        """The release an unfinished run was started from, as the owner can find it."""
+        """(the release an unfinished run was started from, as the owner can find it; the command that finishes it there)."""
         wanted, commit = str(run['inputs'].get('release')), None
+        phase1 = '`bootstrap_host.py phase1 --python %s`' % (run['inputs'].get('python') or {}).get('path')
+        command = 'setup (or %s, when that release has no `setup --apply`)' % phase1
         try:
-            raw = (Path(run['package']) / 'release-manifest.json').read_bytes()
+            package = Path(run['package'])
+            raw = (package / 'release-manifest.json').read_bytes()
             if hashlib.sha256(raw).hexdigest() == wanted:
                 commit = commit_of(raw)
+                command = 'setup' if (package / 'tools/setup_host.py').is_file() else phase1
         except (OSError, KeyError, TypeError):
             pass
-        return ('commit %s, ' % commit[:12] if commit else '') + 'release-manifest.json with sha256 ' + wanted[:12]
+        return ('commit %s, ' % commit[:12] if commit else '') + 'release-manifest.json with sha256 ' + wanted[:12], command
 
     def nothing_pending(self):
         try:
@@ -305,7 +313,7 @@ class Setup:
             projects.A.private_dir(self.base, name)
         except ValueError as exc:
             return str(exc)
-        kinds = {self.package.name: stat.S_ISDIR, 'release.new': stat.S_ISDIR, self.registration.name: stat.S_ISDIR,
+        kinds = {self.package.name: stat.S_ISDIR, 'release.new': stat.S_ISDIR, 'release.old': stat.S_ISDIR, self.registration.name: stat.S_ISDIR,
                  self.spec.name: stat.S_ISREG}
         foreign = [n for n in sorted(os.listdir(self.base)) if not n.startswith('.kit-') and n != '.DS_Store' and not (
             n in kinds and kinds[n](os.lstat(self.base / n).st_mode))]
@@ -335,19 +343,23 @@ class Setup:
         An open transaction reads this folder when it is rolled back, so it is replaced only by another release and
         exported again to the same path when it is lost."""
         self.private_base()
+        fresh, old = self.base / 'release.new', self.base / 'release.old'
+        for folder in (fresh, old):  # left by a run that was stopped below
+            if os.path.lexists(folder):
+                shutil.rmtree(folder)
         own = kit.digest(kit.encode(kit.read_json(detect.CLONE / 'release-manifest.json')))
         if self.release_id(self.package) == (needed or own):
             return self.package
         if needed not in (None, own):
             raise Stop('the release folder of the interrupted registration is lost, and this clone holds another release: '
                        'run setup from a clone of the release with manifest identity ' + needed[:12])
-        fresh = self.base / 'release.new'
-        for folder in (fresh, self.package):
-            if os.path.lexists(folder):
-                shutil.rmtree(folder)  # both names are this command's own; rmtree refuses a symbolic link
-            if folder is fresh:
-                export_release.export(detect.CLONE, fresh)
+        export_release.export(detect.CLONE, fresh)
+        # The folder at the fixed name is always complete or absent: a half-written or half-deleted one has a name of its own.
+        if os.path.lexists(self.package):
+            os.rename(self.package, old)
         os.rename(fresh, self.package)
+        if os.path.lexists(old):
+            shutil.rmtree(old)
         return self.package
 
     def do_phase1(self, action):
