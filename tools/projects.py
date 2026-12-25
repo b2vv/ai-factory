@@ -9,7 +9,8 @@ writes the list last and clears its marker; an interrupted write is restored fro
 the next write command. No secret values are printed; `list` prints no route or credential paths.
 With an archive configuration (`project archive`), install also issues the project's archive
 access (grants, credential files, search route and contract, worker) under the operator's
-authority and remove revokes it; see tools/project_archive.py. `project capture --enable` turns capture on
+authority and remove revokes it; see tools/project_archive.py. Such an install first records its project id
+(project-enrolments.json), so the same command finishes the same project after a stop; `remove` drops it. `project capture --enable` turns capture on
 for a project installed without it. With a dashboard configuration
 (`project dashboard`, which also registers the kit's publish reminder Stop hook for Claude Code and Codex,
 tools/dashboard_reminder.py; `--no-reminder` removes it), `project status` publishes an agent's task status (tools/project_dashboard.py)
@@ -47,6 +48,7 @@ DB = _load('_projects_dashboard', HERE / 'project_dashboard.py')
 
 LIST = 'projects.json'
 MARKER = 'project-op-pending.json'
+ENROLMENTS = 'project-enrolments.json'  # installs that asked the archive for something and are not in the list yet
 HANDOFF = 'handoff.json'  # path of the native handoff profile; connect-handoff.py owns the enrollment
 BACKUPS = 'project-backups'
 KEEP_BACKUPS = 20
@@ -202,6 +204,48 @@ def empty():
 
 def encode(doc):
     return k.encode(validate(doc))
+
+
+def enrolments(root, doc):
+    """Unfinished archive installs: [{id, name, root, endpoint, principals}], never a secret. An id that is already
+    listed is finished (an older kit can finish one with --id and leave its row): it is dropped with the next write."""
+    try:
+        saved = private_json(root / k.STATE / ENROLMENTS)
+        if saved is None: return []
+        if set(saved) != {'schema', 'enrolments'} or saved['schema'] != 1: raise Blocked('unsupported format')
+        for row in saved['enrolments']:
+            if set(row) != {'id', 'name', 'root', 'endpoint', 'principals'}: raise Blocked('invalid row')
+            canonical_uuid(row['id'])
+            if (not NAME.fullmatch(row['name']) or not Path(row['root']).is_absolute() or not isinstance(row['endpoint'], str)
+                    or row['principals'] not in [sorted(A.principals(row['id'], c).values()) for c in (False, True)]):
+                raise Blocked('invalid row')
+        for key in ('id', 'name', 'root'):
+            if len({row[key] for row in saved['enrolments']}) != len(saved['enrolments']): raise Blocked(f'two rows with one {key}')
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise Blocked(f'the record of unfinished installs ({ENROLMENTS}) cannot be used: '
+                      + (str(exc) if isinstance(exc, ValueError) else type(exc).__name__)) from None
+    return [row for row in saved['enrolments'] if find(doc or empty(), ident=row['id']) is None]
+
+
+def enrolment_bytes(rows):
+    return k.encode({'schema': 1, 'enrolments': rows}) if rows else None
+
+
+def drop_command(root, row):
+    return f"kit.py project remove --root {shlex.quote(str(root))} --id {row['id']} --apply"
+
+
+def check_enrolment(root, args, row, ident, name, enroll):
+    """A repeat of an unfinished install must ask for the same project; another one would leave the first behind."""
+    differs = []
+    if ident != row['id']: differs.append(f"--id {ident} instead of {row['id']}")
+    if name != row['name']: differs.append(f"--name {name} instead of {row['name']}")
+    if not enroll: differs.append('without the kit-managed archive access it started with')
+    elif sorted(A.principals(row['id'], not args.no_capture).values()) != row['principals']:
+        differs.append('with --no-capture' if args.no_capture else 'without --no-capture')
+    if differs:
+        raise Blocked(f"an install of this project is unfinished (id {row['id']}, name {row['name']}) and this command differs: "
+                      + '; '.join(differs) + '. Repeat the first command to finish it, or drop it first: ' + drop_command(root, row))
 
 
 def capture_context(root):
@@ -410,6 +454,13 @@ def cmd_list(root, dashboard_config=False):
                 out.setdefault('undelivered_elsewhere', {'endpoint_in_use': now or 'unreadable', 'rows': []})['rows'].append(r)
     except (ValueError, OSError, KeyError, TypeError) as exc:
         out['undelivered_elsewhere'] = {'status': 'NOT_READ', 'reason': str(exc) if isinstance(exc, ValueError) else type(exc).__name__}
+    try:
+        rows = [{key: row[key] for key in ('id', 'name', 'root', 'principals')}
+                | {'next': 'repeat its `project install` command to finish it, or drop it: ' + drop_command(root, row)}
+                for row in enrolments(root, doc)]
+        if rows: out['unfinished_installs'] = rows
+    except (ValueError, OSError) as exc:
+        out['unfinished_installs'] = {'status': 'NOT_READ', 'reason': str(exc) if isinstance(exc, ValueError) else type(exc).__name__}
     if (root / k.STATE / MARKER).exists(): out['interrupted'] = 'a project write was interrupted; the next write command restores it'
     return out
 
@@ -481,14 +532,21 @@ def install(root, args):
     doc = json.loads(json.dumps(before or empty()))
     entry = find(doc, root=project)
     new_entry = entry is None
+    unfinished = enrolments(root, before) if new_entry else []
+    resumed = next((row for row in unfinished if row['root'] == str(project)), None)
     if args.id: canonical_uuid(args.id)
     if args.name and not NAME.fullmatch(args.name): raise Blocked('invalid --name')
     if entry:
         if args.id and args.id != entry['id']: raise Blocked(f"project is listed as {entry['id']}")
         if args.name and args.name != entry['name']: raise Blocked(f"project is listed as {entry['name']}; renaming is not supported")
     else:
-        ident = args.id or str(uuid.uuid4())
-        name = args.name or project.name
+        ident = args.id or (resumed['id'] if resumed else str(uuid.uuid4()))
+        name = args.name or (resumed['name'] if resumed else project.name)
+        if resumed: check_enrolment(root, args, resumed, ident, name, cfg is not None and not args.capture_credential)
+        for row in unfinished:
+            if row is not resumed and (row['id'] == ident or row['name'] == name):
+                raise Blocked(f"this id or name belongs to the unfinished install of {row['root']}: finish that one, or drop it: "
+                              + drop_command(root, row))
         if find(doc, ident=ident): raise Blocked('project id is already listed for another root')
         if any(e['name'] == name for e in doc['projects']): raise Blocked(f'name {name} is taken; pass --name')
         entry = {'id': ident, 'name': name, 'root': str(project), 'group': None,
@@ -521,6 +579,10 @@ def install(root, args):
     elif args.obsidian_vault is not None:
         if not os.path.isabs(args.obsidian_vault): raise Blocked('--obsidian-vault must be an absolute path')
         entry['capabilities']['obsidian'] = {'vault': os.path.realpath(args.obsidian_vault), 'port': args.obsidian_port}
+    if resumed and resumed['endpoint'] != cfg['endpoint']:
+        raise Blocked(f"the unfinished install of this project used the archive at {resumed['endpoint']}, now {cfg['endpoint']} is "
+                      'recorded: record the first one again with `kit.py project archive`, or drop the install: '
+                      + drop_command(root, resumed))
     server = A.Server(cfg) if cfg is not None and (enroll or rec is not None) else None
     if enroll:
         with_capture = not args.no_capture
@@ -592,6 +654,7 @@ def install(root, args):
                           'will_issue': sorted(rec['principals'].values()), 'worker': rec['worker'],
                           'files': sorted(rec['files']),
                           'search_contract': 'written on apply and pointed to from the managed block'}
+        if resumed: out['archive']['resumes'] = 'finishes the unfinished install of this project; its earlier grants are revoked first'
     elif rec is not None:
         out['archive'] = {'grants': 'accepted by the server', 'worker': (
             'bootstrap needed' if bootstrap_needed else ('loaded' if rec['worker'] else 'none'))}
@@ -612,6 +675,7 @@ def install(root, args):
             if enroll or bootstrap_needed or k.regular(plist) != surface[plist]:
                 k.approved_interpreter(root, cfg['worker']['python'])
         if load(root) != before: raise Blocked('project list changed while planning')
+        if new_entry and enrolments(root, before) != unfinished: raise Blocked('the unfinished installs changed while planning')
         check_mapping(root, ctx, before)
         steps = [('surface', lambda: [guarded(p, data) for p, data in surface.items()]),
                  ('connect', lambda: connect(root, project, True, rec['files']['search_contract'] if rec else None, dash_id,
@@ -620,9 +684,14 @@ def install(root, args):
         if ctx: steps.append(('mapping', lambda: guarded(ctx['mapping'], mapping_bytes(doc))))
         check_dashboard(root, before)
         steps.append(('dashboard', lambda: guarded(dashboard_path(root), new_dash)))
+        if enroll:
+            # Cleared in the same guarded write as the list: a stop before the end restores the record too.
+            others = [row for row in unfinished if row is not resumed]
+            paths.append(root / k.STATE / ENROLMENTS)
+            steps.append(('enrolment', lambda: guarded(root / k.STATE / ENROLMENTS, enrolment_bytes(others))))
         steps.append(('list', lambda: guarded(root / k.STATE / LIST, new_list)))
         if enroll:
-            op, minted = enroll_apply(root, server, args, entry, rec, paths, steps)
+            op, minted = enroll_apply(root, server, args, entry, rec, paths, steps, others, resumed)
             out['archive']['project'] = minted
         else:
             op = commit(root, 'install', paths, steps)
@@ -639,43 +708,52 @@ def start_worker(root, cfg, rec, surface, command):
         return 'started' if A.bootstrap(str(plist)) else f'bootstrap failed; files are kept: rerun {command} to retry'
 
 
-def enroll_apply(root, server, args, entry, rec, paths, steps):
-    """Server side first (project, consent, grants), then the files in one guarded write.
-    See issue() for a failure after a grant was issued."""
+def enroll_apply(root, server, args, entry, rec, paths, steps, others, resumed):
+    """Record the project id and what will be issued, then the server side (project, consent, grants), then the files
+    in one guarded write that also clears the record. See issue() for a failure after a grant was issued."""
     for role, path in rec['files'].items():
         if os.path.lexists(path): raise Blocked(f'{role} file appeared while planning')
-    minted = server.mint(entry['id'], entry['name'], bool(args.id))
-    kept = f'archive project {entry["id"]} stays ({minted}, empty unless it was existing)'
+    row = resumed or {'id': entry['id'], 'name': entry['name'], 'root': entry['root'], 'endpoint': server.endpoint,
+                      'principals': sorted(rec['principals'].values())}
+    way = 'repeat this command to finish the install with the same id, or drop it: ' + drop_command(root, row)
+    if resumed is None: k.atomic(root / k.STATE / ENROLMENTS, enrolment_bytes(others + [row]))
+    try:
+        # A stopped run may have issued grants whose secrets are lost: none stays live, also if this run fails.
+        for principal in resumed['principals'] if resumed else (): server.revoke(principal, may_be_absent=True)
+        minted = server.mint(entry['id'], entry['name'], bool(args.id) or resumed is not None)
+    except Exception as exc:
+        raise Blocked(f'{exc}; no file was changed; {way}') from exc
+    kept = f'archive project {entry["id"]} stays ({minted}, empty unless it was existing); {way}'
     return issue(root, server, 'install', entry, rec, sorted(rec['principals']), paths, steps, kept), minted
 
 
 def issue(root, server, command, entry, rec, ops, paths, steps, kept):
     """Issue the grants for `ops` and write their credential files with `steps` in one guarded write.
-    Any failure after a grant was issued revokes the issued grants; the file write restores itself."""
-    issued = []
+    Any failure revokes the grants asked for, also one whose answer was lost; the file write restores itself."""
+    asked = []
     try:
         writes = []
         if 'capture' in ops:
             server.consent(entry['id'])
-            secret = A.new_secret(); principal = rec['principals']['capture']
-            epoch = server.grant(principal, entry['id'], 'capture', secret); issued.append(principal)
+            secret = A.new_secret(); principal = rec['principals']['capture']; asked.append(principal)
+            epoch = server.grant(principal, entry['id'], 'capture', secret)
             writes.append((rec['files']['capture_credential'], A.credential_bytes(principal, epoch, secret)))
         if 'search' in ops:
-            secret = A.new_secret(); principal = rec['principals']['search']
-            epoch = server.grant(principal, entry['id'], 'search', secret); issued.append(principal)
+            secret = A.new_secret(); principal = rec['principals']['search']; asked.append(principal)
+            epoch = server.grant(principal, entry['id'], 'search', secret)
             writes += [(rec['files']['search_secret'], (secret + '\n').encode()),
                        (rec['files']['search_epoch'], f'{epoch}\n'.encode())]
         del secret
         creds = ('credentials', lambda: [guarded(Path(p), data) for p, data in writes])
         return commit(root, command, paths, [creds] + steps)
     except Exception as exc:
-        failed = []
-        for principal in issued:
-            try: server.revoke(principal)
+        failed, revoked = [], False
+        for principal in asked:
+            try: revoked = server.revoke(principal, may_be_absent=True) or revoked
             except Exception: failed.append(principal)
         note = kept
-        if failed: note += '; STILL LIVE, revoke by hand: ' + ', '.join(failed)
-        elif issued: note += '; issued grants were revoked'
+        if failed: note += '; MAY STILL BE LIVE until this command is repeated or they are revoked by hand: ' + ', '.join(failed)
+        elif revoked: note += '; issued grants were revoked'
         raise Blocked(f'{exc}; files restored; {note}') from exc
 
 
@@ -766,14 +844,39 @@ def strip_block(text, begin, end):
     return result if result.strip() else None
 
 
+def drop_enrolment(root, args, ctx, before, row, rows):
+    """Give up an unfinished install: revoke whatever it may have issued, then forget it. It has no files or entry."""
+    cfg = A.load_config(root, private_json)
+    if cfg is None: raise Blocked('this unfinished install used kit-managed archive access but the archive configuration is absent')
+    out = {'status': 'PLANNED (dry-run; pass --apply to write)',
+           'unfinished_install': {key: row[key] for key in ('id', 'name', 'root')}, 'archive': {'revoke': row['principals']},
+           'kept': [f"archive project {row['id']}, if it was created, and its capture consent (install with --id to use it)"]}
+    if cfg['endpoint'] != row['endpoint']:
+        out['archive']['other_endpoint'] = (f"the install used {row['endpoint']}, the grants are revoked at {cfg['endpoint']}: "
+                                            'if these are two archives, revoke them at the first one by hand')
+    if not args.apply: return out
+    with operation(root, ctx) as restored:
+        if load(root) != before or enrolments(root, before) != rows: raise Blocked('project list changed while planning')
+        server = A.Server(cfg); server.health()
+        for principal in row['principals']: server.revoke(principal, may_be_absent=True)
+        path = root / k.STATE / ENROLMENTS
+        op = commit(root, 'remove', [path], [('enrolment', lambda: guarded(path, enrolment_bytes([r for r in rows if r is not row])))])
+    return {**out, 'status': 'APPLIED', 'op': op} | ({'restored_first': restored} if restored else {})
+
+
 def remove(root, args):
     busy(root)
     ctx = capture_context(root)
     before = load(root)
+    if args.id: canonical_uuid(args.id)
+    where = k.absolute(args.project) if args.project else None
+    entry = find(before or empty(), root=where, ident=args.id)
+    rows = enrolments(root, before)
+    if entry is None:
+        row = next((r for r in rows if args.id == r['id'] or str(where) == r['root']), None)
+        if row: return drop_enrolment(root, args, ctx, before, row, rows)
     if before is None: raise Blocked('project list is absent')
     check_mapping(root, ctx, before)
-    if args.id: canonical_uuid(args.id)
-    entry = find(before, root=k.absolute(args.project) if args.project else None, ident=args.id)
     if entry is None: raise Blocked('project is not in the list')
     doc = json.loads(json.dumps(before))
     doc['projects'] = [e for e in doc['projects'] if e['id'] != entry['id']]
@@ -821,8 +924,10 @@ def remove(root, args):
         out['dashboard'] = {'restart': 'dashboard-projects.json changes: restart the dashboard containers to show it'}
     if not args.apply: return out
     paths = list(edits) + ([ctx['mapping']] if ctx else []) + [dashboard_path(root), root / k.STATE / LIST]
+    stale = root / k.STATE / ENROLMENTS
+    if k.regular(stale) is not None: paths.append(stale)
     with operation(root, ctx) as restored:
-        if load(root) != before: raise Blocked('project list changed while planning')
+        if load(root) != before or enrolments(root, before) != rows: raise Blocked('project list changed while planning')
         check_mapping(root, ctx, before)
         if rec:
             server = A.Server(cfg)
@@ -840,6 +945,7 @@ def remove(root, args):
         steps = [('files', lambda: [guarded(p, d) for p, d in edits.items()])]
         if ctx: steps.append(('mapping', lambda: guarded(ctx['mapping'], mapping_bytes(doc))))
         steps.append(('dashboard', lambda: guarded(dashboard_path(root), new_dash)))
+        if stale in paths: steps.append(('enrolment', lambda: guarded(stale, enrolment_bytes(rows))))  # drops a row of this id
         steps.append(('list', lambda: guarded(root / k.STATE / LIST, encode(doc))))
         try:
             op = commit(root, 'remove', paths, steps)

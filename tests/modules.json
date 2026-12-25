@@ -17,6 +17,7 @@
   "go": [
    "runtime/storage/deploy/capture-bridge/test_sanitizer_parity.py",
    "runtime/storage/deploy/codex-capture/test_codex_queue.py",
+   "tests/projects/test_enrolment_retry.py",
    "tests/projects/test_first_capture.py",
    "tests/projects/test_project_archive.py",
    "tests/projects/test_project_dashboard.py",
@@ -96,6 +97,7 @@
     "tests/projects/test_projects.py",
     "tests/projects/test_projects_obsidian.py",
     "tests/projects/test_clean_machine.py",
+    "tests/projects/test_enrolment_retry.py",
     "tests/projects/test_first_capture.py"
    ],
    "suites": [
@@ -103,6 +105,7 @@
     "tests/projects/test_projects_obsidian.py",
     "tests/projects/test_clean_machine.py",
     "tests/projects/test_project_archive.py",
+    "tests/projects/test_enrolment_retry.py",
     "tests/projects/test_first_capture.py",
     "tests/projects/test_project_dashboard.py",
     "tests/projects/test_project_dashboard_list.py",
@@ -126,7 +129,8 @@
     "tests/bootstrap/test_setup_table.py::SetupTableTests.test_archive_on_another_port_with_two_projects_and_capture_off",
     "tests/bootstrap/test_setup_table.py::SetupTableTests.test_interrupted_archive_connection",
     "tests/projects/test_archive_endpoint.py",
-    "tests/projects/test_first_capture.py::Enable"
+    "tests/projects/test_first_capture.py::Enable",
+    "tests/projects/test_enrolment_retry.py"
    ]
   },
   "capture": {

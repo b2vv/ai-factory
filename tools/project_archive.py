@@ -241,9 +241,12 @@ class Server:
             raise Blocked(f'issuing the {op} grant failed (HTTP {code})')
         return epoch
 
-    def revoke(self, principal):
+    def revoke(self, principal, may_be_absent=False):
+        """True when a grant was revoked; False when `may_be_absent` and the server never had one."""
         code, d = self.operator('/v1/grants/revoke', {'principal_id': principal})
+        if may_be_absent and code == 400 and 'no such grant' in str(d.get('error', '')): return False
         if code != 200: raise Blocked(f'revoking {principal} failed (HTTP {code}); it may still be live')
+        return True
 
     def whoami(self, ident, op, principal, epoch, secret):
         code, _ = self.request('GET', '/v1/whoami?' + urllib.parse.urlencode({'project': ident, 'op': op}),
@@ -267,9 +270,12 @@ def plan_files(cfg, kit, ident, name, capture):
     return files, worker
 
 
+def principals(ident, capture):
+    return {'search': f'p-{ident}-search'} | ({'capture': f'p-{ident}-capture'} if capture else {})
+
+
 def new_record(ident, name, files, worker, capture):
-    principals = {'search': f'p-{ident}-search'} | ({'capture': f'p-{ident}-capture'} if capture else {})
-    return {'principals': principals, 'alias': name, 'files': files, 'worker': worker}
+    return {'principals': principals(ident, capture), 'alias': name, 'files': files, 'worker': worker}
 
 
 def check_record(rec):

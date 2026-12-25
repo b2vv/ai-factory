@@ -334,7 +334,7 @@
     {
       "path": "docs/managed-capture.md",
       "component": "core",
-      "sha256": "63a9dbd9f5f96ed7a03f113bb3d3c5c736ce9f9cfc181dfe2ebbb0c8297c0dd5"
+      "sha256": "1ef701616a592a293afea866da343199b1618c04f69caff116409adc8d526287"
     },
     {
       "path": "docs/managed-kit-connections.md",
@@ -4763,7 +4763,7 @@
     },
     {
       "path": "tests/modules.json",
-      "sha256": "bce838174dfc43d09f024696f197b409f14f0125181e8e2e4cb880fef659a54e",
+      "sha256": "86ad55773abe1eb0482e5703633693dd1a487dd0feeb2e4f45251811f2315bad",
       "component": "core"
     },
     {
@@ -5028,7 +5028,7 @@
     },
     {
       "path": "tools/project_archive.py",
-      "sha256": "f399f42bcfb91d8414a7a2591e2291d0fe4b9c153245224d0cb3cd84c5654799",
+      "sha256": "fee6e0fc3956e1ef4c4ff8c30e9c6f1e76b3134388adbf1b40b40978268b8bac",
       "component": "core"
     },
     {
@@ -5038,7 +5038,7 @@
     },
     {
       "path": "tools/projects.py",
-      "sha256": "a1951cad42f24239bb86903e428a4ec1653c3e3148c3164e38a58b597db66794",
+      "sha256": "73c210a84972d690cabbf81c275d6d625db565b639c223c55761c195c76e8c14",
       "component": "core"
     },
     {
@@ -5184,6 +5184,11 @@
     {
       "path": "tests/projects/test_archive_endpoint.py",
       "sha256": "6b55fa2872fffa36848f8a904b49666cbd08d8888a4456c74aaf506e0545c1e6",
+      "component": "core"
+    },
+    {
+      "path": "tests/projects/test_enrolment_retry.py",
+      "sha256": "e18be3b6f65b104a17463228bf59b462c22299985b0dcbc94d8f63b63cc34790",
       "component": "core"
     },
     {

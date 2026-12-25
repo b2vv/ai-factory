@@ -115,6 +115,14 @@ command below prints a plan; add `--apply` to write:
   grant was issued revokes it and restores every file. A rerun issues nothing: it checks each
   recorded grant with its own files (`/v1/whoami`) and the worker; a missing worker is started,
   a refused grant or a missing file stops with its name (remove and install again).
+  An install that stops or fails after it began to ask the archive is finished by the same command
+  with the same options. Before its first change on the archive it records the project id, name, root,
+  archive endpoint and the grants it will ask for in `<kit>/.ai-factory-state/project-enrolments.json`
+  (0600, no secret). The repeat uses that id, so no second archive project appears, and first revokes the
+  earlier grants, whose secrets are lost. The record is cleared in the same guarded write that adds the
+  project to the list. A repeat with another `--id` or `--name`, another capture choice or another recorded
+  archive endpoint is refused and names the command that drops the unfinished install:
+  `kit.py project remove --root <kit> --id <id> --apply`.
   `--no-capture` issues only the search grant. `--capture-credential <file>` instead uses an
   existing credential and issues nothing; the kit then does not manage that project's grants.
 - `kit.py project capture --root <kit> --project <root> --enable` turns capture on for one listed
@@ -135,9 +143,11 @@ command below prints a plan; add `--apply` to write:
   and the mapping row. For kit-managed archive access it first revokes each recorded grant
   (stopping before any change if one fails), stops the worker and deletes the plist, route
   alias, search contract and credential files; archive data and consent are kept. Otherwise
-  archive data, grants and credential files are kept.
+  archive data, grants and credential files are kept. For an unfinished install (above) it revokes the
+  grants that install may have issued and drops its record; the archive project, if it was created, stays.
 - `kit.py project list --root <kit>` prints entries and capabilities (capture, search alias),
-  never route or credential paths. `--dashboard-config` prints the dashboard's project list
+  never route or credential paths. `unfinished_installs` names each install that began to ask the archive
+  and is not in the list yet. `--dashboard-config` prints the dashboard's project list
   generated from the kit list (below).
 - `kit.py project group --root <kit> --project <root> --group <name>` (or `--ungroup`) sets the
   entry's group. Membership is the field on each member, so it is mutual and transitive; only the
