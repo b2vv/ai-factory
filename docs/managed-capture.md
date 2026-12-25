@@ -145,6 +145,9 @@ command below prints a plan; add `--apply` to write:
   alias, search contract and credential files; archive data and consent are kept. Otherwise
   archive data, grants and credential files are kept. For an unfinished install (above) it revokes the
   grants that install may have issued and drops its record; the archive project, if it was created, stays.
+  It also revokes the capture grant of a `project capture --enable` that stopped before the project list
+  recorded it. When `project-enrolments.json` cannot be used, a listed project can still be removed: the
+  file stays and the answer says that grants of the installs it names may still be live.
 - `kit.py project list --root <kit>` prints entries and capabilities (capture, search alias),
   never route or credential paths. `unfinished_installs` names each install that began to ask the archive
   and is not in the list yet. `--dashboard-config` prints the dashboard's project list

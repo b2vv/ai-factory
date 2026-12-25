@@ -3,6 +3,7 @@
 The archive is the real local factory server of test_project_archive.py. The stops are real: the command line runs in its
 own process, which kills itself before its n-th durable file operation, archive request or worker start.
 """
+from contextlib import contextmanager
 import importlib.util
 import json
 import os
@@ -140,29 +141,70 @@ class Retry(unittest.TestCase):
                     self.assertEqual([], self.live(again['project']['id'], sent))
             if out is not None: break
             self.assertLess(stop, 400)
-        self.assertEqual('APPLIED', out['status'], out)
-        self.assert_finished(out['project']['id'], self.sent())
-        self.assertEqual({'replace', 'unlink', 'rename', 'request', 'bootstrap'}, set(stops))
-        self.assertGreaterEqual(stops.count('request'), 6)  # health, project, two consents, two grants
+        # The first run that was not killed: it must have reached its end. A failure here names the run and its full answer.
+        with self.subTest(not_killed_at_stop=stop, answer=out, last_stops=stops[-3:]):
+            self.assertEqual('APPLIED', out['status'], out)
+            self.assert_finished(out['project']['id'], self.sent())
+            self.assertEqual({'replace', 'unlink', 'rename', 'request', 'bootstrap'}, set(stops))
+            self.assertGreaterEqual(stops.count('request'), 6)  # health, project, two consents, two grants
+
+    def stopped_after(self, path, *argv):
+        """Kill `argv` at the first event after the server accepted `path`; returns what was sent."""
+        sent = []
+        for stop in range(1, 400):
+            self.assertIsNone(self.process(stop, *argv), 'finished before the wanted stop')
+            new = self.sent(); sent += new
+            if new and new[-1][0] == path: return sent
+        self.fail('the wanted stop was not reached')
 
     def test_kill_twice_and_kill_while_dropping(self):
-        def stopped_after(path, *argv):
-            """Kill `argv` at the first event after the server accepted `path`; returns what was sent."""
-            for stop in range(1, 400):
-                self.assertIsNone(self.process(stop, *argv), 'finished before the wanted stop')
-                sent.extend(new := self.sent())
-                if new and new[-1][0] == path: return
-        sent = []
-        stopped_after('/v1/grants', *self.argv('--apply'))
+        sent = self.stopped_after('/v1/grants', *self.argv('--apply'))
         [row] = self.rows()
         self.assertEqual(['capture'], [op for op, _ in self.live(row['id'], sent)])  # live, and its secret is lost
-        stopped_after('/v1/grants', *self.argv('--apply'))
+        sent += self.stopped_after('/v1/grants', *self.argv('--apply'))
         drop = ('remove', '--id', row['id'], '--apply')
-        stopped_after('/v1/grants/revoke', *drop)
+        sent += self.stopped_after('/v1/grants/revoke', *drop)
         self.assertEqual([row], self.rows())
         self.assertEqual('APPLIED', self.process(0, *drop)['status'])
         self.assertEqual({row['id']}, {b['UUID'] for p, b in sent if p == '/v1/projects'})
         self.assertEqual([], self.live(row['id'], sent)); self.assertFalse(self.record.exists())
+
+    def test_remove_after_a_killed_capture_enable_revokes_its_lost_grant(self):
+        capture = ('capture', '--project', str(self.project), '--enable')
+        for killed in (True, False):
+            with self.subTest(killed=killed):
+                ident = self.fx.ok(*self.argv('--no-capture', '--apply'))['project']['id']
+                names, sent = [f'p-{ident}-capture', f'p-{ident}-search'], []
+                if killed:
+                    sent = self.stopped_after('/v1/grants', *capture, '--apply', '--plan-id', self.fx.ok(*capture)['plan_id'])
+                    self.assertEqual(['capture'], [op for op, _ in self.live(ident, sent)])
+                plan = self.fx.ok('remove', '--project', str(self.project))['archive']
+                self.assertEqual((names[1:], names[:1]), (plan['revoke'], plan['revoke_if_present']))
+                done = self.fx.ok('remove', '--project', str(self.project), '--apply')['archive']
+                self.assertEqual(names if killed else names[1:], done['revoke'])  # an absent grant is not reported as revoked
+                self.assertNotIn('revoke_if_present', done)
+                self.assertEqual([], self.live(ident, sent))
+
+    def test_drop_keeps_the_record_when_a_revoke_is_refused(self):
+        self.fail_at('list')
+        before, real = self.files(), A.Server.request
+        def request(server, method, path, body=None, headers=None):
+            return (500, {'error': 'internal'}) if path == '/v1/grants/revoke' else real(server, method, path, body, headers)
+        with patch.object(A.Server, 'request', request):
+            self.assertIn('HTTP 500', self.fx.blocked('remove', '--project', str(self.project), '--apply')['reason'])
+        self.assertEqual(before, self.files())
+
+    def test_record_that_changes_after_the_plan_of_a_drop_is_refused_under_the_lock(self):
+        self.fail_at('list')
+        [row], real = self.rows(), P.operation
+        changed = P.enrolment_bytes([{**row, 'name': 'renamed'}])
+        @contextmanager
+        def operation(*args):
+            with real(*args) as restored:
+                k.atomic(self.record, changed); yield restored
+        with patch.object(P, 'operation', operation), patch.object(A.Server, 'revoke', side_effect=AssertionError('revoked')):
+            self.assertIn('changed while planning', self.fx.blocked('remove', '--id', row['id'], '--apply')['reason'])
+        self.assertEqual(changed, self.record.read_bytes())
 
     def test_lost_answer_after_the_server_accepted(self):
         real = A.Server.request
@@ -308,7 +350,8 @@ class Retry(unittest.TestCase):
         self.assertNotIn('unfinished_install', removed)
         self.assertFalse(self.record.exists())
 
-    def test_unusable_record_stops_a_new_install_but_not_the_list(self):
+    def test_unusable_record_stops_what_needs_it_but_not_the_list_or_a_finished_project(self):
+        other = git_init(self.fx.base / 'other')
         self.fail_at('list')
         [row] = self.rows()
         for raw in (b'{', b'[]', k.encode({'schema': 2, 'enrolments': []}), k.encode({'schema': 1, 'enrolments': [{**row, 'root': 'alpha'}]}),
@@ -316,8 +359,17 @@ class Retry(unittest.TestCase):
                     k.encode({'schema': 1, 'enrolments': [row, row]})):
             with self.subTest(raw=raw):
                 k.atomic(self.record, raw)
-                self.assertIn(P.ENROLMENTS, self.fx.blocked(*self.argv('--apply'))['reason'])
+                for argv in (self.argv('--apply'), ('remove', '--id', row['id'], '--apply'), ('remove', '--project', str(self.project))):
+                    reason = self.fx.blocked(*argv)['reason']
+                    for part in (str(self.record), 'may still be live', 'move it away'): self.assertIn(part, reason)
                 self.assertEqual('NOT_READ', self.fx.ok('list')['unfinished_installs']['status'])
+                self.assertEqual(raw, self.record.read_bytes())
+                # A finished project can be removed; the record stays as it is and the answer says so.
+                self.record.unlink(); self.fx.ok(*self.argv('--apply', project=other)); k.atomic(self.record, raw)
+                removed = self.fx.ok('remove', '--project', str(other), '--apply')
+                self.assertEqual('NOT_READ', removed['unfinished_installs']['status'])
+                self.assertIn('may still be live', removed['unfinished_installs']['reason'])
+                self.assertNotIn('other', self.names())
                 self.assertEqual(raw, self.record.read_bytes())
 
 

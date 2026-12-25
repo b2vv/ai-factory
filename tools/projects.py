@@ -221,9 +221,11 @@ def enrolments(root, doc):
                 raise Blocked('invalid row')
         for key in ('id', 'name', 'root'):
             if len({row[key] for row in saved['enrolments']}) != len(saved['enrolments']): raise Blocked(f'two rows with one {key}')
-    except (ValueError, KeyError, TypeError, AttributeError) as exc:
-        raise Blocked(f'the record of unfinished installs ({ENROLMENTS}) cannot be used: '
-                      + (str(exc) if isinstance(exc, ValueError) else type(exc).__name__)) from None
+    except (ValueError, OSError, KeyError, TypeError, AttributeError) as exc:
+        raise Blocked(f'the record of unfinished installs ({root / k.STATE / ENROLMENTS}) cannot be used: '
+                      + (str(exc) if isinstance(exc, ValueError) else type(exc).__name__)
+                      + '. Grants of the installs it names (p-<id>-capture, p-<id>-search) may still be live: correct the file, or note '
+                        'its ids and move it away, then for each id run `kit.py project install --id <id>` and `project remove`') from None
     return [row for row in saved['enrolments'] if find(doc or empty(), ident=row['id']) is None]
 
 
@@ -871,7 +873,13 @@ def remove(root, args):
     if args.id: canonical_uuid(args.id)
     where = k.absolute(args.project) if args.project else None
     entry = find(before or empty(), root=where, ident=args.id)
-    rows = enrolments(root, before)
+    def unfinished():
+        """(rows, None), or (None, why): an unusable record stops only a removal that needs it."""
+        try: return enrolments(root, before), None
+        except Blocked as exc:
+            if entry is None: raise
+            return None, str(exc)
+    rows, unusable = unfinished()
     if entry is None:
         row = next((r for r in rows if args.id == r['id'] or str(where) == r['root']), None)
         if row: return drop_enrolment(root, args, ctx, before, row, rows)
@@ -906,6 +914,8 @@ def remove(root, args):
             path = Path(rec['files'][role]) if role in rec['files'] else None
             if path and k.regular(path) is not None: edits[path] = None
         credentials = [rec['files'][r] for r in ('capture_credential', 'search_secret', 'search_epoch') if r in rec['files']]
+    # `capture --enable` that stopped after its grant leaves one that the entry does not name.
+    possible = sorted(set(A.principals(entry['id'], True).values()) - set(rec['principals'].values())) if rec else []
     out = {'status': 'PLANNED (dry-run; pass --apply to write)', 'project': public_entry(entry),
            'files': {str(p): ('delete' if d is None else 'remove managed block' if p.name.endswith('.md') and p.parent == project
                               else 'remove route alias' if d is not None else 'delete') for p, d in edits.items()},
@@ -913,9 +923,11 @@ def remove(root, args):
     if rec:
         out['archive'] = {'revoke': sorted(rec['principals'].values()), 'worker': rec['worker'],
                           'delete_credentials': len(credentials)}
+        if possible: out['archive']['revoke_if_present'] = possible
         out['kept'] = ['.gitignore entries', 'archive data and capture consent']
     else:
         out['kept'] = ['.gitignore entries', 'archive data, grants and credential files (not managed by the kit for this project)']
+    if unusable: out['unfinished_installs'] = {'status': 'NOT_READ', 'reason': unusable}
     if entry['capabilities']['capture']['channel'] == 'project-local':
         out['kept'].append('project-local capture hook (retire it separately)')
     check_dashboard(root, before)
@@ -925,19 +937,20 @@ def remove(root, args):
     if not args.apply: return out
     paths = list(edits) + ([ctx['mapping']] if ctx else []) + [dashboard_path(root), root / k.STATE / LIST]
     stale = root / k.STATE / ENROLMENTS
-    if k.regular(stale) is not None: paths.append(stale)
+    if rows is not None and k.regular(stale) is not None: paths.append(stale)
     with operation(root, ctx) as restored:
-        if load(root) != before or enrolments(root, before) != rows: raise Blocked('project list changed while planning')
+        if load(root) != before or unfinished()[0] != rows: raise Blocked('project list changed while planning')
         check_mapping(root, ctx, before)
         if rec:
             server = A.Server(cfg)
             server.health()
             revoked = []
-            for principal in sorted(rec['principals'].values()):
-                try: server.revoke(principal)
+            for principal in sorted(rec['principals'].values()) + possible:
+                try: present = server.revoke(principal, may_be_absent=principal in possible)
                 except ValueError as exc:
                     raise Blocked(f'{exc}; nothing else changed' + (f"; already revoked: {', '.join(revoked)}" if revoked else '')) from exc
-                revoked.append(principal)
+                if present: revoked.append(principal)
+            out['archive'].pop('revoke_if_present', None); out['archive']['revoke'] = sorted(revoked)
             stranded = 'revoked but not deleted credential files: ' + ', '.join(credentials)
             if rec['worker'] and not A.bootout(rec['worker']):
                 raise Blocked(f"stopping worker {rec['worker']} failed; grants are revoked; {stranded}")
