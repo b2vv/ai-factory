@@ -717,12 +717,14 @@ class SetupTableTests(unittest.TestCase):
                 self.private(self.S / 'project-enrolments.json', broken)
                 self.run_setup('--project', str(gamma))
                 for module in ('project', 'claude capture', 'codex capture'):
-                    self.assertIn('unfinished installs', self.expect('CONFLICT', module, 'gamma'))
+                    reason = self.expect('CONFLICT', module, 'gamma')
+                    self.assertIn('project-enrolments.json', reason)
+                    if broken != 'null': self.assertIn('`project remove`', reason)  # the way out is not cut off
                 self.expect('PRESENT', 'project', 'alpha')
         (self.S / P.LIST).unlink(); shutil.rmtree(self.S / 'search-contracts')
         (self.K / P.A.SEARCH_CLIENT).with_name('search-routes.json').unlink()
         self.run_setup()
-        self.assertIn('unfinished installs', self.expect('CONFLICT', 'project list'))
+        self.assertIn('project-enrolments.json', self.expect('CONFLICT', 'project list'))
 
     def test_temporary_files_are_named(self):
         self.older_kit()
@@ -903,6 +905,7 @@ class SetupTableTests(unittest.TestCase):
             r = self.unchanged(command + ['--apply'] + extra, user)
             self.assertEqual(1, r.returncode)
             self.assertIn('BLOCKED: ', r.stdout)
+            self.assertNotIn('Traceback', r.stderr)
         r = self.unchanged(command + ['--capture', 'x'], user)
         self.assertIn('no listed project has this name', r.stdout)
 

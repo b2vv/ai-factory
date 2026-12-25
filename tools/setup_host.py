@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -45,13 +46,22 @@ def git(*args):
     return r.stdout.strip() if r.returncode == 0 else None
 
 
+def commit_of(manifest):
+    """The oldest commit in the clone's history with these release-manifest.json bytes, or None."""
+    if not os.path.lexists(detect.CLONE / '.git'):  # git would answer for a folder above the clone
+        return None
+    blob = hashlib.sha1(b'blob %d\0' % len(manifest) + manifest).hexdigest()
+    found = git('log', '--format=%H', '--find-object=' + blob, 'HEAD', '--', 'release-manifest.json')
+    return found.split()[-1] if found else None  # the last commit of the list brought these bytes in
+
+
 def identities(root):
     """The clone, the installed release, and whether the clone's history holds the installed release."""
     manifest = (detect.CLONE / 'release-manifest.json').read_bytes()
     listed = json.loads(manifest)
     content = [(name, host.sha256_file(detect.CLONE / name)) for name in sorted(
         {f['path'] for f in listed['files']} | {'release-manifest.json', 'checksums.sha256'})]
-    checkout = os.path.lexists(detect.CLONE / '.git')  # without it, git would answer for a folder above the clone
+    checkout = os.path.lexists(detect.CLONE / '.git')
     clone = {'version': listed['version'], 'commit': (git('rev-parse', 'HEAD') if checkout else None) or 'unknown',
              'release': hashlib.sha256(manifest).hexdigest(), 'content': hashlib.sha256(json.dumps(content).encode()).hexdigest()}
     path = Path(root) / 'release-manifest.json'
@@ -66,8 +76,7 @@ def identities(root):
     if raw == manifest:
         relation = 'the installed release is the one of this clone'
     else:
-        blob = hashlib.sha1(b'blob %d\0' % len(raw) + raw).hexdigest()
-        known = git('log', '-1', '--format=%H', '--find-object=' + blob, 'HEAD', '--', 'release-manifest.json') if checkout else None
+        known = commit_of(raw)
         relation = 'the installed release is an ancestor of this clone' if known else (
             'the installed release is not in the history of this clone, or that is unknown: this clone may be older or a different line')
     return {'clone': clone, 'installed': installed, 'relation': relation}
@@ -122,6 +131,10 @@ class Setup:
         if host.inside_same(self.base, self.root) or host.inside_same(self.root, self.base):
             self.reasons.append('the kit folder overlaps ~/%s, which setup needs for itself' % FOLDER)
             return
+        problem = self.base_problem()
+        if problem:
+            self.reasons.append(problem)
+            return
         if s.unfinished:
             self.add('rollback', 'roll back the interrupted capture registration %s' % s.unfinished, ['capture registration'])
         run = host.load_run(self.root)
@@ -161,6 +174,11 @@ class Setup:
         if 'kit' in due and rows['skills'] != 'CONFLICT':
             due.add('skills')  # a new release can bring new skills
         a = SimpleNamespace(home=self.home, kit=self.root, source=detect.CLONE, python=s.interpreter, agents=None)
+        if run is not None and not s.unfinished:
+            differs = self.other_inputs(run, a)
+            if differs:
+                self.reasons += differs
+                return False
         if not s.unfinished:  # its rollback changes what preflight reads; the next round asks again
             refused = host.preflight(a)[0]
             common = [r for r in refused if not isinstance(r, host.ModuleReason)]
@@ -189,6 +207,41 @@ class Setup:
         self.add('phase1', ('continue the interrupted run: ' if run is not None else '') + '; '.join(verbs[m] for m in modules), modules)
         self.steps, self.arguments = tuple(x for x in host.STEPS if x in steps), a
         return True
+
+    def other_inputs(self, run, a):
+        """Why this command cannot continue the unfinished run, and how to finish that run; [] when it can."""
+        now, then = host.collect_inputs(a), run.get('inputs', {})
+        out = []
+        if then.get('release') != now['release']:
+            out.append('an unfinished run was started from another release (%s): check that release out in the clone, run setup there to '
+                       'finish it, then return to this one' % self.recorded_release(run))
+        if then.get('python') != now['python']:
+            out.append('an unfinished run was started with another Python: finish it with --python %s' % (then.get('python') or {}).get('path'))
+        if then.get('agents'):
+            out.append('an unfinished run of `phase1 --agents` can only be finished by that command')
+        if out and self.nothing_pending():
+            out.append('no kit or instruction transaction of that run is pending, so you can also move <kit>/%s/%s away and run setup again'
+                       % (kit.STATE, host.RUN))
+        return out
+
+    def recorded_release(self, run):
+        """The release an unfinished run was started from, as the owner can find it."""
+        wanted, commit = str(run['inputs'].get('release')), None
+        try:
+            raw = (Path(run['package']) / 'release-manifest.json').read_bytes()
+            if hashlib.sha256(raw).hexdigest() == wanted:
+                commit = commit_of(raw)
+        except (OSError, KeyError, TypeError):
+            pass
+        return ('commit %s, ' % commit[:12] if commit else '') + 'release-manifest.json with sha256 ' + wanted[:12]
+
+    def nothing_pending(self):
+        try:
+            tool = kit.recovery_state(self.root, history=host.install_history(self.root))
+            entries = instruction_update.recovery_state(kit, self.root)
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
+        return all(x['state'] in ('CLEAN', 'COMMITTED', 'ROLLED_BACK') and not x['unproven'] for x in (tool, entries))
 
     def ready(self, module):
         """Whether everything this module needs is good, or will be after the actions listed so far."""
@@ -241,12 +294,32 @@ class Setup:
 
     # --- the actions ---
 
+    def base_problem(self):
+        """Why ~/.ai-factory-host cannot be used, or None. Setup replaces the release folder, so nothing else may be there."""
+        name = '~/' + FOLDER
+        if not os.path.lexists(self.base):
+            return None
+        if self.base.is_symlink():
+            return name + ' is a symbolic link; setup needs a folder of its own there'
+        try:
+            projects.A.private_dir(self.base, name)
+        except ValueError as exc:
+            return str(exc)
+        kinds = {self.package.name: stat.S_ISDIR, 'release.new': stat.S_ISDIR, self.registration.name: stat.S_ISDIR,
+                 self.spec.name: stat.S_ISREG}
+        foreign = [n for n in sorted(os.listdir(self.base)) if not n.startswith('.kit-') and n != '.DS_Store' and not (
+            n in kinds and kinds[n](os.lstat(self.base / n).st_mode))]
+        if self.package.name not in foreign and self.package.is_dir() and os.listdir(self.package) \
+                and not (self.package / 'release-manifest.json').is_file():
+            foreign.append(self.package.name)
+        return '%s holds something setup did not put there: %s; move it away' % (name, detect.names(foreign)) if foreign else None
+
     def private_base(self):
         if not os.path.lexists(self.base):
             self.base.mkdir(mode=0o700)
-        projects.A.private_dir(self.base, '~/' + FOLDER)
-        if self.base.resolve() != self.base:
-            raise Stop('~/%s goes through a symbolic link' % FOLDER)
+        problem = self.base_problem()
+        if problem:
+            raise Stop(problem)
 
     @staticmethod
     def release_id(folder):
@@ -356,6 +429,16 @@ class Setup:
         out = {'kind': action['kind'], 'modules': action['modules'], 'what': self.text(action['what'])}
         return out if action['project'] is None else {**out, 'project': self.text(action['project'])}
 
+    def waiting(self):
+        """What this command asked for and cannot do now, with the reason."""
+        out, s = [self.text(r) for r in self.reasons], self.s
+        named = [e['name'] for e in s.entries() if detect.same_folder(e['root']) in s.captured] + [s.new_name(p) for p in s.new_projects()]
+        for row in s.rows:
+            asked = row.get('project') in map(self.text, named + self.a.capture) and row['module'] in ('project', 'claude capture')
+            if asked and row['state'] not in GOOD:
+                out.append('%s [%s] is %s: %s -> %s' % (row['module'], row['project'], row['state'], row['reason'], row['action']))
+        return list(dict.fromkeys(out))
+
     def allowed(self, action, listed):
         return any(action['kind'] == x['kind'] and action['folder'] == x['folder'] and set(action['modules']) <= set(x['modules'])
                    for x in listed)
@@ -371,7 +454,7 @@ class Setup:
         return hashlib.sha256(json.dumps(facts, sort_keys=True).encode()).hexdigest()
 
     def run(self):
-        """(report, exit code)."""
+        """(report, exit code): 0 done or nothing to do, 1 stopped, 3 something asked for still waits."""
         listed = list(self.look())
         ident = self.identify()
         if listed:
@@ -402,8 +485,12 @@ class Setup:
         new = [r for r in self.reasons if r not in known]
         if stopped is None and new and len(done) < len(listed):
             stopped = self.text('listed actions were left out: ' + '; '.join(new))
-        status = 'BLOCKED' if stopped else 'APPLIED' if done else 'NOOP'
-        return self.report(status=status, done=done, **({'stopped': stopped} if stopped else {})), 1 if stopped else 0
+        if stopped:
+            return self.report(status='BLOCKED', done=done, stopped=stopped), 1
+        waiting = self.waiting()
+        if waiting:
+            return self.report(status='INCOMPLETE', done=done, waiting=waiting), 3
+        return self.report(status='APPLIED' if done else 'NOOP', done=done), 0
 
     def unsettled(self, action):
         """Why a module is still not good after its action, or None."""
@@ -417,7 +504,7 @@ class Setup:
 
 def render(result):
     lines = [detect.render(result)]
-    if result['reasons']:
+    if result['reasons'] and 'waiting' not in result:
         lines += ['', 'Reasons'] + ['  - ' + r for r in result['reasons']]
     if 'releases' in result:
         r = result['releases']
@@ -432,7 +519,9 @@ def render(result):
         lines += ['', 'Nothing was changed.'] + (['To run these actions, repeat the command with: --apply --exclusive-window --preview-id '
                                                   + result['preview_id']] if steps else [])
     else:
-        lines += ['', result['status'] + (': ' + result['stopped'] if 'stopped' in result else '')]
+        lines += ['', result['status'] + (': ' + result['stopped'] if 'stopped' in result else
+                                          ': this still waits' if 'waiting' in result else '')]
+        lines += ['  - ' + w for w in result.get('waiting', [])]
         if 'stopped' in result:
             lines.append('Run the same command without --apply for a new preview; it continues from here.')
     return '\n'.join(lines)

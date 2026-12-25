@@ -333,13 +333,24 @@ What `--apply` does:
 - Entry files you wrote leave only the instructions out (and capture, which needs them); a blocked skills folder leaves
   only the skills out. Once instructions are registered the kit update goes through them, so a conflict there also stops
   the kit update. A registration made with another `--instruction-spec` is left as it is.
-- Capture is turned on for every project named with `--project` or `--capture` (a listed name or a folder), and for no
-  other. A project listed without archive access must be removed and installed again first. Projects and capture wait
+- A project with its own Claude capture hook stays EXTERNAL, listed or not, and gets no action: with the global hook every
+  turn would be captured twice. `kit.py project capture --enable` run by hand checks only hooks it has a record of.
+- Capture is turned on for every other project named with `--project` or `--capture` (a listed name or a folder), and for no
+  project you did not name. A project listed without archive access must be removed and installed again first. Projects and capture wait
   until the recorded archive answers; without `archive.json` the table prints the `kit.py project archive` step, which
   stays yours because it names the operator secret file.
-- `~/.ai-factory-host` (0700) holds the exported release, the capture registration and its specification. Keep it: the
-  rollback of an interrupted registration reads the release folder. When only that folder is lost, setup exports it
-  again, from a clone of the same release.
+- When the run ends and something you asked for could not be done (the archive does not answer, the Python is not settled,
+  a project cannot be used), the status is INCOMPLETE with the list of what waits and why, exit code 3. Exit code 0 means
+  done or nothing to do, 1 means stopped or refused.
+- An unfinished run is continued only with its own release and Python. When the clone moved on meanwhile, setup names the
+  recorded release (its commit, when the clone has it): check it out, finish the run, then return. Only when no
+  transaction of that run is pending does it also offer to move the run record away.
+- `~/.ai-factory-host` (0700) holds the exported release, the capture registration and its specification; setup refuses
+  before its first write when the folder has another mode, is a link or holds anything else. Keep it: on a host with
+  registered capture the rollback of an interrupted registration, and of the last **applied** update or registration, reads
+  the release folder it was planned from. The next setup from another release replaces that folder, so roll back an applied
+  update before you run setup again. When only that folder is lost, setup exports it again for an interrupted
+  registration, from a clone of the same release.
 - A stop in the middle of a write can leave `.kit-*` files. They are named in the notes; when they block a step, check
   and remove them by hand.
 - After a kit command the report names listed projects whose managed block needs `kit.py project install`.

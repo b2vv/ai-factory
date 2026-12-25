@@ -68,7 +68,6 @@ CODEX_OFF = 'listed with this capture not set up; this command cannot turn it on
 ARCHIVE_STEP = ('owner step: kit.py project archive --root KIT --endpoint http://127.0.0.1:PORT --operator-secret-file FILE '
                 '--capture-dir DIR --search-dir DIR --search-routes KIT/%s --apply'
                 % projects.A.SEARCH_CLIENT.replace('archive_search.py', 'search-routes.json'))
-ENROLMENTS = 'project-enrolments.json'  # written by `kit.py project install` before its first archive change
 DROP = 'drop it with `kit.py project remove --id ID --apply` (`kit.py project list` shows the id)'
 REINSTALL = ('owner step: `kit.py project remove`, then `kit.py project install` for this project; then name it with --capture again')
 UNKNOWN_LISTING = 'whether this project is already listed is unknown: the project list cannot be read'
@@ -118,7 +117,7 @@ class Text:
         text = re.sub(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', '<id>', text)
         text = re.sub(r'(/mnt/c/Users/)[^/]+', r'\1<user>', text)
         text = re.sub(r'(?i)\S*/\S*(?:cred|secret|token|epoch)\S*', '<private path>', text)
-        return text if len(text) <= 400 else text[:397] + '...'
+        return text if len(text) <= 600 else text[:597] + '...'
 
 
 def exists(path):
@@ -391,7 +390,7 @@ class Survey:
         try:
             self.unfinished_installs = self.enrolments()
         except Exception as exc:
-            self.enrolment_error = 'the record of unfinished installs (%s) cannot be used: %s' % (ENROLMENTS, why(exc))
+            self.enrolment_error = why(exc)
         unknown = self.wanted_captures()
         for module, check in (('kit', self.kit), ('python pin', self.python), ('instructions', self.instructions),
                               ('skills', self.skills), ('agents', self.agents), ('routing', self.routing)):
@@ -439,21 +438,13 @@ class Survey:
 
     def enrolments(self):
         """Installs that asked the archive for something and did not finish; one whose id is listed is finished."""
-        path = self.state / ENROLMENTS
-        saved = self.record(ENROLMENTS, projects.private_json(path))
-        if self.interrupted:
-            raw = self.restored(ENROLMENTS)
-            saved = None if raw is None else projects.strict(raw)
-        if saved is None:
-            return []
-        if set(saved) != {'schema', 'enrolments'} or saved['schema'] != 1:
-            raise ValueError('unsupported format')
-        for row in saved['enrolments']:
-            projects.canonical_uuid(row['id'])
-            if set(row) != {'id', 'name', 'root', 'endpoint', 'principals'} or not projects.NAME.fullmatch(row['name']) \
-                    or not os.path.isabs(row['root']) or not isinstance(row['principals'], list):
-                raise ValueError('invalid row')
-        return [row for row in saved['enrolments'] if row['id'] not in {e['id'] for e in self.entries()}]
+        if not self.interrupted:
+            rows = projects.enrolments(self.root, self.doc)
+            self.record(projects.ENROLMENTS, projects.private_json(self.state / projects.ENROLMENTS))  # `null` is no record
+            return rows
+        raw = self.restored(projects.ENROLMENTS)  # bytes the kit checked before it backed them up
+        listed = {e['id'] for e in self.entries()}
+        return [row for row in (projects.strict(raw)['enrolments'] if raw else []) if row['id'] not in listed]
 
     def enrolment(self, path):
         """The unfinished install of this folder, or None."""
@@ -1002,6 +993,9 @@ class Survey:
         local = e['id'] in projects.local_hook_ids(Path(e['root']))
         if capture['channel'] != 'global' and local:
             return self.add('claude capture', 'EXTERNAL', 'captured by the project\'s own hook', project=name)
+        if not capture['enabled'] and project_hooks(e['root'], *CLAUDE_HOOKS):  # also one the kit has no record of
+            return self.add('claude capture', 'EXTERNAL', 'the project has its own capture hook; remove that hook first to capture it '
+                            'through the kit', project=name)
         wanted = same_folder(e['root']) in self.captured
         if not capture['enabled'] and not wanted:
             return self.add('claude capture', 'OFF', CAPTURE_OFF, project=name)

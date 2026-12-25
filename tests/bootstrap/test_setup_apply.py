@@ -47,7 +47,7 @@ if not hasattr(os, '_real_fsync'):
         if not all(word in ' '.join(sys.argv) for word in plan['words']): return
         with open(plan['log'], 'a') as log: log.write('x')
         if os.path.getsize(plan['log']) == plan['at']:
-            if 'bootstrap_host.py' not in sys.argv[0]: os.kill(os.getppid(), _signal.SIGKILL)
+            if plan.get('caller', True) and 'bootstrap_host.py' not in sys.argv[0]: os.kill(os.getppid(), _signal.SIGKILL)
             os.kill(os.getpid(), _signal.SIGKILL)
     os.fsync = _fsync
 """
@@ -109,7 +109,7 @@ class Apply(unittest.TestCase):
         r = subprocess.run([str(x) for x in argv], capture_output=True, text=True, env=self.env, cwd=self.home, stdin=subprocess.DEVNULL)
         self.outputs.append(r.stdout + r.stderr)
         if code is not None: self.assertEqual(code, r.returncode, r.stdout + r.stderr)
-        return json.loads(r.stdout) if r.returncode in (0, 1) else {'status': 'KILLED'}
+        return {**json.loads(r.stdout), 'exit': r.returncode} if r.returncode in (0, 1, 3) else {'status': 'KILLED'}
 
     def setup_command(self, *argv, runner=None):
         return self.run_json([runner or sys.executable, '-B', self.clone / 'tools/bootstrap_host.py', 'setup', '--home', self.home,
@@ -131,8 +131,18 @@ class Apply(unittest.TestCase):
     def noop(self, *argv, **kw):
         before = self.settled_files()
         out = self.apply(*argv, **kw)
-        self.assertEqual(('NOOP', []), (out['status'], out['done']), out)
+        self.assertEqual(('NOOP', 0, []), (out['status'], out['exit'], out['done']), out)
         self.assertEqual(before, self.settled_files())
+
+    def waits(self, *argv, done=(), **kw):
+        """The run did what it could and says what still waits; returns those lines as one text."""
+        before = self.settled_files()
+        out = self.apply(*argv, **kw)
+        self.assertEqual(('INCOMPLETE', 3, list(done)), (out['status'], out['exit'], self.kinds({'done': out['done']})), out)
+        if not done: self.assertEqual(before, self.settled_files())
+        self.assertTrue(out['waiting'])
+        self.last = out
+        return '\n'.join(out['waiting'])
 
     def settled_files(self):
         return {str(p): (p.lstat().st_mtime_ns, None if p.is_symlink() else p.read_bytes()) for top in (self.home, self.kit) for p in top.rglob('*')
@@ -239,7 +249,8 @@ class Apply(unittest.TestCase):
         self.assertEqual([], out['actions'])  # no archive yet
         self.assertIn('waits for: archive', self.row(out, 'project', 'alpha')['action'])
         self.assertIn('kit.py project archive', self.row(out, 'archive configuration')['action'])
-        self.noop(*wanted)
+        waits = self.waits(*wanted)
+        for text in ('project [alpha] is MISSING', 'claude capture [beta] is MISSING', 'waits for: archive'): self.assertIn(text, waits)
         self.archive()
         out = self.applied(*wanted)
         self.assertEqual(['install:alpha', 'install:beta', 'register', 'enable:alpha', 'enable:beta'], self.kinds(out))
@@ -254,6 +265,8 @@ class Apply(unittest.TestCase):
         out = self.preview('--project', delta)
         self.assertEqual([], out['actions'])
         self.assertIn('waits for: archive', self.row(out, 'project', 'delta')['action'])
+        self.assertIn('project [delta] is MISSING', self.waits('--project', delta))
+        self.assertIn('no listed project has this name', self.waits('--capture', 'nobody'))
 
     def test_older_kit_two_listed_projects_and_an_old_runner(self):
         """The PC: an older kit of two components, an archive on another port, two projects with capture off, Python 3.9 as runner."""
@@ -273,9 +286,8 @@ class Apply(unittest.TestCase):
         # An interpreter that is too old: nothing at all is written.
         files = self.settled_files()
         if runner:
-            out = self.apply('--capture', 'one', '--python', runner, runner=runner)
-            self.assertEqual(('NOOP', 'WAITING_OWNER'), (out['status'], self.row(out, 'python pin')['state']), out)
-            self.assertIn('not Python 3.13 or newer', ' '.join(out['reasons']))
+            self.assertIn('not Python 3.13 or newer', self.waits('--capture', 'one', '--python', runner, runner=runner))
+            self.assertEqual('WAITING_OWNER', self.row(self.last, 'python pin')['state'])
             self.assertEqual(files, self.settled_files())
         argv = ('--capture', 'one', '--python', sys.executable)
         out = self.preview(*argv, runner=runner)
@@ -299,9 +311,8 @@ class Apply(unittest.TestCase):
         self.assertEqual(['kit', 'skills'], self.applied()['done'][0]['modules'])
         self.assertEqual('mine', entry.read_text())
         self.archive()
-        out = self.applied('--project', self.checkout('alpha'))  # the project joins; its capture waits
-        self.assertEqual(['install:alpha'], self.kinds(out))
-        self.assertIn('waits for: capture registration, instructions', self.row(out, 'claude capture', 'alpha')['action'])
+        self.assertIn('waits for: capture registration, instructions',  # the project joins; its capture waits
+                      self.waits('--project', self.checkout('alpha'), done=['install:alpha']))
         entry.unlink()
         self.assertEqual(['phase1', 'register', 'enable:alpha'], self.kinds(self.applied('--project', self.home / 'work/alpha')))
         self.assert_captured('alpha')
@@ -439,6 +450,139 @@ class Apply(unittest.TestCase):
                 self.assert_captured('alpha')
         self.noop('--project', alpha)
 
+    def test_a_listed_project_with_its_own_capture_hook(self):
+        self.ready()
+        hook = lambda ident: json.dumps({'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command':
+                                         'AF_CAPTURE_PROJECT=%s /x/claude-code-stop-hook.sh' % ident}]}]}})
+        names = ('shared', 'same-id', 'other-id')
+        for name in names: self.project('install', '--project', self.checkout(name), '--no-capture', '--apply')
+        listed = self.listed()
+        for name, file, ident in ((names[0], 'settings.json', listed['shared']['id']), (names[1], 'settings.local.json', listed['same-id']['id']),
+                                  (names[2], 'settings.local.json', str(uuid.uuid4()))):
+            path = self.home / 'work' / name / '.claude' / file
+            path.parent.mkdir(exist_ok=True); path.write_text(hook(ident))
+        for argv in ((), [x for name in names for x in ('--capture', name)], [x for n in names for x in ('--project', self.home / 'work' / n)]):
+            out = self.preview(*argv)
+            self.assertEqual([], out['actions'])
+            self.assertEqual(['EXTERNAL'] * 3, [self.row(out, 'claude capture', n)['state'] for n in names])
+            self.noop(*argv)
+        # Beside another project whose capture is turned on, they still get nothing; without its hook a project does.
+        plain = self.checkout('plain')
+        argv = ('--project', plain, *[x for name in names for x in ('--capture', name)])
+        self.assertEqual(['install:plain', 'register', 'enable:plain'], self.kinds(self.applied(*argv)))
+        self.assert_captured('plain')
+        (self.home / 'work/shared/.claude/settings.json').unlink()
+        self.assertEqual(['enable:shared'], self.kinds(self.applied(*argv)))
+        self.assert_captured('plain', 'shared')
+
+    def test_an_unfinished_run_of_another_release(self):
+        git = lambda *a: subprocess.run(['git', '-C', str(self.clone), '-c', 'user.name=x', '-c', 'user.email=x@example.test', *a], check=True,
+                                        capture_output=True, text=True, env=self.env).stdout.strip()
+        git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'one')
+        first = git('rev-parse', 'HEAD')
+        self.assertTrue(self.killed(['kit.py install', '--execute'], 41))
+        self.clear_named()
+        self.new_release(); git('commit', '-qam', 'two')
+        waits = self.waits()
+        for text in ('another release', 'commit ' + first[:12], 'check that release out'): self.assertIn(text, waits)
+        self.assertNotIn('away', waits)  # its kit transaction is pending
+        git('checkout', '-q', first)
+        self.finish()
+        git('checkout', '-q', '-')
+        self.assertEqual(['kit', 'skills'], self.applied()['done'][0]['modules'])
+        # A run that stopped between two tools: its record may also be moved away.
+        self.new_release(); git('commit', '-qam', 'three')
+        self.assertTrue(self.killed(['bootstrap_host.py'], 2))
+        self.new_release()
+        waits = self.waits()
+        self.assertIn('bootstrap-run.json away', waits)
+        (self.state / 'bootstrap-run.json').unlink()
+        self.applied(); self.noop()
+
+    def test_the_record_of_a_run_that_installed_nothing_may_go(self):
+        self.assertTrue(self.killed(['bootstrap_host.py'], 2))
+        self.new_release()
+        self.assertIn('bootstrap-run.json away', self.waits())
+        (self.state / 'bootstrap-run.json').unlink()
+        self.applied(); self.noop()
+
+    def test_the_folder_of_setup_is_checked_before_the_first_write(self):
+        target = self.private_dir('elsewhere'); (target / 'mine').write_text('mine')
+        def link(): self.own.symlink_to(target)
+        def mode(): self.own.mkdir(); self.own.chmod(0o755)
+        def file(): self.own.mkdir(mode=0o700); (self.own / 'notes.txt').write_text('mine')
+        def inner(): self.own.mkdir(mode=0o700); (self.own / 'release').symlink_to(target)
+        def other(): self.own.mkdir(mode=0o700); (self.own / 'release').mkdir(); (self.own / 'release/mine').write_text('mine')
+        for make, text in ((link, 'symbolic link'), (mode, '0700'), (file, 'notes.txt'), (inner, 'release'), (other, 'release')):
+            with self.subTest(case=make.__name__):
+                make()
+                self.assertIn(text, self.waits())
+                self.assertFalse(self.kit.exists())
+                self.own.unlink() if self.own.is_symlink() else shutil.rmtree(self.own)
+        self.assertEqual('mine', (target / 'mine').read_text())
+        self.kit = self.bh.K = self.own / 'kit'
+        self.assertIn('overlaps', self.waits())
+        self.assertFalse(self.own.exists())
+
+    def test_install_killed_after_its_first_archive_change(self):
+        """The record that `kit.py project install` itself left, made by setup and made by hand with capture."""
+        self.ready()
+        record = self.state / P.ENROLMENTS
+        started = lambda: [(row['id'], row['name']) for row in json.loads(record.read_text())['enrolments']] if record.exists() else []
+        def stopped(name, stop):
+            for at in range(1, 12):
+                folder = self.checkout('%s-%d' % (name, at)); stop(folder, at)
+                if started() and not (self.state / P.MARKER).exists(): return folder, started()[0]
+                self.finish('--project', folder)
+            self.fail('no stop left a record')
+        folder, (ident, name) = stopped('one', lambda folder, at: self.assertTrue(self.killed(['project install', '--apply'], at, '--project', folder)))
+        out = self.preview()
+        self.assertEqual(([], 'PARTIAL'), (out['actions'], self.row(out, 'project', name)['state']))  # shown, not run
+        self.noop()
+        out = self.preview('--project', folder)
+        self.assertEqual('PARTIAL', self.row(out, 'project', name)['state'])
+        [install] = [x for x in out['actions'] if x['kind'] == 'install']
+        self.assertEqual('finish its interrupted install', install['what'])
+        self.finish('--project', folder)
+        self.assertEqual((ident, []), (self.listed()[name]['id'], started()))
+        self.noop('--project', folder)
+
+        def by_hand(folder, at):
+            self.kill_log.write_text('')
+            self.kill_plan.write_text(json.dumps({'words': ['project install', '--apply'], 'log': str(self.kill_log), 'at': at, 'caller': False}))
+            argv = [sys.executable, '-I', '-B', self.kit / 'tools/kit.py', 'project', 'install', '--root', self.kit, '--project', folder, '--apply']
+            self.assertEqual('KILLED', self.run_json(argv)['status'])
+            self.kill_plan.unlink()
+        folder, (ident, name) = stopped('two', by_hand)
+        self.assertEqual(2, len(json.loads(record.read_text())['enrolments'][0]['principals']))
+        self.finish('--project', folder)
+        self.assertEqual((ident, []), (self.listed()[name]['id'], started()))
+        self.assertTrue(self.listed()[name]['capabilities']['capture']['enabled'])
+        self.assert_captured(*self.listed())
+        self.noop('--project', folder)
+
+    def test_the_preview_id_covers_the_releases(self):
+        from unittest.mock import patch
+        import setup_host
+        s = setup_host.Setup(BH.SimpleNamespace(home=self.home, kit=self.kit, project=[], capture=[], context=None))
+        s.actions, base = [], {'clone': {'commit': 'a', 'content': 'b'}, 'installed': {'release': 'c'}}
+        ids = set()
+        for change in ({}, {'clone': {'commit': 'x', 'content': 'b'}}, {'clone': {'commit': 'a', 'content': 'x'}}, {'installed': {'release': 'x'}}):
+            with patch.object(setup_host, 'identities', return_value={**base, **change}): ids.add(s.identify())
+        self.assertEqual(4, len(ids))
+
+    def test_changed_registered_entries_run_the_install_step(self):
+        from unittest.mock import patch
+        import setup_host
+        s = setup_host.Setup(BH.SimpleNamespace(home=self.home, kit=self.kit))
+        s.s = BH.SimpleNamespace(unfinished=None, interpreter=sys.executable, rows=[
+            {'module': m, 'state': 'OUTDATED' if m == 'instructions' else 'PRESENT', 'reason': ''} for m in setup_host.PHASE1])
+        s.actions, s.reasons, s.left_out = [], [], []
+        with patch.object(setup_host.projects, 'private_json', return_value={'spec': 'another'}), \
+                patch.object(setup_host.host, 'preflight', return_value=([], 'installed')):
+            self.assertTrue(s.phase1_actions(None))
+        self.assertEqual((['instructions'], ('export', 'install')), (s.actions[0]['modules'], s.steps))
+
     def test_a_step_that_was_not_listed_stops_the_run(self):
         self.ready()
         alpha, beta = self.checkout('alpha'), self.checkout('beta')
@@ -463,7 +607,7 @@ class Apply(unittest.TestCase):
             def look():
                 s.actions, s.reasons = rounds.pop(0)
                 return s.actions
-            s.look, s.identify, s.do_first, s.unsettled = look, lambda: 'x', lambda action: None, lambda action: None
+            s.look, s.identify, s.do_first, s.unsettled, s.waiting = look, lambda: 'x', lambda action: None, lambda action: None, lambda: []
             out, code = s.run()
             self.assertEqual((status, status == 'BLOCKED', ['first']), (out['status'], bool(code), self.kinds(out)))
             self.assertEqual(bool(reasons), 'nothing can run: x' in out.get('stopped', ''))
