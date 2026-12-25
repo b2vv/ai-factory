@@ -105,6 +105,58 @@ def pending_seed_outputs(root):
         return set()
 
 
+def capture_transaction(root, ident):
+    """Whether this instruction transaction is a first capture registration or a capture rebuild: it changes neither
+    the kit nor the instructions, and phase 1 cannot recover it."""
+    import instruction_update
+    plan = instruction_update.read_receipt(
+        kit, Path(root) / kit.STATE / instruction_update.RECEIPTS / (ident + '.json'))['plan']
+    return plan['_instructions'].get('first_capture') is not None or plan['base'].get('capture', {}).get('operation') == 'rebuild'
+
+
+def open_run(record):
+    return not all(v in ('DONE', 'SKIPPED') for v in record.get('steps', {}).values())
+
+
+def home_strays(root, home):
+    """'.kit-*' entries that neither a pending instruction transaction nor bootstrap's own record accounts for,
+    and why bootstrap's record cannot be used, or None."""
+    try:
+        import instruction_update
+        irs = instruction_update.recovery_state(kit, root) if Path(root).exists() else {'unproven': [], 'paths': []}
+    except Exception:
+        irs = {'unproven': [], 'paths': []}
+    problem = None
+    try:
+        # Bootstrap's own recorded stages (skills folder, link, agents) that still verify.
+        own, candidates = bootstrap_steps.home_stages(kit, root, home)
+    except (ValueError, OSError) as e:
+        own, candidates, problem = set(), set(), str(e)
+    instruction_own = {str(Path(x)) if os.path.isabs(x) else str(Path(root) / x) for x in irs['paths']}
+    stray = [u for u in irs['unproven'] if u not in own]
+    return stray + sorted(c for c in candidates - own - instruction_own if c not in stray), problem
+
+
+def kit_strays(root):
+    """Paths in the kit folder that no recorded transaction accounts for."""
+    try:
+        unproven = kit.recovery_state(root, history=install_history(root))['unproven']
+        if (Path(root) / kit.STATE / 'instruction-update-pending.json').exists():
+            # Stages the pending instruction transaction recorded and still verifies are its own.
+            import instruction_update
+            own = set(instruction_update.recovery_state(kit, root)['paths'])
+            unproven = [u for u in unproven if u not in own]
+        return unproven
+    except Exception:
+        return []
+
+
+def leftovers(root, home):
+    """Every temporary path phase 1 would refuse to start with; the owner checks and removes them."""
+    found = home_strays(root, home)[0] + (kit_strays(root) if Path(root).exists() else [])
+    return list(dict.fromkeys(str(Path(root) / name) for name in found))
+
+
 def install_history(root):
     """Kit receipt ids the last install attempt saw before dispatch ([] when there is none)."""
     try:
@@ -391,20 +443,9 @@ def preflight(a):
     # seed destinations must be absent unless the kit already registered instructions,
     # or a pending seed transaction of this kit verifiably published them (its rollback removes them).
     seeded = pending_seed_outputs(a.kit)
-    try:
-        import instruction_update
-        irs = instruction_update.recovery_state(kit, a.kit) if Path(a.kit).exists() else {'unproven': [], 'paths': []}
-    except Exception:
-        irs = {'unproven': [], 'paths': []}
-    try:
-        # Bootstrap's own recorded stages (skills folder, link, agents) that still verify.
-        own, candidates = bootstrap_steps.home_stages(kit, a.kit, home)
-    except (ValueError, OSError) as e:
-        own, candidates = set(), set()
-        reasons.append('bootstrap ownership record: ' + str(e))
-    instruction_own = {str(Path(x)) if os.path.isabs(x) else str(Path(a.kit) / x) for x in irs['paths']}
-    stray = [u for u in irs['unproven'] if u not in own]
-    stray += sorted(c for c in candidates - own - instruction_own if c not in stray)
+    stray, problem = home_strays(a.kit, home)
+    if problem:
+        reasons.append('bootstrap ownership record: ' + problem)
     if stray:
         reasons.append('unproven temporary paths left by an interrupted write (remove them after '
                        'checking they are temporary files): ' + ', '.join(stray))
@@ -463,21 +504,11 @@ def preflight(a):
             prior = load_run(a.kit)
         except (OSError, ValueError):
             prior = None
-        open_run = prior is not None and not all(
-            v in ('DONE', 'SKIPPED') for v in prior.get('steps', {}).values())
-        if rs['state'] in ('PENDING', 'UNREFERENCED') and not open_run:
+        if rs['state'] in ('PENDING', 'UNREFERENCED') and not (prior is not None and open_run(prior)):
             reasons.append('kit holds an interrupted transaction that no open bootstrap run started')
     elif state == 'installed':
         # The install and seed steps cannot recover these either; refuse before the first write.
-        try:
-            unproven = kit.recovery_state(a.kit, history=install_history(a.kit))['unproven']
-            if (a.kit / kit.STATE / 'instruction-update-pending.json').exists():
-                # Stages the pending instruction transaction recorded and still verifies are its own.
-                import instruction_update
-                own = set(instruction_update.recovery_state(kit, a.kit)['paths'])
-                unproven = [u for u in unproven if u not in own]
-        except Exception:
-            unproven = []
+        unproven = kit_strays(a.kit)
         if unproven:
             reasons.append('unproven paths left by an interrupted write (remove them by hand after checking): '
                            + ', '.join(unproven))
@@ -1058,10 +1089,10 @@ def setup(a):
     if a.apply:
         return emit({'status': 'BLOCKED', 'reasons': ['setup --apply is not implemented yet; without it the table is read-only']}, 1)
     import host_detect
-    result = host_detect.survey(a.home, a.kit, a.project, a.context)
+    result = host_detect.Survey(a.home, a.kit, a.project, a.context, a.capture, a.python).run()
     if a.json:
         return emit(result, 0)
-    print(host_detect.render(result))
+    print(host_detect.render(result) + '\n\nNothing was changed.')
     return 0
 
 
@@ -1081,6 +1112,9 @@ def main(argv=None):
     p.add_argument('--home', required=True)
     p.add_argument('--kit', required=True)
     p.add_argument('--project', action='append', default=[], help='a Git checkout to connect; repeatable')
+    p.add_argument('--capture', action='append', default=[], metavar='PROJECT',
+                   help='turn Claude Code capture on for this listed project (name or folder); repeatable')
+    p.add_argument('--python', help='absolute Python 3.13+ to pin; default: the pinned one, else the newest that passes')
     p.add_argument('--context', help='Docker context to use for modules this command would create')
     p.add_argument('--json', action='store_true')
     p.add_argument('--apply', action='store_true', help='not implemented yet')

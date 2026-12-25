@@ -1,4 +1,4 @@
-"""`bootstrap_host.py setup`: the read-only table (T52 phase 2, S1).
+"""`bootstrap_host.py setup`: the read-only table (T52 phase 2, S1 and S8a).
 
 Docker is a fake script and the archive a fake loopback server; the real ones are never contacted.
 Every run compares a full snapshot of home, kit, clone (with its Git index) and TMPDIR.
@@ -17,6 +17,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 import uuid
 
 REPO = Path(__file__).resolve().parents[2]
@@ -28,7 +29,7 @@ OPERATOR, SECRET = 'operator-value-never-read', 'agent-value-never-printed'
 HEALTH = {'mode': 'both', 'mongo_enabled': True, 'postgres_enabled': True, 'capture_enabled': True,
           'registry_blocked': False, 'mongo_up': True, 'postgres_up': True}
 MODULES = {'kit', 'python pin', 'instructions', 'skills', 'agents', 'routing', 'archive', 'archive configuration',
-           'project list', 'claude capture', 'codex capture', 'search', 'handoff', 'dashboard'}
+           'project list', 'capture registration', 'claude capture', 'codex capture', 'search', 'handoff', 'dashboard'}
 
 DOCKER = """#!/bin/sh
 d='{d}'
@@ -231,7 +232,7 @@ class SetupTableTests(unittest.TestCase):
         out = json.loads(r.stdout)
         self.assertEqual(MODULES, {m['module'] for m in out['modules']} - {'project'})
         self.host = {f['fact']: f['value'] for f in out['host']}
-        self.rows = out['modules']
+        self.rows, self.out = out['modules'], out
         return out
 
     def unchanged(self, argv, user_home=None):
@@ -297,7 +298,7 @@ class SetupTableTests(unittest.TestCase):
             self.assertEqual('PRESENT', self.state(name), self.row(name))
         self.assertEqual('OUTDATED', self.state('kit'))
         self.assertIn('components not installed: session-guard', self.row('kit')['reason'])
-        self.assertNotIn('differ', self.row('kit')['reason'])
+        self.assertNotRegex(self.row('kit')['reason'], 'differ|storage|dashboard')
         (self.H / '.claude/CLAUDE.md').write_text('edited')
         self.run_setup()
         self.assertEqual('CONFLICT', self.state('instructions'))
@@ -532,6 +533,10 @@ class SetupTableTests(unittest.TestCase):
         doc = self.connected(self.server().server_port)
         root = Path(doc['projects'][0]['root'])
         link = self.base / 'work/link'; link.symlink_to(root)
+        twin = self.base / 'other/alpha'; (twin / '.git').mkdir(parents=True)
+        self.run_setup('--project', str(twin))
+        [new] = [r for r in self.rows if r['module'] == 'project' and r['state'] != 'PRESENT']
+        self.assertIn('taken by another project', new['reason'])
         spellings = [link] + ([root.with_name('ALPHA')] if root.with_name('ALPHA').exists() else [])
         self.run_setup(*[x for p in spellings for x in ('--project', str(p))])
         self.assertEqual({'alpha', 'beta'}, {r['project'] for r in self.rows if 'project' in r})
@@ -579,6 +584,108 @@ class SetupTableTests(unittest.TestCase):
             s.claude_project(entry, problem, command)
             self.assertEqual([expected], [r['state'] for r in s.rows], (problem, command, grant))
 
+    HOOK = staticmethod(lambda command: {'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': command}]}]}})
+
+    def test_capture_that_was_asked_for(self):
+        server = self.server()
+        doc = self.connected(server.server_port)
+        self.edit_list(lambda entries: entries[1].pop('archive'))
+        self.run_setup()
+        self.assertIn('first project', (self.expect('MISSING', 'capture registration'), self.row('capture registration')['action'])[1])
+        for argument in ('alpha', doc['projects'][0]['root']):
+            self.run_setup('--capture', argument, '--capture', 'beta', '--capture', 'gamma')
+            self.expect('MISSING', 'claude capture', 'alpha')
+            self.assertEqual(('install', 'install'), (self.row('claude capture', 'alpha')['action'], self.row('capture registration')['action']))
+            self.expect('OFF', 'codex capture', 'alpha')
+            self.expect('CONFLICT', 'claude capture', 'beta')  # no archive record
+            self.assertIn('kit.py project remove', self.row('claude capture', 'beta')['action'])
+            self.assertIn('no listed project has this name', self.expect('CONFLICT', 'project', 'gamma'))
+        self.assertIn('worker kind none', ' '.join(self.out['notes']))
+        self.private(self.H / '.claude/settings.json', self.HOOK('/x/claude-code-stop-hook.sh'))
+        self.run_setup('--project', doc['projects'][0]['root'])
+        self.expect('EXTERNAL', 'capture registration')
+        self.expect('CONFLICT', 'claude capture', 'alpha')
+
+    def test_projects_and_capture_wait_for_the_archive(self):
+        self.connected(self.port)
+        new = self.checkout('gamma')
+        self.run_setup('--project', str(new), '--capture', 'alpha')
+        for row in (('project', 'gamma'), ('claude capture', 'gamma'), ('claude capture', 'alpha')):
+            self.expect('MISSING', *row)
+            self.assertIn('waits for: archive', self.row(*row)['action'])
+        shutil.rmtree(self.K)
+        self.run_setup('--project', str(new))
+        self.assertIn('waits for: archive configuration', self.row('project', 'gamma')['action'])
+        self.assertIn('kit.py project archive', self.row('archive configuration')['action'])
+
+    def test_a_worker_that_is_not_loaded(self):
+        sys.path.insert(0, str(self.C / 'tools')); self.addCleanup(sys.path.remove, str(self.C / 'tools'))
+        import host_detect
+        s = host_detect.Survey(self.H, self.K, [], None)
+        s.archive_state = 'EXTERNAL'
+        entry = {'id': 'i', 'name': 'alpha', 'root': str(self.checkout('alpha')), 'archive': {'worker': 'label'},
+                 'capabilities': {'capture': {'enabled': True, 'channel': 'global'}}}
+        for asked, loaded, expected in ((True, False, 'PARTIAL'), (True, True, 'PRESENT'), (False, False, 'PRESENT')):
+            s.rows, s.captured = [], {host_detect.same_folder(entry['root'])} if asked else set()
+            with patch.object(host_detect.archive, 'worker_loaded', return_value=loaded) as probe:
+                s.claude_project(entry, None, 'hook')
+            self.assertEqual((expected, asked), (s.rows[0]['state'], probe.called))
+
+    def test_no_pin_but_registrations_with_an_interpreter(self):
+        cfg = self.config(self.server().server_port)
+        self.older_kit()
+        cfg['worker'] = {'kind': 'launchd', 'agents_dir': '/x', 'log_dir': '/x', 'python': sys.executable}
+        self.private(self.S / 'archive.json', cfg)
+        for argv in ((), ('--python', '/usr/bin/python3')):
+            self.run_setup(*argv)
+            self.assertIn(sys.executable, self.expect('WAITING_OWNER', 'python pin'))
+            self.assertIn('--python ' + sys.executable, self.row('python pin')['action'])
+        self.run_setup('--python', sys.executable)
+        self.assertNotIn('already use', self.row('python pin')['reason'])
+        other = '/other/python3 -I -B %s/tools/dashboard_reminder.py --host claude' % self.K
+        self.private(self.H / '.claude/settings.json', self.HOOK(other))
+        self.run_setup('--python', sys.executable)
+        self.assertIn('/other/python3', self.expect('WAITING_OWNER', 'python pin'))
+        self.assertIn('one interpreter first', self.row('python pin')['action'])
+
+    def test_an_absent_list_with_traces_is_unknown(self):
+        def backup(before):
+            op = '1' * 32
+            self.private(self.S / P.BACKUPS / op / 'op.json', {'op': op, 'command': 'x', 'files': [
+                {'path': str(self.S / P.LIST), 'before': before}]})
+        client = self.K / P.A.SEARCH_CLIENT
+        new = self.checkout('gamma')
+        for leave in (lambda: self.private(client.with_name('search-routes.json'), {'version': 1, 'projects': {'alpha': {}}}),
+                      lambda: self.private(self.S / 'search-contracts/x.md', 'x'), lambda: backup({'sha256': '0', 'mode': 384})):
+            leave()
+            self.run_setup('--project', str(new))
+            self.assertIn('it is absent, but', self.expect('CONFLICT', 'project list'))
+            self.expect('CONFLICT', 'project', 'gamma')
+            self.expect('CONFLICT', 'claude capture', 'gamma')
+            shutil.rmtree(self.K)
+        backup(None)  # a first install that was restored
+        (self.S / P.BACKUPS / '.DS_Store').write_text(''); (self.S / P.BACKUPS / ('2' * 32)).mkdir()
+        self.run_setup('--project', str(new))
+        self.expect('MISSING', 'project list')
+        self.expect('MISSING', 'archive')
+
+    def test_rows_name_what_could_not_be_searched(self):
+        self.docker('default', 'second'); (self.fake / 'second.fails').write_text('')
+        doc = self.connected(self.server().server_port)
+        self.run_setup('--project', str(self.base / 'work/gone'))
+        self.assertIn('not searched: second', self.expect('MISSING', 'dashboard'))
+        self.expect('MISSING', 'handoff')  # an unusable folder is its own row only
+        self.private(Path(doc['projects'][1]['root']) / '.claude/settings.json', '{')
+        self.run_setup()
+        for module in ('handoff', 'dashboard'):
+            self.assertIn('project beta', self.expect('CONFLICT', module))
+
+    def test_temporary_files_are_named(self):
+        self.older_kit()
+        self.private(self.H / '.claude/.kit-abc', 'x'); self.private(self.S / '.kit-def', 'x')
+        self.run_setup()
+        self.assertRegex(' '.join(self.out['notes']), r'by hand: <kit>/.ai-factory-state/.kit-def, ~/.claude/.kit-abc')
+
     def test_handoff(self):
         doc = self.connected(self.server().server_port)
         profile = self.private(self.base / 'profile.json', {'schema': 1, 'managed_root': str(self.K), 'store': 'x',
@@ -598,13 +705,14 @@ class SetupTableTests(unittest.TestCase):
         self.expect('EXTERNAL', 'handoff')
         (self.H / '.claude/settings.json').unlink()
         self.run_setup()
-        self.assertEqual('install', (self.expect('MISSING', 'handoff'), self.row('handoff')['action'])[1])
+        self.expect('MISSING', 'handoff')
+        self.assertIn('not installed by this command yet', self.row('handoff')['action'])
 
     def test_dashboard_traces(self):
         self.connected(self.server().server_port)
         self.run_setup()
         self.expect('MISSING', 'dashboard')
-        self.assertEqual('install', self.row('dashboard')['action'])
+        self.assertIn('not installed by this command yet', self.row('dashboard')['action'])
         hook = {'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': '/x/dashboard_reminder.py --host claude'}]}]}}
         for name, data in ((self.S / P.DB.CONFIG, 'null'), (self.S / P.REMINDER_REG, '{}'), (self.S / P.DB.GENERATED, '[]'),
                            (self.H / '.claude/settings.json', hook),
@@ -681,11 +789,14 @@ class SetupTableTests(unittest.TestCase):
         """SIMULATED Linux: such a project is not a conflict, but writes there are not proven."""
         self.connected(self.server().server_port)
         new = self.checkout('gamma')
-        self.linux('--project', str(new), **{str(self.base / 'work'): '9p'})
-        self.assertIn('not proven', self.expect('PRESENT', 'project', 'alpha'))
-        self.assertIn('not proven', self.expect('WAITING_OWNER', 'project', 'gamma'))
-        self.linux('--project', str(new), **{str(new): None})
-        self.assertIn('not proven', self.expect('WAITING_OWNER', 'project', 'gamma'))
+        for place, kind in ((self.base / 'work', '9p'), (new, None)):
+            self.linux('--project', str(new), **{str(place): kind})
+            if kind:
+                self.assertIn('not proven', self.expect('PRESENT', 'project', 'alpha'))
+            self.assertIn('not proven', self.expect('WAITING_OWNER', 'project', 'gamma'))
+            for module in ('claude capture', 'codex capture'):
+                self.expect('WAITING_OWNER', module, 'gamma')
+                self.assertEqual('waits for: project', self.row(module, 'gamma')['action'])
         self.linux('--project', str(new))
         self.expect('MISSING', 'project', 'gamma')
         self.assertNotIn('not proven', self.expect('PRESENT', 'project', 'alpha'))
@@ -693,7 +804,7 @@ class SetupTableTests(unittest.TestCase):
     def test_linux_python_step_names_a_folder_that_passes(self):
         """SIMULATED Linux: only a folder that passes the trust walk now is printed."""
         python = self.bin / 'python3.13'
-        python.write_text(''); python.chmod(0o775)
+        python.write_text('#!/bin/sh\nexit 0\n'); python.chmod(0o775)
         shared, own = self.base / 'shared', self.base / 'own'
         shared.mkdir(); shared.chmod(0o2775); own.mkdir(mode=0o755)
         action = lambda places, **mounts: (self.run_setup(platform='linux', mounts={'/': 'ext4', **mounts}, places=places),
@@ -708,6 +819,9 @@ class SetupTableTests(unittest.TestCase):
         python.chmod(0o755)
         action([own])
         self.expect('MISSING', 'python pin')
+        python.write_text('#!/bin/sh\nexit 1\n')  # its name is not a proof of its version
+        action([own])
+        self.assertIn('is not Python 3.13 or newer', self.expect('WAITING_OWNER', 'python pin'))
 
     @unittest.skipUnless(sys.platform.startswith('linux'), 'needs a real Linux host')
     def test_real_linux_file_systems(self):
@@ -743,7 +857,8 @@ class SetupTableTests(unittest.TestCase):
         r = self.unchanged(command + ['--apply'], user)
         self.assertNotEqual(0, r.returncode)
         self.assertIn('not implemented yet', r.stdout)
-        self.assertNotEqual(0, self.unchanged(command + ['--capture', 'x'], user).returncode)
+        r = self.unchanged(command + ['--capture', 'x'], user)
+        self.assertIn('no listed project has this name', r.stdout)
 
 
 if __name__ == '__main__':
