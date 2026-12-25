@@ -4688,7 +4688,7 @@
     },
     {
       "path": "tests/connect/test_connect_obsidian.py",
-      "sha256": "47ed8c74cd4f4ae439fa06d4b3851d95ff2b6046a1787c5aaba289e3c928b4fc",
+      "sha256": "f99b10493029fa2f9c641e2254ce372f0edf1d9fc14a06777b36d0f6b785319b",
       "component": "core"
     },
     {

@@ -27,7 +27,6 @@ FIXED = "obsidian plugin settings are not a readable regular JSON file of the ex
 
 
 class Stub(http.server.BaseHTTPRequestHandler):
-    timeout = 5  # a stuck client must not block shutdown()
     body = {"status": "OK", "service": "Obsidian Local REST API", "authenticated": False}
     seen = []
 
@@ -213,17 +212,19 @@ class Obsidian(unittest.TestCase):
         self.assertEqual("WARN", rep["obsidian"]["state"])
 
     def test_non_http_service_is_warn_not_a_crash(self):
-        sock = socket.socket(); sock.bind(("127.0.0.1", 0)); sock.listen(4)
-        self.addCleanup(sock.close)
+        sock = socket.socket(); sock.bind(("127.0.0.1", 0)); sock.listen(4); sock.settimeout(.2)
+        done = threading.Event()
         def answer():
-            for _ in range(4):
+            while not done.is_set():
                 try:
                     conn, _ = sock.accept()
-                except OSError:
-                    return
+                except socket.timeout:
+                    continue
                 with conn:
                     conn.recv(1024); conn.sendall(b"NOT-HTTP GARBAGE\r\n\r\n")
-        threading.Thread(target=answer, daemon=True).start()
+        thread = threading.Thread(target=answer, daemon=True); thread.start()
+        # The thread ends before the socket closes: its number is reused by the next test's server.
+        self.addCleanup(sock.close); self.addCleanup(thread.join); self.addCleanup(done.set)
         port = sock.getsockname()[1]; self.settings(port)
         rc, rep = self.run_cp(self.args("--apply", vault=self.vault, port=port))
         self.assertEqual(0, rc, rep)
