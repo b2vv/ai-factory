@@ -386,7 +386,6 @@ class KitTests(unittest.TestCase):
                  'projects': lambda: k._sibling('projects').main([]),
                  'vendors': lambda: k._sibling('vendors').parse([]),
                  'connect-capture': lambda: k._sibling('connect-capture').main([]),
-                 'connect-handoff': lambda: k._sibling('connect-handoff').main([]),
                  'worker_repair': lambda: k._sibling('worker_repair').main([])}
         with patch('sys.argv', ['kit.py']), patch.object(argparse.ArgumentParser, 'parse_args', parser_args):
             for name, call in calls.items():
@@ -972,13 +971,13 @@ class KitTests(unittest.TestCase):
         view=importlib.util.spec_from_file_location('package_view',Path(__file__).resolve().parents[2]/'tools/package_view.py')
         package_view=importlib.util.module_from_spec(view);view.loader.exec_module(package_view)
         release=package_view.package_root(Path(__file__).resolve().parents[2])
-        components=['planning','review','session-guard','graphify']
+        components=['planning','review','graphify']
         p=k.plan(release,self.root,components)
         a=k.apply(release,self.root,components,p['plan_id'])
         self.assertEqual('NOOP',k.plan(release,self.root,components)['status'])
         for name,signature in p['files'].items():
             self.assertEqual(signature,k.signature(self.root/name))
-        self.assertTrue((self.root/'runtime/session-size/session_guard.py').is_file())
+        self.assertTrue((self.root/'runtime/review/review_package.py').is_file())
         self.restore(a['transaction'])
         for name in p['files']:self.assertFalse((self.root/name).exists())
 

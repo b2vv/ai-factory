@@ -13,7 +13,7 @@ local helper tools, distributed as a verified release package and installed once
 that projects connect to (README.md "How projects connect"). Release 0.9.0, status
 `ALPHA_EXPERIMENTAL_UNTAGGED_CODEX_EVENT_SUBSET`, 16 components, 946 manifest files (release-manifest.json).
 The core workflow needs only Python 3.9+; the conversation archive (Go storage server, MongoDB + PostgreSQL),
-capture hooks, dashboard and native handoff are optional components (README.md "Scope and requirements").
+capture hooks and dashboard are optional components (README.md "Scope and requirements").
 No live P0: the task queue is empty after the checkout-test fix (f9603cf; see section 6).
 
 **Architectural fact #1 — the checkout is not what agents run.** Agents and connected projects use the *installed
@@ -43,20 +43,20 @@ symlinks by design; deliver from `git archive`.
 
 | Area | What lives there | Source |
 |---|---|---|
-| `tools/` | Installer and kit operations: kit.py (install/update/rollback dispatch), projects.py (one project list), connect-project/capture/handoff, instruction_update/capture_update (registrations), project_archive/project_dashboard/dashboard_reminder, package_view, export/verify, run_tests.py — ~6.4k lines Python, stdlib only | `wc -l tools/*.py` |
+| `tools/` | Installer and kit operations: kit.py (install/update/rollback dispatch), projects.py (one project list), connect-project/capture, instruction_update/capture_update (registrations), project_archive/project_dashboard/dashboard_reminder, package_view, export/verify, run_tests.py — ~6.4k lines Python, stdlib only | `wc -l tools/*.py` |
 | `skills/`, `rules/`, `ai-factory/` | Skill bodies, cross-project rules, workflow docs; delivered as kit components, discovered globally through skill symlinks | README.md; tools/connect-skills.sh |
 | `runtime/storage` | Go archive server: wal, ingest, budget ledger, control, archive, search, summary, api … (~20k non-test lines) | `ls runtime/storage/internal` |
 | `runtime/dashboard` | Go server + React UI bundled with esbuild; reads a private feed and a generated projects file; a record older than 48 h or behind HEAD shows as Stale with its last known stages | runtime/dashboard/package.json; feed.go:24, :278; tools/project_dashboard.py |
-| `runtime/web-to-md`, `runtime/session-size*`, `packages/scanners` | HTML→Markdown helper (Go); native handoff/session-size guard; optional scanners (a separate package) | runtime/README.md |
+| `runtime/web-to-md`, `packages/scanners` | HTML→Markdown helper (Go); optional scanners (a separate package) | runtime/README.md |
 
 Seams and what crosses them:
 
 | Seam | Crossing | Source |
 |---|---|---|
 | source repo → installed kit | only a verified package via `kit.py update` | docs/managed-kit-connections.md |
-| kit → home | `~/.agents/.ai-factory-instructions/owner.json` (one kit per home), instruction targets, hook commands, skills links | tools/instruction_update.py `check_home`; tools/connect-capture.py; tools/connect-handoff.py |
+| kit → home | `~/.agents/.ai-factory-instructions/owner.json` (one kit per home), instruction targets, hook commands, skills links | tools/instruction_update.py `check_home`; tools/connect-capture.py |
 | kit → project | managed block (kit path, entry rules, routes, work/ layout, dashboard pointer) | tools/connect-project.py `build_block` |
-| registration records | capture/handoff/instruction records bind host files by sha256 and the kit by `kit_identity`; drift blocks | tools/connect-capture.py `current`; tools/instruction_update.py `fingerprint` |
+| registration records | capture/instruction records bind host files by sha256 and the kit by `kit_identity`; drift blocks | tools/connect-capture.py `current`; tools/instruction_update.py `fingerprint` |
 | agent → storage server | loopback HTTP, per-project grants; capture writes the WAL, the budget ledger reserves before writes | runtime/storage/internal/api/api.go; internal/budget/ledger.go |
 | capture admission → capacity | admission reads a cached capacity measurement refreshed off the request path; a failed or too old measurement still refuses capture (fail-closed) | runtime/storage/internal/budgetenv/environment.go:305-404; api.go:112 |
 | project → archive | joining the archive grants capture consent for both providers (claude-code, codex-hook-v2) | tools/project_archive.py:22, :168 |
@@ -88,8 +88,9 @@ Seams and what crosses them:
 | Storage alpha | Whole-storage independent review BLOCKED; no automatic WAL reclaim | runtime/storage/TAKEOVER-CONTRACT.md:4; release-manifest.json `alpha_acceptance` |
 | Host acceptance | PARTIAL: Claude Code native discovery and invocation shown on one host (2026-11-30); Codex native invocation and a clean machine NOT_TESTED | release-manifest.json `host_acceptance` |
 | Checkout vs package tests | Resolved for tests (runner package view 9e82752; in-place whole-package tests f9603cf). A raw-checkout export or verify still refuses node_modules symlinks, by design | section 1; tools/package_view.py:41 |
-| Load-sensitive tests | session-size-docker lifecycle runs reached the product's 7 s budget on a loaded host; the suite now runs with AF16_BUDGET_SECONDS=12 and pins 7 s in the deadline tests. A capture queue run once stopped with no summary; not reproduced in 6 loaded runs | runtime/session-size-docker/dispatch.sh:7; tests/session-size-docker/test_layout.py; docs/session-size-docker.md:37 |
+| Load-sensitive tests | A capture queue run once stopped with no summary; not reproduced in 6 loaded runs | tests/modules.json `alone` |
 | Outage recovery scope | Legacy path: the next capture recovers after a backend outage (T29). Metadata path: a source outage recovers on the next capture; a budget sampler outage between Reserve and the control reserve phase leaves an unreserved intent that the background drain worker releases (every 2-30 s), so capture recovers without a restart | commit 2775134; runtime/storage/internal/api/metadata_outage_test.go; internal/control/archive_transaction.go:344; cmd/factory/main.go:425 |
+| Native handoff | Removed (owner decision 2026-12-25), with its Docker variant: sessions continue from task records and the handoff skill's file under `.scratch/handoff/`. An update that deletes it stops while a hook still runs it | docs/managed-kit-connections.md "The removed native handoff"; tools/kit.py `refuse_handoff_hooks` |
 | Kit move | Removed (owner decision 2026-12-24): a kit is not moved; clone the repository and install a new one. Kits moved by an older release stay valid; one left mid-move is refused until that release recovers it | docs/managed-kit-connections.md; tools/instruction_update.py `parent_receipt`; tools/kit.py `main` |
 | Capacity under sustained slowness | Admission uses the last good measurement for a bounded time; under sustained measurement timeouts it refuses capture again (conservative, accepted) | runtime/storage/internal/budgetenv/environment.go:305-404 |
 | Untested live behaviour of new skills | The adversarial review skills have never run a live multi-agent session; the new visual-viewport facts have no automated real-browser test (simulator checks only) | skills/colosseum/SKILL.md; skills/ui-measurements/references/contract.md; task records kept outside the repository |

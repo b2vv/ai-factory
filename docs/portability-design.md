@@ -8,7 +8,7 @@ Default is read-only `plan`. `install`, `update` and `rollback` also only plan u
 
 The source release manifest declares exact paths, components and hashes. Every shipped file is checked, including omitted optional components; unlisted files, symlinks, traversal, sensitive/reserved destinations and hardlinked files are rejected. A source checkout's root `.git` directory is excluded and never installed. Checksums identify bytes but are not a signature: establish trusted release provenance separately before running any Python file.
 
-Core is always selected. Repeat `--component planning`, `--component review`, `--component session-guard`, `--component graphify` for desired optional components. Installation copies only selected files into one dedicated root. Selected-state metadata remains under `.ai-factory-state`; optional files linked from documentation may intentionally be absent. Keep the original complete release as the source for future operations; a subset installation is not a complete release bundle.
+Core is always selected. Repeat `--component planning`, `--component review`, `--component graphify` for desired optional components. Installation copies only selected files into one dedicated root. Selected-state metadata remains under `.ai-factory-state`; optional files linked from documentation may intentionally be absent. Keep the original complete release as the source for future operations; a subset installation is not a complete release bundle.
 
 Plan compares every managed file's current hash/mode with the recorded baseline. An existing unmanaged file blocks even if its bytes happen to match; local edits are never silently adopted. Unknown components fail. Components omitted on update are intentionally removed only if their managed bytes remain unchanged; the plan makes those removals visible. Unmanaged files are preserved.
 
@@ -22,13 +22,13 @@ Set SOURCE to the complete trusted release, TARGET to a dedicated canonical abso
 
 ```sh
 python3 "$SOURCE/tools/kit.py" --package "$SOURCE" --root "$TARGET" \
-  --component planning --component review --component session-guard --component graphify
+  --component planning --component review --component graphify
 python3 "$SOURCE/tools/kit.py" install --package "$SOURCE" --root "$TARGET" \
-  --component planning --component review --component session-guard --component graphify \
+  --component planning --component review --component graphify \
   --execute --exclusive-window --plan-id '<reviewed-plan-id>'
 # For a new complete release, plan again with the full desired component set; then:
 python3 "$SOURCE/tools/kit.py" update --package "$SOURCE" --root "$TARGET" \
-  --component planning --component review --component session-guard --component graphify \
+  --component planning --component review --component graphify \
   --execute --exclusive-window --plan-id '<new-reviewed-plan-id>'
 python3 "$SOURCE/tools/kit.py" rollback --root "$TARGET" --transaction '<receipt-id>'
 python3 "$SOURCE/tools/kit.py" rollback --root "$TARGET" --transaction '<receipt-id>' \

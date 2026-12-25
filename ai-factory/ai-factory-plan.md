@@ -53,6 +53,6 @@ The next step is to choose one project, inspect its process read-only and propos
 
 Canonical directory: `~/.agents/ai-factory/`. The old `~/.agents/ai-factory-plan.md` is only a symlink to this file. Absolute navigation links here support opening through either path; subfiles link to each other relatively.
 
-## Session size and explicit handoff
+## Session size and handoff
 
-[Managed native handoff](../docs/managed-native-handoff.md) uses explicit checkpoints and exact IDs for a new session. Context capacity and auto-compaction belong to the host, not transcript-file byte thresholds. The [legacy byte helper](../docs/legacy/session-size.md) is historical compatibility, not the current native policy. Neither route automatically launches a model.
+Context capacity and auto-compaction belong to the host. A new session continues from the [task record](task-continuation.md); on request the [handoff skill](../skills/ship/handoff/SKILL.md) adds a file under `.scratch/handoff/`. Neither launches a model.

@@ -7,9 +7,7 @@
   "tests/collection/test_b2_release_a.py"
  ],
  "alone": [
-  "tests/session-size-docker/",
   "tests/ui-measurements/",
-  "tests/install/test_session_component.py",
   "runtime/storage/deploy/capture-bridge/test_capture_queue.py",
   "runtime/storage/deploy/codex-capture/test_codex_queue.py"
  ],
@@ -55,11 +53,11 @@
     "tests/bootstrap/test_bootstrap_host.py::BootstrapHostTests.test_fresh_apply_then_second_run_noop",
     "tests/bootstrap/test_bootstrap_host.py::BootstrapHostTests.test_extra_component_is_kept",
     "tests/bootstrap/test_bootstrap_host.py::BootstrapHostTests.test_stop_after_first_payload_file",
-    "tests/connect-handoff/test_connect_handoff.py",
     "tests/collection/test_agents_owner_rules.py",
     "tests/packages/test_scanners.py::Migration",
     "tests/projects/test_archive_endpoint.py",
-    "tests/projects/test_first_capture.py::SetupOrder"
+    "tests/projects/test_first_capture.py::SetupOrder",
+    "tests/bootstrap/test_removed_handoff.py"
    ]
   },
   "bootstrap": {
@@ -165,7 +163,6 @@
     "tests/install/test_components.py",
     "tests/install/test_instruction_update.py::CaptureInstructionTests",
     "tests/install/test_instruction_update.py::FirstCaptureTests",
-    "tests/connect-handoff/test_shared_settings.py",
     "tests/projects/test_projects.py",
     "tests/projects/test_project_archive.py::WorkerBatch",
     "tests/projects/test_dashboard_reminder.py::Registration.test_5_register_rerun_noop_and_owner_content_kept",
@@ -289,38 +286,6 @@
    "suites": [
     "tests/review/",
     "tests/legacy-review/"
-   ]
-  },
-  "session": {
-   "about": "session size guard and native handoff",
-   "paths": [
-    "runtime/session-size/",
-    "runtime/legacy/session-size/",
-    "tools/connect-handoff.py",
-    "tests/session-size/",
-    "tests/legacy-session/",
-    "tests/connect-handoff/",
-    "tests/handoff-integration/"
-   ],
-   "suites": [
-    "tests/session-size/",
-    "tests/legacy-session/",
-    "tests/connect-handoff/",
-    "tests/handoff-integration/",
-    "tests/session-size-docker/test_store_contract.py",
-    "tests/projects/test_check_run.py::CheckRunTests.test_p4_b_no_runner_route_from_connect_update_or_hooks",
-    "tests/bootstrap/test_setup_table.py::SetupTableTests.test_handoff"
-   ]
-  },
-  "session-docker": {
-   "about": "session handoff inside Docker",
-   "paths": [
-    "runtime/session-size-docker/",
-    "tests/session-size-docker/"
-   ],
-   "suites": [
-    "tests/session-size-docker/",
-    "tests/install/test_session_component.py"
    ]
   },
   "scanners": {

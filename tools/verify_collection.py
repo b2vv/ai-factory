@@ -12,7 +12,7 @@ def leaks(root,names):
         except UnicodeDecodeError:continue
         for label,pat in [('absolute-home',r'/Users/[A-Za-z]|/home/[A-Za-z]'),('access-token',r'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{24,}|AKIA[A-Z0-9]{16}')]:
             if re.search(pat,t):issues.append(label+': '+name)
-        if re.search(r'-----BEGIN (?:RSA |OPENSSH |EC )?PRIVATE KEY-----',t) and not (p.name=='test_session_guard.py' and 'MII' not in t):issues.append('private-key marker: '+name)
+        if re.search(r'-----BEGIN (?:RSA |OPENSSH |EC )?PRIVATE KEY-----',t):issues.append('private-key marker: '+name)
     return issues
 
 def verify(root):

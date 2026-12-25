@@ -30,7 +30,9 @@ new window — must not restart old work, and must not block a clearly specified
 **Discovery.** Use an index or task pointer that is **actually loaded and available**. Do **not** assume
 this rule and that index arrive through the same host mechanism. If no pointer is available, **say the
 active task is not identified** and proceed with the stated request — ask only when continuation genuinely
-requires clarification. With more than one active task, present a **readable choice** (by name and next
+requires clarification. A file under `.scratch/handoff/` at the project root, else in
+`<temporary folder>/<project name>/` (the [handoff skill](../skills/ship/handoff/SKILL.md) fallback), is such a pointer: read it with the
+task record it names. With more than one active task, present a **readable choice** (by name and next
 action) and let the user pick; never auto-select by recency.
 
 **Task navigation.** Use one existing task index with explicit primary task/phase and
@@ -61,8 +63,8 @@ See [checkpoint and reset offer](../ai-factory/task-continuation.md#checkpoint-a
 `work/`, ADR, or Obsidian records rather than duplicating them, and require no record at all for trivial
 one-step work (the §1 exemption).
 
-This is a record convention only — no identifier scheme and no container in the recovery path; any heavier
-session-handoff runtime is a separate, opt-in mechanism. **Why this is here:** continuation is requested
+This is a record convention only — no identifier scheme and no container in the recovery path.
+**Why this is here:** continuation is requested
 before any skill loads, so a skill cannot deliver it. Observed directly — a stale next action silently
 restarted paused work on the next `/clear`. Working-file mechanics: [`rules/agent-stream-to-file.md`](agent-stream-to-file.md).
 

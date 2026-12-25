@@ -565,3 +565,13 @@ binary or image ships the MIT and BSD-3-Clause texts of its compiled modules.
 The Go licenses were read from the module cache. The npm licenses are the declared
 lockfile fields; individual package LICENSE files were not inspected. A separate reviewer
 checked this list against `go list -deps`, the module cache and the lockfile (2026-11-21).
+
+## Native handoff removed (2026-12-25)
+
+The owner decided to delete the hook-based native handoff and its Docker variant: `runtime/session-size/`,
+`runtime/session-size-docker/`, `runtime/legacy/session-size/`, `tools/connect-handoff.py`, their tests and
+documents, and the components `session-guard` and `session-guard-docker`. The `handoff` skill stays and
+writes to `.scratch/handoff/`. Earlier sections and the digests in
+`provenance/native-handoff.json`, `session-size-docker.json`, `manual-store-contract.json` and
+`native-identity-guidance.json` stay as history of files that are no longer shipped;
+`layout-migration.json` marks its rows and `source-map.json` lists the three inherited sources as excluded.

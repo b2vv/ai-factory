@@ -391,7 +391,8 @@
       "transformations": [
         "Layout-aware metadata/tooling/test imports or explicitly labelled retained documentation; see scoped diff."
       ],
-      "new_sha256": "ca72cf30a7ed4afa9915d4c55dedacac19bc7d30c1f83dd2efa52e45e9cd3086"
+      "new_sha256": "ca72cf30a7ed4afa9915d4c55dedacac19bc7d30c1f83dd2efa52e45e9cd3086",
+      "removed_after_migration": "native handoff removed by the owner, 2026-12-25; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/ai-factory/session-size/session_guard.py",
@@ -399,7 +400,8 @@
       "new_path": "runtime/legacy/session-size/session_guard.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "86a54b1fb64cddf5a56eea1d421203497697c4a2b7208ca2f261ef1f5a63ce31"
+      "new_sha256": "86a54b1fb64cddf5a56eea1d421203497697c4a2b7208ca2f261ef1f5a63ce31",
+      "removed_after_migration": "native handoff removed by the owner, 2026-12-25; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/ai-factory/session-size/test_session_guard.py",
@@ -409,7 +411,8 @@
       "transformations": [
         "Layout-aware metadata/tooling/test imports or explicitly labelled retained documentation; see scoped diff."
       ],
-      "new_sha256": "dfe101ba9e14461badd6b7ab774d23a52a62e1bdc0e3677e0265fb4c73f0cbaf"
+      "new_sha256": "dfe101ba9e14461badd6b7ab774d23a52a62e1bdc0e3677e0265fb4c73f0cbaf",
+      "removed_after_migration": "native handoff removed by the owner, 2026-12-25; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/ai-factory/status.md",
@@ -3204,7 +3207,8 @@
       "transformations": [
         "relative links and explicit package command paths remapped; instruction body retained"
       ],
-      "new_sha256": "bea60b2744b105eb701841b64d7701aa7c48f37b8cf77d4ce81dce0a424f68bd"
+      "new_sha256": "bea60b2744b105eb701841b64d7701aa7c48f37b8cf77d4ce81dce0a424f68bd",
+      "removed_after_migration": "native handoff removed by the owner, 2026-12-25; see PROVENANCE.md"
     },
     {
       "old_path": "session-size/session_guard.py",
@@ -3215,7 +3219,8 @@
         "Owner-authorized managed non-Docker native handoff adapter, profile-bound CLI and guarded registration; historical source hash retained; no implicit host activation.",
         "Owner-authorized native host-managed context correction; legacy callable byte monitor retained; no transcript reads."
       ],
-      "new_sha256": "b06a2e9b520887b834272e9f74660700703635d23c68f5fa86d0109631546e73"
+      "new_sha256": "b06a2e9b520887b834272e9f74660700703635d23c68f5fa86d0109631546e73",
+      "removed_after_migration": "native handoff removed by the owner, 2026-12-25; see PROVENANCE.md"
     },
     {
       "old_path": "session-size/test_session_guard.py",
@@ -3227,7 +3232,8 @@
         "Owner-authorized managed non-Docker native handoff adapter, profile-bound CLI and guarded registration; historical source hash retained; no implicit host activation.",
         "Owner-authorized native-context correction; historical source identities retained."
       ],
-      "new_sha256": "211074e7cade912124774280c56ac3d4ed6ebd64830685b3556516bc3220b46e"
+      "new_sha256": "211074e7cade912124774280c56ac3d4ed6ebd64830685b3556516bc3220b46e",
+      "removed_after_migration": "native handoff removed by the owner, 2026-12-25; see PROVENANCE.md"
     },
     {
       "old_path": "skills/acceptance-spec/SKILL.md",

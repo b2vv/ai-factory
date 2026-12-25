@@ -1823,10 +1823,11 @@
       "source": "~/.agents/skills/plan/ask-matt/PHASE-BOUNDARIES.md",
       "destination": "skills/plan/ask-factory/PHASE-BOUNDARIES.md",
       "source_sha256": "a8aa20158609ef39e2b308b6ba0660c91066838d07a867202e63a7744a88a3ed",
-      "sha256": "957f9f8cd5861e33b696e3bc9c67aa532ed2cd7fc43671fcd17fc5bd3c1586f5",
+      "sha256": "4611838b2e864fd533323b1eeb707dd3833bb726b46fd3dc68e427015c35f7c0",
       "source_mode": "0o644",
       "transformations": [
-        "Owner-authorized rename (T40, 2026-11-29): ask-matt -> ask-factory; router names every non-synced kit skill (adversarial review, repository setup and git, ponytail companions, CRG skills by name, utilities); upstream author title and external glossary link replaced by a plain definition; routing paths unchanged; upstream source identity retained."
+        "Owner-authorized rename (T40, 2026-11-29): ask-matt -> ask-factory; router names every non-synced kit skill (adversarial review, repository setup and git, ponytail companions, CRG skills by name, utilities); upstream author title and external glossary link replaced by a plain definition; routing paths unchanged; upstream source identity retained.",
+        "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/ask-matt/PHASE-BOUNDARIES.md"
@@ -1835,7 +1836,7 @@
       "source": "~/.agents/skills/plan/ask-matt/SKILL.md",
       "destination": "skills/plan/ask-factory/SKILL.md",
       "source_sha256": "3322c8a6efca04a193a933093c7d7d0c2a802b1b87edd73b2a70212846aa48c0",
-      "sha256": "9ed7c91fccc989e4d7e3f0775621ea2a6353dd57fd3ce8c1de4926b3ef5b0596",
+      "sha256": "cbc362fabc3a61f3ac50cc487a4e3be10faf211ba000a68d4ae0b066ae708ce3",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -1846,7 +1847,8 @@
         "Owner-authorized (T48 B2 release A, 2026-12-12): lens count updated to five (Claims lens)",
         "Owner-authorized (T48 B3, 2026-12-13): grilling asks one highest-leverage frontier question per turn with a frontier tail line; look-ups for the whole frontier at once; dependents reworded.",
         "Owner-authorized documentation validation: route document and corpus validation to the new skill.",
-        "Owner-authorized owner request and promises: Route planning to the owner request in the existing record."
+        "Owner-authorized owner request and promises: Route planning to the owner request in the existing record.",
+        "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/ask-matt/SKILL.md"
@@ -2163,13 +2165,14 @@
       "source": "~/.agents/skills/ship/handoff/SKILL.md",
       "destination": "skills/ship/handoff/SKILL.md",
       "source_sha256": "84c997d9036483928ab0af669b3837b3effcd6c33bdd27354baf5bb6c1571eb0",
-      "sha256": "3dbf483a1f9db0da3cb61846cc2b1f19f1072e019abbe6cd7e37c09dddab09d1",
+      "sha256": "8ec764d3cbb615f68cde734dd090d502b91dfbd1a2d0c923e86b27e1cb22599c",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
         "Owner-authorized (T48, 2026-12-12): body rewritten in own words: the handoff updates the primary task record's pending-action block when one exists (temporary directory only without a record), fixed contents with an exact stop point and one next action, update in place; suggested skills, reference-not-copy and redaction kept.",
         "Owner-authorized (T48 B2 release B, 2026-12-12): handoff without a task record under .scratch/handoff/, OS temp only without a project root",
-        "Bind native handoff to the registered profile, store and snapshot ID, and apply the open-question rule to the file handoff."
+        "Bind native handoff to the registered profile, store and snapshot ID, and apply the open-question rule to the file handoff.",
+        "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/ship/handoff/SKILL.md"
@@ -4061,7 +4064,7 @@
       "source": "~/.agents/ai-factory/ai-factory-plan.md",
       "destination": "ai-factory/ai-factory-plan.md",
       "source_sha256": "38792d0770a46719fc3521bc239c3e7a67e80224507d3790884996b41f8fb5d4",
-      "sha256": "96d62526b5e3d1fbac8f771c8f4cedb2e0601bb913ef11a08432d8e6985f9bc5",
+      "sha256": "0fe6a3790e4cae2005090969481d644acb50c60601506070fb6b4052540aa07a",
       "source_mode": "0o644",
       "transformations": [
         "absolute shared-source Markdown links made relative",
@@ -4074,7 +4077,8 @@
         "Owner-authorized native-context guidance: host compaction, not historical transcript-byte thresholds.",
         "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained.",
         "Owner-authorized (T48 B2 release B, 2026-12-12): six role ids (orchestrator, author, reviewer, coder, helper, mechanical) replace the three-role names",
-        "Owner-authorized documentation validation: link to the canonical task readiness rules."
+        "Owner-authorized documentation validation: link to the canonical task readiness rules.",
+        "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/ai-factory-plan.md"
@@ -4102,7 +4106,7 @@
       "source": "~/.agents/ai-factory/feature-lifecycle.md",
       "destination": "ai-factory/feature-lifecycle.md",
       "source_sha256": "c01ea920e05f3eb03357d024f3499ec728b4866ba11ddafb0cc8cdaeec3bfd06",
-      "sha256": "ca063ad62c087270a3e4c30932694f8472ddb7f3e7542ab24729e060b3740910",
+      "sha256": "1346619fe638d15c823efa1689d809018059ec6aacdf246fef2877edb0492039",
       "source_mode": "0o644",
       "transformations": [
         "home path and machine identifiers normalized",
@@ -4125,7 +4129,8 @@
         "Owner-authorized (T48 B2 release B, 2026-12-12): six role ids (orchestrator, author, reviewer, coder, helper, mechanical) replace the three-role names",
         "Owner-authorized documentation validation: link to the canonical task readiness rules.",
         "Owner-authorized owner request and promises: Link the owner request from the planning entry.",
-        "Reference the shared base comparison at QA handoff and landing."
+        "Reference the shared base comparison at QA handoff and landing.",
+        "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/feature-lifecycle.md"
@@ -4347,48 +4352,10 @@
       "previous_release_destination": "collection/agents/ai-factory/review-handoff.md"
     },
     {
-      "source": "~/.agents/ai-factory/session-size/README.md",
-      "destination": "docs/legacy/session-size.md",
-      "source_sha256": "4901ee8727fbc1d15b743834c0d3af56ce183cddb1d9060fa4005d63b88d92ac",
-      "sha256": "ca72cf30a7ed4afa9915d4c55dedacac19bc7d30c1f83dd2efa52e45e9cd3086",
-      "source_mode": "0o644",
-      "transformations": [
-        "home path and machine identifiers normalized",
-        "0.4 explicit path/example and test-import relocation; no policy merge",
-        "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained."
-      ],
-      "category": "full-plan-and-rules",
-      "previous_release_destination": "collection/agents/ai-factory/session-size/README.md"
-    },
-    {
-      "source": "~/.agents/ai-factory/session-size/session_guard.py",
-      "destination": "runtime/legacy/session-size/session_guard.py",
-      "source_sha256": "86a54b1fb64cddf5a56eea1d421203497697c4a2b7208ca2f261ef1f5a63ce31",
-      "sha256": "86a54b1fb64cddf5a56eea1d421203497697c4a2b7208ca2f261ef1f5a63ce31",
-      "source_mode": "0o644",
-      "transformations": [
-        "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained."
-      ],
-      "category": "full-plan-and-rules",
-      "previous_release_destination": "collection/agents/ai-factory/session-size/session_guard.py"
-    },
-    {
-      "source": "~/.agents/ai-factory/session-size/test_session_guard.py",
-      "destination": "tests/legacy-session/test_session_guard.py",
-      "source_sha256": "69cc8d6a77e1de9acd45d737fb835804e517b8c1d5175af385580c274068f20f",
-      "sha256": "dfe101ba9e14461badd6b7ab774d23a52a62e1bdc0e3677e0265fb4c73f0cbaf",
-      "source_mode": "0o644",
-      "transformations": [
-        "0.4 layout relocation: package links/test imports updated; see layout migration map"
-      ],
-      "category": "full-plan-and-rules",
-      "previous_release_destination": "collection/agents/ai-factory/session-size/test_session_guard.py"
-    },
-    {
       "source": "~/.agents/ai-factory/workflow.md",
       "destination": "ai-factory/workflow.md",
       "source_sha256": "486bedd21354d25a766a1e7b8577d0ab5d055621e7ad0ce62ae8f7238be961b7",
-      "sha256": "c8cd8acc59e1c652ff19f05605e34265a3121fefc2aa0b4111401cb8aadc55a0",
+      "sha256": "da245701d5714c07c6c9d32c1659e497fbf7131a158fe33625881403de287d8a",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4414,7 +4381,8 @@
         "Owner-authorized original guidance: Route Java, C, C++, Shell and SQL through the language selector and link coder briefs to launch instructions.",
         "Link both base comparisons to the conditional QA and landing row.",
         "Link handoff, findings and documentation review to the optional plain-English prose reference.",
-        "Document the shared commit helper and the fixed-branch protocol for multiple writers."
+        "Document the shared commit helper and the fixed-branch protocol for multiple writers.",
+        "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/workflow.md"
@@ -4516,7 +4484,7 @@
       "source": "~/.agents/AGENTS.md",
       "destination": "rules/agent-entry.md",
       "source_sha256": "b7dffab20ba9d6cc341173912fe192e4df217023a922299f338b3407b915b4fa",
-      "sha256": "e6e799f587f626097da4a7cd0a3ffae56380e0538a691e119d9be269d94ecda1",
+      "sha256": "9dd8346435710dfe47c0fc0fd3dce828d15f4611d6e666b31d35c82ac49b5930",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4536,7 +4504,8 @@
         "Owner-authorized (T48 B2 release B, 2026-12-12): pre-launch model routing rule; working files under .scratch/agents/<run>/",
         "Check the READY scope before starting or assigning added work.",
         "Require authority, notice and recovery checks for remote changes.",
-        "Make Cursor skill linking conditional and remove the fixed skill count."
+        "Make Cursor skill linking conditional and remove the fixed skill count.",
+        "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it."
       ],
       "category": "canonical-instructions-and-guides",
       "previous_release_destination": "collection/agents/AGENTS.md"
@@ -6451,6 +6420,18 @@
     {
       "source": "~/.agents/session-handoffs",
       "reason": "host metadata or session state; content not copied"
+    },
+    {
+      "source": "~/.agents/ai-factory/session-size/README.md",
+      "reason": "native handoff removed by the owner, 2026-12-25; see PROVENANCE.md"
+    },
+    {
+      "source": "~/.agents/ai-factory/session-size/session_guard.py",
+      "reason": "native handoff removed by the owner, 2026-12-25; see PROVENANCE.md"
+    },
+    {
+      "source": "~/.agents/ai-factory/session-size/test_session_guard.py",
+      "reason": "native handoff removed by the owner, 2026-12-25; see PROVENANCE.md"
     }
   ],
   "blocked_files": [],
@@ -7016,11 +6997,6 @@
       "status": "RESOLVED"
     },
     {
-      "file": "ai-factory/ai-factory-plan.md",
-      "target": "../docs/legacy/session-size.md",
-      "status": "RESOLVED"
-    },
-    {
       "file": "ai-factory/crg.md",
       "target": "../docs/legacy/ai-factory-plan-entry.md",
       "status": "RESOLVED"
@@ -7473,11 +7449,6 @@
     {
       "file": "ai-factory/workflow.md",
       "target": "repo-evidence.md",
-      "status": "RESOLVED"
-    },
-    {
-      "file": "ai-factory/workflow.md",
-      "target": "../docs/legacy/session-size.md",
       "status": "RESOLVED"
     },
     {

@@ -40,9 +40,9 @@ python3 -B "$CHECKOUT/tools/export_release.py" --root "$CHECKOUT" --destination 
 ```sh
 python3 -B "$SOURCE/tools/verify_release.py" --root "$SOURCE"
 python3 -B "$SOURCE/tools/run_tests.py" --module installer --module projects --module onboarding  # --list shows the others
-python3 -B "$SOURCE/tools/kit.py" plan --package "$SOURCE" --root "$KIT" --component planning --component review --component session-guard --component graphify
+python3 -B "$SOURCE/tools/kit.py" plan --package "$SOURCE" --root "$KIT" --component planning --component review --component graphify
 # Review changes, then explicit install under the writer-window contract:
-python3 -B "$SOURCE/tools/kit.py" install --package "$SOURCE" --root "$KIT" --component planning --component review --component session-guard --component graphify --execute --exclusive-window --plan-id '<plan-id>'
+python3 -B "$SOURCE/tools/kit.py" install --package "$SOURCE" --root "$KIT" --component planning --component review --component graphify --execute --exclusive-window --plan-id '<plan-id>'
 python3 -B "$KIT/runtime/onboarding/preflight.py" --root "$REPO" --manifest "$MANIFEST" --shared-skill-root "$KIT/skills"
 ```
 

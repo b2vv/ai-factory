@@ -196,58 +196,6 @@ class Groups(Base):
         self.assertEqual(before, self.list_path.read_bytes())
 
 
-class Handoff(Base):
-    """A15: native handoff shows in `list` as a read-only capability read from the handoff profile."""
-    capture = False
-
-    def profile(self, roots, managed_root=None):
-        path = self.cf.private / 'handoff-profile.json'
-        path.write_bytes(k.encode({'schema': 1, 'managed_root': str(managed_root or self.kit),
-                                   'store': str(self.cf.private / 'handoff-store'), 'roots': [str(r) for r in roots]}))
-        path.chmod(0o600)
-        return path
-
-    def state(self):
-        return {str(p): p.read_bytes() for p in sorted((self.kit / k.STATE).rglob('*')) if p.is_file()}
-
-    def test_list_marks_enrolled_project_and_writes_nothing(self):
-        alpha, beta = git_init(self.cf.base / 'alpha'), git_init(self.cf.base / 'beta')
-        for p in (alpha, beta): self.ok('install', '--project', str(p), '--apply')
-        without = {e['name']: e for e in self.ok('list')['projects']}
-        self.assertNotIn('handoff', without['alpha']['capabilities'])
-        profile = self.profile([alpha])
-        self.assertTrue(self.ok('handoff', '--profile', str(profile))['status'].startswith('PLANNED'))
-        self.assertEqual('APPLIED', self.ok('handoff', '--profile', str(profile), '--apply')['status'])
-        self.assertEqual('NOOP', self.ok('handoff', '--profile', str(profile), '--apply')['status'])
-        raw, state = profile.read_bytes(), self.state()
-        listed = {e['name']: e for e in self.ok('list')['projects']}
-        self.assertEqual({'enrolled': True}, listed['alpha']['capabilities']['handoff'])
-        self.assertEqual({'enrolled': False}, listed['beta']['capabilities']['handoff'])
-        self.assertEqual((raw, state), (profile.read_bytes(), self.state()))
-        profile.write_text('not json'); profile.chmod(0o600)
-        out = self.ok('list')
-        self.assertEqual('NOT_READ', out['handoff']['status'])
-        self.assertNotIn('handoff', {e['name']: e for e in out['projects']}['alpha']['capabilities'])
-
-    def test_handoff_configuration_checks(self):
-        self.blocked('handoff', '--profile', str(self.cf.base / 'missing.json'), '--apply')
-        self.blocked('handoff', '--profile', str(self.profile([], managed_root=self.cf.base)), '--apply')
-        loose = self.profile([]); loose.chmod(0o622)
-        self.blocked('handoff', '--profile', str(loose), '--apply')
-        self.blocked('handoff', '--profile', 'relative/profile.json', '--apply')
-        link = self.cf.base / 'link.json'; link.symlink_to(self.profile([]))
-        self.blocked('handoff', '--profile', str(link), '--apply')
-        self.assertFalse((self.kit / k.STATE / P.HANDOFF).exists())
-
-    def test_unreadable_handoff_configuration_degrades_list(self):
-        alpha = git_init(self.cf.base / 'alpha'); self.ok('install', '--project', str(alpha), '--apply')
-        self.ok('handoff', '--profile', str(self.profile([alpha])), '--apply')
-        (self.kit / k.STATE / P.HANDOFF).chmod(0o644)
-        out = self.ok('list')
-        self.assertEqual('NOT_READ', out['handoff']['status'])
-        self.assertEqual(['alpha'], [e['name'] for e in out['projects']])
-
-
 class UpdateReport(Base):
     """A6: update checks every listed project and reports each one; it repairs nothing and keeps the list bytes."""
     capture = False
@@ -398,18 +346,11 @@ class WithCapture(Base):
             self.blocked('move-root', '--project', str(project), '--to', str(moved), '--apply')
             self.assertEqual(before, self.snapshot(*files), step)
         P.FAULT = None
-        profile = self.cf.private / 'handoff-profile.json'
-        profile.write_bytes(k.encode({'schema': 1, 'managed_root': str(self.kit), 'store': str(self.cf.private / 's'),
-                                      'roots': [str(project)]})); profile.chmod(0o600)
-        self.ok('handoff', '--profile', str(profile), '--apply')
-        reason = self.blocked('move-root', '--project', str(project), '--to', str(moved), '--apply')['reason']
-        self.assertIn('handoff', reason)
-        self.assertEqual(before, self.snapshot(*files))
         registration = self.kit / k.STATE / P.INSTRUCTION_REG
         registration.write_bytes(k.encode({'schema': 1, 'spec': {'targets': [{'recipe': 'r', 'project': str(project), 'fragment': ''}]}}))
         registration.chmod(0o600)
         reason = self.blocked('move-root', '--project', str(project), '--to', str(moved), '--apply')['reason']
-        self.assertIn('instruction registration', reason); self.assertIn('handoff', reason)  # every blocker, together
+        self.assertIn('instruction registration', reason)
         self.assertEqual(before, self.snapshot(*files))
         self.blocked('move-root', '--project', str(self.cf.base / 'nope'), '--to', str(moved))
 

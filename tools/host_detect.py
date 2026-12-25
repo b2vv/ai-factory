@@ -38,16 +38,15 @@ dashboard = projects.DB
 
 CLONE = Path(__file__).resolve().parents[1]
 ROOT = Path('/')  # tests replace it to describe another host
-COMPONENTS = ('core', 'skills', 'session-guard', 'capture-bridge', 'codex-capture', 'search-client')  # added to what is installed
+COMPONENTS = ('core', 'skills', 'capture-bridge', 'codex-capture', 'search-client')  # added to what is installed
 # Programs may be missing from a non-login PATH.
 EXTRA_BIN = ('/opt/homebrew/bin', '/usr/local/bin', '/Applications/Docker.app/Contents/Resources/bin')
 HOME_BIN = ('.local/bin', '.claude/local', '.npm-global/bin')
 PYTHON_PLACES = (Path('/usr/local/bin'), Path('/opt'))  # Linux; the home follows
 PYTHONS = tuple('python3.%d' % n for n in range(20, 12, -1)) + ('python3',)
-# Scripts that mark a capture or handoff hook, whoever registered it.
+# Scripts that mark a capture or reminder hook, whoever registered it.
 CLAUDE_HOOKS = projects.CLAUDE_HOOKS
 CODEX_HOOKS = ('codex-capture-hook.sh', 'codex_capture_catcher.py')
-HANDOFF_HOOKS = ('session-size/native.py', 'session-size/session_guard.py')
 REMINDER_HOOKS = ('dashboard_reminder.py',)
 DASHBOARD_PORT = 8732  # runtime/dashboard/README.md
 HTTP_TIMEOUT = 5
@@ -80,7 +79,7 @@ NEEDS = {
     'claude capture': ('archive configuration', 'project list', 'capture registration'),
     'codex capture': ('archive configuration', 'project list'),
     'search': ('archive configuration', 'project list'),
-    'handoff': ('kit', 'project list'), 'dashboard': ('kit', 'project list'),
+    'dashboard': ('kit', 'project list'),
 }
 
 # --- archive-like Docker objects: the exact match list -------------------------------------
@@ -522,7 +521,8 @@ class Survey:
         absent = [c for c in COMPONENTS if c not in have]
         reasons = (['%d files differ from this clone' % changed] if changed else []) + (
             ['components not installed: ' + ', '.join(absent)] if absent else []) + [
-            kit.package_step(c) for c in have if c in kit.RETIRED]
+            kit.package_step(c) for c in have if c in kit.RETIRED] + [
+            'component %s was removed' % c for c in have if c in kit.REMOVED]
         if reasons:
             return self.add('kit', 'OUTDATED', '; '.join(reasons))
         self.add('kit', 'PRESENT', 'same files as this clone, records match')
@@ -566,7 +566,7 @@ class Survey:
         self.add('python pin', 'WAITING_OWNER', reason, action)
 
     def recorded_interpreters(self):
-        """Interpreters that capture, its workers, the handoff or the reminder of this kit were registered with."""
+        """Interpreters that capture, its workers or the reminder of this kit were registered with."""
         found = set()
         registration = projects.private_json(self.state / projects.CAPTURE_REG)
         if registration is not None:
@@ -575,7 +575,7 @@ class Survey:
         if config is not None and config['worker'].get('python'):
             found.add(config['worker']['python'])
         for f in ('.claude/settings.json', '.codex/hooks.json'):
-            for command in hook_commands(self.home / f, *CLAUDE_HOOKS, *HANDOFF_HOOKS, *REMINDER_HOOKS):
+            for command in hook_commands(self.home / f, *CLAUDE_HOOKS, *REMINDER_HOOKS):
                 first = shlex.split(command)[0]
                 if str(self.root) + os.sep in command and Path(first).name.startswith('python'):
                     found.add(first)
@@ -1056,7 +1056,7 @@ class Survey:
             return self.add('codex capture', 'OFF', CODEX_OFF, project=name)
         self.add('codex capture', 'MISSING', 'not set up for this project', NOT_YET, name)
 
-    # --- search, handoff, dashboard ---
+    # --- search, leftover handoff hooks, dashboard ---
 
     def search(self):
         enrolled = [e for e in self.entries() if 'archive' in e]
@@ -1083,19 +1083,16 @@ class Survey:
             '; off for: %s (a later version of this command turns it on per project)' % names(rest) if rest else ''))
 
     def handoff(self):
-        hooks = [c for f in ('.claude/settings.json', '.codex/hooks.json') for c in hook_commands(self.home / f, *HANDOFF_HOOKS)]
-        config = self.record(projects.HANDOFF, projects.private_json(self.state / projects.HANDOFF))
-        if config is None:
-            if hooks or self.any_project_hooks(*HANDOFF_HOOKS):
-                return self.add('handoff', 'EXTERNAL', 'handoff hooks exist, but the kit has no record of their profile')
-            if self.doc_error:
-                return self.add('handoff', 'CONFLICT', 'the project list cannot be read')
-            return self.add('handoff', 'MISSING', 'not registered', NOT_YET)
-        roots = projects.handoff_roots(self.root, config['profile'])
-        if not any(config['profile'] in c for c in hooks):
-            return self.add('handoff', 'CONFLICT', 'a profile is recorded, but no hook uses it')
-        rest = [e['name'] for e in self.entries() if e['root'] not in roots]
-        self.add('handoff', 'PRESENT', '%d folders enrolled' % len(roots) + ('; off for: ' + names(rest) if rest else ''))
+        """The native handoff was removed. No row, unless hooks still run its scripts from this kit."""
+        try:
+            found = projects.handoff_hooks(self.root, self.home)
+        except Exception:
+            if not any(n.startswith(kit.HANDOFF_DIRS) for n in kit.current(self.root)['files']):
+                return  # nothing left to delete, so this unreadable file concerns only the rows that need it
+            raise
+        if found:
+            self.add('handoff', 'CONFLICT', 'the native handoff was removed, but hooks still run its scripts from this kit: ' + ', '.join(found),
+                     'remove these hooks by hand: docs/managed-kit-connections.md, "The removed native handoff"')
 
     def any_project_hooks(self, *needles):
         found = False

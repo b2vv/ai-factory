@@ -19,6 +19,8 @@ import uuid
 STATE = '.ai-factory-state'
 MAX = 2_000_000
 RETIRED = ('scanners',)  # components that became a package of the same name with its own root
+REMOVED = ('session-guard', 'session-guard-docker')  # components deleted from the kit: the native handoff
+HANDOFF_DIRS = ('runtime/session-size/', 'runtime/session-size-docker/', 'runtime/legacy/session-size/')
 
 
 def digest(data):
@@ -107,7 +109,8 @@ def payload(package, components):
     selected_set = set(); visiting = set()
     def include(name):
         if name not in names:
-            raise ValueError('component is a package now: ' + name if name in RETIRED else 'unknown component')
+            raise ValueError('component is a package now: ' + name if name in RETIRED else
+                             'component was removed: ' + name if name in REMOVED else 'unknown component')
         if name in visiting: raise ValueError('component dependency cycle')
         if name in selected_set: return
         visiting.add(name)
@@ -193,6 +196,16 @@ def check_same_package(root, before, manifest):
         raise ValueError('package belongs to another root')
 
 
+def refuse_handoff_hooks(root, deleted, home=None):
+    """A hook would fail on every event once the script it runs is gone, so the owner removes the hook first."""
+    if not any(name.startswith(HANDOFF_DIRS) for name in deleted): return
+    try:
+        found = _sibling('projects').handoff_hooks(root, home)
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        raise ValueError('handoff hooks unknown: ' + (str(exc) if isinstance(exc, ValueError) else type(exc).__name__)) from exc
+    if found: raise ValueError('handoff hooks remain: ' + ', '.join(found))
+
+
 def plan(package, root, components=()):
     root=safe_root(root); package=absolute(package)
     if root == package or root in package.parents or package in root.parents:
@@ -209,6 +222,7 @@ def plan(package, root, components=()):
             if parent.exists() and not parent.is_dir(): raise ValueError('file in destination parent')
         new={'sha256':digest(files[name]),'mode':0o644} if name in files else None
         if old != new: changes.append({'path':name,'before':old,'after':new})
+    refuse_handoff_hooks(root, [e['path'] for e in changes if e['after'] is None])
     data={'root':str(root),'package':str(package),'release_sha256':digest(encode(m)),
           'version':m['version'],'components':selected,'before':before,'changes':changes,
           'files':{n:{'sha256':digest(b),'mode':0o644} for n,b in files.items()}}
@@ -937,6 +951,18 @@ def blocked_reason(exc):
     m = re.fullmatch(r'component is a package now: ([a-z0-9-]{1,64})', msg)
     if m:
         return 'COMPONENT_IS_A_PACKAGE: ' + package_step(m.group(1)) + '; run this command without that --component.'
+    m = re.fullmatch(r'component was removed: ([a-z0-9-]{1,64})', msg)
+    if m:
+        return (f'COMPONENT_REMOVED: component {m.group(1)} was removed from the kit together with the native handoff '
+                '(docs/managed-kit-connections.md); run this command without that --component.')
+    # Our own words about hook files: the owner needs their exact paths, never a command from them.
+    if msg.startswith('handoff hooks remain: '):
+        return ('HANDOFF_HOOKS_REMAIN: hooks in ' + msg.split(': ', 1)[1] + ' still run the native handoff of this kit, which this '
+                'release removed; they would fail on every event. Nothing was changed. Remove each hook there whose command names '
+                'session-size, then repeat the command (docs/managed-kit-connections.md, "The removed native handoff").')
+    if msg.startswith('handoff hooks unknown: '):
+        return ('HANDOFF_HOOKS_UNKNOWN: this release has no native handoff, and whether a hook still runs its scripts cannot be '
+                'read. Nothing was changed. ' + msg.split(': ', 1)[1])
     drift = 'owned seed drift'
     if msg.startswith(drift):
         m = re.fullmatch(drift + r': (recipe seed-[a-z]+-entry sha256 (?:[0-9a-f]{12}|none) expected [0-9a-f]{12})', msg)
@@ -1050,13 +1076,10 @@ INTERPRETER_EFFECTS = {
                  'remove': 'c', 'group': 'c', 'move-root': 'c', 'migrate': 'c',
                  'archive': 'b launchd configuration; c none', 'capture': 'b worker plist; a worker start; c otherwise',
                  'dashboard': 'b reminder write or repair; c remove/config-only with unchanged hooks; d pending undo',
-                 'handoff': 'c', 'status': 'c', 'queue': 'c', 'dashboard-import': 'c'},
+                 'status': 'c', 'queue': 'c', 'dashboard-import': 'c'},
     'vendors': {'add': 'c', 'update': 'c', 'assign': 'c', 'show': 'c'},
     'connect-capture': {'plan': 'c preview prospective effects', 'apply': 'b', 'verify': 'c',
                         'rollback-plan': 'c', 'rollback': 'b prior registration; d pending'},
-    'connect-handoff': {'plan': 'c preview prospective effects', 'apply': 'b', 'verify': 'c',
-                        'reconcile-plan': 'c', 'reconcile-apply': 'b',
-                        'rollback': 'b prior registration; d pending'},
     'connect-skills': {'bootstrap invocation': 'a (caller validates before launch)'},
     'worker_repair': {'prepare': 'b progress record of both identities; new selector must equal the pin',
                       'finish': 'a,b', 'undo': 'a,b; d interrupted undo restores files, defers unapproved restarts'},

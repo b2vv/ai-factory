@@ -49,7 +49,6 @@ DB = _load('_projects_dashboard', HERE / 'project_dashboard.py')
 LIST = 'projects.json'
 MARKER = 'project-op-pending.json'
 ENROLMENTS = 'project-enrolments.json'  # installs that asked the archive for something and are not in the list yet
-HANDOFF = 'handoff.json'  # path of the native handoff profile; connect-handoff.py owns the enrollment
 BACKUPS = 'project-backups'
 KEEP_BACKUPS = 20
 CAPTURE_REG = 'capture-registration.json'
@@ -399,35 +398,6 @@ def guarded(path, data, mode=0o600):
     if before != after: k.guarded_write(path, before, after, data)
 
 
-def handoff_roots(root, path):
-    """Enrolled Git roots from a native handoff profile (connect-handoff.py writes it). Read-only."""
-    path = k.absolute(path)  # absolute, no '..', no symlink in the path or its parents
-    st = path.lstat()
-    if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_size > 32768 or st.st_uid != os.getuid():
-        raise Blocked('handoff profile must be a private regular file of this user')
-    if st.st_mode & 0o022: raise Blocked('handoff profile must not be writable by other users')
-    doc = strict(path.read_bytes())
-    if not isinstance(doc, dict) or set(doc) != {'schema', 'managed_root', 'store', 'roots'} or doc['schema'] != 1 \
-            or not isinstance(doc['roots'], list) or not all(isinstance(r, str) for r in doc['roots']):
-        raise Blocked('unsupported handoff profile')
-    if doc['managed_root'] != str(root): raise Blocked('handoff profile belongs to another kit root')
-    return set(doc['roots'])
-
-
-def handoff(root, args):
-    """Record where the native handoff profile is, so `list` can show enrollment. Paths only; handoff state untouched."""
-    profile = str(Path(args.profile))
-    handoff_roots(root, profile)
-    path = root / k.STATE / HANDOFF
-    data = k.encode({'schema': 1, 'profile': profile})
-    out = {'status': 'NOOP' if k.regular(path) == data else 'PLANNED (dry-run; pass --apply to write)',
-           'config': str(path), 'effect': '`project list` shows handoff enrollment; enrollment changes stay in connect-handoff.py'}
-    if out['status'] == 'NOOP' or not args.apply: return out
-    with operation(root, None) as restored:
-        op = commit(root, 'handoff', [path], [('config', lambda: guarded(path, data))])
-    return {**out, 'status': 'APPLIED', 'op': op} | ({'restored_first': restored} if restored else {})
-
-
 # --- commands -----------------------------------------------------------------------------
 
 def cmd_list(root, dashboard_config=False):
@@ -437,19 +407,6 @@ def cmd_list(root, dashboard_config=False):
         return {'status': 'OK', 'dashboard_projects': json.loads(data) if data else []}
     out = {'status': 'OK', 'projects': [public_entry(e) for e in (doc or empty())['projects']],
            'list': 'present' if doc else 'absent'}
-    try:
-        cfg = private_json(root / k.STATE / HANDOFF)
-    except (ValueError, OSError) as exc:
-        cfg = {'unreadable': str(exc) if isinstance(exc, ValueError) else type(exc).__name__}
-    if cfg is not None:
-        try:
-            if 'unreadable' in cfg: raise Blocked('the handoff configuration cannot be read: ' + cfg['unreadable'])
-            if set(cfg) != {'schema', 'profile'} or cfg['schema'] != 1: raise Blocked('unsupported handoff configuration')
-            enrolled = handoff_roots(root, cfg['profile'])
-        except (ValueError, OSError) as exc:
-            out['handoff'] = {'status': 'NOT_READ', 'reason': str(exc) if isinstance(exc, ValueError) else type(exc).__name__}
-        else:
-            for e in out['projects']: e['capabilities']['handoff'] = {'enrolled': e['root'] in enrolled}
     try:
         now = recorded_endpoint(root / k.STATE / A.CONFIG)
         for r in capture_rows(root, now, A.ENDPOINT):
@@ -533,6 +490,33 @@ def hook_commands(path, *needles):
 def project_hooks(root, *needles):
     """[(file, command)] of a project's own hooks that mention one of the given scripts."""
     return [(path, command) for path in (Path(root) / f for f in PROJECT_HOOK_FILES) for command in hook_commands(path, *needles)]
+
+
+def runs_handoff(root, path, home):
+    """Whether a hook in this file runs a script of the removed native handoff of this kit, also through the loader the
+    old connector wrote outside the kit. The file is only read, so a link to it is followed."""
+    kept = [str(root / d) for d in k.HANDOFF_DIRS]
+    for command in hook_commands(Path(os.path.realpath(path)), 'session-size'):
+        if any(re.search(r'(?<![\w./-])' + re.escape(d), command) for d in kept): return True  # also a path with spaces
+        for word in re.split(r'[\s"\'=;&|()]+', command):  # no shell parser: a nested `sh -c` counts as well
+            word = os.path.realpath(re.sub(r'^(~|\$HOME|\$\{HOME\})(?=/)', lambda _: str(home), word))
+            if any((word + os.sep).startswith(d + os.sep) for d in kept): return True
+            if word.endswith('/session-size/session_guard.py') and os.path.isfile(word):
+                if any(d.encode() in Path(word).read_bytes() for d in kept): return True
+    return False
+
+
+def handoff_hooks(root, home=None):
+    """The files whose hooks run the removed native handoff of this kit: user-level ones and those of listed projects.
+    A hooks file or a project list that cannot be read is refused: it is not proof that there is no hook."""
+    homes = [Path(home or Path.home())]
+    for name in (INSTRUCTION_REG, CAPTURE_REG):
+        registered = ((private_json(root / k.STATE / name) or {}).get('spec') or {}).get('home')
+        if registered: homes.append(Path(registered))
+    files = {str(h / name): h for h in homes for name in HOOK_FILES.values()}
+    for entry in (load(root) or empty())['projects']:
+        files.update({str(Path(entry['root']) / name): homes[0] for name in PROJECT_HOOK_FILES})
+    return [path for path, h in files.items() if runs_handoff(root, path, h)]
 
 
 def refuse_other_hooks(project, ctx):
@@ -1129,7 +1113,7 @@ def hook_doc(raw):
 
 
 def permissions_digest(raw):
-    # Same pin as connect-capture.py / connect-handoff.py (C6): only the own hook and the permissions section.
+    # Same pin as connect-capture.py (C6): only the own hook and the permissions section.
     d = strict(raw) if raw is not None else {}
     return k.digest(k.encode(d.get('permissions') if isinstance(d, dict) else None))
 
@@ -1703,7 +1687,7 @@ def migrate(root, args):
                     'inventory': inventory}
     out = {'status': 'PLANNED (dry-run; pass --apply to write)', 'projects': [public_entry(e) for e in doc['projects']],
            'inventory': inventory, 'writes': [str(root / k.STATE / LIST)],
-           'not_inventoried': ['dashboard config (P7)', 'native handoff enrollment (shown by `project list` after `project handoff`)'],
+           'not_inventoried': ['dashboard config (P7)'],
            'rollback': 'delete projects.json; no other file is changed'}
     if not args.apply: return out
     with operation(root, ctx) as restored:
@@ -1763,13 +1747,6 @@ def move_root(root, args):
     ins = private_json(root / k.STATE / INSTRUCTION_REG)
     if any(t.get('project') and str(Path(t['project']).resolve()) == old for t in ((ins or {}).get('spec') or {}).get('targets', [])):
         blockers.append('the instruction registration names the old root; change it with an instruction update first')
-    hcfg = private_json(root / k.STATE / HANDOFF)
-    if hcfg is not None:
-        try:
-            if old in handoff_roots(root, hcfg['profile']):
-                blockers.append('native handoff is enrolled for the old root: re-enroll the new root with connect-handoff.py')
-        except (ValueError, OSError, KeyError, TypeError) as exc:
-            blockers.append('the handoff profile cannot be read (' + (str(exc) if isinstance(exc, ValueError) else type(exc).__name__) + ')')
     dash_cfg = DB.load_config(root, private_json)
     generated = dash_cfg is None or dash_cfg['projects'] == str(dashboard_path(root))
     if not generated and DB.dashboard_id(dash_cfg, Path(old)):
@@ -1839,7 +1816,7 @@ def parser():
     ap = argparse.ArgumentParser(prog='kit.py project', description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='command', required=True)
-    for name in ('list', 'install', 'remove', 'group', 'move-root', 'migrate', 'archive', 'capture', 'dashboard', 'handoff', 'status', 'queue', 'dashboard-import'):
+    for name in ('list', 'install', 'remove', 'group', 'move-root', 'migrate', 'archive', 'capture', 'dashboard', 'status', 'queue', 'dashboard-import'):
         p = sub.add_parser(name); p.add_argument('--root', required=True, help='installed kit root')
         if name != 'list': p.add_argument('--apply', action='store_true', help='write (default: dry-run plan)')
         if name == 'install':
@@ -1864,8 +1841,6 @@ def parser():
         if name == 'move-root':
             p.add_argument('--project', required=True, help='listed (old) root of the project')
             p.add_argument('--to', required=True, help='main checkout root after the move')
-        if name == 'handoff':
-            p.add_argument('--profile', required=True, help='native handoff profile written by connect-handoff.py')
         if name == 'remove':
             w = p.add_mutually_exclusive_group(required=True)
             w.add_argument('--project'); w.add_argument('--id')
@@ -1931,7 +1906,7 @@ def main(argv=None):
             with k.lock(root), (k.lock(ctx['registration_root']) if ctx else nullcontext()):
                 restored = restore(root)
         out = {'list': cmd_list, 'install': install, 'remove': remove, 'group': group, 'move-root': move_root, 'migrate': migrate, 'archive': archive, 'capture': capture,
-               'dashboard': dashboard, 'handoff': handoff, 'status': status, 'queue': queue, 'dashboard-import': dashboard_import}[a.command](
+               'dashboard': dashboard, 'status': status, 'queue': queue, 'dashboard-import': dashboard_import}[a.command](
             *((root, a.dashboard_config) if a.command == 'list' else (root, a)))
         if restored: out['restored_first'] = restored
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:

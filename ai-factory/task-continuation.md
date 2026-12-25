@@ -260,10 +260,8 @@ preserves that pointer on subsequent reconnects; `--clear-task-index` removes on
 the managed pointer. It does not create or edit the index, migrate the local workflow,
 or install a hook. Keep project-specific rules in AGENTS.local.md/the local adapter.
 
-Task recovery and size-triggered checkpoint/resume are separate. If the optional
-Docker guard is actually installed and registered, its manual route must use that
-same trusted mapping and exact checkpoint ID. A historical `DEFAULT_STORE` call,
-a registered capture hook, or files in an old host profile do not establish that
-route is active. Do not mix profile syntaxes/stores or fix an unproven mismatch by
-silently retargeting live hooks. First inspect, then test an isolated selected-store
-round trip. Native hook activation and fresh-session delivery need separate proof.
+The [handoff skill](../skills/ship/handoff/SKILL.md) adds a file under `.scratch/handoff/`,
+which Git ignores; where Git does not ignore it, under `<temporary folder>/<project name>/`.
+Look for it in that order. It holds what the next session cannot read from the files. This record
+stays the source of truth: when the two disagree, reconcile from current evidence, and
+never link that file from a tracked record.

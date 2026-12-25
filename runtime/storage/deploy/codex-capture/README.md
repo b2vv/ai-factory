@@ -105,8 +105,8 @@ The only destination is the endpoint in the kit's `.ai-factory-state/archive.jso
 
 ## Install boundary (NOT done by shipping this)
 Installing global or project-local hooks requires native review of each exact definition
-through `/hooks` or the desktop hook review UI. Preserve every existing hook chain,
-including session-size handoff hooks. Never bypass trust or infer it from publication.
+through `/hooks` or the desktop hook review UI. Preserve every existing hook chain.
+Never bypass trust or infer it from publication.
 Installation and production trust are separately authorized operations; shipping this
 directory changes neither hook configuration nor trust.
 

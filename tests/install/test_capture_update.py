@@ -973,6 +973,13 @@ class UpdateTests(unittest.TestCase):
         self.assertTrue(u.active(k,self.root));self.assertEqual('NOOP',self.plan(False)['status'])
         self.release('3');p=self.plan(False);self.assertEqual('PLANNED',p['status'])
         r=self.apply(False);self.assertEqual('APPLIED',r['status']);self.assertEqual('NOOP',self.plan(False)['status'])
+    def test_settings_file_shared_with_another_tool(self):
+        """C6: a hook another tool adds to ~/.claude/settings.json is not drift; a permissions change is."""
+        self.apply();settings=self.home/'.claude/settings.json';doc=json.loads(settings.read_bytes())
+        doc['hooks']['Stop'].insert(0,{'hooks':[{'type':'command','command':'echo other'}]});settings.write_text(json.dumps(doc))
+        self.assertEqual('NOOP',self.plan(False)['status'])
+        doc['permissions']={'defaultMode':'bypassPermissions'};settings.write_text(json.dumps(doc))
+        with self.assertRaisesRegex(ValueError,'permissions drift'):self.plan(False)
     def test_stale_spec_or_host_plan_has_no_mutations(self):
         p=self.plan();self.spec['projects'][0]['source_instance']='changed';self.save_spec()
         with self.assertRaises(ValueError):u.apply(k,self.pkg,self.root,[],self.sp,p['plan_id'],True)

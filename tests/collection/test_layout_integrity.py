@@ -4,7 +4,7 @@ ROOT=Path(__file__).resolve().parents[2]
 # new_sha256 / proof digests are history (bytes at migration or review time). Only these must stay
 # byte-identical today: third-party notices/licenses and the frozen helpers. Other files evolve and are
 # pinned by release-manifest.json instead.
-FROZEN_HELPERS=['onboarding/preflight.py','review/review_package.py','collection/agents/ai-factory/review/review_package.py','collection/agents/ai-factory/session-size/session_guard.py']
+FROZEN_HELPERS=['onboarding/preflight.py','review/review_package.py','collection/agents/ai-factory/review/review_package.py']
 def frozen(old_path):return old_path in FROZEN_HELPERS or any(s in Path(old_path).name.lower() for s in ['license','-ofl','notice'])
 class LayoutIntegrityTests(unittest.TestCase):
  def test_every_old_file_accounted_and_no_second_discoverable_tree(self):
@@ -28,7 +28,7 @@ class LayoutIntegrityTests(unittest.TestCase):
   m=json.loads((ROOT/'provenance/layout-migration.json').read_text());rows={r['old_path']:r for r in m['files']}
   for n,r in rows.items():
    if frozen(n):self.assertEqual(r['old_sha256'],r['new_sha256'],n)
- def test_native_successor_binds_original_and_current_portable_guard(self):
+ def test_removed_native_successor_stays_bound_in_history(self):
   history=json.loads((ROOT/'provenance/layout-migration.json').read_text())
   row=next(r for r in history['files'] if r['old_path']=='session-size/session_guard.py')
   proof=json.loads((ROOT/'provenance/native-handoff.json').read_text())
@@ -36,9 +36,9 @@ class LayoutIntegrityTests(unittest.TestCase):
   self.assertEqual(row['old_sha256'],proof['portable_guard_before_sha256'])
   self.assertEqual(row['new_sha256'],proof['portable_guard_after_sha256'])
   self.assertTrue(row['transformations']);self.assertNotEqual(row['old_sha256'],row['new_sha256'])
-  self.assertEqual(row['new_sha256'],hashlib.sha256((ROOT/row['new_path']).read_bytes()).hexdigest())
+  self.assertTrue(row['removed_after_migration'])
   for path,digest in proof['files'].items():
-   self.assertTrue((ROOT/path).is_file(),path);self.assertRegex(digest,'^[0-9a-f]{64}$')
+   self.assertEqual('handoff' not in path and 'session-size' not in path,(ROOT/path).is_file(),path);self.assertRegex(digest,'^[0-9a-f]{64}$')
  @unittest.skipUnless(os.environ.get('AI_FACTORY_PREVIOUS_RELEASE'),'explicit previous release required; original-body comparison NOT_TESTED')
  def test_all_original_skill_bodies_only_link_targets_change(self):
   previous=Path(os.environ['AI_FACTORY_PREVIOUS_RELEASE']);m=json.loads((ROOT/'provenance/source-map.json').read_text());count=0

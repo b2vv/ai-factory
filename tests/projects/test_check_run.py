@@ -1172,7 +1172,7 @@ run.symlink_to({str(self.outside)!r})
         self.checks(self.check())
         paths = [ROOT / 'tools' / name for name in
                  ('connect-project.py', 'projects.py', 'kit.py', 'connect-capture.py',
-                  'connect-handoff.py', 'instruction_update.py', 'capture_update.py')]
+                  'instruction_update.py', 'capture_update.py')]
         for path in paths:
             with self.subTest(path=path.name):
                 self.assertNotIn('check_run', path.read_text())

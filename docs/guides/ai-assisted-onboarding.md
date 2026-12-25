@@ -43,16 +43,16 @@ FACTORY_TARGET='/absolute/dedicated/ai-factory-kit'
 FACTORY_PROJECT='/absolute/project'
 FACTORY_MANIFEST='/absolute/evidence/onboarding-manifest.json'
 python3 -B "$FACTORY_SOURCE/tools/verify_release.py" --root "$FACTORY_SOURCE"
-python3 -B "$FACTORY_SOURCE/tools/kit.py" plan --package "$FACTORY_SOURCE" --root "$FACTORY_TARGET" --component collection --component planning --component review --component session-guard
+python3 -B "$FACTORY_SOURCE/tools/kit.py" plan --package "$FACTORY_SOURCE" --root "$FACTORY_TARGET" --component collection --component planning --component review
 ```
 
-Read the JSON plan: additions/removals, component set, conflicts and `plan_id`. `collection` includes core/skills/graphify/legacy-runtime; `planning` contains four non-native profiles; `review` and `session-guard` are separate portable helpers. The presence of legacy helpers does not activate hooks. Explicitly select different components for a smaller set; core-only does not contain all skills.
+Read the JSON plan: additions/removals, component set, conflicts and `plan_id`. `collection` includes core/skills/graphify/legacy-runtime; `planning` contains four non-native profiles; `review` is a separate portable helper. Explicitly select different components for a smaller set; core-only does not contain all skills.
 
 Only after authorization for the specific reviewed plan and confirmation of an exclusive writer window:
 
 ```sh
-python3 -B "$FACTORY_SOURCE/tools/kit.py" install --package "$FACTORY_SOURCE" --root "$FACTORY_TARGET" --component collection --component planning --component review --component session-guard --execute --exclusive-window --plan-id '<reviewed-plan-id>'
-python3 -B "$FACTORY_SOURCE/tools/kit.py" plan --package "$FACTORY_SOURCE" --root "$FACTORY_TARGET" --component collection --component planning --component review --component session-guard
+python3 -B "$FACTORY_SOURCE/tools/kit.py" install --package "$FACTORY_SOURCE" --root "$FACTORY_TARGET" --component collection --component planning --component review --execute --exclusive-window --plan-id '<reviewed-plan-id>'
+python3 -B "$FACTORY_SOURCE/tools/kit.py" plan --package "$FACTORY_SOURCE" --root "$FACTORY_TARGET" --component collection --component planning --component review
 ```
 
 The repeated plan must return `NOOP`. Retain the returned transaction ID, plan, exit and source commit/hash. `--exclusive-window` is a coordination assertion, not an automatic cross-session guarantee. Apply is not atomic across all files: partial failure leaves a receipt/pending transaction; do not delete state manually.
@@ -139,8 +139,8 @@ Return evidence + handoff to the existing reviewer; installation ≠ product/run
 For a new trusted release, first use a new SOURCE + the complete desired component set in `plan`. Omitting a component during update means deleting its managed files, not “leave it as it was.” Preserve the current source and `.ai-factory-state`; an unmanaged-file collision or someone else's edit means BLOCKED, with no force/adopt/reset.
 
 ```sh
-python3 -B "$FACTORY_SOURCE/tools/kit.py" update --package "$FACTORY_SOURCE" --root "$FACTORY_TARGET" --component collection --component planning --component review --component session-guard
-python3 -B "$FACTORY_SOURCE/tools/kit.py" update --package "$FACTORY_SOURCE" --root "$FACTORY_TARGET" --component collection --component planning --component review --component session-guard --execute --exclusive-window --plan-id '<new-reviewed-plan-id>'
+python3 -B "$FACTORY_SOURCE/tools/kit.py" update --package "$FACTORY_SOURCE" --root "$FACTORY_TARGET" --component collection --component planning --component review
+python3 -B "$FACTORY_SOURCE/tools/kit.py" update --package "$FACTORY_SOURCE" --root "$FACTORY_TARGET" --component collection --component planning --component review --execute --exclusive-window --plan-id '<new-reviewed-plan-id>'
 python3 -B "$FACTORY_SOURCE/tools/kit.py" rollback --root "$FACTORY_TARGET" --transaction '<transaction-id>'
 python3 -B "$FACTORY_SOURCE/tools/kit.py" rollback --root "$FACTORY_TARGET" --transaction '<transaction-id>' --execute --exclusive-window --plan-id '<rollback-plan-id>'
 ```

@@ -253,8 +253,8 @@ def installed_components(root):
 
 
 def selection(root, wanted=('core', 'skills')):
-    """Installed components plus the wanted ones, without those that are packages now."""
-    return sorted((set(installed_components(root)) | set(wanted)) - set(kit.RETIRED))
+    """Installed components plus the wanted ones, without those that are packages now or were removed."""
+    return sorted((set(installed_components(root)) | set(wanted)) - set(kit.RETIRED) - set(kit.REMOVED))
 
 
 def package_steps(root):
@@ -448,6 +448,12 @@ def preflight(a):
                     sorted(n for n, v in p['files'].items() if v == 'BLOCK'))))
         except (ValueError, OSError) as e:
             reasons.append('agents input: ' + str(e))
+
+    # The update that deletes the native handoff is refused while a hook still runs it: say so before the first step writes.
+    try:
+        kit.refuse_handoff_hooks(Path(a.kit), kit.current(Path(a.kit))['files'], a.home)
+    except (ValueError, OSError, KeyError, TypeError) as e:
+        reasons.append(kit.blocked_reason(e))
 
     # seed destinations must be absent unless the kit already registered instructions,
     # or a pending seed transaction of this kit verifiably published them (its rollback removes them).

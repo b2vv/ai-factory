@@ -18,12 +18,12 @@ the task you approved remain in charge.
 | Keep tasks aligned with the product direction | A task-readiness checkpoint and continuation rules that reconcile the existing task index, roadmap, decisions and delivered work |
 | Implement and verify a change | Planning, acceptance criteria, TDD and code-review skills, language-specific references, independent review and evidence-bound completion |
 | Improve a web interface | `design-pass` coordinates existing design, UX, interface and measurement skills; it checks rendered states and interactions, not just a successful build |
-| Continue after a session gets too large | File-based task records, plus optional native checkpoint/resume with an explicit ID and repository-state validation |
+| Continue after a session gets too large | File-based task records, plus the `handoff` skill, which writes what the next session needs to a file under `.scratch/handoff/` |
 | Find earlier conversations and decisions | An optional local archive with project-scoped capture and search, source references and locally generated session excerpts |
 | Keep several projects on one toolkit | A managed kit, shared global skill discovery, project-local connection files and guarded update/rollback tools |
 
 The core workflow is useful without the archive, Docker or a graph server. Scanners,
-archive storage, capture hooks and native handoff are optional components with
+archive storage and capture hooks are optional components with
 separate setup and verification.
 
 For an already provisioned local archive, the optional
@@ -98,9 +98,9 @@ These solve different problems:
 
 - **Task record:** the project's existing plan/journal holds decisions, progress,
   checks and the next action. It is the normal continuation route.
-- **Native handoff:** the [non-Docker runtime](docs/managed-native-handoff.md) stores
-  a bounded checkpoint and validates the exact ID and repository snapshot on resume.
-  It requires explicit registration; it does not launch a new model session.
+- **Handoff file:** the [handoff skill](skills/ship/handoff/SKILL.md) writes the stop point
+  and what the files do not show to `.scratch/handoff/`, which Git ignores. It does not
+  launch a new model session.
 - **Conversation archive:** the [storage service](runtime/storage/TAKEOVER-CONTRACT.md)
   stores original records in MongoDB. PostgreSQL supplies a derived search index;
   it is not the authority for archived conversation text. Capture and search use

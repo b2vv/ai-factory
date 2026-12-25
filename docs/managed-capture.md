@@ -158,11 +158,8 @@ command below prints a plan; add `--apply` to write:
 - `kit.py project move-root --root <kit> --project <old root> --to <new root>` points an entry
   at its moved checkout (the kit never moves files). The entry, the generated mapping and
   dashboard rows and the new checkout's managed block change in one guarded write, or nothing
-  changes and every blocker is named: the old root still exists, the instruction registration
-  or native handoff names the old root, or a hand-kept dashboard config does.
-- `kit.py project handoff --root <kit> --profile <file>` records where the native handoff
-  profile is (a path only); `list` then marks each project handoff-enrolled or not, read-only.
-  Enrollment itself stays with `connect-handoff.py`.
+  changes and every blocker is named: the old root still exists, or the instruction registration
+  or a hand-kept dashboard config names the old root.
 - `kit.py update` (plan and execute) checks every listed project with the install dry-run and
   adds a `projects` report: OK, NEEDS_REPAIR with the changes and the `project install` command
   that repairs them, or PROBLEM with its reason. It repairs nothing.
@@ -204,7 +201,7 @@ A package install alone without an authorized registration never activates captu
 Use the CLI help for the exact plan, execute and recovery options shipped with the
 version being installed; never substitute an unreviewed sequence of manual edits.
 
-`~/.claude/settings.json` is shared with native handoff, other tools and the owner. The
+`~/.claude/settings.json` is shared with other tools and the owner. The
 registration pins only its own `Stop` hook and the `permissions` section there: other
 edits are not drift, a changed or missing own hook is `registered hook drift`, and a
 changed `permissions` section is `registered permissions drift`. When nothing of its own

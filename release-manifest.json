@@ -32,13 +32,6 @@
         "Git with HEAD"
       ]
     },
-    "session-guard": {
-      "required": false,
-      "dependencies": [
-        "core"
-      ],
-      "activation": "explicit profile-bound manual use or separately approved native hook registration; installation does not activate"
-    },
     "graphify": {
       "required": false,
       "dependencies": [
@@ -61,17 +54,6 @@
         "legacy-runtime"
       ],
       "compatibility_alias": "previous full source component"
-    },
-    "session-guard-docker": {
-      "required": false,
-      "dependencies": [
-        "core"
-      ],
-      "activation": "explicit enrolled-session/manual Docker shell; no registration or Git trust",
-      "runtime": [
-        "POSIX shell/basic utilities",
-        "Docker CLI/daemon with cached pinned linux/amd64 images"
-      ]
     },
     "storage": {
       "required": false,
@@ -148,12 +130,12 @@
     },
     {
       "path": "PROVENANCE.md",
-      "sha256": "5749ada56cc4048c8fa265cae9b352184ce5d4d1278ed67ac8f60bdf6fc64113",
+      "sha256": "670880efc764db6834bb11b6290f3c214c1cf96496bab083deb14ce4ce94b32c",
       "component": "core"
     },
     {
       "path": "README.md",
-      "sha256": "9d9dc363f78f37dacb549e6f5daa5c2ad1273396225d01f5041c9c26a814ad62",
+      "sha256": "79d0957a4c2a220566510a4dc59420203079ee2882b1188eee36c58db5abc1d6",
       "component": "core"
     },
     {
@@ -193,7 +175,7 @@
     },
     {
       "path": "ai-factory/ai-factory-plan.md",
-      "sha256": "96d62526b5e3d1fbac8f771c8f4cedb2e0601bb913ef11a08432d8e6985f9bc5",
+      "sha256": "0fe6a3790e4cae2005090969481d644acb50c60601506070fb6b4052540aa07a",
       "component": "core"
     },
     {
@@ -213,7 +195,7 @@
     },
     {
       "path": "ai-factory/feature-lifecycle.md",
-      "sha256": "ca063ad62c087270a3e4c30932694f8472ddb7f3e7542ab24729e060b3740910",
+      "sha256": "1346619fe638d15c823efa1689d809018059ec6aacdf246fef2877edb0492039",
       "component": "core"
     },
     {
@@ -258,12 +240,12 @@
     },
     {
       "path": "ai-factory/task-continuation.md",
-      "sha256": "c602e9b0817697cdea0af8908cbdda88083a9bd7254752974a8f77d109fa1efd",
+      "sha256": "840119bd2a43d76e3b5969c440263b0c6e618189088ddf7b57409428a4f14894",
       "component": "core"
     },
     {
       "path": "ai-factory/workflow.md",
-      "sha256": "c8cd8acc59e1c652ff19f05605e34265a3121fefc2aa0b4111401cb8aadc55a0",
+      "sha256": "da245701d5714c07c6c9d32c1659e497fbf7131a158fe33625881403de287d8a",
       "component": "core"
     },
     {
@@ -313,17 +295,12 @@
     },
     {
       "path": "docs/guides/ai-assisted-onboarding.md",
-      "sha256": "e272c3dd044679cc6da5d6595609e38af6402ca47541f0d7d65aa84dd93bc387",
+      "sha256": "6961ea6e315e7857f32895fc6501d8032f9746b53d8ad5167a8f32a8ffbe3984",
       "component": "core"
     },
     {
       "path": "docs/legacy/ai-factory-plan-entry.md",
       "sha256": "2cbeb839c76c498a0baa15b2d109f3e1a6ddaefd8296e99f4481dda424f8157e",
-      "component": "core"
-    },
-    {
-      "path": "docs/legacy/session-size.md",
-      "sha256": "ca72cf30a7ed4afa9915d4c55dedacac19bc7d30c1f83dd2efa52e45e9cd3086",
       "component": "core"
     },
     {
@@ -334,17 +311,12 @@
     {
       "path": "docs/managed-capture.md",
       "component": "core",
-      "sha256": "67fba37e2a482390aaaaa4e3f5cb01b0936c873af228dc02d6f17cc7d04419bc"
+      "sha256": "f0828fe5970ff4e1b7a7da682d6b373ee805bd778702827c6d6b4984476d7746"
     },
     {
       "path": "docs/managed-kit-connections.md",
       "component": "core",
-      "sha256": "2880a4edfb3d3784fae5e75c8a3265b07942fcd45e5d846d93a677d8d77d32de"
-    },
-    {
-      "path": "docs/managed-native-handoff.md",
-      "component": "core",
-      "sha256": "cde666f5cf7fa41bb564f06ad70855de5361580f02b860bea943d45884cc7cbe"
+      "sha256": "f6b31a76d1433167b5df59899f4daf10a001b220ea0cda4328c5dc7d982f54b8"
     },
     {
       "path": "docs/migration-0.4.md",
@@ -358,7 +330,7 @@
     },
     {
       "path": "docs/portability-design.md",
-      "sha256": "d40240060ce3f1e18881e8823d36e625a0216ae31fa35a8d42b6737ee3f21a78",
+      "sha256": "65c3941444db29033cf4536728f132ea9e19a7b490cda0c3134f26c3eb85a4bb",
       "component": "core"
     },
     {
@@ -388,7 +360,7 @@
     },
     {
       "path": "docs/portable/onboarding.md",
-      "sha256": "7636ab3a693ef256291245c9b629d6ea7150718bcec6ae57fa61450cc222c3bb",
+      "sha256": "9f819c2041cc787645230ff1b67718bfc3bb0b1a2ab2610b1d324502bd359932",
       "component": "core"
     },
     {
@@ -419,16 +391,6 @@
     {
       "path": "docs/release-0.9.0.md",
       "sha256": "c2f25f2db558ebff2318642799b3219f52081b70be05fa2e744d6cdd90330e0c",
-      "component": "core"
-    },
-    {
-      "path": "docs/session-size-docker.md",
-      "component": "core",
-      "sha256": "7556cade15a766be01b0d76243d8d6115cfa32df9af25878cbc312e5ad6e3d99"
-    },
-    {
-      "path": "docs/session-size.md",
-      "sha256": "bea60b2744b105eb701841b64d7701aa7c48f37b8cf77d4ce81dce0a424f68bd",
       "component": "core"
     },
     {
@@ -553,7 +515,7 @@
     },
     {
       "path": "provenance/layout-migration.json",
-      "sha256": "48a389f4aea48a6e9558144fcf82f755a1d7f0dd745589bca25bd35ee8b1040c",
+      "sha256": "fc4c84f70341949e1bf8c93cfbd7a9c2d03586d21aaa3a760b3032145b7344aa",
       "component": "core"
     },
     {
@@ -613,7 +575,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "5da3964192a6b3cf3aaf7755a85501fa14a4c5fdecec5084ecad6859f193c7af",
+      "sha256": "955070a0f67522cc39b68acb9188c32a2b4d51ca5f94df65253272e31566da9f",
       "component": "core"
     },
     {
@@ -628,7 +590,7 @@
     },
     {
       "path": "rules/agent-entry.md",
-      "sha256": "e6e799f587f626097da4a7cd0a3ffae56380e0538a691e119d9be269d94ecda1",
+      "sha256": "9dd8346435710dfe47c0fc0fd3dce828d15f4611d6e666b31d35c82ac49b5930",
       "component": "core"
     },
     {
@@ -663,7 +625,7 @@
     },
     {
       "path": "runtime/README.md",
-      "sha256": "762d3249cc482bacbce62dfb579bef364522a9e7e39d3f123d473401ada1c24b",
+      "sha256": "5218ba2c9f04c1611c5db0524a56ecbb6c8af1c233e0d8ed58ef67ad573ffde9",
       "component": "core"
     },
     {
@@ -867,11 +829,6 @@
       "component": "legacy-runtime"
     },
     {
-      "path": "runtime/legacy/session-size/session_guard.py",
-      "sha256": "86a54b1fb64cddf5a56eea1d421203497697c4a2b7208ca2f261ef1f5a63ce31",
-      "component": "legacy-runtime"
-    },
-    {
       "path": "runtime/onboarding/discovery_check.py",
       "sha256": "90cdfa6da517a6ad389a750277345175f5a330b1ca8a32041d473962e6694c1e",
       "component": "core"
@@ -885,86 +842,6 @@
       "path": "runtime/review/review_package.py",
       "sha256": "d2a46d59cec77a7a089dd2ef414aa8655543aaf7c8d23a23b2af64a37f08adb0",
       "component": "review"
-    },
-    {
-      "path": "runtime/session-size-docker/af.sh",
-      "sha256": "fe106471d4e044034d650c940c1b860b1cc7851e5ca917873368794db87d952a",
-      "component": "session-guard-docker"
-    },
-    {
-      "path": "runtime/session-size-docker/bind-session.sh",
-      "component": "session-guard-docker",
-      "sha256": "eac314d5191b30f955fa6e2baf0500d49ecf62da11ee5e653a15ba0093eb9d96"
-    },
-    {
-      "path": "runtime/session-size-docker/cleanup.sh",
-      "component": "session-guard-docker",
-      "sha256": "f3ce7919959275393850f4e97af46375b578df08363e9bbcf00f300eeccee9d6"
-    },
-    {
-      "path": "runtime/session-size-docker/dispatch.sh",
-      "component": "session-guard-docker",
-      "sha256": "8e3fc1d89683b1d86b5b82391552e9e7009556b041cb7830dbb69f576f9970dd"
-    },
-    {
-      "path": "runtime/session-size-docker/entry.py",
-      "component": "session-guard-docker",
-      "sha256": "abd57bf399cc750fa39a05596c355d8669a9f5bac8ca5ee635f4eb644fc7d358"
-    },
-    {
-      "path": "runtime/session-size-docker/guard.py",
-      "component": "session-guard-docker",
-      "sha256": "14b6a01dbd62d78e54997e682c39d2cee1d65f259670a084b51aa74ea3aa76f1"
-    },
-    {
-      "path": "runtime/session-size-docker/manual.sh",
-      "component": "session-guard-docker",
-      "sha256": "372a5d8637beeb291ba4b878887eb30bac66466f3428d7acc76b0599c304ff8d"
-    },
-    {
-      "path": "runtime/session-size-docker/mapping-lib.sh",
-      "component": "session-guard-docker",
-      "sha256": "e5b660cfa46d2835d4c35cf8a6975b4592d3ad44d363fb96feb2fba39959dac8"
-    },
-    {
-      "path": "runtime/session-size-docker/native-worker.sh",
-      "component": "session-guard-docker",
-      "sha256": "751ca4e960a5b73b57b2aa5ec69dee594a1564ac28f52f9e4df78affc84ff9ac"
-    },
-    {
-      "path": "runtime/session-size-docker/native.sh",
-      "component": "session-guard-docker",
-      "sha256": "bf2af70e66ed62a490ccc777150d7fa3ff53fc777a925ebbb57c55cd22f8efc6"
-    },
-    {
-      "path": "runtime/session-size-docker/preflight.sh",
-      "component": "session-guard-docker",
-      "sha256": "bafb12b358b4401f5b279f7c2006c9a9e3efd8381ae97119ab5a0cf7db357ada"
-    },
-    {
-      "path": "runtime/session-size-docker/session-key.py",
-      "component": "session-guard-docker",
-      "sha256": "9a6b8789cd65ba59d8555daa7df75389716f9d30c53f2951c5e3c01eadbd1792"
-    },
-    {
-      "path": "runtime/session-size-docker/session-key.sh",
-      "component": "session-guard-docker",
-      "sha256": "4c22faf7720ce3db56219b032110cb49088ece6aef06f7c8ad6ec185d1a31091"
-    },
-    {
-      "path": "runtime/session-size-docker/validate.py",
-      "component": "session-guard-docker",
-      "sha256": "bd4e94da05a597c721e07a3f3457b7a817ccfac824d77199332c6de0323f4bbc"
-    },
-    {
-      "path": "runtime/session-size/native.py",
-      "component": "session-guard",
-      "sha256": "26cc7afff08adbc3c693c28f25aec766e3bf7065183c1141faab51f604cddfa1"
-    },
-    {
-      "path": "runtime/session-size/session_guard.py",
-      "sha256": "b06a2e9b520887b834272e9f74660700703635d23c68f5fa86d0109631546e73",
-      "component": "session-guard"
     },
     {
       "path": "runtime/storage/SESSION-SUMMARIES.md",
@@ -1289,7 +1166,7 @@
     {
       "path": "runtime/storage/deploy/codex-capture/README.md",
       "component": "codex-capture",
-      "sha256": "9c4681b9d03e5f3bf310e1206d3d565acb17f2888d70894edd30303002757f4c"
+      "sha256": "1a1e9aeb72d0fb64e1257cb7c2115459dd7ab1f2f95a13f503eea47a49539c5b"
     },
     {
       "path": "runtime/storage/deploy/codex-capture/codex-capture-hook.sh",
@@ -3448,12 +3325,12 @@
     },
     {
       "path": "skills/plan/ask-factory/PHASE-BOUNDARIES.md",
-      "sha256": "957f9f8cd5861e33b696e3bc9c67aa532ed2cd7fc43671fcd17fc5bd3c1586f5",
+      "sha256": "4611838b2e864fd533323b1eeb707dd3833bb726b46fd3dc68e427015c35f7c0",
       "component": "skills"
     },
     {
       "path": "skills/plan/ask-factory/SKILL.md",
-      "sha256": "9ed7c91fccc989e4d7e3f0775621ea2a6353dd57fd3ce8c1de4926b3ef5b0596",
+      "sha256": "cbc362fabc3a61f3ac50cc487a4e3be10faf211ba000a68d4ae0b066ae708ce3",
       "component": "skills"
     },
     {
@@ -3578,7 +3455,7 @@
     },
     {
       "path": "skills/ship/handoff/SKILL.md",
-      "sha256": "3dbf483a1f9db0da3cb61846cc2b1f19f1072e019abbe6cd7e37c09dddab09d1",
+      "sha256": "8ec764d3cbb615f68cde734dd090d502b91dfbd1a2d0c923e86b27e1cb22599c",
       "component": "skills"
     },
     {
@@ -4628,7 +4505,7 @@
     },
     {
       "path": "tests/collection/test_layout_integrity.py",
-      "sha256": "630374589326d71b209be280186ea1ad89e6177228018e442b95f20b25ba2caa",
+      "sha256": "c7b898ff38d245c0107b4b7c32997fddc7ac5bdef884a8fba75fd46b46f8c88b",
       "component": "core"
     },
     {
@@ -4677,16 +4554,6 @@
       "sha256": "053c5fd645558fd083a12a6aded2cbcf812cc36ca09bd82745045965b15b429e"
     },
     {
-      "path": "tests/connect-handoff/test_connect_handoff.py",
-      "component": "core",
-      "sha256": "4ff734d0d1d8067c0de6c2f8f7fa1471a20fb53b02bbe59c81ee182aabbd1fe6"
-    },
-    {
-      "path": "tests/connect-handoff/test_shared_settings.py",
-      "component": "core",
-      "sha256": "d4de97b4287457ada75d968761f211641e6236878ecfa6e6239d822d946e3b30"
-    },
-    {
       "path": "tests/connect/test_connect_obsidian.py",
       "sha256": "f99b10493029fa2f9c641e2254ce372f0edf1d9fc14a06777b36d0f6b785319b",
       "component": "core"
@@ -4707,14 +4574,9 @@
       "component": "core"
     },
     {
-      "path": "tests/handoff-integration/test_installed_flow.py",
-      "component": "core",
-      "sha256": "86927a2495152f5ec672fdde297c0c198a88f152e26d7d677debbc4b93a7dbc8"
-    },
-    {
       "path": "tests/install/test_capture_update.py",
       "component": "core",
-      "sha256": "ea38b9d069c41722af893e1e9570a7fdaa75155018124547f9036a444e133f87"
+      "sha256": "1850dd849cd8d09a214ab4aad39321fbef5b3da1c8d11cc2fb0ef6d0c1515180"
     },
     {
       "path": "tests/install/test_components.py",
@@ -4728,7 +4590,7 @@
     },
     {
       "path": "tests/install/test_kit.py",
-      "sha256": "24a142f77eaf20a227d43744d6b3890ff8b46d9863f4b7c8e9a83f377c175b1d",
+      "sha256": "f0b9ffb7a23756465a9c302d3707d587dea8eb08ab9c8addb6c1533f43fb5b93",
       "component": "core"
     },
     {
@@ -4747,23 +4609,13 @@
       "component": "core"
     },
     {
-      "path": "tests/install/test_session_component.py",
-      "component": "core",
-      "sha256": "0b0f96f26ffd410587c4e8c46097a1c9e2636aa391bea9241340f8bcaa19d91a"
-    },
-    {
       "path": "tests/legacy-review/test_review_package.py",
       "sha256": "1bd81b0fbc0a4ac64f01e147c045e39cc0311c89d4b8673a431a3f6f58fc266e",
       "component": "core"
     },
     {
-      "path": "tests/legacy-session/test_session_guard.py",
-      "sha256": "dfe101ba9e14461badd6b7ab774d23a52a62e1bdc0e3677e0265fb4c73f0cbaf",
-      "component": "core"
-    },
-    {
       "path": "tests/modules.json",
-      "sha256": "426c29dff9885d1db8b90105d2ed6817661905fa1388d5a01f0848b6acad8e37",
+      "sha256": "ad2c2e4c05bb5c346e56a27e8b4bf46260ec7a8ccece42a4a50079413709bf7f",
       "component": "core"
     },
     {
@@ -4793,7 +4645,7 @@
     },
     {
       "path": "tests/packaging/test_run_tests.py",
-      "sha256": "fe4fdcce6426b9818f97d6abf9bcd2a0675b3b9302c50af4fc97b88431b3ad70",
+      "sha256": "fc43d070eaf13d6ec6668397048d5937e6644fc76263ae014e9131152d5c939a",
       "component": "core"
     },
     {
@@ -4838,7 +4690,7 @@
     },
     {
       "path": "tests/projects/test_projects.py",
-      "sha256": "8511e98886c198d34d3990505a19a3e80c8158530da33bc5fe6c45cec37f09d8",
+      "sha256": "82ade4928dcf4cd9abddb0d94321405a7f465a5a07225976d7891629f20de58b",
       "component": "core"
     },
     {
@@ -4854,101 +4706,6 @@
     {
       "path": "tests/review/test_review_package.py",
       "sha256": "c0ca2b8d2c4451b6827eb4a82fd193a87e4c71b3de6427464d84ca68b4b7ac51",
-      "component": "core"
-    },
-    {
-      "path": "tests/session-size-docker/fake_docker.py",
-      "component": "core",
-      "sha256": "e2697c1c36ed1231a37af6b62992003573dc02d044ce1f17a3c03fa210b9b96f"
-    },
-    {
-      "path": "tests/session-size-docker/fake_selector.py",
-      "component": "core",
-      "sha256": "14d257ce2235c7ec1018c8ae0b04b569b077382e3b228947b9bf850d6b92febf"
-    },
-    {
-      "path": "tests/session-size-docker/test_af_wrapper.py",
-      "sha256": "c2ba9de3c4ba0ba3d7ceddaffb0f3fb27878f8d0c5c9a4a207406683fbd01b62",
-      "component": "core"
-    },
-    {
-      "path": "tests/session-size-docker/test_candidate.py",
-      "component": "core",
-      "sha256": "d704c028d72ae262f555ba17135a9ea2847674c692445fdd576f0aa413ef2da9"
-    },
-    {
-      "path": "tests/session-size-docker/test_continuation_flow.py",
-      "component": "session-guard-docker",
-      "sha256": "fbb6d682370953c0ca802f0aeb0df3ec247782ca06294050d0b02262656605dc"
-    },
-    {
-      "path": "tests/session-size-docker/test_enrolled.py",
-      "component": "core",
-      "sha256": "0c302c287dc421dedf00c7a77d43387e4f585b8dbd50b265ac95c3bfeca82f25"
-    },
-    {
-      "path": "tests/session-size-docker/test_explicit_store.py",
-      "component": "session-guard-docker",
-      "sha256": "ad60a79f37151a51266d8b631c029e28afaed771066060379f8fe47b10c8578d"
-    },
-    {
-      "path": "tests/session-size-docker/test_git_scope.py",
-      "component": "core",
-      "sha256": "852c737ff66fe79f94ef786f299a8b954bf2d40383f8e15cf018829d4869c4fc"
-    },
-    {
-      "path": "tests/session-size-docker/test_guidance.py",
-      "component": "core",
-      "sha256": "2acb13f6c572a2db46dd60b1d9df70cfdc8d89f0241c58bd8215883aaf121663"
-    },
-    {
-      "path": "tests/session-size-docker/test_identity.py",
-      "component": "core",
-      "sha256": "02c8b6f8e1b15b9498ebfb9cab053eb88119adaca38ebd73cc5d2bb1711b8eca"
-    },
-    {
-      "path": "tests/session-size-docker/test_layout.py",
-      "component": "core",
-      "sha256": "c20e412bcc213c636f586c40c19d3769965834ee17fcf368c9e94ff115ec9737"
-    },
-    {
-      "path": "tests/session-size-docker/test_lifecycle_state.py",
-      "component": "core",
-      "sha256": "2d506d3b3fe93f10268d65aa3a0e38fb85bb1ef4a8f98238699e602ba80cb878"
-    },
-    {
-      "path": "tests/session-size-docker/test_manual_route.py",
-      "component": "session-guard-docker",
-      "sha256": "3e49bf4face40eb549924d8a5be22d428eb125dac47cf74bda26ca61604d0990"
-    },
-    {
-      "path": "tests/session-size-docker/test_native.py",
-      "component": "core",
-      "sha256": "b214152cad74b8e6b888e1228f64951f543c94e2948749b30de2f33b1cd0b84f"
-    },
-    {
-      "path": "tests/session-size-docker/test_outcome_uncertain.py",
-      "component": "session-guard-docker",
-      "sha256": "e6829a661debfc71b1606462764c42c87c05188eb7cf13a000667de5595a7576"
-    },
-    {
-      "path": "tests/session-size-docker/test_resolve.py",
-      "sha256": "a964ee03507056b404e0d1488bcfa95d9af19725417ff541d5284b81e00c7dd1",
-      "component": "core"
-    },
-    {
-      "path": "tests/session-size-docker/test_store_contract.py",
-      "component": "session-guard-docker",
-      "sha256": "5810effb0ed30c887abcd75bdcfee528b5aa66f866b99f83edbb25f16c225ffa"
-    },
-    {
-      "path": "tests/session-size/test_native.py",
-      "component": "core",
-      "sha256": "19585d0a638defd95f0cd6f7f3fed5d19b709e9094f8279c9335dafe116f8e6e"
-    },
-    {
-      "path": "tests/session-size/test_session_guard.py",
-      "sha256": "211074e7cade912124774280c56ac3d4ed6ebd64830685b3556516bc3220b46e",
       "component": "core"
     },
     {
@@ -4982,11 +4739,6 @@
       "sha256": "409d3a8f0f49341e5e8fd11d8bdf8745fbac1a003b67ea801479319025001b3e"
     },
     {
-      "path": "tools/connect-handoff.py",
-      "component": "core",
-      "sha256": "a15f276cda712ab875c37bc82e3cc8d9870f77140f2b122388a8b24afd03265b"
-    },
-    {
       "path": "tools/connect-project.py",
       "sha256": "bd8bcbf1efc2146b824c749f2487d9303eae9ec666be2cc75962759245ccc41a",
       "component": "core"
@@ -5018,7 +4770,7 @@
     },
     {
       "path": "tools/kit.py",
-      "sha256": "4c30c2ba5ecedf1667e25b2614fb877c5f58c9e35b4735cf83ed874b19e95243",
+      "sha256": "160654ac44adca4430d5394ae9c62a61f0e78ccd8f00e5ed92a8b4e6a7400436",
       "component": "core"
     },
     {
@@ -5038,7 +4790,7 @@
     },
     {
       "path": "tools/projects.py",
-      "sha256": "3ead3743e5b680daaee48d266c8fcc751618c8a7a7da3da8da2283ae5789a0fd",
+      "sha256": "8718981e268d643ed5cd4b98e44558ac6dd2ac2cdd0946e6f85d8b442f03c2d4",
       "component": "core"
     },
     {
@@ -5053,7 +4805,7 @@
     },
     {
       "path": "tools/verify_collection.py",
-      "sha256": "9a12a02dd7215912471b2afd9e912ee97627c9c7048620335a27fd62b939ce4b",
+      "sha256": "77e503e89e84c8c83d69e0ee7876251769bad92a49e0327598f110257eeb49d2",
       "component": "core"
     },
     {
@@ -5074,12 +4826,12 @@
     {
       "path": "work/CTO-RESEARCH.md",
       "component": "core",
-      "sha256": "260824694eaebab576b9c984d0ba709264aca4cf29be5580b7431c81ba066b7e"
+      "sha256": "8e5ef209a10caa80e891c820c0226f81ff13dc88feee5193c08fd7fb8f7c469f"
     },
     {
       "path": "tests/collection/test_review_loop_and_handoff.py",
       "component": "core",
-      "sha256": "fe87fca2ba011f6addaf7de4ce3d295e28749b039373221d5c70325c61759adc"
+      "sha256": "9ce0d4f9ef95331ed43c88a283d37879be0d496822362cd16e4b69b14f8a0378"
     },
     {
       "path": "skills/plan/plan-critique/references/easier-routes.md",
@@ -5148,12 +4900,12 @@
     },
     {
       "path": "tests/collection/test_c14_channels.py",
-      "sha256": "1a32df85e6893685093bc190031f6efd96b623dc639b4055416783df76183cb0",
+      "sha256": "7e76c143c0c94af69ec3d091c27237a28eb86eac41c484ac88d59489e9b4090c",
       "component": "core"
     },
     {
       "path": "tests/collection/test_reset_offer.py",
-      "sha256": "597444a6956220e574d0864f2a146450102ec478dd975f5c3f246d1fd25125b3",
+      "sha256": "c5173d487e4dd47c3867b43581c839022e46040a92abffeb98ea8df8e9574b7a",
       "component": "core"
     },
     {
@@ -5198,7 +4950,7 @@
     },
     {
       "path": "tests/projects/test_check_run.py",
-      "sha256": "fc9662c1d4b5984539d200839e6efa8f00aeb0263947c83a5f71c6dad94e9b43",
+      "sha256": "af7d6b60df6115424bc4a8cf40889abc5e082388abc23586c159e125c6149a63",
       "component": "core"
     },
     {
@@ -5253,7 +5005,7 @@
     },
     {
       "path": "tools/bootstrap_host.py",
-      "sha256": "2195d93e2b8d7715b2c8871f5c47508ff6572b0f03d85ef49bc75578bbe4b916",
+      "sha256": "7bdb8b8293e98ee73109da044fec020b622c8bd0429ed9c75d5ae8facfd220cb",
       "component": "core"
     },
     {
@@ -5267,8 +5019,13 @@
       "component": "core"
     },
     {
+      "path": "tests/bootstrap/test_removed_handoff.py",
+      "sha256": "b11a182335a44d4267cbab41b56b4a774386c40705da12971f86c60a4548db1c",
+      "component": "core"
+    },
+    {
       "path": "tools/host_detect.py",
-      "sha256": "2903946318ddedfce0df0b09f2eab423df79c2b44eae0d3da3e9ea6304c8feae",
+      "sha256": "bb0cbb1d143249d661f4214bb850f25bc1c02376f028e07fcf9df644c033d14f",
       "component": "core"
     },
     {
@@ -5278,12 +5035,12 @@
     },
     {
       "path": "tests/bootstrap/test_setup_table.py",
-      "sha256": "d82aac3f70f58ce0d28cf57c65eea3ce72af7681ad33e6c83e1c9d0cdc8ee278",
+      "sha256": "84851fe84917094b2d6b4aa91b11b92619ad0debdc9dd402674fd43a23421b96",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/test_setup_apply.py",
-      "sha256": "47e13f122c5be59033c92272b522e46f0366a626b53cc661085ddb0bac3ad594",
+      "sha256": "220d79f7277cd691498c11f6bae45609d3c4b561657a2f715b95a811d52b08b8",
       "component": "core"
     }
   ],

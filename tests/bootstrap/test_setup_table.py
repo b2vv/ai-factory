@@ -29,7 +29,7 @@ OPERATOR, SECRET = 'operator-value-never-read', 'agent-value-never-printed'
 HEALTH = {'mode': 'both', 'mongo_enabled': True, 'postgres_enabled': True, 'capture_enabled': True,
           'registry_blocked': False, 'mongo_up': True, 'postgres_up': True}
 MODULES = {'kit', 'python pin', 'instructions', 'skills', 'agents', 'routing', 'archive', 'archive configuration',
-           'project list', 'capture registration', 'claude capture', 'codex capture', 'search', 'handoff', 'dashboard'}
+           'project list', 'capture registration', 'claude capture', 'codex capture', 'search', 'dashboard'}
 
 DOCKER = """#!/bin/sh
 d='{d}'
@@ -230,7 +230,7 @@ class SetupTableTests(unittest.TestCase):
         if not json_output:
             return r.stdout
         out = json.loads(r.stdout)
-        self.assertEqual(MODULES, {m['module'] for m in out['modules']} - {'project'})
+        self.assertEqual(MODULES, {m['module'] for m in out['modules']} - {'project', 'handoff'})  # handoff: only with leftover hooks
         self.host = {f['fact']: f['value'] for f in out['host']}
         self.rows, self.out = out['modules'], out
         return out
@@ -255,6 +255,9 @@ class SetupTableTests(unittest.TestCase):
             self.assertEqual('', (self.fake / 'stdin').read_text())
         return r
 
+    def modules(self, module):
+        return [r for r in self.rows if r['module'] == module]
+
     def row(self, module, project=None):
         found = [r for r in self.rows if r['module'] == module and r.get('project') == project]
         self.assertEqual(1, len(found), (module, project, self.rows))
@@ -272,7 +275,7 @@ class SetupTableTests(unittest.TestCase):
     def test_empty_home(self):
         self.run_setup()
         for module in ('kit', 'instructions', 'skills', 'routing', 'archive', 'archive configuration', 'project list',
-                       'claude capture', 'codex capture', 'search', 'handoff', 'dashboard'):
+                       'claude capture', 'codex capture', 'search', 'dashboard'):
             self.assertEqual('MISSING', self.state(module), self.row(module))
         self.assertEqual('WAITING_OWNER', self.state('agents'))
         self.assertIn('answered', self.host['docker context default'])
@@ -297,7 +300,7 @@ class SetupTableTests(unittest.TestCase):
         for name in ('python pin', 'instructions', 'skills', 'agents', 'routing'):
             self.assertEqual('PRESENT', self.state(name), self.row(name))
         self.assertEqual('OUTDATED', self.state('kit'))
-        self.assertIn('components not installed: session-guard', self.row('kit')['reason'])
+        self.assertIn('components not installed: capture-bridge', self.row('kit')['reason'])
         self.assertNotRegex(self.row('kit')['reason'], 'differ|storage|dashboard')
         (self.H / '.claude/CLAUDE.md').write_text('edited')
         self.run_setup()
@@ -545,7 +548,7 @@ class SetupTableTests(unittest.TestCase):
         for module in ('project', 'claude capture', 'codex capture'):
             self.assertIn('unknown', self.expect('CONFLICT', module, 'alpha'))
         self.run_setup()
-        for module in ('claude capture', 'codex capture', 'search', 'handoff', 'dashboard'):
+        for module in ('claude capture', 'codex capture', 'search', 'dashboard'):
             self.expect('CONFLICT', module)
 
     def test_a_linked_worktree_waits(self):
@@ -678,11 +681,11 @@ class SetupTableTests(unittest.TestCase):
         doc = self.connected(self.server().server_port)
         self.run_setup('--project', str(self.base / 'work/gone'))
         self.assertIn('not searched: second', self.expect('MISSING', 'dashboard'))
-        self.expect('MISSING', 'handoff')  # an unusable folder is its own row only
+        self.assertEqual([], self.modules('handoff'))  # an unusable folder is its own row only
         self.private(Path(doc['projects'][1]['root']) / '.claude/settings.json', '{')
         self.run_setup()
-        for module in ('handoff', 'dashboard'):
-            self.assertIn('project beta', self.expect('CONFLICT', module))
+        self.assertIn('project beta', self.expect('CONFLICT', 'dashboard'))
+        self.assertEqual([], self.modules('handoff'))  # no script of it is installed
 
     def test_unfinished_installs(self):
         """project-enrolments.json as `kit.py project install` leaves it when it stops after its first archive change."""
@@ -736,27 +739,24 @@ class SetupTableTests(unittest.TestCase):
         self.run_setup()
         self.assertRegex(' '.join(self.out['notes']), r'by hand: <kit>/.ai-factory-state/.kit-def, ~/.claude/.kit-abc')
 
-    def test_handoff(self):
+    def test_leftover_handoff_hooks(self):
+        """No row without a trace; one row that names every file whose hook still runs the removed scripts of this kit."""
         doc = self.connected(self.server().server_port)
-        profile = self.private(self.base / 'profile.json', {'schema': 1, 'managed_root': str(self.K), 'store': 'x',
-                                                            'roots': [doc['projects'][0]['root']]})
-        hook = {'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': '/x/session-size/native.py --profile %s' % profile}]}]}}
-        self.private(self.S / P.HANDOFF, {'schema': 1, 'profile': str(profile)})
+        self.private(self.S / 'handoff.json', '{"broken')  # a record of the removed handoff is no trace and is not read
         self.run_setup()
-        self.assertIn('no hook', self.expect('CONFLICT', 'handoff'))
-        self.private(self.H / '.claude/settings.json', hook)
+        self.assertEqual([], self.modules('handoff'))
+        hook = lambda root: {'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': 'python3 %s/runtime/session-size/native.py' % root}]}]}}
+        self.private(self.H / '.claude/settings.json', hook(self.base / 'another-kit'))
         self.run_setup()
-        self.assertIn('off for: beta', self.expect('PRESENT', 'handoff'))
-        (self.S / P.HANDOFF).write_text('null')
+        self.assertEqual([], self.modules('handoff'))
+        self.private(self.H / '.claude/settings.json', hook(self.K))
+        project = Path(doc['projects'][1]['root'])
+        self.private(project / '.claude/settings.local.json', hook(self.K))
         self.run_setup()
-        self.expect('CONFLICT', 'handoff')
-        (self.S / P.HANDOFF).unlink()
-        self.run_setup()
-        self.expect('EXTERNAL', 'handoff')
-        (self.H / '.claude/settings.json').unlink()
-        self.run_setup()
-        self.expect('MISSING', 'handoff')
-        self.assertIn('not installed by this command yet', self.row('handoff')['action'])
+        reason = self.expect('CONFLICT', 'handoff')
+        for text in ('~/.claude/settings.json', str(project / '.claude/settings.local.json').replace(str(self.H), '~')):
+            self.assertIn(text, reason)
+        self.assertIn('docs/managed-kit-connections.md', self.row('handoff')['action'])
 
     def test_dashboard_traces(self):
         self.connected(self.server().server_port)
@@ -884,7 +884,7 @@ class SetupTableTests(unittest.TestCase):
 
     def test_broken_state_files(self):
         broken = {'projects.json': 'project list', 'archive.json': 'archive', 'installed.json': 'kit', 'host.json': 'python pin',
-                  'model-routing.json': 'routing', 'handoff.json': 'handoff', 'dashboard.json': 'dashboard',
+                  'model-routing.json': 'routing', 'dashboard.json': 'dashboard',
                   'bootstrap-run.json': 'kit', 'bootstrap-owned.json': 'skills', 'instruction-registration.json': 'instructions'}
         for name, module in broken.items():
             with self.subTest(name=name):

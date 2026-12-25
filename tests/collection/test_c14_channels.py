@@ -125,7 +125,7 @@ def channels(files):
     d = line(task, "- **Dashboard publication")
     wave = live_block(launch, "For an implementer wave")
     serial = live_block(steps, "**Branch decision.**")
-    native = line(at(SHIP_HANDOFF, "Where it goes"), "- **Native handoff")
+    ignored = line(at(SHIP_HANDOFF, "Where it goes"), "- **Git must ignore the file")
     contracts = live_block(at(PROMPT, None), "**Contract gaps and decisions.**")
     shared = live_block(review, "In both packets")
     direct = live_block(review, "For direct packets")
@@ -143,7 +143,7 @@ def channels(files):
                       "genuine pause", "unrelated work") and
              links(agenda, AGENDA, TASK, "checkpoint-and-reset-offer") and
              links(line(handoff, "6. **Open questions"), SHIP_HANDOFF, TASK, "checkpoint-and-reset-offer") and
-             "scratch fallback" in line(handoff, "6. **Open questions"),
+             "temporary-directory fallback" in line(handoff, "6. **Open questions"),
         "I": contains(line(precode, "| Scope and acceptance |"), "authorized enumeration source",
                       "observed omissions", "owner additions", "exclusions with reasons", "unknown",
                       "options before expanding"),
@@ -174,9 +174,9 @@ def channels(files):
                       "registration or refresh", "permission", "backup", "exclusive window",
                       "post-check", "use files") and
              links(live_block(precode, "**Graph use.**"), CHECKPOINT, "ai-factory/crg.md", "skill-runtime-contract"),
-        "N": contains(native, "registered profile and store", "exact snapshot-bound ID", "absent or mismatched",
-                      "file handoff", "retarget") and
-             links(native, SHIP_HANDOFF, "docs/managed-native-handoff.md", "public-checkpoint-and-exact-resume"),
+        "N": contains(ignored, "Before writing", "git check-ignore", "tell the user", "do not write into the tracked tree",
+                      "do not edit", "use the fallback") and
+             contains(normalize(at(SHIP_HANDOFF, "Where it goes")), "source of truth", "goes only to the file", "no link"),
         "C": contains(contracts, "Read the contract cold", "batch owner-only gaps", "stop on contradictions",
                       "small decisions", "affected factual updates", "existing journal") and
              before(files[PROMPT], contracts, "- R1:") and "\nversion 2\n" in files[PROMPT],
@@ -250,7 +250,7 @@ class ChannelTests(unittest.TestCase):
             "L": (MODELS, "bounded result path", "raw transcript"),
             "M": (CHECKPOINT, "resolved instruction and skill paths", "logical skill names"),
             "H": (CHECKPOINT, "exclusive window", "available window"),
-            "N": (SHIP_HANDOFF, "#public-checkpoint-and-exact-resume", "#recovery-and-rollback"),
+            "N": (SHIP_HANDOFF, "do not write into the tracked tree", "write into the tracked tree"),
             "C": (PROMPT, "**Contract gaps and decisions.**", "> **Contract gaps and decisions.**"),
             "F": (HANDOFF, "partial retry", "automatic round"),
             "R": (REVIEW, "#reviewer-contract", "#final-review-coverage-and-adr-decisions"),

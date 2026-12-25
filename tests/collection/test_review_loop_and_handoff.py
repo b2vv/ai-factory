@@ -1,4 +1,4 @@
-"""T48 steps 1-5: critique stop rule, read-raw, handoff into the task record, writer gap triage, derived decisions,
+"""T48 steps 1-5: critique stop rule, read-raw, handoff file beside the task record, writer gap triage, derived decisions,
 friction notes and idea parking."""
 import re, unittest
 from pathlib import Path
@@ -24,12 +24,20 @@ class ReviewLoopAndHandoff(unittest.TestCase):
         # The rule sits before the appended adaptation block, which must stay the file's tail.
         self.assertLess(text.index('## 5. Rounds and stop'), text.index('## Clean critic input'))
 
-    def test_handoff_writes_into_the_primary_record(self):
+    def test_handoff_writes_one_ignored_file_beside_the_primary_record(self):
         text = flat('skills/ship/handoff/SKILL.md')
-        for phrase in ('primary task record', 'review-handoff.md#pending-next-action', 'Do not start a second file',
-                       'does not survive a reboot', 'update it in place', 'Stop point', 'exactly one',
+        for phrase in ('primary task record', 'review-handoff.md#pending-next-action', 'One file under `.scratch/handoff/`',
+                       'git check-ignore', 'The handoff text goes only to the file', 'no `Handoff` section',
+                       '`<temporary folder>/<project name>/<handoff file>`',
+                       'name of the project root folder', 'name of the current folder', 'the full path', 'may not survive a reboot', 'update it in place', 'Stop point', 'exactly one',
                        'never marks work done', 'Redact secrets', 'Suggested skills'):
             self.assertIn(phrase, text)
+        self.assertNotIn('ative handoff', text)
+        # How the next session finds the file.
+        self.assertIn('A file under `.scratch/handoff/` at the project root, else in `<temporary folder>/<project name>/`',
+                      flat('rules/agent-entry.md'))
+        self.assertRegex(flat('ai-factory/task-continuation.md'),
+                         '`.scratch/handoff/`, which Git ignores; .*`<temporary folder>/<project name>/`. Look for it in that order')
 
     def test_workflow_records_gaps_and_derived_decisions(self):
         text = flat('ai-factory/workflow.md')

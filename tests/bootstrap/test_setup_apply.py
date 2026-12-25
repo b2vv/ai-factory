@@ -251,7 +251,7 @@ class Apply(unittest.TestCase):
         done = self.applied()
         for module in ('kit', 'python pin', 'instructions', 'skills', 'routing'):
             self.assertEqual('PRESENT', self.row(done, module)['state'], self.row(done, module))
-        self.assertEqual({'core', 'skills', 'graphify', 'session-guard', 'capture-bridge', 'codex-capture', 'search-client'},
+        self.assertEqual({'core', 'skills', 'graphify', 'capture-bridge', 'codex-capture', 'search-client'},
                          set(k.read_json(self.state / 'installed.json')['components']))
         alpha, beta = self.checkout('alpha'), self.checkout('beta')
         wanted = ('--project', alpha, '--project', beta)

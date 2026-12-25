@@ -30,8 +30,8 @@ exists: restore the checkout, `kit.py project move-root`, or `kit.py project rem
 
 One global kit per home: `~/.agents/.ai-factory-instructions/owner.json` names it. Registering
 instructions or capture from another kit directory stops with HOME_BOUND_TO_ANOTHER_KIT and
-names the existing kit; run the update from that kit. `connect-handoff.py` and
-`tools/connect-skills.sh` refuse the same way.
+names the existing kit; run the update from that kit. `tools/connect-skills.sh` refuses
+the same way.
 
 A kit is not moved to another directory, and no command releases a home's binding; rolling
 back the registration does not either. For another home or computer, clone the repository,
@@ -53,13 +53,36 @@ Source Git changes must not block product work merely because the source checkou
 is dirty or on a task branch. Runtime hooks, images, credentials, grants and data
 remain separately controlled; installing helper files does not activate them.
 
-For an explicitly registered non-Docker handoff connection, follow the
-[managed native handoff contract](managed-native-handoff.md). Initial registration
-is an explicit hash-bound companion step, not an installer side effect. Thereafter
-complete-component kit updates change the stable canonical runtime for every
-enrolled project; run the installed connect-handoff.py verify and reconcile its
-identity receipt as part of the update closeout. Do not silently remove its component
-or treat saved hook configuration as native-delivery proof.
+## The removed native handoff
+
+The kit no longer has the hook-based native handoff or its Docker variant (owner decision, 2026-12-25). A session
+continues from its task record; the [handoff skill](../skills/ship/handoff/SKILL.md) writes a file under
+`.scratch/handoff/`, or in a temporary folder when Git does not ignore that path. The components `session-guard` and `session-guard-docker` are gone: a command that names one stops
+with COMPONENT_REMOVED, so repeat it without that `--component`. The update deletes their files and
+`runtime/legacy/session-size/`; its rollback puts them back.
+
+Hooks are not removed with the files. While a hook still runs one of these scripts from this kit, the update stops with
+HANDOFF_HOOKS_REMAIN before it writes anything and names each file; `setup` and `phase1` stop the same way. It looks in
+`~/.claude/settings.json`, `~/.codex/hooks.json` and, for each listed project, `.claude/settings.json`,
+`.claude/settings.local.json` and `.codex/hooks.json`. A file it cannot read stops it too (HANDOFF_HOOKS_UNKNOWN). Run the
+`tools/kit.py` of the new release: the installed one of an older release does not make this check. Hooks of projects that
+are not listed, and scripts of your own that call these files, are not seen.
+
+To remove the hooks by hand:
+
+1. Close the Claude Code and Codex sessions of this home and copy the named file aside.
+2. In each event (`SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop`) find the entries whose `command` names
+   `session-size/native.py`, `session-size/session_guard.py` or `session-size-docker/`. Delete only those entries. Keep every
+   other hook and the `permissions` section as they are.
+3. In a Claude Code file, delete a group whose `hooks` list is now empty. In a Codex `hooks.json`, trust is keyed by the
+   position of a hook, so a group that is followed by others must stay as an empty group, `{"hooks": []}`; otherwise the hooks
+   after it lose their trust. For the same reason, when the entry is followed by others inside its own group, review
+   those hooks again in Codex with `/hooks`. Never write trust hashes yourself.
+4. Repeat the update.
+
+The kit neither reads nor deletes what the handoff stored: saved handoffs (by default `~/.agents/session-handoffs`, or
+the `store` your profile names), the profile, the connector's registration folder, the loader
+`~/.agents/ai-factory/session-size/session_guard.py` and the record `.ai-factory-state/handoff.json`. They are yours to keep or delete.
 
 ## Interpreter approval
 
@@ -306,8 +329,9 @@ Claude Code and Codex session of this home first, the one running setup included
   the kit no longer has a record of cannot be found: when every record and trace is lost, check for them yourself. The
   match list is in `tools/host_detect.py`; a lone postgres or mongo and other named
   volumes are listed for you to check. A silent context means CONFLICT, which is normal while an engine is stopped.
-- The handoff and the dashboard are MISSING only without a configuration, record, hook or other trace. A listed project
-  that does not use one of them is named in an "off for" note. An unreadable kit folder makes every row CONFLICT.
+- The dashboard is MISSING only without a configuration, record, hook or other trace. A listed project that does not use
+  it is named in an "off for" note. A handoff row appears only when hooks still run the scripts of the
+  [removed native handoff](#the-removed-native-handoff); nothing runs until you remove them. An unreadable kit folder makes every row CONFLICT.
 - A folder given with `--project` that is already listed under another spelling is the listed project. A new one that
   its own hooks already capture is EXTERNAL; when the project list or the folder cannot be used, its rows are CONFLICT.
 - A project install that stopped after its first archive change (`project-enrolments.json` in the kit state) is PARTIAL.
@@ -325,9 +349,9 @@ What `--apply` does:
   an interrupted project write; the phase 1 steps that are due (kit, Python pin, entry files, skills, routing); install
   the new projects; register the global Claude Code capture hook; turn capture on for each named project.
 - No action runs until the Python is settled: the pinned one, `--python`, or the newest found that passes the trust check
-  and is 3.13 or newer. Without a pin, when capture, its workers, the handoff or the reminder already name an interpreter,
+  and is 3.13 or newer. Without a pin, when capture, its workers or the reminder already name an interpreter,
   setup pins only that one and only when you give it with `--python`.
-- The kit gets the installed components plus `core`, `skills`, `session-guard`, `capture-bridge`, `codex-capture` and
+- The kit gets the installed components plus `core`, `skills`, `capture-bridge`, `codex-capture` and
   `search-client`. OUTDATED only means different: the preview shows both releases and says when the installed one is not in
   the history of the clone, because then the clone may be older.
 - Entry files you wrote leave only the instructions out (and capture, which needs them); a blocked skills folder leaves
@@ -361,7 +385,7 @@ What `--apply` does:
 - A stop in the middle of a write can leave `.kit-*` files. They are named in the notes; when they block a step, check
   and remove them by hand.
 - After a kit command the report names listed projects whose managed block needs `kit.py project install`.
-- Not installed by this command yet: a new archive, Codex capture hooks, the handoff, the dashboard and Linux workers.
+- Not installed by this command yet: a new archive, Codex capture hooks, the dashboard and Linux workers.
   With worker kind `none` each turn sends one queued item. WSL2 and a real drive mount have not been tried.
 
 ## Exact legacy instruction migration in normal update

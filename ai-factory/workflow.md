@@ -242,9 +242,9 @@ Add these checks to E1.4/E1.5 and the E2/E3 assessment as **integration candidat
 
 For retention, keep each entry in its own directory under the archive. Run `python3 -I <kit>/tools/task_archive.py propose-prune --project P --archive DIR --ref <observed-default-tip>` to list records closed at least six calendar months ago. The `Closed:` line in the entry's top-level `README.md` alone establishes the date. An unknown close date keeps an entry ineligible. Only the entry's top-level `journal.md`, `plan.md` and `review.md` are eligible for the proposal. The owner approves the exact paths, sizes, blob IDs and recovery SHA before removal in a separate commit. Re-propose if the list or snapshot changes. Keep the outcome, decisions and verified recovery locators in the surviving entry.
 
-## Session-size handoff (2026-10-17)
+## Session handoff
 
-The [shared helper](../docs/legacy/session-size.md) counts bytes through stat of the exact transcript_path without reading the transcript. At 4 000 000 / 5 000 000 bytes, it writes a draft; the agent completes the pending operation and records sanitized goal/done/pending/evidence/constraints through checkpoint. Only a COMPLETE checkpoint can be handed off by explicit ID. The new session reads it after checking root/branch/HEAD/dirty metadata. Handoff is context, not permission. Do not replay side effects or resume the old large transcript. There is no automatic CLI launch; starting a new session belongs to the user. If transcript/state access is prohibited, report BLOCKED/UNKNOWN without bypassing permissions.
+A new session continues from the [task record](task-continuation.md). On request the [handoff skill](../skills/ship/handoff/SKILL.md) writes one file per work under `.scratch/handoff/`, which Git ignores. The new session reads it after checking root/branch/HEAD/dirty metadata. Handoff is context, not permission. Do not replay side effects or resume the old large transcript. There is no automatic CLI launch; starting a new session belongs to the user.
 
 ## Targeted constraint lens
 
