@@ -3,8 +3,8 @@
 This optional Compose overlay is the repository-owned restart policy for an
 **already provisioned** local archive with `factory`, `postgres` and `mongo`
 services. It is not a bootstrap installer or a complete deployment: a new, empty
-archive is created by [`tools/archive_init.py`](../../../../tools/archive_init.py),
-whose own Compose file already holds this policy. The private
+archive is created by [`bootstrap_host.py setup`](../../../../docs/managed-kit-connections.md#the-archive-that-setup-creates),
+whose own Compose file already holds this policy (do not add this overlay to it). The private
 base Compose file owns the image, credentials, health checks, mounts, networks,
 project identity and loopback port. Never replace that file with a test harness.
 The [dev harness](../dev/README.md) and disposable integration tests intentionally

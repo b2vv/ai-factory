@@ -1,10 +1,11 @@
 """Read-only detection for `bootstrap_host.py setup` (T52 phase 2, S1 and S8a).
 
 One row per module: state, reason and planned action. Nothing is written, locked or started. The only
-processes are the Docker commands in DOCKER_ASKS (closed stdin, short timeout, local endpoints only), a version
-probe of the Python that would be pinned and `launchctl print` for the worker of a project whose capture is wanted;
-the only requests are GETs to the archive endpoint recorded in archive.json. State files are read
-through the kit's own readers; a reader that fails gives a CONFLICT row and the table goes on.
+processes are the Docker commands in DOCKER_ASKS and the listings of archive_init.Engine (closed stdin, short timeout,
+local endpoints only), a version probe of the Python that would be pinned and `launchctl print` for the worker of a
+project whose capture is wanted; the only requests are GETs to the archive endpoint recorded in archive.json or in the
+archive's own record. State files are read through the kit's own readers; a reader that fails gives a CONFLICT row and the
+table goes on.
 """
 import sys
 
@@ -87,7 +88,7 @@ NEEDS = {
 # A container matches by the kit label, by image or name prefix, or as part of a Compose project that has
 # all three archive services. A volume matches by the label, by name prefix or by such a project. A lone
 # postgres or mongo is not a match; it is printed as a candidate, because an unknown name proves nothing.
-ARCHIVE_LABEL = 'ai-factory.archive'  # set by the archive installer (S5a) on everything it creates
+ARCHIVE_LABEL = 'ai-factory.archive'  # set by archive_init.py on everything it creates
 ARCHIVE_NAME = re.compile(r'(?:ai-?)?factory-storage(?![a-z0-9])', re.I)
 ARCHIVE_SERVICES = {'factory', 'postgres', 'mongo'}
 # After `docker compose down` only the volumes remain: a project without containers whose volumes hold both
@@ -103,6 +104,10 @@ DOCKER_ASKS = {
     'containers': ('ps', '-a', '--format', '{{.Names}}\t{{.Image}}\t{{.State}}\t{{.Label "%sproject"}}\t{{.Label "%sservice"}}\t{{.Label "%s"}}'
                    % (COMPOSE, COMPOSE, ARCHIVE_LABEL)),
     'volumes': ('volume', 'ls', '--format', '{{.Name}}\t{{.Label "%sproject"}}\t{{.Label "%s"}}' % (COMPOSE, ARCHIVE_LABEL)),
+    # Only before an archive is created:
+    'info': ('info', '--format', '{{.OperatingSystem}}\t{{.Architecture}}\t{{.ID}}\t{{.ServerVersion}}'),
+    'Compose': ('compose', 'version'),
+    'buildx': ('buildx', 'version'),
 }
 
 
@@ -188,22 +193,36 @@ def local_endpoint(endpoint):
     return u.scheme in ('unix', 'npipe') or (u.scheme in ('tcp', 'http') and u.hostname in ('127.0.0.1', '::1', 'localhost'))
 
 
-def ask_docker(cli, home, ask, context=None):
-    """Rows of one allow-listed read-only command, or None when it did not answer."""
-    env = {k: v for k, v in os.environ.items() if k in ('PATH', 'DOCKER_HOST', 'DOCKER_CONFIG', 'DOCKER_CERT_PATH', 'DOCKER_TLS_VERIFY')}
-    env.update(HOME=str(home), LC_ALL='C', DOCKER_CLI_HINTS='false')
+def run_docker(cli, home, args, context=None, data=None, limit=None, more=None):
+    """The finished process, or None when it did not end in time. The engine is always the one of the named context:
+    DOCKER_HOST and DOCKER_CONTEXT are not passed on."""
+    env = {'PATH': search_path(home), 'HOME': str(home), 'LC_ALL': 'C', 'DOCKER_CLI_HINTS': 'false', **(more or {})}
+    env.update({k: os.environ[k] for k in ('DOCKER_CONFIG',) if k in os.environ})
+    source = {'stdin': subprocess.DEVNULL} if data is None else {'input': data}
     try:
-        r = subprocess.run([cli] + (['--context', context] if context else []) + list(DOCKER_ASKS[ask]), env=env, cwd='/',
-                           stdin=subprocess.DEVNULL, capture_output=True, timeout=DOCKER_TIMEOUT)
-    except (OSError, subprocess.TimeoutExpired):
+        return subprocess.run([cli] + (['--context', context] if context else []) + list(map(str, args)), env=env, cwd='/',
+                              capture_output=True, timeout=limit or DOCKER_TIMEOUT, **source)
+    except subprocess.TimeoutExpired:
         return None
-    if r.returncode != 0:
+
+
+def fields(r):
+    """The lines of a listing, split at tabs, or None when the command did not succeed."""
+    if r is None or r.returncode:
         return None
     return [line.split('\t') for line in r.stdout.decode('utf-8', 'replace').splitlines() if line.strip()]
 
 
+def ask_docker(cli, home, ask, context=None):
+    """Rows of one allow-listed read-only command, or None when it did not answer."""
+    try:
+        return fields(run_docker(cli, home, DOCKER_ASKS[ask], context))
+    except OSError:
+        return None
+
+
 def archive_objects(containers, volumes):
-    """(matches, running, candidates, dashboards) among one context's containers and volumes."""
+    """(matches, candidates, dashboards) among one context's containers and volumes."""
     services = {}
     for name, image, state, project, service, label in containers:
         if project:
@@ -215,12 +234,11 @@ def archive_objects(containers, volumes):
             short = name[len(project) + 1:] if name.startswith(project + '_') else name
             kept.setdefault(project, set()).update(db for db, pattern in DATABASE_VOLUMES.items() if pattern.search(short))
     stacks |= {p for p, found in kept.items() if found == set(DATABASE_VOLUMES)}
-    matches, running, candidates = [], False, []
+    matches, candidates = [], []
     dashboards = [c[0] for c in containers if DASHBOARD_NAME.match(c[0]) or DASHBOARD_NAME.match(c[1].rsplit('/', 1)[-1])]
     for name, image, state, project, service, label in containers:
         if label or project in stacks or ARCHIVE_NAME.match(image.rsplit('/', 1)[-1]) or ARCHIVE_NAME.match(name):
             matches.append('container %s (%s)' % (name, state))
-            running = running or state == 'running'
         elif DATABASE_IMAGE.search(image):
             candidates.append('container ' + name)
     for name, project, label in volumes:
@@ -228,11 +246,11 @@ def archive_objects(containers, volumes):
             matches.append('volume ' + name)
         elif not re.fullmatch('[0-9a-f]{64}', name):
             candidates.append('volume ' + name)
-    return matches, running, candidates, dashboards
+    return matches, candidates, dashboards
 
 
 def ask_context(cli, home, name, endpoint):
-    out = {'name': name, 'answered': False, 'matches': [], 'running': False, 'candidates': [], 'dashboards': []}
+    out = {'name': name, 'endpoint': endpoint, 'answered': False, 'matches': [], 'candidates': [], 'dashboards': []}
     if not local_endpoint(endpoint):
         return {**out, 'answer': 'not asked: no endpoint on this machine'}
     version = ask_docker(cli, home, 'version', name)
@@ -240,8 +258,8 @@ def ask_context(cli, home, name, endpoint):
     volumes = ask_docker(cli, home, 'volumes', name) if containers is not None else None
     if volumes is None or any(len(r) != 6 for r in containers) or any(len(r) != 3 for r in volumes):
         return {**out, 'answer': 'did not answer'}
-    matches, running, candidates, dashboards = archive_objects(containers, volumes)
-    return {**out, 'answered': True, 'answer': 'answered, engine ' + version[0][0], 'matches': matches, 'running': running,
+    matches, candidates, dashboards = archive_objects(containers, volumes)
+    return {**out, 'answered': True, 'answer': 'answered, engine ' + version[0][0], 'matches': matches,
             'candidates': candidates, 'dashboards': dashboards}
 
 
@@ -254,6 +272,8 @@ def docker_facts(home, chosen):
     if not rows or any(len(r) != 2 for r in rows):
         return {**out, 'problem': 'the docker command did not list its contexts'}
     out['contexts'] = [ask_context(cli, home, name, endpoint) for name, endpoint in rows]
+    if os.environ.get('DOCKER_HOST', '') not in ('', *[endpoint for _, endpoint in rows]):
+        out['contexts'].append({**ask_context(cli, home, 'the engine of DOCKER_HOST', ''), 'answer': 'not asked: no context leads to it'})
     if chosen and chosen not in [name for name, _ in rows]:
         out['problem'] = 'context %s is not known to docker' % chosen
     return out
@@ -300,7 +320,7 @@ def same_folder(path):
 # --- the survey ----------------------------------------------------------------------------
 
 class Survey:
-    def __init__(self, home, root, wanted, context, capture=(), python=None):
+    def __init__(self, home, root, wanted, context, capture=(), python=None, new_archive=False, archive_port=None):
         self.home, self.root = Path(os.path.abspath(home)), Path(os.path.abspath(root))
         self.wanted, self.context = [Path(os.path.abspath(p)) for p in wanted], context
         self.state = self.root / kit.STATE
@@ -312,6 +332,8 @@ class Survey:
         self.config_error = None
         self.grants = {}           # project id -> problems found by the archive probe
         self.archive_state = 'CONFLICT'
+        self.new_archive, self.archive_port = new_archive, archive_port
+        self.own_archive = None    # archive_init.probe: the archive this command created or may create
         self.locked = None         # why the kit's records cannot be read at all
         self.capture, self.interpreter = list(capture), python
         self.captured = set()      # folder keys of the projects whose capture is wanted
@@ -732,50 +754,25 @@ class Survey:
         except Exception as exc:
             self.config_error = why(exc)
             return self.add('archive', 'CONFLICT', 'archive.json cannot be used: ' + self.config_error)
-        if config is not None:
-            self.config = config
+        self.config = config
+        import archive_init  # it imports this module
+        found = self.own_archive = archive_init.probe(self.home, self.root, () if config is not None else self.archive_evidence(),
+                                                      self.context, self.new_archive, self.archive_port, docker)
+        if config is not None and (self.new_archive and found is None or self.archive_port not in (
+                None, urllib.parse.urlsplit(config['endpoint']).port)):  # repeating the command that created it is no mistake
+            self.notes.append('--new-archive and --archive-port do nothing here: this kit is already connected to an archive')
+        if found is None:
             return self.recorded_archive()
-        evidence = self.archive_evidence()
-        if evidence:
-            return self.add('archive', 'CONFLICT', 'archive.json is absent, but these exist: ' + ', '.join(evidence),
-                            'restore archive.json with `kit.py project archive`; no second archive is created')
-        reasons, state = [], 'MISSING'
-        port = urllib.parse.urlsplit(archive.ENDPOINT).port
-        listener = port_problem(port)
-        if listener:
-            state = 'CONFLICT'
-            reasons.append(listener)
-        for c in docker['contexts']:
-            if c['matches']:
-                reasons.append('context %s holds archive-like objects: %s' % (c['name'], names(c['matches'])))
-        matched = [c for c in docker['contexts'] if c['matches']]
-        silent = [c['name'] for c in docker['contexts'] if not c['answered']]
-        if silent:
-            reasons.append('Docker contexts that did not answer: ' + ', '.join(silent))
-        if docker['cli'] and docker['problem']:
-            reasons.append(docker['problem'])
-        if matched and state == 'MISSING' and not silent and not docker['problem']:
-            state = 'CONFLICT' if any(c['running'] or all(m.startswith('volume') for m in c['matches']) for c in matched) else 'STOPPED'
-        elif matched or silent or (docker['cli'] and docker['problem']):
-            state = 'CONFLICT'
-        candidates = [x for c in docker['contexts'] for x in c['candidates']]
-        if candidates:
-            reasons.append('not recognised as an archive, check them: ' + names(candidates))
-        self.archive_state = state
-        if state == 'MISSING' and not docker['cli']:
-            self.archive_state = 'WAITING_OWNER'
-            return self.add('archive', 'WAITING_OWNER', 'no archive record; no docker command, so absence is not proven',
-                            'install Docker, or connect an existing archive with `kit.py project archive`')
-        if state == 'MISSING':
-            return self.add('archive', state, '; '.join(['no record, no listener, every Docker context answered without one'] + reasons),
-                            NOT_YET + '; start one, then record it with `kit.py project archive`')
-        self.add('archive', state, '; '.join(reasons), 'start it, then record it with `kit.py project archive`' if state == 'STOPPED' else
-                 'if this is your archive, record it with `kit.py project archive`; ' + (
-                     'otherwise make every context answer; ' if silent else '')
-                 + 'creating one anyway will need the explicit --new-archive (not implemented yet)')
+        if found['state'] == 'PRESENT' and config is not None:
+            return self.check_grants('PRESENT', archive.Server(config, timeout=HTTP_TIMEOUT), [found['reason']])
+        self.archive_state = found['state']
+        action = {'create': 'create it', 'finish': 'finish it, or delete it and create it again', 'start': 'start it'}.get(found['do'])
+        if found['state'] == 'CONFLICT' and config is None:
+            action = 'if this is your archive, record it with `kit.py project archive`; otherwise look at the reason'
+        self.add('archive', found['state'], '; '.join([found['reason'], *found['notes']]), action)
 
     def recorded_archive(self):
-        """A recorded archive is EXTERNAL: no record says that this kit created its containers."""
+        """An archive in archive.json without a record of this command is EXTERNAL."""
         port = urllib.parse.urlsplit(self.config['endpoint']).port
         server = archive.Server(self.config, timeout=HTTP_TIMEOUT)
         try:
@@ -797,6 +794,10 @@ class Survey:
         notes += [db + ' is down' for db in ('mongo', 'postgres') if report[db + '_enabled'] and not report[db + '_up']]
         if not report['capture_enabled']:
             notes.append('capture is disabled in the server')
+        self.check_grants('EXTERNAL', server, notes)
+
+    def check_grants(self, state, server, notes):
+        """The row of an archive that works: do the recorded grants work too?"""
         for e in self.entries():
             if 'archive' in e:
                 try:
@@ -808,8 +809,8 @@ class Survey:
             return self.add('archive', 'CONFLICT', '; '.join(notes + ['none of the %d recorded projects has a working grant' % len(self.grants)]))
         notes.append('grants confirmed for %d of %d recorded projects' % (good, len(self.grants)) if self.grants else
                      'no recorded grant, so access is not proven')
-        self.archive_state = 'EXTERNAL'
-        self.add('archive', 'EXTERNAL', '; '.join(notes))
+        self.archive_state = state
+        self.add('archive', state, '; '.join(notes))
 
     def archive_configuration(self):
         if sys.platform.startswith('linux') and not (self.config_error or self.doc_error):
@@ -821,7 +822,8 @@ class Survey:
         if self.config is None:
             if self.archive_state == 'CONFLICT':
                 return self.add('archive configuration', 'CONFLICT', 'absent, and the archive state is unclear', 'when the archive row is settled, ' + ARCHIVE_STEP)
-            return self.add('archive configuration', 'MISSING', 'no archive.json', ARCHIVE_STEP)
+            return self.add('archive configuration', 'MISSING', 'no archive.json',
+                            ARCHIVE_STEP if self.archive_state == 'WAITING_OWNER' else 'connect this kit when the archive works')
         try:
             archive.check_config(self.root, self.config)
         except Exception as exc:
@@ -830,7 +832,7 @@ class Survey:
 
     def without_archive(self):
         """The state and reason of a recorded capture or search route whose archive gave no answer, or None."""
-        if self.archive_state == 'EXTERNAL':
+        if self.archive_state in ('EXTERNAL', 'PRESENT'):
             return None
         return ('STOPPED', 'recorded; the archive does not answer') if self.archive_state == 'STOPPED' else (
             'CONFLICT', 'recorded; the archive state is unclear')

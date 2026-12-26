@@ -30,6 +30,7 @@ def load(name, path):
 
 
 AR = load('setup_apply_archive_base', ROOT / 'tests/projects/test_project_archive.py')
+AI = load('setup_apply_docker_base', ROOT / 'tests/bootstrap/test_archive_init.py')
 BH = load('setup_apply_bootstrap_base', ROOT / 'tests/bootstrap/test_bootstrap_host.py')
 P, A, k, git_init = AR.P, AR.A, AR.k, AR.git_init
 OPERATOR = 'synthetic-operator-secret-0123456789'
@@ -83,13 +84,14 @@ class Apply(unittest.TestCase):
         self.script('docker', "#!/bin/sh\n[ \"$1\" = context ] && printf 'remote\\tssh://user@host.test\\n'\n")
         self.env = {'PATH': '%s:/usr/bin:/bin' % self.fake, 'HOME': str(self.home), 'LC_ALL': 'C', 'PYTHONDONTWRITEBYTECODE': '1',
                     'TMPDIR': str(self.private_dir('tmp'))}
-        self.outputs, self.srv = [], None
+        self.outputs, self.srv, self.world = [], None, None
 
     def tearDown(self):
         text = ''.join(self.outputs)
-        secrets = [OPERATOR]
-        for folder in ('capture', 'search'):
-            for path in (self.base / folder).glob('*'):
+        secrets = [OPERATOR] + (self.world.secrets() if self.world and set(self.world.engine['volumes']) >= AI.VOLUMES else [])
+        own = self.home / '.ai-factory-archive'
+        for folder in (self.base / 'capture', self.base / 'search', own / 'capture', own / 'search'):
+            for path in folder.glob('*'):
                 raw = path.read_text() if path.is_file() else ''
                 secrets += [json.loads(raw)['secret']] if path.name.endswith('.cred.json') else [raw.strip()] if path.suffix == '.secret' else []
         for secret in secrets: self.assertNotIn(secret, text)
@@ -182,6 +184,15 @@ class Apply(unittest.TestCase):
                             self.base / 'capture', '--search-dir', self.base / 'search', '--search-routes',
                             self.kit / A.SEARCH_CLIENT.replace('archive_search.py', 'search-routes.json'), '--worker', worker, *extra, '--apply')
 
+    def engine(self):
+        """A docker command with one empty engine; its archive is the real server behind a health report with databases."""
+        w = self.world = AI.World.__new__(AI.World)
+        w.base, w.home, w.kit, w.fake = self.base, self.home, self.kit, self.private_dir('engine')
+        w.install(self.fake / 'docker'); w.edit(lambda s: s.update(server=str(AR.factory_binary())))
+        self.addCleanup(lambda: [w.end(c) for e in w.read()['engines'].values() for c in e['containers'].values()])
+        self.srv = AR.Archive(); self.srv.endpoint = 'http://127.0.0.1:%d' % w.port
+        return w
+
     def checkout(self, name): return git_init(self.home / 'work' / name)
 
     def ready(self, worker='none'):
@@ -237,6 +248,160 @@ class Apply(unittest.TestCase):
         return self.applied(*argv)
 
     # --- cases ---
+
+    def test_new_host_with_a_new_archive_in_one_run(self):
+        w, alpha = self.engine(), self.checkout('alpha')
+        runner = OLD_PYTHON or sys.executable
+        wanted = ('--project', alpha, '--capture', alpha, '--archive-port', w.port, '--python', sys.executable)
+        before = self.settled_files()
+        out = self.preview(*wanted, runner=runner)
+        self.assertEqual((before, False, []), (self.settled_files(), self.kit.exists(), w.writes()))
+        self.assertEqual(['phase1', 'create', 'configure', 'install:alpha', 'register', 'enable:alpha'], self.kinds(out))
+        for text in ('in Docker context default on port %d' % w.port, 'needs the network', 'no backup of it will exist'):
+            self.assertIn(text, out['actions'][1]['what'])
+        self.assertEqual('after the actions listed before it', self.row(out, 'project', 'alpha')['action'])
+        self.assertNotIn('waits for: archive', self.row(out, 'claude capture', 'alpha')['action'])
+        out = self.applied(*wanted, runner=runner)
+        self.assertEqual(['phase1', 'create', 'configure', 'install:alpha', 'register', 'enable:alpha'], self.kinds(out))
+        self.assertEqual((['PRESENT', 'PRESENT'], []), ([self.row(out, m)['state'] for m in ('archive', 'archive configuration')], w.problems()))
+        for text in ('compose -p ai-factory-storage -f ~/.ai-factory-archive/compose.json down', 'no backup of this archive exists', 'ai-factory-storage-pgdata'):
+            self.assertIn(text, ' '.join(out['notes']))
+        self.assert_captured('alpha')
+        config = k.read_json(self.state / 'archive.json')
+        self.assertEqual((self.srv.endpoint, 'launchd' if sys.platform == 'darwin' else 'none'), (config['endpoint'], config['worker']['kind']))
+        if sys.platform == 'darwin':
+            self.assertEqual([A.LABEL.format(name='alpha')], (self.fake / 'loaded').read_text().split())
+        values = w.secrets()
+        kept = [p for top in (self.home, self.kit, Path(self.env['TMPDIR'])) for p in top.rglob('*') if p.is_file() and not p.is_symlink()
+                and any(v.encode() in p.read_bytes() for v in values)]
+        self.assertEqual([w.folder / 'operator.json'], kept)
+        start = len(w.calls())
+        self.noop(*wanted, runner=runner)
+        self.assertEqual([], w.writes(start))
+        # The archive is stopped: the same command starts it, then goes on.
+        w.down()
+        beta = self.checkout('beta')
+        self.assertEqual(['start', 'install:beta', 'enable:beta'], self.kinds(self.applied('--project', beta)))
+        self.assert_captured('alpha', 'beta')
+        self.assertEqual([], w.problems())
+        # Its containers are gone and Docker is off: nothing runs and nothing is replaced.
+        w.down(); w.edit(lambda s: s['contexts']['default'].__setitem__(1, None))
+        self.assertIn('project [gamma] is MISSING', self.waits('--project', self.checkout('gamma')))
+        self.assertIn('does not answer', self.row(self.last, 'archive')['reason'])
+        config = (self.state / 'archive.json').rename(self.base / 'kept.json')
+        self.assertEqual([], self.preview()['actions'])  # the kit is not connected to an archive that does not answer
+        config.rename(self.state / 'archive.json')
+        w.edit(lambda s: s['contexts']['default'].__setitem__(1, 'engine-1'))
+        self.assertEqual(['start'], self.kinds(self.applied()))
+        # Without the record the same archive is one of the owner, as an older release of setup sees it.
+        (w.folder / 'archive-init.json').unlink()
+        out = self.preview()
+        self.assertEqual(('EXTERNAL', []), (self.row(out, 'archive')['state'], out['actions']))
+
+    def forget(self, w):
+        """Back to a kit without an archive; only for a test."""
+        w.down(); w.edit_engine(lambda e: e.update(volumes={}, images={}))
+        shutil.rmtree(w.folder, ignore_errors=True); shutil.rmtree(self.state / P.BACKUPS, ignore_errors=True)
+        for path in (self.state / 'archive.json', self.state / P.MARKER, w.fake / 'server-token'): path.unlink(missing_ok=True)
+        shutil.rmtree(w.fake / 'server-state', ignore_errors=True)
+
+    def test_kill_between_the_archive_actions(self):
+        """In the setup process while it creates, in the child that connects the kit, and in the first project after both."""
+        w = self.engine(); port = ('--archive-port', w.port)
+        self.applied_phase1(port)
+        own = {'while': str(w.folder / 'archive-init.json')}
+        self.assertFalse(self.killed(['bootstrap_host.py'], 0, *port, **own))
+        inside = self.count
+        self.forget(w)
+        self.assertFalse(self.killed(['project archive', '--apply'], 0, *port))
+        connect, seen = self.count, set()
+        self.assertGreater(min(inside, connect), 3)
+        for words, points, more in ((['bootstrap_host.py'], self.points(inside), own), (['project archive', '--apply'], self.points(connect), {})):
+            for at in points:
+                with self.subTest(words=words, write=at):
+                    self.forget(w)
+                    self.assertTrue(self.killed(words, at, *port, **more))
+                    out = self.clear_named(*port)
+                    state, kinds = self.row(out, 'archive')['state'], self.kinds(out)
+                    seen.add(state)
+                    self.assertIn((state, [x for x in kinds if x != 'restore']), (
+                        ('PARTIAL', ['finish', 'configure']), ('PRESENT', ['configure']), ('PRESENT', [])))
+                    if state == 'PARTIAL':
+                        self.assertEqual('finish the interrupted archive; if it does not start, delete its containers and volumes (nothing was '
+                                         'stored in it) and create it again', out['actions'][0]['what'])
+                    if kinds: self.applied(*port)
+                    self.noop(*port)
+                    self.assertEqual([], w.problems())
+        self.assertEqual({'PARTIAL', 'PRESENT'}, seen)
+        for number, words in enumerate((['--capture-spec', '--execute'], ['project install', '--apply'], ['project capture', '--apply'])):
+            with self.subTest(words=words):
+                wanted = ('--project', self.checkout('p%d' % number))
+                self.assertTrue(self.killed(words, 4, *wanted)); self.finish(*wanted)
+        self.assert_captured(*self.listed())
+        self.noop()
+
+    def applied_phase1(self, argv):
+        """Phase 1 while no engine answers, so that no archive is created yet."""
+        self.world.edit(lambda s: s['contexts']['default'].__setitem__(1, None))
+        self.assertEqual(['phase1'], self.kinds(self.applied(*argv)))
+        self.world.edit(lambda s: s['contexts']['default'].__setitem__(1, 'engine-1'))
+
+    def test_an_archive_that_waits_or_changes(self):
+        w = self.engine(); port, alpha = ('--archive-port', w.port), self.checkout('alpha')
+        wanted = ('--project', alpha, *port)
+        first = self.preview(*wanted)
+        for argv in ((*wanted, '--new-archive'), ('--project', alpha, '--archive-port', AI.free_port())):
+            self.assertNotEqual(first['preview_id'], self.preview(*argv)['preview_id'])
+        # The same context leads to another engine: the text is the same, the approved target is not.
+        w.context('default', 'engine-2')
+        again = self.preview(*wanted)
+        self.assertEqual((first['actions'], False), (again['actions'], first['preview_id'] == again['preview_id']))
+        out = self.setup_command(*wanted, '--apply', '--exclusive-window', '--preview-id', first['preview_id'])
+        self.assertEqual(('BLOCKED', []), (out['status'], out['done']))
+        w.context('second', 'engine-1')
+        waits = self.waits(*wanted, done=['phase1'])
+        for text in ('choose one with --context', 'project [alpha] is MISSING'): self.assertIn(text, waits)
+        self.assertEqual([], w.writes())
+        # A refused step keeps its reason, and the next command finishes the archive, here on another port.
+        chosen = ('--project', alpha, '--context', 'second')
+        w.edit(lambda s: s.update(fail=['compose -p']))
+        out = self.apply(*chosen, *port)
+        self.assertEqual(('BLOCKED', 1, []), (out['status'], out['exit'], out['done']))
+        self.assertIn('did not become healthy', out['stopped'])
+        w.edit(lambda s: s.update(fail=[]))
+        old = w.port
+        w.port = AI.free_port(); self.srv.endpoint = 'http://127.0.0.1:%d' % w.port; (w.fake / 'server-token').unlink(missing_ok=True)
+        one, other = (self.preview(*chosen, '--archive-port', p) for p in (old, w.port))
+        self.assertEqual((one['actions'], False), (other['actions'], one['preview_id'] == other['preview_id']))
+        out = self.applied(*chosen, '--archive-port', w.port)
+        self.assertEqual(['finish', 'configure', 'install:alpha', 'register', 'enable:alpha'], self.kinds(out))
+        self.assertEqual((w.port, []), (w.record()['port'], w.problems()))
+        self.assert_captured('alpha')
+
+    def test_no_archive_for_a_kit_that_waits(self):
+        w = self.engine(); self.applied_phase1(('--archive-port', w.port))
+        (self.kit / 'README.md').write_text('mine')
+        out = self.preview('--archive-port', w.port)
+        self.assertEqual([], out['actions'])
+        for module in ('archive', 'archive configuration'): self.assertEqual('waits for: kit', self.row(out, module)['action'])
+        self.assertIn('archive is MISSING', self.waits('--archive-port', w.port, '--new-archive'))
+        self.assertEqual([], w.writes())
+
+    def test_an_unexpected_error_of_the_archive_stops_the_run(self):
+        from unittest.mock import patch
+        import setup_host
+        s = setup_host.Setup.__new__(setup_host.Setup)
+        s.home, s.root, s.archive_notes = self.home, self.kit, []
+        for error, expected in ((AttributeError(OPERATOR), setup_host.Stop), (setup_host.archive_init.Blocked('why'), setup_host.archive_init.Blocked), (None, None)):
+            s.docker = 'facts of before'
+            with patch.object(setup_host.archive_init, 'start', side_effect=error, return_value={'notes': ['n']}):
+                if expected:
+                    with self.assertRaises(expected) as caught: s.do_start({'kind': 'start'})
+                    self.assertNotIn(OPERATOR, str(caught.exception))
+                else:
+                    s.do_start({'kind': 'start'})
+            self.assertIsNone(s.docker)
+        self.assertEqual(['n'], s.archive_notes)
 
     def test_new_host_in_two_runs(self):
         before = self.settled_files()
@@ -671,7 +836,7 @@ class Apply(unittest.TestCase):
     def test_the_preview_id_covers_the_releases(self):
         from unittest.mock import patch
         import setup_host
-        s = setup_host.Setup(BH.SimpleNamespace(home=self.home, kit=self.kit, project=[], capture=[], context=None))
+        s = setup_host.Setup(BH.SimpleNamespace(home=self.home, kit=self.kit, project=[], capture=[], context=None, new_archive=False, archive_port=None))
         s.actions, base = [], {'clone': {'commit': 'a', 'content': 'b'}, 'installed': {'release': 'c'}}
         ids = set()
         for change in ({}, {'clone': {'commit': 'x', 'content': 'b'}}, {'clone': {'commit': 'a', 'content': 'x'}}, {'installed': {'release': 'x'}}):
@@ -683,7 +848,7 @@ class Apply(unittest.TestCase):
         import setup_host
         s = setup_host.Setup(BH.SimpleNamespace(home=self.home, kit=self.kit))
         s.s = BH.SimpleNamespace(unfinished=None, interpreter=sys.executable, rows=[
-            {'module': m, 'state': 'OUTDATED' if m == 'instructions' else 'PRESENT', 'reason': ''} for m in setup_host.PHASE1])
+            {'module': m, 'state': 'OUTDATED' if m == 'instructions' else 'PRESENT', 'reason': '', 'action': ''} for m in setup_host.PHASE1])
         s.actions, s.reasons, s.left_out = [], [], []
         with patch.object(setup_host.projects, 'private_json', return_value={'spec': 'another'}), \
                 patch.object(setup_host.host, 'preflight', return_value=([], 'installed')):
@@ -696,19 +861,21 @@ class Apply(unittest.TestCase):
         self.project('install', '--project', alpha, '--no-capture', '--apply')
         sys.path.insert(0, str(ROOT / 'tools'))
         import setup_host
-        action = lambda kind, modules, folder=None: {'kind': kind, 'modules': modules, 'folder': folder}
+        action = lambda kind, modules, folder=None, port=None: {'kind': kind, 'modules': modules, 'folder': folder, 'target': port and {'port': port}}
         s = setup_host.Setup.__new__(setup_host.Setup)
-        listed = [action('phase1', ['kit', 'skills']), action('enable', ['claude capture'], alpha)]
+        listed = [action('phase1', ['kit', 'skills']), action('enable', ['claude capture'], alpha), action('create', ['archive'], port=1)]
         for asked, expected in ((action('phase1', ['skills']), True), (action('phase1', ['skills', 'routing']), False),
-                                (action('enable', ['claude capture'], beta), False), (action('enable', ['claude capture'], alpha), True)):
+                                (action('enable', ['claude capture'], beta), False), (action('enable', ['claude capture'], alpha), True),
+                                (action('create', ['archive'], port=1), True), (action('create', ['archive'], port=2), False)):
             self.assertEqual(expected, s.allowed(asked, listed), asked)
 
     def test_a_reason_that_appears_during_the_run_stops_it(self):
         import setup_host
         s = setup_host.Setup.__new__(setup_host.Setup)
+        s.archive_notes = []
         s.a = BH.SimpleNamespace(apply=True, preview_id='x', exclusive_window=True)
         s.text, s.table, s.checked = str, {'notes': []}, None
-        steps = [{'kind': kind, 'modules': ['kit'], 'folder': None, 'project': None, 'what': kind} for kind in ('first', 'second')]
+        steps = [{'kind': kind, 'modules': ['kit'], 'folder': None, 'project': None, 'target': None, 'what': kind} for kind in ('first', 'second')]
         for reasons, status in ((['nothing can run: x'], 'BLOCKED'), ([], 'APPLIED')):
             rounds = [(steps, []), ([], reasons)]
             def look():

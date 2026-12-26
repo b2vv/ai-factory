@@ -41,8 +41,15 @@ if [ "$1" = --context ]; then ctx=$2; shift 2; fi
 case "$1" in
   context) cat "$d/contexts" ;;
   version) [ -e "$d/$ctx.hangs" ] && exec sleep 30; [ -e "$d/$ctx.fails" ] && exit 1; echo 29.0.0 ;;
-  ps) cat "$d/$ctx.ps" 2>/dev/null; true ;;
-  volume) cat "$d/$ctx.volumes" 2>/dev/null; true ;;
+  info) printf 'Docker Desktop\\taarch64\\tengine-%s\\t29.0.0\\n' "$ctx" ;;
+  compose|buildx) [ "$2" = version ] && echo v2 ;;
+  network) ;;
+  ps) case "$3" in
+      --no-trunc) awk -F '\\t' -v OFS='\\t' '{{print $1, $6, $4, "id-" $1}}' "$d/$ctx.ps" 2>/dev/null; true ;;
+      *) cat "$d/$ctx.ps" 2>/dev/null; true ;; esac ;;
+  volume) case "$4" in
+      *'}}\t{{{{.Name}}}}') awk -F '\\t' -v OFS='\\t' '{{print $1, $3, $2, $1}}' "$d/$ctx.volumes" 2>/dev/null; true ;;
+      *) cat "$d/$ctx.volumes" 2>/dev/null; true ;; esac ;;
   *) exit 9 ;;
 esac
 """
@@ -106,6 +113,8 @@ class FakeArchive(http.server.BaseHTTPRequestHandler):
         srv.seen.append((self.path.split('?')[0], {k.lower(): v for k, v in self.headers.items()}))
         if self.path == '/health':
             code, body = srv.health
+            if code == 200 and self.headers.get('X-Operator-Secret') == OPERATOR:
+                body = {**body, 'ingestion': {'blocked': False}}
         elif srv.redirect:
             self.send_response(302); self.send_header('Location', srv.redirect); self.end_headers(); return
         else:
@@ -250,7 +259,8 @@ class SetupTableTests(unittest.TestCase):
         for call in calls:
             words = call.split()
             words = words[2:] if words[0] == '--context' else words
-            self.assertIn(' '.join(words[:2]), ('context ls', 'version --format', 'ps -a', 'volume ls'))
+            self.assertIn(' '.join(words[:2]), ('context ls', 'version --format', 'ps -a', 'volume ls', 'info --format', 'compose version',
+                                                 'buildx version', 'network ls'))
             self.assertNotRegex(call, r'json|Command|Env')
         if calls:
             self.assertEqual('', (self.fake / 'stdin').read_text())
@@ -271,7 +281,91 @@ class SetupTableTests(unittest.TestCase):
         self.assertEqual(state, self.state(module, project), self.row(module, project))
         return self.row(module, project)['reason']
 
+    def own_archive(self, listens, **change):
+        """The folder and record that this command leaves (contract: archive_init.py)."""
+        folder = self.H / '.ai-factory-archive'
+        self.private(folder / 'operator.json', {'id': 'operator', 'secret': OPERATOR})
+        record = {'schema': 1, 'run': '1' * 32, 'state': 'HEALTHY', 'kit': str(self.K), 'context': 'default', 'endpoint': 'unix:///var/run/docker.sock',
+                  'engine_id': 'engine-default', 'port': listens, 'arch': 'arm64', 'release': 'r', 'started': 's', 'healthy': None,
+                  'images': {'postgres': 'p', 'mongo': 'm', 'server': {'tag': 't', 'id': 'i'}}, **change}
+        return self.private(folder / 'archive-init.json', record)
+
     # --- cases ---
+
+    def test_an_archive_of_this_command(self):
+        server = self.server()
+        doc = self.connected(server.server_port); config = self.S / 'archive.json'
+        record = self.own_archive(server.server_port)
+        self.run_setup()
+        self.assertIn('created by this kit', self.expect('PRESENT', 'archive'))
+        self.assertIn('grants confirmed for 2 of 2', self.row('archive')['reason'])
+        for module in ('archive configuration', 'search'): self.expect('PRESENT', module)
+        for port, noted in ((server.server_port, False), (20000, True)):  # the command that created it, repeated, and another one
+            self.assertEqual(noted, 'do nothing here' in ' '.join(self.run_setup('--new-archive', '--archive-port', str(port))['notes']))
+        kept = config.read_text(); config.unlink()  # its record is enough: the kit can be connected again
+        self.run_setup()
+        self.expect('PRESENT', 'archive')
+        self.assertIn('connect this kit', (self.expect('MISSING', 'archive configuration'), self.row('archive configuration')['action'])[1])
+        self.private(config, kept)
+        for secret in (self.base / 'search').glob('*.secret'): secret.write_text('revoked\n')
+        self.run_setup()
+        self.assertIn('none of the 2', self.expect('CONFLICT', 'archive'))
+        for change, text in (({'port': self.port}, 'names another endpoint'), ({'kit': str(self.base)}, 'another kit folder'),
+                             ({'state': 'STARTED'}, 'nothing is deleted'), ({'state': 'x'}, 'is not a record')):
+            self.own_archive(server.server_port, **change)
+            self.run_setup()
+            self.assertIn(text, self.expect('CONFLICT', 'archive'))
+        config.unlink(); self.own_archive(self.port, state='STARTED')
+        self.run_setup()
+        self.assertIn('interrupted', self.expect('PARTIAL', 'archive'))
+        self.assertIn('create it again', self.row('archive')['action'])
+        self.own_archive(self.port)
+        self.run_setup()
+        self.expect('STOPPED', 'archive'); self.assertEqual('start it', self.row('archive')['action'])
+        self.own_archive(self.port, engine_id='another')
+        self.run_setup()
+        self.assertIn('leads to another engine', self.expect('STOPPED', 'archive'))
+        self.assertNotEqual('start it', self.row('archive')['action'])
+        self.assertTrue(record.exists() and doc)
+
+    def test_an_archive_of_the_owner_stays_external(self):
+        """archive.json without a record of this command: the options for a new archive change nothing but a note."""
+        server = self.server()
+        self.connected(server.server_port)
+        before = self.run_setup()['modules']
+        self.expect('EXTERNAL', 'archive')
+        calls = (self.fake / 'calls').read_text()
+        self.assertFalse([line for line in calls.splitlines() if 'info' in line or 'network' in line])  # no question it was not asked before
+        out = self.run_setup('--new-archive', '--archive-port', '20000')
+        self.assertEqual((before, []), (out['modules'], out['actions']))
+        self.assertIn('do nothing here', ' '.join(out['notes']))
+        server.shutdown(); server.server_close()
+        self.run_setup('--new-archive')
+        self.assertIn('does not answer', self.expect('STOPPED', 'archive'))
+        self.assertIn('a second one is never installed', self.row('archive')['action'])
+
+    def test_a_new_archive_that_is_possible_or_waits(self):
+        self.run_setup()
+        self.assertIn('in Docker context default on port %d' % self.port, self.expect('MISSING', 'archive'))
+        self.assertEqual('create it', self.row('archive')['action'])
+        self.run_setup('--archive-port', '20001')
+        self.assertIn('on port 20001', self.expect('MISSING', 'archive'))
+        self.docker('default', 'second')
+        self.run_setup()
+        self.assertIn('choose one with --context', self.expect('WAITING_OWNER', 'archive'))
+        self.assertIn('context second', (self.run_setup('--context', 'second'), self.expect('MISSING', 'archive'))[1])
+        (self.fake / 'default.fails').write_text('')
+        self.run_setup('--context', 'second')
+        self.expect('CONFLICT', 'archive')
+        self.run_setup('--context', 'second', '--new-archive')
+        self.assertIn('not searched for an archive: default', self.expect('MISSING', 'archive'))
+
+    def test_the_port_option(self):
+        for value in ('80', '1023', '65536', 'x', '-1', '\u0663' * 4):
+            r = self.unchanged([sys.executable, '-B', str(self.C / 'tools/bootstrap_host.py'), 'setup', '--home', str(self.H), '--kit', str(self.K),
+                                '--archive-port=' + value])
+            self.assertEqual(2, r.returncode, value)
+            self.assertIn('from 1024 to 65535', r.stderr)
 
     def test_empty_home(self):
         self.run_setup()
@@ -376,8 +470,8 @@ class SetupTableTests(unittest.TestCase):
         line = '%s\t%s\t%s\t%s\t%s\t%s\n'
         cases = (
             ('CONFLICT', line % ('box', 'factory-storage:1', 'running', '', '', '')),
-            ('STOPPED', line % ('box', 'registry.test/factory-storage@sha256:aa', 'exited', '', '', '')),
-            ('STOPPED', line % ('box', 'other', 'exited', '', '', 'run-1')),
+            ('CONFLICT', line % ('box', 'registry.test/factory-storage@sha256:aa', 'exited', '', '', '')),
+            ('CONFLICT', line % ('box', 'other', 'exited', '', '', 'run-1')),
             ('CONFLICT', ''.join(line % ('s-' + s, s, 'running', 's', s, '') for s in ('factory', 'postgres', 'mongo'))),
             ('MISSING', line % ('lone-db', 'postgres:17', 'running', '', '', '')),
         )
@@ -468,14 +562,15 @@ class SetupTableTests(unittest.TestCase):
             (self.fake / marker).write_text('')
             self.run_setup()
             self.assertEqual('CONFLICT', self.state('archive'))
-            self.assertIn('did not answer: second', self.row('archive')['reason'])
-            self.assertIn('--new-archive', self.row('archive')['action'])
+            self.assertIn('not searched for an archive: second', self.row('archive')['reason'])
+            self.assertIn('--new-archive', self.row('archive')['reason'])
             self.assertIn('waits for', self.row('search')['action'])
             (self.fake / marker).unlink()
         self.docker('remote', endpoint='ssh://user@host.test')
         (self.fake / 'calls').unlink()
         self.run_setup()
-        self.assertEqual('CONFLICT', self.state('archive'))
+        self.assertIn('no Docker engine answers', self.expect('WAITING_OWNER', 'archive'))
+        self.assertIn('kit.py project archive', self.row('archive configuration')['action'])
         self.assertNotIn('remote', (self.fake / 'calls').read_text())
         (self.fake / 'contexts').write_text('')  # the command itself gives no list
         self.run_setup()
@@ -624,7 +719,7 @@ class SetupTableTests(unittest.TestCase):
         shutil.rmtree(self.K)
         self.run_setup('--project', str(new))
         self.assertIn('waits for: archive configuration', self.row('project', 'gamma')['action'])
-        self.assertIn('kit.py project archive', self.row('archive configuration')['action'])
+        self.assertIn('connect this kit', self.row('archive configuration')['action'])  # setup can create one here
 
     def test_a_worker_that_is_not_loaded(self):
         sys.path.insert(0, str(self.C / 'tools')); self.addCleanup(sys.path.remove, str(self.C / 'tools'))

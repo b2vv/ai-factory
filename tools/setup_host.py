@@ -2,7 +2,8 @@
 
 The loop detects, runs the first listed action that is still needed and detects again. It keeps no state of its own:
 truth is each tool's own receipt or pending file, so the same command continues after a stop anywhere. Every change goes
-through the tool that owns it: the phase 1 steps, `kit.py update --capture-spec`, `kit.py rollback` and `kit.py project`.
+through the tool that owns it: the phase 1 steps, archive_init, `kit.py update --capture-spec`, `kit.py rollback` and
+`kit.py project`.
 """
 import hashlib
 import json
@@ -16,6 +17,7 @@ from types import SimpleNamespace
 
 sys.dont_write_bytecode = True
 
+import archive_init
 import bootstrap_host as host
 import export_release
 import host_detect as detect
@@ -93,12 +95,14 @@ class Setup:
         self.text = detect.Text(self.home, self.root)
         self.docker = None
         self.checked = None  # project rows of the last kit command
+        self.archive_notes = []  # what the owner must know about an archive this run created
 
     # --- what is needed ---
 
     def look(self):
         """Detect; sets the table, the actions still needed in their order and why nothing may run."""
-        self.s = s = detect.Survey(self.home, self.root, self.a.project, self.a.context, self.a.capture, self.a.python)
+        self.s = s = detect.Survey(self.home, self.root, self.a.project, self.a.context, self.a.capture, self.a.python,
+                                   self.a.new_archive, self.a.archive_port)
         s.docker = self.docker
         self.table = s.run()
         self.docker = s.docker
@@ -120,8 +124,12 @@ class Setup:
     def state(self, module, project=None):
         return self.row(module, project)['state']
 
-    def add(self, kind, what, modules, project=None, folder=None):
-        self.actions.append({'kind': kind, 'modules': modules, 'what': what, 'folder': folder, 'project': project})
+    def add(self, kind, what, modules, project=None, folder=None, target=None):
+        self.actions.append({'kind': kind, 'modules': modules, 'what': what, 'folder': folder, 'project': project, 'target': target})
+        for module in modules:
+            row = self.row(module, project)
+            if row['action'].startswith('waits for: '):
+                row['action'] = 'after the actions listed before it'
 
     def plan(self):
         s = self.s
@@ -150,6 +158,7 @@ class Setup:
             return
         if restore and run is not None:
             self.restore()
+        self.archive_actions()
         self.project_actions()
 
     def restore(self):
@@ -255,7 +264,7 @@ class Setup:
         return all(x['state'] in ('CLEAN', 'COMMITTED', 'ROLLED_BACK') and not x['unproven'] for x in (tool, entries))
 
     def ready(self, module):
-        """Whether everything this module needs is good, or will be after the actions listed so far."""
+        """What this module needs that is not good and will not be after the actions listed so far."""
         listed = {m for a in self.actions for m in a['modules']}
 
         def good(name):
@@ -271,6 +280,28 @@ class Setup:
             needs.discard('project list')  # the first project creates it
         missing = sorted(n for n in needs if not good(n))
         return missing
+
+    def archive_actions(self):
+        """Create, finish or start the archive of this command, then connect the kit to it."""
+        found = self.s.own_archive  # None: an archive of the owner, or nothing is known
+        if found is None or not (found['do'] or self.state('archive') in GOOD):
+            return
+        connect = self.state('archive configuration') == 'MISSING' or (  # or the restore listed before takes archive.json back
+            any(a['kind'] == 'restore' for a in self.actions) and self.s.restored(projects.A.CONFIG) is None)
+        waits = self.ready('archive')
+        if waits:
+            for module in ['archive'] * bool(found['do']) + ['archive configuration'] * connect:
+                self.row(module)['action'] = 'waits for: ' + ', '.join(waits)
+            return
+        what = {'finish': 'finish the interrupted archive; if it does not start, delete its containers and volumes (nothing was stored in it) '
+                          'and create it again', 'start': 'start the archive again'}
+        if found['do'] == 'create':
+            what['create'] = '; '.join(['create a new, empty archive in Docker context %(context)s on port %(port)d; this needs the network, and '
+                                        'no backup of it will exist' % found['target'], *found['notes']])
+        if found['do']:
+            self.add(found['do'], what[found['do']], ['archive'], target=found['target'])
+        if connect:
+            self.add('configure', 'connect this kit to the archive', ['archive configuration'])
 
     def project_actions(self):
         s = self.s
@@ -387,6 +418,33 @@ class Setup:
             raise Stop('the registration was planned from the release folder %s, which is gone: put that release back there' % plan['package'])
         host.roll_back(self.kit, SimpleNamespace(kit=self.root, home=self.home), ident, marker)
 
+    def do_archive(self, action):
+        kind = action['kind']
+        try:
+            if kind == 'create':
+                out = archive_init.create(self.home, self.root, self.release(), action['target'])
+            elif kind == 'finish':
+                out = archive_init.finish(self.home, self.root, self.release(), self.a.archive_port)
+            else:
+                out = archive_init.start(self.home, self.root)
+        except (Stop, ValueError):  # a refusal, with its text
+            raise
+        except Exception as exc:
+            raise Stop('%s of the archive ended with an unexpected error: %s' % (kind, host.why(exc))) from exc
+        finally:
+            self.docker = None  # what the contexts hold is another list now
+        self.archive_notes += out['notes']
+
+    do_create = do_finish = do_start = do_archive
+
+    def do_configure(self, action):
+        argv = archive_init.configure_arguments(self.home, self.root, self.s.interpreter)
+        if '--agents-dir' in argv:
+            Path(argv[argv.index('--agents-dir') + 1]).mkdir(parents=True, exist_ok=True)  # a new Mac home has none
+        _, out = host.run_child([self.kit, *argv], self.home, self.env)
+        if out.get('status') not in ('APPLIED', 'NOOP'):
+            raise Stop(str(out.get('reason') or out.get('status')))
+
     def do_restore(self, action):
         # Every `kit.py project` write command first restores an interrupted write. This one names no listed project, so it
         # writes nothing else; its own refusal is expected.
@@ -433,7 +491,7 @@ class Setup:
     # --- the command ---
 
     def report(self, **more):
-        notes = list(self.table['notes'])
+        notes = self.table['notes'] + self.archive_notes
         for row in self.checked or []:
             if isinstance(row, dict) and row.get('status') in ('NEEDS_REPAIR', 'PROBLEM'):
                 notes.append('project %s: %s; run `kit.py project install` for it%s' % (
@@ -448,6 +506,9 @@ class Setup:
         """What this command asked for and cannot do now, with the reason."""
         out, s = [self.text(r) for r in self.reasons], self.s
         named = [e['name'] for e in s.entries() if detect.same_folder(e['root']) in s.captured] + [s.new_name(p) for p in s.new_projects()]
+        archive = self.row('archive')
+        if archive['state'] not in GOOD and (self.a.new_archive or (archive['state'] == 'WAITING_OWNER' and (s.captured or self.a.capture))):
+            out.append('archive is %s: %s -> %s' % (archive['state'], archive['reason'], archive['action']))
         for row in s.rows:
             asked = row.get('project') in map(self.text, named + self.a.capture) and row['module'] in ('project', 'claude capture')
             if asked and row['state'] not in GOOD:
@@ -455,7 +516,7 @@ class Setup:
         return list(dict.fromkeys(out))
 
     def allowed(self, action, listed):
-        return any(action['kind'] == x['kind'] and action['folder'] == x['folder'] and set(action['modules']) <= set(x['modules'])
+        return any(all(action[k] == x[k] for k in ('kind', 'folder', 'target')) and set(action['modules']) <= set(x['modules'])
                    for x in listed)
 
     def identify(self):
@@ -463,6 +524,7 @@ class Setup:
         self.releases = identities(self.root)
         a = self.a
         facts = {'home': str(self.home), 'kit': str(self.root), 'project': a.project, 'capture': a.capture, 'context': a.context,
+                 'new_archive': a.new_archive, 'archive_port': a.archive_port,
                  'python': kit.interpreter_identity(self.s.interpreter) if self.actions else None,
                  'clone': self.releases['clone'], 'installed': self.releases['installed'],
                  'actions': [{**x, 'folder': str(x['folder'])} for x in self.actions]}

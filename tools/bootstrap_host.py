@@ -1197,6 +1197,12 @@ def setup(a):
     return code
 
 
+def port(text):
+    if not text.isascii() or not text.isdigit() or not 1024 <= int(text) <= 65535:
+        raise argparse.ArgumentTypeError('must be a number from 1024 to 65535')
+    return int(text)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='bootstrap_host.py')
     sub = parser.add_subparsers(dest='command', required=True)
@@ -1216,7 +1222,10 @@ def main(argv=None):
     p.add_argument('--capture', action='append', default=[], metavar='PROJECT',
                    help='turn Claude Code capture on for this listed project (name or folder); repeatable')
     p.add_argument('--python', help='absolute Python 3.13+ to pin; default: the pinned one, else the newest that passes')
-    p.add_argument('--context', help='Docker context to use for modules this command would create')
+    p.add_argument('--context', help='Docker context for a new archive; needed when several engines answer')
+    p.add_argument('--archive-port', type=port, metavar='N', help='loopback port of a new archive, 1024-65535; default: 8780')
+    p.add_argument('--new-archive', action='store_true',
+                   help='create an archive although another Docker context holds an archive or could not be searched')
     p.add_argument('--json', action='store_true')
     p.add_argument('--apply', action='store_true', help='run the actions of the preview')
     p.add_argument('--preview-id')

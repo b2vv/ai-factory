@@ -29,9 +29,9 @@ from pathlib import Path
 import re
 import secrets
 import shutil
-import subprocess
 import tarfile
 import time
+import urllib.parse
 
 import bootstrap_host as host
 import host_detect as detect
@@ -45,7 +45,6 @@ PREFIX = 'ai-factory-storage'  # every Docker name starts with it; a real-engine
 FOLDER = '.ai-factory-archive'
 RECORD, OPERATOR, COMPOSE, SERVER_TAR = 'archive-init.json', 'operator.json', 'compose.json', 'server-image.tar'
 LABEL, SOURCE = detect.ARCHIVE_LABEL, 'ai-factory.source'
-PORT = 8780
 SERVICES = ('postgres', 'mongo', 'factory')
 VOLUMES = ('state', 'pgdata', 'mongodata', 'postgres-setup', 'mongo-setup', 'server-config')  # state: created first, deleted last
 HELPERS = ('seed', 'init')  # containers that live for one step
@@ -86,26 +85,20 @@ def objects():
 # --- Docker ----------------------------------------------------------------------------------
 
 class Engine:
-    """The docker command, always with an explicit context. DOCKER_HOST and DOCKER_CONTEXT are not passed on."""
+    """The docker command, always with an explicit context."""
 
     def __init__(self, home, context=None):
-        self.home, self.context, self.path = home, context, detect.search_path(home)
-        self.cli = shutil.which('docker', path=self.path)
+        self.home, self.context = home, context
+        self.cli = shutil.which('docker', path=detect.search_path(home))
         if not self.cli:
             raise Blocked('no docker command found: install Docker, then run setup again')
 
     def run(self, *args, data=None, limit=QUICK):
         """The finished process, or None when it did not finish in time."""
-        env = {'PATH': self.path, 'HOME': str(self.home), 'LC_ALL': 'C', 'DOCKER_CLI_HINTS': 'false'}
-        env.update({k: os.environ[k] for k in ('DOCKER_CONFIG',) if k in os.environ})
+        more = {}
         if folder_of(self.home).is_dir():  # every action; a preview may not have this folder and never builds
-            env['BUILDX_CONFIG'] = str(folder_of(self.home) / 'buildx')  # so that no builder of the user is the current one
-        source = {'stdin': subprocess.DEVNULL} if data is None else {'input': data}
-        try:
-            return subprocess.run([self.cli] + (['--context', self.context] if self.context else []) + list(map(str, args)), env=env,
-                                  cwd='/', capture_output=True, timeout=limit, **source)
-        except subprocess.TimeoutExpired:
-            return None
+            more['BUILDX_CONFIG'] = str(folder_of(self.home) / 'buildx')  # so that no builder of the user is the current one
+        return detect.run_docker(self.cli, self.home, args, self.context, data, limit, more)
 
     def do(self, *args, data=None, limit=QUICK, quote=True):
         r = self.run(*args, data=data, limit=limit)
@@ -115,10 +108,7 @@ class Engine:
 
     def rows(self, *args, limit=None):
         """Lines of a listing, or None when the engine did not answer."""
-        r = self.run(*args, limit=limit or detect.DOCKER_TIMEOUT)
-        if r is None or r.returncode:
-            return None
-        return [line.split('\t') for line in r.stdout.decode('utf-8', 'replace').splitlines() if line.strip()]
+        return detect.fields(self.run(*args, limit=limit or detect.DOCKER_TIMEOUT))
 
     def listed(self, kind):
         """{name: (archive label, Compose project, id)}. A list proves absence; a failed inspect does not."""
@@ -143,7 +133,7 @@ class Engine:
         return arch, ident, labels
 
     def info(self):
-        rows = self.rows('info', '--format', '{{.OperatingSystem}}\t{{.Architecture}}\t{{.ID}}\t{{.ServerVersion}}')
+        rows = self.rows(*detect.DOCKER_ASKS['info'])
         if not rows or len(rows[0]) != 4 or not rows[0][2]:
             return None
         return dict(zip(('system', 'machine', 'id', 'version'), rows[0]))
@@ -485,8 +475,9 @@ def create(home, root, package, target):
 
 def build(home, folder, root, package, target):
     engine = open_engine(home, target)
-    if detect.port_problem(target['port']):
-        raise Blocked(port_text(target['port']))
+    problem = port_problem(target['port'])
+    if problem:
+        raise Blocked(problem)
     nothing_here(engine)
     sweep(folder)
     pulled, release = images(engine, package, target['arch'])
@@ -639,8 +630,9 @@ def configure_arguments(home, root, python):
 
 # --- detection (read-only) -------------------------------------------------------------------------
 
-def port_text(port):
-    return 'port %d is in use: free it or choose another with --archive-port' % port
+def port_problem(port):
+    problem = detect.port_problem(port)
+    return problem and ('port %d is in use' % port if 'is in use' in problem else problem) + ': free it or choose another with --archive-port'
 
 
 def without_record(folder):
@@ -653,17 +645,18 @@ def row(state, reason, do=None, target=None, notes=()):
     return {'state': state, 'reason': reason, 'do': do, 'target': target, 'notes': list(notes)}
 
 
-def probe(home, root, evidence=(), context=None, new=False, port=None):
+def probe(home, root, evidence=(), context=None, new=False, port=None, docker=None):
     """{'state', 'reason', 'do': create|finish|start|None, 'target', 'notes'}. Writes nothing.
 
-    `evidence` is `Survey.archive_evidence()`; `new` is --new-archive. None: archive.json exists without a record of this
-    command, so the archive is not ours to judge."""
+    `evidence` is `Survey.archive_evidence()`; `new` is --new-archive; `docker` is `detect.docker_facts()`. None: archive.json
+    exists without a record of this command, so the archive is not ours to judge."""
     folder = folder_of(home)
     try:
         config = projects.private_json(Path(root) / kit.STATE / archive.CONFIG)
         record = read_record(folder)
         if record is None:
-            return None if config is not None else fresh(home, folder, evidence, context, new, port or PORT)
+            return None if config is not None else fresh(home, folder, list(evidence), context, new, port or urllib.parse.urlsplit(
+                archive.ENDPOINT).port, docker or detect.docker_facts(home, context))
         return recorded(home, folder, root, record, config)
     except (ValueError, OSError) as exc:
         return row('CONFLICT', 'the archive record or archive.json cannot be used: ' + host.why(exc))
@@ -675,8 +668,7 @@ def recorded(home, folder, root, record, config):
     if record['state'] == 'STARTED':
         if config is not None:
             return row('CONFLICT', 'the archive was not finished, but archive.json exists; nothing is deleted')
-        out = row('PARTIAL', 'finish the interrupted archive; if it does not start, delete its containers and volumes '
-                             '(nothing was stored in it) and create it again', 'finish')
+        out = row('PARTIAL', 'the creation of the archive was interrupted', 'finish')
     else:
         if config is not None and archive.check_endpoint(config) != 'http://127.0.0.1:%d' % record['port']:
             return row('CONFLICT', 'archive.json names another endpoint than the archive record (port %d)' % record['port'])
@@ -693,9 +685,8 @@ def recorded(home, folder, root, record, config):
     return out
 
 
-def fresh(home, folder, evidence, context, new, port):
+def fresh(home, folder, evidence, context, new, port, docker):
     """No record: may a new archive be created, and on which engine?"""
-    evidence = list(evidence)
     if evidence:
         return row('CONFLICT', ('--new-archive does not apply: this kit already has traces of an archive: ' if new else
                                 'archive.json is absent, but these exist: ') + ', '.join(evidence))
@@ -704,25 +695,21 @@ def fresh(home, folder, evidence, context, new, port):
         return row('CONFLICT', problem)
     if not 1024 <= port <= 65535:
         return row('CONFLICT', '--archive-port must be between 1024 and 65535')
-    try:
-        known = endpoints(home)
-    except Blocked as exc:
-        return row('WAITING_OWNER', str(exc))
+    known = {c['name']: c['endpoint'] for c in docker['contexts']}
+    if not known:
+        return row('CONFLICT' if docker['cli'] else 'WAITING_OWNER', docker['problem'] + ': install or start Docker, then run setup again; or '
+                   'connect an existing archive with `kit.py project archive`')
     if context and context not in known:
         return row('WAITING_OWNER', 'context %s is not known to docker' % context)
     if context and not detect.local_endpoint(known[context]):
         return row('WAITING_OWNER', 'Docker context %s is not on this machine; an archive is created only on an engine of this machine' % context)
     found, unsearched = {}, []
-    for name, endpoint in known.items():
-        engine = Engine(home, name)
-        info = engine.info() if detect.local_endpoint(endpoint) else None
-        rows = [engine.rows(*detect.DOCKER_ASKS[ask]) for ask in ('containers', 'volumes')] if info else [None]
-        if None in rows or any(len(r) != 6 for r in rows[0]) or any(len(r) != 3 for r in rows[1]):
-            unsearched.append(name)
+    for c in docker['contexts']:
+        info = Engine(home, c['name']).info() if c['answered'] else None
+        if info is None:
+            unsearched.append(c['name'])
         else:
-            found[name] = {**info, 'endpoint': endpoint, 'matches': detect.archive_objects(*rows)[0]}
-    if os.environ.get('DOCKER_HOST', '') not in ('', *known.values()):
-        unsearched.append('the engine of DOCKER_HOST')
+            found[c['name']] = {**c, **info}
     if context and context not in found:
         return row('WAITING_OWNER', 'Docker context %s does not answer: start Docker, then run setup again' % context)
     if not found:
@@ -734,12 +721,14 @@ def fresh(home, folder, evidence, context, new, port):
         return row('WAITING_OWNER', 'more than one Docker engine answers (%s): choose one with --context' % ', '.join(firsts.values()))
     name = context or next(iter(found))
     chosen, notes = found[name], []
+    others = [x for c in found.values() for x in c['candidates']]
+    others = '; not recognised as an archive, check them: ' + detect.names(others) if others else ''
     for other in firsts.values():
         if found[other]['matches']:
             text = 'context %s holds archive-like objects: %s' % (other, detect.names(found[other]['matches']))
             if found[other]['id'] == chosen['id'] or not new:
                 return row('CONFLICT', text + '; connect that archive with `kit.py project archive`' + (
-                    '' if found[other]['id'] == chosen['id'] else ', or create another one with --new-archive'))
+                    '' if found[other]['id'] == chosen['id'] else ', or create another one with --new-archive') + others)
             notes.append(text)
     if unsearched:
         text = 'Docker contexts that were not searched for an archive: ' + ', '.join(unsearched)
@@ -747,8 +736,8 @@ def fresh(home, folder, evidence, context, new, port):
             return row('CONFLICT', text + '; make them answer, or create a new archive anyway with --new-archive')
         notes.append(text)
     engine = Engine(home, name)
-    for command, label in (('compose', 'Compose'), ('buildx', 'buildx')):
-        if not engine.rows(command, 'version'):
+    for label in ('Compose', 'buildx'):
+        if not engine.rows(*detect.DOCKER_ASKS[label]):
             return row('WAITING_OWNER', 'Docker context %s has no %s: install it, then run setup again' % (name, label))
     arch = MACHINES.get(chosen['machine'])
     if arch is None:
@@ -762,11 +751,12 @@ def fresh(home, folder, evidence, context, new, port):
         if sys.platform.startswith('linux') and 'Docker Desktop' not in chosen['system']:
             return row('WAITING_OWNER', text)
         notes.append('Docker Engine %s is older than 28; it runs in a virtual machine here, so the archive can be created' % chosen['version'])
-    if detect.port_problem(port):
-        return row('CONFLICT', port_text(port))
+    problem = port_problem(port)
+    if problem:
+        return row('CONFLICT', problem)
     try:
         nothing_here(engine)
     except Blocked as exc:
         return row('CONFLICT', str(exc))
-    return row('MISSING', 'no archive was found; a new, empty one can be created in Docker context %s on port %d' % (name, port), 'create',
+    return row('MISSING', 'no archive was found; a new, empty one can be created in Docker context %s on port %d' % (name, port) + others, 'create',
                {'context': name, 'endpoint': chosen['endpoint'], 'engine_id': chosen['id'], 'arch': arch, 'port': port}, notes)

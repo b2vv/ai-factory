@@ -25,7 +25,7 @@ P = 'ai-factory-storage'
 VOLUMES = {P + '-' + v for v in ('state', 'pgdata', 'mongodata', 'postgres-setup', 'mongo-setup', 'server-config')}
 CONTAINERS = {P + '-' + s for s in ('postgres', 'mongo', 'factory')}
 FILES = {'archive-init.json', 'lock', 'compose.json', 'operator.json', 'server-image.tar', 'buildx', 'capture', 'search', 'logs'}
-READS = {'info', 'context', 'ps'}
+READS = {'info', 'version', 'context', 'ps'}
 DESTRUCTIVE = ('rm', 'volume rm', 'network rm')
 
 # Does what setup will do: probe, run the named action, probe again. `kill` ends the process, without any cleanup, before
@@ -56,7 +56,7 @@ def around(owner, attribute, name):
     setattr(owner, attribute, call)
 def write(engine, *args):
     args = [str(x) for x in args]
-    if args[0] in ('info', 'context', 'ps', 'image') or args[1:2] in (['ls'], ['version']) or args[-1] == '-': return None
+    if args[0] in ('info', 'version', 'context', 'ps', 'image') or args[1:2] in (['ls'], ['version']) or args[-1] == '-': return None
     return ' '.join(args[:2] if args[0] in ('volume', 'network', 'buildx') else args[:1])
 if o['full']:
     import errno
@@ -117,7 +117,10 @@ class World:
         for name in ('manifest.json', 'Dockerfile'):
             shutil.copy2(REPO / OCI / name, self.package / OCI / name)
         (self.package / 'release-manifest.json').write_text('{}')
-        docker = self.base / 'bin/docker'
+        self.install(self.base / 'bin/docker')
+
+    def install(self, docker):
+        """The fake command with one engine that holds nothing."""
         docker.write_text('#!/bin/sh\nexec "%s" -ISB "%s" "%s" "$@"\n' % (sys.executable, FAKE, self.fake)); docker.chmod(0o755)
         self.folder, self.port = self.home / '.ai-factory-archive', free_port()
         self.write({'engines': {}, 'contexts': {}, 'no_plugin': [], 'fail': [], 'pull_arch': None, 'sick': {}, 'deaf': False})
@@ -133,7 +136,7 @@ class World:
     def end(container):
         if container.get('pid'):
             try:
-                os.kill(container.pop('pid'), signal.SIGKILL)
+                os.killpg(container.pop('pid'), signal.SIGKILL)
             except ProcessLookupError:
                 pass
 
@@ -707,6 +710,8 @@ class Engines(Case):
         self.probe(w, 'WAITING_OWNER', 'off does not answer', context='off', new=True)
         w.edit(lambda s: s['contexts'].pop('default'))
         self.probe(w, 'WAITING_OWNER', 'no Docker engine answers', new=True)
+        w = self.world(); w.edit(lambda s: s.update(fail=['info --format']))  # which engine it is stays unknown
+        self.probe(w, 'WAITING_OWNER', 'no Docker engine answers')
 
     def test_existing_archives(self):
         w = self.world()

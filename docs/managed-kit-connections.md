@@ -303,28 +303,31 @@ capture and never leaves its file except as the loopback operator header.
 
 ## What is present, what is missing, and installing it (`setup`)
 
-`python3 -B tools/bootstrap_host.py setup --home /absolute/home --kit /absolute/kit [--project PATH ...] [--capture PROJECT ...] [--python PATH] [--context NAME] [--json]`
+`python3 -B tools/bootstrap_host.py setup --home /absolute/home --kit /absolute/kit [--project PATH ...] [--capture PROJECT ...] [--python PATH] [--context NAME] [--archive-port N] [--new-archive] [--json]`
 prints one row per module (state, reason, planned action), the host facts, a numbered action list and a preview id. It runs from a clone, on Python 3.9 or
 newer, also when the kit is absent or older (`-B` stops Apple's system Python from caching its own start-up modules in
 the home). It writes nothing and starts nothing except `docker context ls`, `version`,
-`ps -a` and `volume ls` with named output fields, read-only `git` questions about the clone, a version probe of the
+`ps -a` and `volume ls` with named output fields (while no archive is recorded also `info`, `network ls`, `compose version`
+and `buildx version`), read-only `git` questions about the clone, a version probe of the
 Python that would be pinned, and `launchctl print` for the worker of a project whose capture is asked for; a context
-whose endpoint is on another machine is not contacted. The
-only requests are `/health` and `/v1/whoami` GETs to the endpoint recorded in `archive.json`.
+whose endpoint is on another machine is not contacted, and `DOCKER_HOST` is not used. The
+only requests are `/health` and `/v1/whoami` GETs to the endpoint recorded in `archive.json` or in the record of an archive
+this command created; only the latter gets its own operator secret, to prove that the port leads to it.
 
 To run the listed actions, repeat the command with `--apply --exclusive-window --preview-id ID`. Close every running
 Claude Code and Codex session of this home first, the one running setup included: a session that writes
 `~/.claude/settings.json` meanwhile stops the capture registration and its rollback.
 
 - States: PRESENT; EXTERNAL (works, not created by the kit); MISSING (absence is proven); OUTDATED (another release or
-  missing components); STOPPED (recorded or found, does not answer); PARTIAL (an interrupted write); CONFLICT (unknown or
+  missing components); STOPPED (recorded, does not answer); PARTIAL (an interrupted write); CONFLICT (unknown or
   contradictory; what depends on it waits); OFF (a listed project
   without capture or search access; nothing is installed until you ask for it); WAITING_OWNER (an owner step).
 - On Linux the drive-mount rule of phase 1 gives CONFLICT for the kit or the archive configuration. A project on such a
   mount is only reported: kit writes there are not proven yet, so a new one is WAITING_OWNER. When Python 3.13 or newer is
   missing, the printed step names a folder only if that folder passes the interpreter trust walk at that moment.
-- The archive is MISSING only when no record or trace of one exists, its default port is free and every Docker context
-  answered without an archive-like object. Traces are an unfinished project write, kept backups of archive files, search
+- The archive is MISSING only when no record or trace of one exists, its port is free and every Docker context
+  answered without an archive-like object. An archive in `archive.json` that this command did not create is EXTERNAL and
+  gets no action. Traces are an unfinished project write, kept backups of archive files, search
   routes and contracts, capture hooks and, on macOS, the kit's capture LaunchAgent files. Credential files in a folder
   the kit no longer has a record of cannot be found: when every record and trace is lost, check for them yourself. The
   match list is in `tools/host_detect.py`; a lone postgres or mongo and other named
@@ -346,8 +349,8 @@ What `--apply` does:
   did not list, or a module that is still not good after its action, stops the run with the reason. A second run changes
   nothing.
 - Order: roll back an interrupted capture registration; continue an unfinished phase 1 run with its own inputs; restore
-  an interrupted project write; the phase 1 steps that are due (kit, Python pin, entry files, skills, routing); install
-  the new projects; register the global Claude Code capture hook; turn capture on for each named project.
+  an interrupted project write; the phase 1 steps that are due (kit, Python pin, entry files, skills, routing); create,
+  finish or start [the archive](#the-archive-that-setup-creates) and connect the kit to it; install the new projects; register the global Claude Code capture hook; turn capture on for each named project.
 - No action runs until the Python is settled: the pinned one, `--python`, or the newest found that passes the trust check
   and is 3.13 or newer. Without a pin, when capture, its workers or the reminder already name an interpreter,
   setup pins only that one and only when you give it with `--python`.
@@ -368,8 +371,8 @@ What `--apply` does:
   a named project that stays EXTERNAL is listed in the notes. A hook of a subfolder or of a linked worktree is not seen.
 - Capture is turned on for every other project named with `--project` or `--capture` (a listed name or a folder), and for no
   project you did not name. A project listed without archive access must be removed and installed again first. Projects and capture wait
-  until the recorded archive answers; without `archive.json` the table prints the `kit.py project archive` step, which
-  stays yours because it names the operator secret file.
+  until the archive answers. An archive that exists already is connected by you with the `kit.py project archive` step that
+  the table prints, because it names the operator secret file.
 - When the run ends and something you asked for could not be done (the archive does not answer, the Python is not settled,
   a project cannot be used), the status is INCOMPLETE with the list of what waits and why, exit code 3. Exit code 0 means
   done or nothing to do, 1 means stopped or refused.
@@ -385,8 +388,36 @@ What `--apply` does:
 - A stop in the middle of a write can leave `.kit-*` files. They are named in the notes; when they block a step, check
   and remove them by hand.
 - After a kit command the report names listed projects whose managed block needs `kit.py project install`.
-- Not installed by this command yet: a new archive, Codex capture hooks, the dashboard and Linux workers.
+- Not installed by this command yet: Codex capture hooks, the dashboard and Linux workers.
   With worker kind `none` each turn sends one queued item. WSL2 and a real drive mount have not been tried.
+
+### The archive that `setup` creates
+
+When the archive is MISSING, the preview lists `create`: a new, empty archive (the archive server, PostgreSQL and MongoDB) on a
+Docker engine of this machine, then `configure`, which writes `archive.json`. It needs Docker with Compose and buildx, and the
+network for the images and the Go modules; Go and Node are not needed on the host.
+
+- Options: `--context NAME` chooses the engine when more than one answers; `--archive-port N` (1024-65535, default 8780) is the
+  loopback port; `--new-archive` creates one although another Docker context holds an archive or could not be searched. It never
+  applies when this kit has traces of an archive or the chosen engine holds an archive-like object.
+- States: MISSING (`create`); WAITING_OWNER (no Docker, no engine, several engines, no Compose or buildx, an engine that is too
+  old: the row names your step); CONFLICT (a possible archive elsewhere, a context that was not searched, a port in use, a damaged
+  or contradictory record); PARTIAL (`finish`); STOPPED (`start`); PRESENT.
+- `finish`: when the unfinished archive works already, it is only recorded. Otherwise its containers and volumes are deleted and it
+  is created again, but only while no project and no grant was ever made in it, and only objects with the label of that run.
+- `start` never creates a volume and never writes a secret. Once the archive worked, no command of the kit deletes its data.
+- The data is in six Docker volumes named `ai-factory-storage-*`. `~/.ai-factory-archive` (0700) holds the record, the Compose
+  file, the operator secret, the saved server image, and the capture and search credentials of your projects. Keep both.
+- Stop it with `docker --context NAME compose -p ai-factory-storage -f ~/.ai-factory-archive/compose.json down`; the data stays, also with
+  `-v`. The next `setup --apply` starts it again.
+- **No backup of it exists and none is scheduled.** A complete copy is, with the three containers stopped, the six volumes, the folder
+  and the three images. A volume restored from a copy must be created with the label
+  `ai-factory.archive=RUN`, where RUN is the `run` value in `archive-init.json`; `start` refuses it otherwise.
+- There is no command that removes it. By hand, and only when you want to lose every captured conversation in it: remove the
+  projects with `kit.py project remove`, stop the archive, delete the six volumes with `docker volume rm`, then `~/.ai-factory-archive` and
+  `<kit>/.ai-factory-state/archive.json`. The kit keeps backups of its own project writes, so `setup` still sees traces of an
+  archive afterwards and does not create another one for the same kit folder.
+- A kit update does not change the archive. Its parts were run on a real Docker engine; the whole `setup` command was not yet.
 
 ## Exact legacy instruction migration in normal update
 

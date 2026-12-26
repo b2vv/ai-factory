@@ -2,7 +2,8 @@
 
 It knows only the calls of tools/archive_init.py; any other call exits 97 and is written to <folder>/unknown. Every call is
 recorded with its arguments, environment and standard input. `compose up` starts a real local HTTP server that answers
-/health from what the volumes hold. Nothing here contacts Docker.
+/health from what the volumes hold; when the state names a factory binary, a real server without databases answers every
+other request. Nothing here contacts Docker.
 """
 import hashlib
 import io
@@ -33,7 +34,7 @@ def listening(port):
 
 
 def wait(port, wanted):
-    for _ in range(500):
+    for _ in range(3000):
         if listening(port) == wanted:
             return
         time.sleep(.01)
@@ -42,16 +43,43 @@ def wait(port, wanted):
 
 def kill(container):
     if container.get('pid'):
-        os.kill(container.pop('pid'), signal.SIGKILL)
+        os.killpg(container.pop('pid'), signal.SIGKILL)
         wait(container['port'], False)
 
 
 # --- the archive server ---
 
+def real_server(folder, engine, binary):
+    """Start the factory server with the operator secret of the volume; returns its address."""
+    import subprocess
+    prefix, state, token = os.environ['FAKE_PREFIX'], folder / 'server-state', folder / 'server-token'
+    if not token.exists():
+        token.touch(0o600)
+        token.write_text(load(folder)['engines'][engine]['volumes'][prefix + '-server-config']['files']['operator.json']['text'])
+        subprocess.run([binary, '-init', '-state', str(state), '-operator-token', str(token)], check=True)
+    p = subprocess.Popen([binary, '-state', str(state), '-listen', '127.0.0.1:0', '-operator-token', str(token)], stdout=subprocess.PIPE, text=True)
+    return next(line.split()[1] for line in p.stdout if line.startswith('LISTEN '))
+
+
 def serve(folder, engine, port):
+    import http.client
     import http.server
+    binary = load(folder).get('server')
+    address = real_server(folder, engine, binary) if binary else None
+
     class Health(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.forward()
+
+        def forward(self):
+            c = http.client.HTTPConnection(address, timeout=30)
+            c.request(self.command, self.path, self.rfile.read(int(self.headers.get('Content-Length') or 0)), dict(self.headers))
+            r = c.getresponse(); raw = r.read()
+            self.send_response(r.status); self.send_header('Content-Length', str(len(raw))); self.end_headers(); self.wfile.write(raw)
+
         def do_GET(self):
+            if self.path != '/health' and address:
+                return self.forward()
             volumes = load(folder)['engines'][engine]['volumes']
             files = {n: volumes.get('%s-%s' % (prefix, n), {'files': {}})['files'] for n in ('server-config', 'state')}
             config = json.loads(files['server-config'].get('config.json', {'text': '{}'})['text'])
@@ -120,6 +148,8 @@ def ask(state, e, args, line):
     """Read-only questions; None when it is not one."""
     if args[:1] == ['info']:
         return '\t'.join(e['info'])
+    if args[:1] == ['version']:
+        return e['info'][3]
     if args == ['compose', 'version'] or args == ['buildx', 'version']:
         if args[0] in state['no_plugin']:
             raise Failed('docker: %s is not a docker command' % args[0])
