@@ -67,6 +67,8 @@
     "tools/bootstrap_steps.py",
     "tools/host_detect.py",
     "tools/setup_host.py",
+    "tools/archive_init.py",
+    "runtime/storage/deploy/oci/",
     "tests/bootstrap/"
    ],
    "suites": [

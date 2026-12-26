@@ -1,0 +1,718 @@
+"""A new, empty conversation archive on a Docker engine of this machine (T52 phase 2, S5a).
+
+`bootstrap_host.py setup` calls: `probe` (read-only: the state of the archive and what may be done), then one of `create`,
+`finish` or `start`, and `configure_arguments` for `kit.py project archive`. A refusal is `Blocked` with its text.
+
+The record ~/.ai-factory-archive/archive-init.json is written before the first Docker object. While it says STARTED, an
+unfinished archive may be deleted, but only objects with one of the fixed names and the label of that run, and only when
+the archive holds nothing. Once it says HEALTHY, nothing here deletes a volume, a secret or the folder.
+
+Secrets exist in memory, in operator.json and in the tar streams sent to `docker cp`; never in an argument, an environment
+variable, a compose field or a message. [ENGINE] marks what only a real Docker engine can prove.
+"""
+import sys
+
+sys.dont_write_bytecode = True
+
+from contextlib import contextmanager
+import datetime
+import fcntl
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import subprocess
+import tarfile
+import time
+
+import bootstrap_host as host
+import host_detect as detect
+import kit
+import projects
+
+archive = projects.A
+Blocked = archive.Blocked
+
+PREFIX = 'ai-factory-storage'  # every Docker name starts with it; a real-engine test uses another one
+FOLDER = '.ai-factory-archive'
+RECORD, OPERATOR, COMPOSE, SERVER_TAR = 'archive-init.json', 'operator.json', 'compose.json', 'server-image.tar'
+LABEL, SOURCE = detect.ARCHIVE_LABEL, 'ai-factory.source'
+PORT = 8780
+SERVICES = ('postgres', 'mongo', 'factory')
+VOLUMES = ('state', 'pgdata', 'mongodata', 'postgres-setup', 'mongo-setup', 'server-config')  # state: created first, deleted last
+HELPERS = ('seed', 'init')  # containers that live for one step
+INITDB = '/docker-entrypoint-initdb.d'
+IMAGES = 'runtime/storage/deploy/oci/manifest.json'
+MACHINES = {'aarch64': 'arm64', 'arm64': 'arm64', 'x86_64': 'amd64', 'amd64': 'amd64'}
+FLAGS = ('mongo_enabled', 'mongo_up', 'postgres_enabled', 'postgres_up', 'capture_enabled', 'registry_blocked')
+KEYS = {'schema', 'run', 'state', 'kit', 'context', 'endpoint', 'engine_id', 'port', 'arch', 'images', 'release', 'started', 'healthy'}
+QUICK, FETCH, UP, WAIT, POLL = 60, 1800, 180, 180, 1  # seconds
+
+# The entrypoint of the image sources this during the first start [ENGINE]. psql reads the password itself, and a
+# failed statement is not written to the log, where it would show the password.
+ROLE_SH = """PGHOST= PGHOSTADDR= psql -v ON_ERROR_STOP=1 --no-password --username postgres --dbname postgres <<'SQL'
+SET log_min_error_statement = panic;
+\\set password `cat %s/app.pw`
+CREATE ROLE factory LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'password';
+CREATE DATABASE factory OWNER factory;
+SQL
+""" % INITDB
+USER_JS = """db.getSiblingDB('admin').createUser({
+  user: 'factory',
+  pwd: require('fs').readFileSync('%s/app.pw', 'utf8'),
+  roles: [{role: 'readWrite', db: 'factory_archive'}],
+});
+""" % INITDB
+
+
+def named(part):
+    return PREFIX + '-' + part
+
+
+def objects():
+    """Every (kind, name) this module can ever create or delete."""
+    return ([('container', named(s)) for s in SERVICES + HELPERS] + [('network', named(n)) for n in ('db', 'front')]
+            + [('volume', named(v)) for v in VOLUMES])
+
+
+# --- Docker ----------------------------------------------------------------------------------
+
+class Engine:
+    """The docker command, always with an explicit context. DOCKER_HOST and DOCKER_CONTEXT are not passed on."""
+
+    def __init__(self, home, context=None):
+        self.home, self.context, self.path = home, context, detect.search_path(home)
+        self.cli = shutil.which('docker', path=self.path)
+        if not self.cli:
+            raise Blocked('no docker command found: install Docker, then run setup again')
+
+    def run(self, *args, data=None, limit=QUICK):
+        """The finished process, or None when it did not finish in time."""
+        env = {'PATH': self.path, 'HOME': str(self.home), 'LC_ALL': 'C', 'DOCKER_CLI_HINTS': 'false'}
+        env.update({k: os.environ[k] for k in ('DOCKER_CONFIG',) if k in os.environ})
+        source = {'stdin': subprocess.DEVNULL} if data is None else {'input': data}
+        try:
+            return subprocess.run([self.cli] + (['--context', self.context] if self.context else []) + list(map(str, args)), env=env,
+                                  cwd='/', capture_output=True, timeout=limit, **source)
+        except subprocess.TimeoutExpired:
+            return None
+
+    def do(self, *args, data=None, limit=QUICK, quote=True):
+        r = self.run(*args, data=data, limit=limit)
+        if r is None or r.returncode:
+            raise Blocked('docker %s %s' % (' '.join(a for a in args[:2] if not a.startswith('-')), said(r) if quote else ending(r)))
+        return r.stdout
+
+    def rows(self, *args, limit=None):
+        """Lines of a listing, or None when the engine did not answer."""
+        r = self.run(*args, limit=limit or detect.DOCKER_TIMEOUT)
+        if r is None or r.returncode:
+            return None
+        return [line.split('\t') for line in r.stdout.decode('utf-8', 'replace').splitlines() if line.strip()]
+
+    def listed(self, kind):
+        """{name: archive label} of all containers, networks or volumes. A list proves absence; a failed inspect does not."""
+        command = {'container': ('ps', '-a'), 'network': ('network', 'ls'), 'volume': ('volume', 'ls')}[kind]
+        field = 'Names' if kind == 'container' else 'Name'
+        rows = self.rows(*command, '--format', '{{.%s}}\t{{.Label "%s"}}' % (field, LABEL), limit=QUICK)
+        if rows is None or any(len(r) != 2 for r in rows):
+            raise Blocked('Docker context %s did not list its %ss' % (self.context, kind))
+        return dict(rows)
+
+    def image(self, ref):
+        """(architecture, id, labels) or None."""
+        r = self.run('image', 'inspect', '--format', '{{.Architecture}}\t{{.Id}}\t{{json .Config.Labels}}', ref)
+        if r is None or r.returncode:
+            return None
+        arch, ident, labels = r.stdout.decode('utf-8', 'replace').strip().split('\t')
+        try:
+            labels = json.loads(labels) or {}
+        except ValueError:
+            labels = {}
+        return arch, ident, labels
+
+    def info(self):
+        rows = self.rows('info', '--format', '{{.OperatingSystem}}\t{{.Architecture}}\t{{.ID}}\t{{.ServerVersion}}')
+        if not rows or len(rows[0]) != 4 or not rows[0][2]:
+            return None
+        return dict(zip(('system', 'machine', 'id', 'version'), rows[0]))
+
+
+def ending(r):
+    return 'did not finish in time' if r is None else 'failed (exit %d)' % r.returncode
+
+
+def said(r):
+    """How a command ended, with its last line. Never used for a command that can print a container's log."""
+    lines = [] if r is None else r.stderr.decode('utf-8', 'replace').strip().splitlines()
+    return ending(r) + (': ' + lines[-1].strip()[:300] if lines else '')
+
+
+def endpoints(home):
+    """{context: endpoint} as docker knows them without DOCKER_HOST."""
+    rows = Engine(home).rows(*detect.DOCKER_ASKS['contexts'])
+    if not rows or any(len(r) != 2 for r in rows):
+        raise Blocked('the docker command did not list its contexts')
+    return dict(rows)
+
+
+def open_engine(home, target):
+    """The engine of a preview or a record; refused when the context leads to another one now."""
+    name = target['context']
+    endpoint = endpoints(home).get(name)
+    if endpoint is None:
+        raise Blocked('context %s is not known to docker' % name)
+    if not detect.local_endpoint(endpoint):
+        raise Blocked('Docker context %s is not on this machine; an archive is created only on an engine of this machine' % name)
+    engine = Engine(home, name)
+    info = engine.info()
+    if info is None:
+        raise Blocked('Docker context %s does not answer: start Docker, then run setup again' % name)
+    if (endpoint, info['id']) != (target['endpoint'], target['engine_id']):
+        raise Blocked('Docker context %s leads to another engine than before; nothing is changed' % name)
+    return engine
+
+
+# --- the folder and the record ----------------------------------------------------------------
+
+def folder_of(home):
+    return Path(os.path.realpath(home)) / FOLDER
+
+
+def read_record(folder):
+    """The checked record, or None when there is none. An unreadable one raises."""
+    doc = projects.private_json(folder / RECORD)
+    if doc is None:
+        if detect.exists(folder / RECORD):
+            raise Blocked(RECORD + ' exists but holds no record')
+        return None
+    if (not isinstance(doc, dict) or set(doc) != KEYS or doc['schema'] != 1 or doc['state'] not in ('STARTED', 'HEALTHY')
+            or not re.fullmatch('[0-9a-f]{32}', str(doc['run'])) or type(doc['port']) is not int
+            or doc['arch'] not in ('arm64', 'amd64') or not isinstance(doc['images'], dict)
+            or not all(isinstance(doc[k], str) for k in ('kit', 'context', 'endpoint', 'engine_id', 'release'))):
+        raise Blocked(RECORD + ' is not a record of this command')
+    return doc
+
+
+def write_json(path, doc):
+    kit.atomic(path, (json.dumps(doc, indent=1) + '\n').encode())
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+@contextmanager
+def locked(home):
+    folder = folder_of(home)
+    if sys.platform.startswith('linux'):
+        problems = host.on_drive([('the archive folder', folder)])
+        if problems:
+            raise Blocked('; '.join(problems))
+    if not os.path.lexists(folder):
+        os.mkdir(folder, 0o700)
+    archive.private_dir(folder, '~/' + FOLDER)
+    fd = os.open(folder / 'lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise Blocked('another setup is working on the archive') from None
+        yield folder
+    finally:
+        os.close(fd)
+
+
+def expect(folder, root, state):
+    record = read_record(folder)
+    if record is None or record['state'] != state:
+        raise Blocked('the archive changed since the preview: run setup again')
+    if detect.same_folder(record['kit']) != detect.same_folder(root):
+        raise Blocked('the archive record belongs to another kit folder')
+    return record
+
+
+# --- health ------------------------------------------------------------------------------------
+
+def answer(folder, port):
+    """None when 127.0.0.1:port is this archive and it works; else (kind, reason).
+
+    A plain 200 proves nothing: without its config file the server answers as file-only. `ingestion` is given only to the
+    operator of the server, so it proves that the port of this machine leads to the archive with our secret."""
+    server = archive.Server({'endpoint': 'http://127.0.0.1:%d' % port, 'operator_secret_file': str(folder / OPERATOR)},
+                            timeout=detect.HTTP_TIMEOUT)
+    try:
+        code, report = server.request('GET', '/health')
+    except Blocked:
+        return 'silent', 'port %d does not answer' % port
+    except Exception:
+        code, report = 200, None
+    if code != 200 or not isinstance(report, dict) or any(type(report.get(f)) is not bool for f in FLAGS):
+        return 'foreign', 'port %d answers, but not with an archive health report' % port
+    if report.get('mode') != 'both' or not report['capture_enabled'] or report['registry_blocked']:
+        return 'wrong', 'the archive on port %d reports mode %s, capture %s, registry %s' % (
+            port, str(report.get('mode'))[:20], 'on' if report['capture_enabled'] else 'off',
+            'blocked' if report['registry_blocked'] else 'not blocked')
+    down = [db for db in ('mongo', 'postgres') if not report[db + '_up']]
+    if down:
+        return 'down', 'the archive on port %d answers, but %s is down' % (port, ' and '.join(down))
+    try:
+        code, report = server.request('GET', '/health', headers={'X-Operator-Secret': server._operator()})
+    except Blocked as exc:
+        return 'foreign', str(exc)
+    except Exception:
+        report = None
+    if code != 200 or not isinstance(report, dict) or not isinstance(report.get('ingestion'), dict):
+        return 'foreign', 'the archive on port %d does not accept the operator secret of this archive' % port
+    return ('wrong', 'the ingestion of the archive is blocked') if report['ingestion'].get('blocked') else None
+
+
+def bring_up(engine, folder, record):
+    """Compose up, then wait until the archive answers from this process."""
+    up = engine.run('compose', '-p', PREFIX, '-f', folder / COMPOSE, 'up', '-d', '--pull', 'never', limit=UP)
+    deadline = time.monotonic() + WAIT
+    while True:
+        problem = answer(folder, record['port'])
+        if problem is None:
+            return
+        if up is None or up.returncode or time.monotonic() > deadline:
+            break
+        time.sleep(POLL)
+    states = engine.rows('ps', '-a', '--format', '{{.Names}}\t{{.State}}\t{{.Status}}', limit=QUICK) or []
+    states = {r[0]: r[1:] for r in states if len(r) == 3}
+    failed = '' if up is not None and not up.returncode else '; docker compose up ' + said(up)
+    for service in SERVICES:
+        state, status = states.get(named(service), ('absent', ''))
+        if state != 'running' or 'unhealthy' in status or 'starting' in status:
+            code = re.search(r'\((\d+)\)', status)
+            raise Blocked('the archive did not become healthy in %d minutes: %s is %s%s; its log: docker --context %s logs %s%s' % (
+                WAIT // 60, service, state if state != 'running' else 'running, but not healthy',
+                ' (exit %s)' % code.group(1) if code else '', engine.context, named(service), failed))
+    if problem[0] in ('silent', 'foreign'):
+        raise Blocked('the archive started but 127.0.0.1:%d does not reach it from here%s' % (record['port'], failed))
+    raise Blocked(problem[1] + failed)
+
+
+# --- images --------------------------------------------------------------------------------------
+
+def database_image(engine, ref, arch):
+    if (engine.image(ref) or ('',))[0] != arch:
+        engine.do('pull', '--platform', 'linux/' + arch, ref, limit=FETCH)
+    found = engine.image(ref)
+    if found is None or found[0] != arch:  # an index digest can name an image of another architecture
+        raise Blocked('the image %s is for %s, not for this engine' % (ref, found[0] if found else 'an unknown architecture'))
+
+
+def server_image(engine, tag, release, arch):
+    """The id of the local server image when it is the wanted one, or None."""
+    found = engine.image(tag)
+    return found[1] if found and found[0] == arch and found[2].get(SOURCE) == release else None
+
+
+def images(engine, package, arch):
+    """Pull and build what is not there yet. Reused by the next run after a stop."""
+    pinned = json.loads((package / IMAGES).read_bytes())['runtime_images']
+    out = {db: '%s@%s' % (db, pinned[db]['linux_%s_digest' % arch]) for db in ('postgres', 'mongo')}
+    for ref in out.values():
+        database_image(engine, ref, arch)
+    release = hashlib.sha256((package / 'release-manifest.json').read_bytes()).hexdigest()
+    tag, source = '%s:%s-%s' % (PREFIX, release[:12], arch), package / 'runtime/storage'
+    if not server_image(engine, tag, release, arch):
+        engine.do('buildx', 'build', '--load', '--platform', 'linux/' + arch, '-f', source / 'deploy/oci/Dockerfile',
+                  '--label', '%s=%s' % (SOURCE, release), '-t', tag, source, limit=FETCH)
+    ident = server_image(engine, tag, release, arch)
+    if not ident:
+        raise Blocked('the image %s is for %s, not for this engine' % (tag, (engine.image(tag) or ['an unknown architecture'])[0]))
+    out['server'] = {'tag': tag, 'id': ident}
+    return out, release
+
+
+# --- what is created ------------------------------------------------------------------------------
+
+def compose_model(record):
+    """The Compose file. Volumes are external: `down -v` cannot delete them, and a lost one is never replaced by an empty one."""
+    label = {LABEL: record['run']}
+
+    def service(name, image, volumes, **more):
+        return {'image': image, 'container_name': named(name), 'platform': 'linux/' + record['arch'], 'labels': label,
+                'restart': 'unless-stopped', 'volumes': ['%s:%s' % v for v in volumes], 'networks': ['db'], **more}
+
+    def check(*command):  # by service name: during the first start both images run a server on loopback or a socket only [ENGINE]
+        return {'test': ['CMD', *command], 'interval': '5s', 'timeout': '10s', 'retries': 12, 'start_period': '90s'}
+    return {
+        'name': PREFIX,
+        'services': {
+            'postgres': service(
+                'postgres', record['images']['postgres'], [('pgdata', '/var/lib/postgresql/data'), ('postgres-setup', INITDB + ':ro')],
+                environment={'POSTGRES_USER': 'postgres', 'POSTGRES_PASSWORD_FILE': INITDB + '/superuser.pw'},
+                healthcheck=check('pg_isready', '-h', 'postgres', '-U', 'factory', '-d', 'factory')),
+            'mongo': service(
+                'mongo', record['images']['mongo'], [('mongodata', '/data/db'), ('mongo-setup', INITDB + ':ro')],
+                environment={'MONGO_INITDB_ROOT_USERNAME': 'root', 'MONGO_INITDB_ROOT_PASSWORD_FILE': INITDB + '/root.pw'},
+                tmpfs=['/data/configdb'],  # else an unnamed volume appears at every recreate
+                healthcheck=check('mongosh', '--quiet', '--host', 'mongo', '--eval', "db.adminCommand('ping').ok")),
+            'factory': {**service(
+                'factory', record['images']['server']['tag'], [('state', '/state'), ('server-config', '/config:ro')],
+                pull_policy='never', read_only=True, tmpfs=['/tmp'], cap_drop=['ALL'], security_opt=['no-new-privileges:true'],
+                depends_on={db: {'condition': 'service_healthy'} for db in ('postgres', 'mongo')},
+                ports=['127.0.0.1:%d:8777' % record['port']],
+                command=['-state', '/state', '-config', '/config/config.json', '-operator-token', '/config/operator.json',
+                         '-listen', '0.0.0.0:8777', '-dev-allow-nonloopback']), 'networks': ['db', 'front']},
+        },
+        'volumes': {v: {'external': True, 'name': named(v)} for v in VOLUMES},
+        'networks': {'db': {'name': named('db'), 'internal': True, 'labels': label}, 'front': {'name': named('front'), 'labels': label}},
+    }
+
+
+def setup_files(secret):
+    """{volume: (mount, [(name, content, owner, mode)])}. The server is uid 0 without capabilities, both databases are uid 999."""
+    # Host names, user names and passwords are permanent: the server's ledger keys its data by a hash of the whole URI and DSN.
+    config = {'mongo_enabled': True, 'postgres_enabled': True, 'capture_enabled': True,
+              'mongo_uri': 'mongodb://factory:%s@mongo:27017/?authSource=admin' % secret['mongo'],
+              'mongo_db': 'factory_archive', 'mongo_collection': 'archive',
+              'postgres_dsn': 'postgres://factory:%s@postgres:5432/factory?sslmode=disable' % secret['postgres']}
+    return {
+        'server-config': ('/config', [('config.json', json.dumps(config), 0, 0o400),
+                                      ('operator.json', json.dumps({'id': 'operator', 'secret': secret['operator']}), 0, 0o400)]),
+        'postgres-setup': (INITDB, [('superuser.pw', secret['postgres root'], 999, 0o400), ('app.pw', secret['postgres'], 999, 0o400),
+                                    ('10-role.sh', ROLE_SH, 999, 0o444)]),
+        'mongo-setup': (INITDB, [('root.pw', secret['mongo root'], 999, 0o400), ('app.pw', secret['mongo'], 999, 0o400),
+                                 ('10-user.js', USER_JS, 999, 0o444)]),
+    }
+
+
+def tarball(files):
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode='w') as tar:
+        for name, content, owner, mode in files:
+            entry = tarfile.TarInfo(name)
+            entry.size, entry.uid, entry.gid, entry.mode, entry.mtime = len(content), owner, owner, mode, int(time.time())
+            tar.addfile(entry, io.BytesIO(content.encode()))
+    return out.getvalue()
+
+
+@contextmanager
+def helper(engine, record, volume, mount):
+    """The name of a container that is created with one volume, never started, and removed [ENGINE: docker cp reaches the volume]."""
+    drop(engine, record, 'container', named('seed'))
+    engine.do('create', '--name', named('seed'), '--label', '%s=%s' % (LABEL, record['run']), '--network', 'none', '--pull', 'never',
+              '-v', '%s:%s' % (named(volume), mount), record['images']['server']['tag'])
+    try:
+        yield named('seed')
+    finally:
+        drop(engine, record, 'container', named('seed'))
+
+
+def foreign(engine, kind, name):
+    return Blocked('%s %s exists in context %s and was not created by this run; nothing is changed' % (kind, name, engine.context))
+
+
+def drop(engine, record, kind, name):
+    """Delete one object of an unfinished run. The only place that deletes a Docker object."""
+    if record['state'] != 'STARTED' or (kind, name) not in objects():
+        raise Blocked('%s %s is not part of an unfinished archive; it is not deleted' % (kind, name))
+    label = engine.listed(kind).get(name)
+    if label is None:
+        return
+    if label != record['run']:
+        raise foreign(engine, kind, name)
+    engine.do(*{'container': ('rm', '-f'), 'network': ('network', 'rm'), 'volume': ('volume', 'rm')}[kind], name)
+
+
+# --- the actions ------------------------------------------------------------------------------------
+
+def create(home, root, package, target):
+    """A new archive on the engine of the preview: `target` is `probe(...)['target']`, `package` the exported release."""
+    with locked(home) as folder:
+        problem = without_record(folder)
+        if problem or read_record(folder) is not None:
+            raise Blocked(problem or 'the archive changed since the preview: run setup again')
+        return build(home, folder, root, Path(package), target)
+
+
+def build(home, folder, root, package, target):
+    engine = open_engine(home, target)
+    if detect.port_problem(target['port']):
+        raise Blocked(port_text(target['port']))
+    for kind in ('container', 'network', 'volume'):
+        here = engine.listed(kind)
+        for name in (n for k, n in objects() if k == kind and n in here):
+            raise foreign(engine, kind, name)
+    sweep(folder)
+    pulled, release = images(engine, package, target['arch'])
+    kit.atomic(folder / SERVER_TAR, engine.do('save', pulled['server']['tag'], limit=FETCH))
+    for name in ('capture', 'search', 'logs'):
+        if not os.path.lexists(folder / name):
+            os.mkdir(folder / name, 0o700)
+    secret = {name: secrets.token_urlsafe(32) for name in ('operator', 'postgres root', 'postgres', 'mongo root', 'mongo')}
+    record = {'schema': 1, 'run': secrets.token_hex(16), 'state': 'STARTED', 'kit': str(root), 'context': target['context'],
+              'endpoint': target['endpoint'], 'engine_id': target['engine_id'], 'port': target['port'], 'arch': target['arch'],
+              'images': pulled, 'release': release, 'started': now(), 'healthy': None}
+    # The record comes first: a secret file without a record then always means a lost record, never an unfinished run.
+    write_json(folder / RECORD, record)
+    write_json(folder / OPERATOR, {'id': 'operator', 'secret': secret['operator']})
+    write_json(folder / COMPOSE, compose_model(record))
+    for volume in map(named, VOLUMES):
+        engine.do('volume', 'create', '--label', '%s=%s' % (LABEL, record['run']), volume)
+        if engine.listed('volume').get(volume) != record['run']:  # `volume create` succeeds for a volume that exists
+            raise foreign(engine, 'volume', volume)
+    for volume, (mount, files) in setup_files(secret).items():
+        with helper(engine, record, volume, mount) as container:
+            engine.do('cp', '-', container + ':' + mount, data=tarball(files))
+    engine.do('run', '--rm', '--name', named('init'), '--label', '%s=%s' % (LABEL, record['run']), '--network', 'none', '--pull', 'never',
+              '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '-v', named('state') + ':/state',
+              '-v', named('server-config') + ':/config:ro', pulled['server']['tag'],
+              '-state', '/state', '-config', '/config/config.json', '-init', quote=False)
+    bring_up(engine, folder, record)
+    return healthy(folder, record)
+
+
+def sweep(folder):
+    """Remove the temporary files of an interrupted write. Called only while no finished archive is recorded."""
+    for stray in folder.glob('.kit-*'):
+        os.unlink(stray)
+
+
+def healthy(folder, record):
+    record.update(state='HEALTHY', healthy=now())
+    write_json(folder / RECORD, record)
+    return {'status': 'HEALTHY', 'notes': [
+        'stop the archive: docker --context %s compose -p %s -f %s down' % (record['context'], PREFIX, folder / COMPOSE),
+        'its data stays in the Docker volumes %s' % ', '.join(map(named, VOLUMES)),
+        'its operator secret and record are in ' + str(folder),
+        'no backup of this archive exists; none is scheduled']}
+
+
+def finish(home, root, package, port=None):
+    """Record an archive that works already; else delete the unfinished one, which holds nothing, and create it again."""
+    with locked(home) as folder:
+        record = expect(folder, root, 'STARTED')
+        used_nowhere(root)
+        sweep(folder)
+        engine = open_engine(home, record)
+        if answer(folder, record['port']) is None:
+            return healthy(folder, record)
+        discard(engine, folder, record, Path(package))
+        return build(home, folder, root, Path(package), {**record, 'port': port or record['port']})
+
+
+def used_nowhere(root):
+    """Refuse when the kit already uses an archive."""
+    try:
+        doc = projects.load(root)
+    except Exception as exc:
+        raise Blocked('the project list cannot be read, so the unfinished archive is not deleted: ' + host.why(exc)) from None
+    if detect.exists(Path(root) / kit.STATE / archive.CONFIG) or any('archive' in e for e in (doc or projects.empty())['projects']):
+        raise Blocked('the unfinished archive is already connected to this kit; it is not deleted')
+
+
+def discard(engine, folder, record, package):
+    for kind in ('container', 'network', 'volume'):  # every check comes before the first deletion
+        here = engine.listed(kind)
+        for name in (n for k, n in objects() if k == kind and here.get(n, record['run']) != record['run']):
+            raise foreign(engine, kind, name)
+    volumes = [n for k, n in reversed(objects()) if k == 'volume' and n in here]  # `here` lists the volumes last
+    if volumes:
+        record = {**record, 'images': images(engine, package, record['arch'])[0]}  # the helper container needs the server image
+        must_be_empty(engine, record)
+    for kind, name in objects():
+        if kind != 'volume':
+            drop(engine, record, kind, name)
+    if volumes:
+        must_be_empty(engine, record)  # again, now that no server can write
+    for name in volumes:
+        drop(engine, record, 'volume', name)
+    for name in (OPERATOR, COMPOSE, RECORD):  # the record last: a stop here is continued
+        if os.path.lexists(folder / name):
+            os.unlink(folder / name)
+
+
+def must_be_empty(engine, record):
+    """Refuse unless the control registry of the state volume was never used: its high water counts every project and grant."""
+    if named('state') not in engine.listed('volume'):  # it is created first and deleted last, so it was lost
+        raise Blocked('the volume %s is missing, so whether the unfinished archive holds anything is unknown; it is not deleted' % named('state'))
+    with helper(engine, record, 'state', '/state:ro') as container:
+        r = engine.run('cp', container + ':/state/control.meta', '-')
+    if r is not None and r.returncode and b'Could not find the file' in r.stderr:  # [ENGINE: the text]; any other failure refuses
+        return
+    try:
+        with tarfile.open(fileobj=io.BytesIO(r.stdout)) as tar:
+            used = json.loads(tar.extractfile(tar.getmembers()[0]).read())['high_water']
+        if type(used) is not int:
+            raise ValueError
+    except Exception:
+        raise Blocked('whether the unfinished archive holds anything cannot be read (control.meta); it is not deleted') from None
+    if used != 0:
+        raise Blocked('the unfinished archive already holds projects or grants; it is not deleted. '
+                      'Record it with kit.py project archive')
+
+
+def start(home, root):
+    """Start a finished archive again. Creates no volume, writes no secret and never initialises."""
+    with locked(home) as folder:
+        record = expect(folder, root, 'HEALTHY')
+        archive.private_file(folder / OPERATOR, 'the operator secret file of the archive')
+        archive.private_file(folder / COMPOSE, 'the Compose file of the archive')
+        engine = open_engine(home, record)
+        here = engine.listed('volume')
+        for volume in map(named, VOLUMES):
+            if volume not in here:
+                raise Blocked('data volume %s of the archive is missing; it is never created empty. Restore it from a backup' % volume)
+            if here[volume] != record['run']:
+                raise foreign(engine, 'volume', volume)
+        tag = record['images']['server']['tag']
+        if not server_image(engine, tag, record['release'], record['arch']):
+            archive.private_file(folder / SERVER_TAR, 'the saved server image of the archive')
+            engine.do('load', data=(folder / SERVER_TAR).read_bytes(), limit=FETCH)
+            if not server_image(engine, tag, record['release'], record['arch']):
+                raise Blocked('the saved server image does not hold ' + tag)
+        for db in ('postgres', 'mongo'):
+            database_image(engine, record['images'][db], record['arch'])
+        bring_up(engine, folder, record)
+        return {'status': 'HEALTHY', 'notes': []}
+
+
+def configure_arguments(home, root, python):
+    """Arguments of kit.py that connect this kit to the archive. macOS: ~/Library/LaunchAgents must exist before."""
+    folder = folder_of(home)
+    record = expect(folder, root, 'HEALTHY')
+    out = ['project', 'archive', '--root', str(root), '--endpoint', 'http://127.0.0.1:%d' % record['port'],
+           '--operator-secret-file', str(folder / OPERATOR), '--capture-dir', str(folder / 'capture'), '--search-dir', str(folder / 'search'),
+           '--search-routes', str(Path(root) / archive.SEARCH_CLIENT.replace('archive_search.py', 'search-routes.json')), '--apply']
+    if sys.platform != 'darwin':
+        return out + ['--worker', 'none']  # until S6
+    return out + ['--worker', 'launchd', '--agents-dir', str(folder.parent / 'Library/LaunchAgents'), '--log-dir', str(folder / 'logs'),
+                  '--python', str(python)]
+
+
+# --- detection (read-only) -------------------------------------------------------------------------
+
+def port_text(port):
+    return 'port %d is in use: free it or choose another with --archive-port' % port
+
+
+def without_record(folder):
+    """Why a folder without a record cannot get a new archive, or None."""
+    left = [n for n in (OPERATOR, COMPOSE) if detect.exists(folder / n)] if not detect.exists(folder / RECORD) else []
+    return '~/%s holds %s but no record; it may belong to an archive: look, nothing is changed' % (FOLDER, ' and '.join(left)) if left else None
+
+
+def row(state, reason, do=None, target=None, notes=()):
+    return {'state': state, 'reason': reason, 'do': do, 'target': target, 'notes': list(notes)}
+
+
+def probe(home, root, evidence=(), context=None, new=False, port=None):
+    """{'state', 'reason', 'do': create|finish|start|None, 'target', 'notes'}. Writes nothing.
+
+    `evidence` is `Survey.archive_evidence()`; `new` is --new-archive. None: archive.json exists without a record of this
+    command, so the archive is not ours to judge."""
+    folder = folder_of(home)
+    try:
+        config = projects.private_json(Path(root) / kit.STATE / archive.CONFIG)
+        record = read_record(folder)
+        if record is None:
+            return None if config is not None else fresh(home, folder, evidence, context, new, port or PORT)
+        return recorded(home, folder, root, record, config)
+    except (ValueError, OSError) as exc:
+        return row('CONFLICT', 'the archive record or archive.json cannot be used: ' + host.why(exc))
+
+
+def recorded(home, folder, root, record, config):
+    if detect.same_folder(record['kit']) != detect.same_folder(root):
+        return row('CONFLICT', 'the archive record belongs to another kit folder')
+    if record['state'] == 'STARTED':
+        if config is not None:
+            return row('CONFLICT', 'the archive was not finished, but archive.json exists; nothing is deleted')
+        out = row('PARTIAL', 'finish the interrupted archive; if it does not start, delete its containers and volumes '
+                             '(nothing was stored in it) and create it again', 'finish')
+    else:
+        if config is not None and archive.check_endpoint(config) != 'http://127.0.0.1:%d' % record['port']:
+            return row('CONFLICT', 'archive.json names another endpoint than the archive record (port %d)' % record['port'])
+        problem = answer(folder, record['port'])
+        if problem is None:
+            return row('PRESENT', 'created by this kit, answers on port %d' % record['port'])
+        if problem[0] not in ('silent', 'down'):
+            return row('CONFLICT', problem[1])
+        out = row('STOPPED', problem[1], 'start')
+    try:
+        open_engine(home, record)
+    except Blocked as exc:
+        out.update(reason='%s; %s' % (out['reason'], exc), do=None)
+    return out
+
+
+def fresh(home, folder, evidence, context, new, port):
+    """No record: may a new archive be created, and on which engine?"""
+    evidence = list(evidence)
+    if evidence:
+        return row('CONFLICT', ('--new-archive does not apply: this kit already has traces of an archive: ' if new else
+                                'archive.json is absent, but these exist: ') + ', '.join(evidence))
+    problem = without_record(folder)
+    if problem:
+        return row('CONFLICT', problem)
+    if not 1024 <= port <= 65535:
+        return row('CONFLICT', '--archive-port must be between 1024 and 65535')
+    try:
+        known = endpoints(home)
+    except Blocked as exc:
+        return row('WAITING_OWNER', str(exc))
+    if context and context not in known:
+        return row('WAITING_OWNER', 'context %s is not known to docker' % context)
+    if context and not detect.local_endpoint(known[context]):
+        return row('WAITING_OWNER', 'Docker context %s is not on this machine; an archive is created only on an engine of this machine' % context)
+    found, unsearched = {}, []
+    for name, endpoint in known.items():
+        engine = Engine(home, name)
+        info = engine.info() if detect.local_endpoint(endpoint) else None
+        rows = [engine.rows(*detect.DOCKER_ASKS[ask]) for ask in ('containers', 'volumes')] if info else [None]
+        if None in rows or any(len(r) != 6 for r in rows[0]) or any(len(r) != 3 for r in rows[1]):
+            unsearched.append(name)
+        else:
+            found[name] = {**info, 'endpoint': endpoint, 'matches': detect.archive_objects(*rows)[0]}
+    if os.environ.get('DOCKER_HOST', '') not in ('', *known.values()):
+        unsearched.append('the engine of DOCKER_HOST')
+    if context and context not in found:
+        return row('WAITING_OWNER', 'Docker context %s does not answer: start Docker, then run setup again' % context)
+    if not found:
+        return row('WAITING_OWNER', 'no Docker engine answers: start Docker, then run setup again (asked: %s)' % ', '.join(known))
+    firsts = {}
+    for name, facts in found.items():
+        firsts.setdefault(facts['id'], name)
+    if not context and len(firsts) > 1:
+        return row('WAITING_OWNER', 'more than one Docker engine answers (%s): choose one with --context' % ', '.join(firsts.values()))
+    name = context or next(iter(found))
+    chosen, notes = found[name], []
+    for other in firsts.values():
+        if found[other]['matches']:
+            text = 'context %s holds archive-like objects: %s' % (other, detect.names(found[other]['matches']))
+            if found[other]['id'] == chosen['id'] or not new:
+                return row('CONFLICT', text + '; connect that archive with `kit.py project archive`' + (
+                    '' if found[other]['id'] == chosen['id'] else ', or create another one with --new-archive'))
+            notes.append(text)
+    if unsearched:
+        text = 'Docker contexts that were not searched for an archive: ' + ', '.join(unsearched)
+        if not new:
+            return row('CONFLICT', text + '; make them answer, or create a new archive anyway with --new-archive')
+        notes.append(text)
+    engine = Engine(home, name)
+    for command, label in (('compose', 'Compose'), ('buildx', 'buildx')):
+        if not engine.rows(command, 'version'):
+            return row('WAITING_OWNER', 'Docker context %s has no %s: install it, then run setup again' % (name, label))
+    arch = MACHINES.get(chosen['machine'])
+    if arch is None:
+        return row('WAITING_OWNER', 'Docker context %s runs on %s; an archive needs arm64 or amd64' % (name, chosen['machine']))
+    major = re.match(r'\d+', chosen['version'])
+    if major is None or int(major.group()) < 28:
+        text = ('Docker Engine %s runs directly on Linux and is older than 28: a port published on 127.0.0.1 can be reached from the '
+                'local network; update it' % chosen['version'])
+        if sys.platform.startswith('linux') and 'Docker Desktop' not in chosen['system']:
+            return row('WAITING_OWNER', text)
+        notes.append('Docker Engine %s is older than 28; it runs in a virtual machine here, so the archive can be created' % chosen['version'])
+    if detect.port_problem(port):
+        return row('CONFLICT', port_text(port))
+    return row('MISSING', 'no archive was found; a new, empty one can be created in Docker context %s on port %d' % (name, port), 'create',
+               {'context': name, 'endpoint': chosen['endpoint'], 'engine_id': chosen['id'], 'arch': arch, 'port': port}, notes)

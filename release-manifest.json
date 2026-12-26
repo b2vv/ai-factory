@@ -1096,7 +1096,7 @@
     {
       "path": "runtime/storage/deploy/archive/README.md",
       "component": "storage",
-      "sha256": "c24923745d31bc45ba18a50532fa2bd30973fda05df957d1aef0542353bab655"
+      "sha256": "defb7cfa936f7baea0141714c51e911092a5a2dea249028d36175bb7d866bd36"
     },
     {
       "path": "runtime/storage/deploy/archive/restart.compose.json",
@@ -1221,7 +1221,7 @@
     {
       "path": "runtime/storage/deploy/oci/Dockerfile",
       "component": "storage",
-      "sha256": "ba1699fc1c4f9427d033951c6267d94f1e7c3f28c9c89539814cf56593c4d36a"
+      "sha256": "5b540a3b923fcd936205d64e1abaae30259e1f14fcf585dacc554e67aa527cb2"
     },
     {
       "path": "runtime/storage/deploy/oci/Dockerfile.runtime",
@@ -1241,7 +1241,7 @@
     {
       "path": "runtime/storage/deploy/oci/manifest.json",
       "component": "storage",
-      "sha256": "3b2b4c718b384ed19a8fc6cf1f32497cf2cba628cd806556185266a867133d98"
+      "sha256": "b4951910a77b138ad890f00433f5c06eefe14e2fa1fbf66578dd507ddcc0c5b2"
     },
     {
       "path": "runtime/storage/deploy/search-client/README.md",
@@ -4615,7 +4615,7 @@
     },
     {
       "path": "tests/modules.json",
-      "sha256": "ad2c2e4c05bb5c346e56a27e8b4bf46260ec7a8ccece42a4a50079413709bf7f",
+      "sha256": "92b8e97be7d6308e2a616c88ade3a7cd2f71c4fd524c362a6207069c28400160",
       "component": "core"
     },
     {
@@ -5029,6 +5029,11 @@
       "component": "core"
     },
     {
+      "path": "tools/archive_init.py",
+      "sha256": "69340ee0dc5fa61b43d60f2edcc831b40326d1d523356254d6bf09e964bb44ae",
+      "component": "core"
+    },
+    {
       "path": "tools/setup_host.py",
       "sha256": "047444919f4688adcfba384c5a5806ffcef0c5dfcd487b389eff81c7b90f4988",
       "component": "core"
@@ -5041,6 +5046,16 @@
     {
       "path": "tests/bootstrap/test_setup_apply.py",
       "sha256": "5748358f1036b64d99ef02a259450fc2cad17c4afc869c983078abeddcc721c3",
+      "component": "core"
+    },
+    {
+      "path": "tests/bootstrap/docker_fake.py",
+      "sha256": "830fd57964b7357148dbdf2344573997775d9cb053f798e08234a1be00da8802",
+      "component": "core"
+    },
+    {
+      "path": "tests/bootstrap/test_archive_init.py",
+      "sha256": "976d73f8e366854f9480bf7cb0fb60100ec09d76dd3229e944e3a1e1ed5ac262",
       "component": "core"
     }
   ],

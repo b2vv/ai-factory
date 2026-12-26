@@ -1,8 +1,8 @@
 {
   "artifact": "aifactory-storage-server",
-  "purpose": "Internal image/build manifest for the M7 OCI packaging (PLAN v4 \u00a79.1). It binds the built image to its source and pins every base and test-dependency image by registry digest. It is NOT a release manifest and does NOT authorize distribution, installation or deployment.",
+  "purpose": "Internal image/build manifest for the M7 OCI packaging (PLAN v4 \u00a79.1). It binds the built image to its source and pins every base and database image by registry digest. It is NOT a release manifest and does NOT authorize distribution, installation or deployment.",
   "platform": "linux/amd64",
-  "platform_note": "Other architectures are NOT_TESTED. The verification run below was produced under linux/amd64 emulation on an arm64 host (functional check only).",
+  "platform_note": "The recorded build is linux/amd64. deploy/oci/Dockerfile also builds linux/arm64 (NOT_TESTED until the real-engine run). The verification run below was produced under linux/amd64 emulation on an arm64 host (functional check only).",
   "dockerfile": "deploy/oci/Dockerfile.runtime",
   "source_binding": {
     "base_commit": "2060a6cd3557018ce85e95652d7b3a8c7a028684",
@@ -18,9 +18,9 @@
     "builder": {
       "ref": "golang:1.27.4",
       "registry_digest": "sha256:205c7636d74e0ffbe3d007162df7d74f859f5a8c8322dfb9f907977686c126cf",
-      "pinned_in_dockerfile": false,
+      "pinned_in_dockerfile": true,
       "linux_amd64_digest": "sha256:2cd7e1ebf475c6208122d2b9cefc638d98fcc8dfd8554c8872c9dd0c21f4ac61",
-      "pin_location": "build-and-verify.sh; offline --pull=never"
+      "pin_location": "deploy/oci/Dockerfile (index); build-and-verify.sh (linux/amd64, offline --pull=never)"
     },
     "runtime": {
       "ref": "scratch",
@@ -28,18 +28,20 @@
       "note": "The empty base image has no content to pin; the running image contains only the statically linked /factory binary."
     }
   },
-  "test_dependency_images": {
-    "note": "Used ONLY by the Stage 6 integration stack (deploy/test/compose.yaml); not part of the shipped image.",
+  "runtime_images": {
+    "note": "Database images of a new archive (tools/archive_init.py pulls the platform digest of the engine) and, linux/amd64 only, of the integration stack (deploy/test/compose.yaml). Not part of the server image. Platform digests read from the public registry on 2026-12-26.",
     "postgres": {
       "ref": "postgres:17.5",
       "registry_digest": "sha256:aadf2c0696f5ef357aa7a68da995137f0cf17bad0bf6e1f17de06ae5c769b302",
-      "linux_amd64_digest": "sha256:5fdd7ebaa553af131db4021414d753791dce12e0b5ac1e27ca9ac57e3982e78a"
+      "linux_amd64_digest": "sha256:5fdd7ebaa553af131db4021414d753791dce12e0b5ac1e27ca9ac57e3982e78a",
+      "linux_arm64_digest": "sha256:1028ec6649ae330d1241adea250c7ce84abaaf13e4f38ce5e422431f42c48ee7"
     },
     "mongo": {
       "ref": "mongo:7.0.16",
       "registry_digest": "sha256:c630c59342c1493d50345136df2af14a76b9e827dd5316bfabee07a0880a5f3a",
       "topology": "single-node standalone (write-concern majority == w:1); replica-set/quorum durability NOT exercised",
-      "linux_amd64_digest": "sha256:a3ba70fe8da14d155e158245fc89a9dd6adf92ae34976ebce24464a3c1573c78"
+      "linux_amd64_digest": "sha256:a3ba70fe8da14d155e158245fc89a9dd6adf92ae34976ebce24464a3c1573c78",
+      "linux_arm64_digest": "sha256:06dac52f00d294982cab93756436a2f67806101b485a34dca758116311338fdd"
     }
   },
   "built_image": {
