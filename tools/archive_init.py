@@ -87,7 +87,8 @@ def objects():
 class Engine:
     """The docker command, always with an explicit context."""
 
-    def __init__(self, home, context=None):
+    def __init__(self, home, context=None, folder=None):
+        self.folder = folder or folder_of(home)
         self.home, self.context = home, context
         self.cli = shutil.which('docker', path=detect.search_path(home))
         if not self.cli:
@@ -96,8 +97,8 @@ class Engine:
     def run(self, *args, data=None, limit=QUICK):
         """The finished process, or None when it did not finish in time."""
         more = {}
-        if folder_of(self.home).is_dir():  # every action; a preview may not have this folder and never builds
-            more['BUILDX_CONFIG'] = str(folder_of(self.home) / 'buildx')  # so that no builder of the user is the current one
+        if self.folder.is_dir():  # every action; a preview may not have this folder and never builds
+            more['BUILDX_CONFIG'] = str(self.folder / 'buildx')  # so that no builder of the user is the current one
         return detect.run_docker(self.cli, self.home, args, self.context, data, limit, more)
 
     def do(self, *args, data=None, limit=QUICK, quote=True):
@@ -110,12 +111,12 @@ class Engine:
         """Lines of a listing, or None when the engine did not answer."""
         return detect.fields(self.run(*args, limit=limit or detect.DOCKER_TIMEOUT))
 
-    def listed(self, kind):
+    def listed(self, kind, label=LABEL):
         """{name: (archive label, Compose project, id)}. A list proves absence; a failed inspect does not."""
         *command, name, ident = {'container': ('ps', '-a', '--no-trunc', 'Names', 'ID'), 'network': ('network', 'ls', '--no-trunc', 'Name', 'ID'),
                                  'volume': ('volume', 'ls', 'Name', 'Name')}[kind]
         rows = self.rows(*command, '--format', '{{.%s}}\t{{.Label "%s"}}\t{{.Label "%sproject"}}\t{{.%s}}' % (
-            name, LABEL, detect.COMPOSE, ident), limit=QUICK)
+            name, label, detect.COMPOSE, ident), limit=QUICK)
         if rows is None or any(len(r) != 4 for r in rows):
             raise Blocked('Docker context %s did not list its %ss' % (self.context, kind))
         return {r[0]: tuple(r[1:]) for r in rows}
@@ -157,7 +158,7 @@ def endpoints(home):
     return dict(rows)
 
 
-def open_engine(home, target):
+def open_engine(home, target, folder=None):
     """The engine of a preview or a record; refused when the context leads to another one now."""
     name = target['context']
     endpoint = endpoints(home).get(name)
@@ -165,7 +166,7 @@ def open_engine(home, target):
         raise Blocked('context %s is not known to docker' % name)
     if not detect.local_endpoint(endpoint):
         raise Blocked('Docker context %s is not on this machine; an archive is created only on an engine of this machine' % name)
-    engine = Engine(home, name)
+    engine = Engine(home, name, folder)
     info = engine.info()
     if info is None:
         raise Blocked('Docker context %s does not answer: start Docker, then run setup again' % name)
@@ -220,9 +221,9 @@ def locked(home):
 
 
 @contextmanager
-def lock(folder):
+def lock(folder, subject="archive"):
     if sys.platform.startswith('linux'):
-        problems = host.on_drive([('the archive folder', folder)])
+        problems = host.on_drive([('the %s folder' % subject, folder)])
         if problems:
             raise Blocked('; '.join(problems))
     if not os.path.lexists(folder):
@@ -230,13 +231,13 @@ def lock(folder):
             os.mkdir(folder, 0o700)
         except FileExistsError:  # another setup made it just now; the lock decides
             pass
-    archive.private_dir(folder, '~/' + FOLDER)
+    archive.private_dir(folder, '~/' + folder.name)
     fd = os.open(folder / 'lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            raise Blocked('another setup is working on the archive') from None
+            raise Blocked('another setup is working on the ' + subject) from None
         yield folder
     finally:
         os.close(fd)

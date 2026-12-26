@@ -664,6 +664,11 @@
       "component": "dashboard"
     },
     {
+      "path": "runtime/dashboard/Dockerfile.setup",
+      "sha256": "bf9ef3c090f59b887738b99a776a5a305117804a868cfde0cdbd02b9ec8a274d",
+      "component": "dashboard"
+    },
+    {
       "path": "runtime/dashboard/README.md",
       "sha256": "a778336559ead6dafce44dedaadd0ed6ca2d2c054626308a029ba73e4b7e0a93",
       "component": "dashboard"
@@ -4620,7 +4625,7 @@
     },
     {
       "path": "tests/modules.json",
-      "sha256": "ebf002d1d83f59510878a308fe5735d0818fda76a98ad68d832a11bc66ee4b28",
+      "sha256": "b49324c5bd95df728927956b8767365015cdb16e8c4b50d8342aa84a6946f589",
       "component": "core"
     },
     {
@@ -5045,7 +5050,12 @@
     },
     {
       "path": "tools/archive_init.py",
-      "sha256": "e7e8a01b67d068f4ca01037e2ef351e437047625893aa476eb83f2bb47387066",
+      "sha256": "1775e50bac7c63074594a2ddd34b600eb03925eb83fa60743a3a8f28c2767382",
+      "component": "core"
+    },
+    {
+      "path": "tools/dashboard_init.py",
+      "sha256": "78e52fa566b8c9e623d2241abd082defd202aa7cad73aac25b42c137aad6bf9f",
       "component": "core"
     },
     {
@@ -5071,6 +5081,11 @@
     {
       "path": "tests/bootstrap/test_archive_init.py",
       "sha256": "ee91730a8743bcbc2485bd5d47e42bec57e68a611ab65c22bba7a43d6e522c9c",
+      "component": "core"
+    },
+    {
+      "path": "tests/bootstrap/test_dashboard_init.py",
+      "sha256": "06a66a52b6de35c5178f280425853edabccc666f10077cfc329199dbde0f20b8",
       "component": "core"
     }
   ],

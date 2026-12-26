@@ -1,0 +1,25 @@
+# node:24-alpine and golang:1.27.4, multi-platform index digests
+FROM --platform=$BUILDPLATFORM node@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS ui
+WORKDIR /src
+COPY package*.json ./
+RUN npm ci --ignore-scripts
+COPY ui ./ui
+RUN npm run build
+
+FROM --platform=$BUILDPLATFORM golang@sha256:205c7636d74e0ffbe3d007162df7d74f859f5a8c8322dfb9f907977686c126cf AS build
+WORKDIR /src
+COPY go.mod *.go ./
+COPY --from=ui /src/ui ./ui
+ARG TARGETOS TARGETARCH
+ENV CGO_ENABLED=0 GOPROXY=off
+RUN GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /factory-dashboard .
+
+FROM scratch AS publisher
+COPY --from=build /factory-dashboard /factory-dashboard
+
+FROM publisher AS server
+ENV HOME=/nonexistent
+USER 65532:65532
+ENTRYPOINT ["/factory-dashboard"]
+CMD ["-container","-projects","/inputs/projects.json","-roots-under","/inputs/projects","-feed","/inputs/feed"]
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s CMD ["/factory-dashboard","-probe"]
