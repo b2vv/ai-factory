@@ -5,6 +5,7 @@ import sys
 
 sys.dont_write_bytecode = True
 
+import datetime
 import hashlib
 import json
 import os
@@ -116,6 +117,36 @@ def capture_transaction(root, ident):
 
 def open_run(record):
     return not all(v in ('DONE', 'SKIPPED') for v in record.get('steps', {}).values())
+
+
+def stopped_entry(record):
+    """The recorded reason of the last stop, or None. A version that does not know this entry keeps it unchanged while it
+    adds an attempt, so an entry made after another list of attempts (compared by digest) is out of date."""
+    entry = record.get('stopped')
+    if isinstance(entry, dict) and entry.get('after') == preview_id(record.get('attempts', [])):
+        return entry
+    return None
+
+
+def note_stop(record, step, reason):
+    """Mark the step as failed and keep why: one bounded line, in the private run record only."""
+    record['steps'][step] = 'FAILED'
+    record['stopped'] = {'step': step, 'reason': ' '.join(reason.split())[:1000],
+                         'time': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
+                         'after': preview_id(record.get('attempts', []))}
+
+
+def stopped_step(record):
+    """(step, sentence) for the step an unfinished run stopped in, or None. Steps run in order, so it is the first one."""
+    step = next((s for s in STEPS if record['steps'].get(s) in ('FAILED', 'APPLYING')), None)
+    if step is None:
+        return None
+    if record['steps'][step] == 'APPLYING':
+        return step, 'stopped without a result in step ' + step
+    entry = stopped_entry(record)
+    if entry is None or entry.get('step') != step:
+        return step, 'step %s failed, its reason was not recorded' % step
+    return step, 'step %s stopped %s: %s' % (step, entry.get('time'), entry.get('reason'))
 
 
 def home_strays(root, home):
@@ -1091,9 +1122,12 @@ def run_steps(a, inputs, components, selected=STEPS, export=None):
                   'changed': False}
     else:
         record = old
+        stopped = stopped_entry(record)
+        record.pop('stopped', None)
         record.setdefault('attempts', []).append({
             **{k: record.get(k) for k in ('preview_id', 'inputs', 'action', 'components', 'package')},
             'steps': dict(record.get('steps', {})),
+            **({'stopped': {k: v for k, v in stopped.items() if k != 'after'}} if stopped else {}),
         })
         record['attempts'] = record['attempts'][-10:]
         record.setdefault('children', {})
@@ -1118,9 +1152,13 @@ def run_steps(a, inputs, components, selected=STEPS, export=None):
         try:
             result = STEP_FUNCS[step](a, ctx)
         except (StepError, ValueError, OSError, subprocess.TimeoutExpired) as exc:
-            record['steps'][step] = 'FAILED'
+            note_stop(record, step, str(exc))
             ctx['save']()
             return {'status': 'BLOCKED', 'step': step, 'reason': str(exc), 'steps': results}, ctx.get('projects')
+        except Exception as exc:  # not a refusal: the caller reports it, the record keeps the reason
+            note_stop(record, step, why(exc))
+            ctx['save']()
+            raise
         record['steps'][step] = 'SKIPPED' if result == 'SKIPPED' else 'DONE'
         if result == 'DONE' and step != 'export':
             record['changed'] = True  # saved with the step, in the same write

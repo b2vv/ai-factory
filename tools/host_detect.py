@@ -63,6 +63,7 @@ ACTIONS = {
     'OFF': 'none',
     'WAITING_OWNER': 'owner step',
 }
+STEP_MODULES = {'export': 'kit', 'install': 'kit', 'python': 'python pin', 'seed': 'instructions'}  # the other steps are named as their row
 NOT_YET = 'not installed by this command yet'
 CAPTURE_OFF = 'listed with this capture not set up; name the project with --capture to turn it on'
 CODEX_OFF = 'listed with this capture not set up; this command cannot turn it on yet'
@@ -315,6 +316,7 @@ class Survey:
         self.settings_problem = None
         self.unwritable = None     # why the capture hook cannot be written into the user's settings, when it is needed
         self.unfinished = None     # id of the outermost unfinished capture registration
+        self.stopped = None        # (step, sentence): where an unfinished phase 1 run stopped
         self.interrupted = False   # a project write stopped; the list is read as its restore will leave it
         self.unfinished_installs, self.enrolment_error = [], None
         self.waiting = set()       # new projects whose own row waits for the owner
@@ -376,6 +378,7 @@ class Survey:
         for module, check in (('kit', self.kit), ('python pin', self.python), ('instructions', self.instructions),
                               ('skills', self.skills), ('agents', self.agents), ('routing', self.routing)):
             self.guard(module, check)
+        self.name_stop()
         self.guard('archive', self.archive, docker)
         self.guard('archive configuration', self.archive_configuration)
         self.guard('project list', self.projects)
@@ -498,6 +501,7 @@ class Survey:
         state = host.kit_state(self.root)
         run = host.load_run(self.root)
         steps_done = run is None or all(v in ('DONE', 'SKIPPED') for v in run['steps'].values())
+        self.stopped = None if steps_done else host.stopped_step(run)
         if state == 'recover' or (not steps_done and state != 'other'):
             return self.add('kit', 'PARTIAL', 'an install or update of this kit was interrupted')
         if state == 'fresh':
@@ -526,6 +530,15 @@ class Survey:
         if reasons:
             return self.add('kit', 'OUTDATED', '; '.join(reasons))
         self.add('kit', 'PRESENT', 'same files as this clone, records match')
+
+    def name_stop(self):
+        """The kit row and the row of the module whose step stopped say where and why."""
+        if self.stopped is None:
+            return
+        step, sentence = self.stopped
+        for row in self.rows:
+            if row['module'] in ('kit', STEP_MODULES.get(step, step)):
+                row['reason'] = self.text(row['reason'] + '; ' + sentence)
 
     def python(self):
         """Also decides self.interpreter: the Python the actions use, or None with the reason in the row."""

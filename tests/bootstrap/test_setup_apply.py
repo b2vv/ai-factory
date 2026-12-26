@@ -492,6 +492,29 @@ class Apply(unittest.TestCase):
                 self.assert_captured('alpha')
         self.noop('--project', alpha)
 
+    def test_a_failed_step_is_named_until_the_run_is_finished(self):
+        [name] = [p.parent.name for p in (self.clone / 'skills').glob('*/handoff/SKILL.md')]
+        taken = self.home / '.agents/skills' / name
+        taken.mkdir(parents=True); (taken / 'mine').write_text('mine')
+        out = self.apply()
+        self.assertEqual(('BLOCKED', 1), (out['status'], out['exit']), out)
+        reason = out['stopped'].split('step skills: ', 1)[1]
+        out = self.preview()
+        for module in ('kit', 'skills'):
+            self.assertRegex(self.row(out, module)['reason'], r'step skills stopped \d{4}-\d\d-\d\d \d\d:\d\d UTC: ')
+            self.assertTrue(self.row(out, module)['reason'].endswith(reason), (reason, out['modules']))
+        self.assertIn('continue the interrupted run', out['actions'][0]['what'])
+        record = json.loads((self.state / 'bootstrap-run.json').read_text())
+        record['stopped'].update(reason='another reason', time='2001-01-01 00:00 UTC')
+        (self.state / 'bootstrap-run.json').write_text(json.dumps(record))
+        again = self.preview()  # the text and the time are not part of what is approved
+        self.assertIn('another reason', self.row(again, 'kit')['reason'])
+        self.assertEqual((out['preview_id'], out['actions']), (again['preview_id'], again['actions']))
+        shutil.rmtree(taken)
+        out = self.applied()
+        self.assertNotIn('stopped', json.dumps(out['modules']))
+        self.noop()
+
     def test_a_listed_project_with_its_own_capture_hook(self):
         self.ready()
         hook = lambda ident: json.dumps({'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command':

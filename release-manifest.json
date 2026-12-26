@@ -316,7 +316,7 @@
     {
       "path": "docs/managed-kit-connections.md",
       "component": "core",
-      "sha256": "f6b31a76d1433167b5df59899f4daf10a001b220ea0cda4328c5dc7d982f54b8"
+      "sha256": "081df37c77eb6671d13481e245524c202edaca3010d1b4f9a5b461818a79bb1c"
     },
     {
       "path": "docs/migration-0.4.md",
@@ -5005,7 +5005,7 @@
     },
     {
       "path": "tools/bootstrap_host.py",
-      "sha256": "7bdb8b8293e98ee73109da044fec020b622c8bd0429ed9c75d5ae8facfd220cb",
+      "sha256": "fbe4e120503d567a3ccc9e0260b6d933e14e093cbbcb4ea7450c04e3c10b2cf6",
       "component": "core"
     },
     {
@@ -5025,7 +5025,7 @@
     },
     {
       "path": "tools/host_detect.py",
-      "sha256": "bb0cbb1d143249d661f4214bb850f25bc1c02376f028e07fcf9df644c033d14f",
+      "sha256": "9c323409f6e4b2f721b8cac1a102d7fcdcf25aca26ac4a11a97eff9d6d3ea86e",
       "component": "core"
     },
     {
@@ -5035,12 +5035,12 @@
     },
     {
       "path": "tests/bootstrap/test_setup_table.py",
-      "sha256": "84851fe84917094b2d6b4aa91b11b92619ad0debdc9dd402674fd43a23421b96",
+      "sha256": "4b6ff5bcbd6d8a3885cd540727c26561a35828ff35586214820adaa122fc1061",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/test_setup_apply.py",
-      "sha256": "220d79f7277cd691498c11f6bae45609d3c4b561657a2f715b95a811d52b08b8",
+      "sha256": "5748358f1036b64d99ef02a259450fc2cad17c4afc869c983078abeddcc721c3",
       "component": "core"
     }
   ],

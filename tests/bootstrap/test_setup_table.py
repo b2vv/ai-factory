@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 import uuid
@@ -894,6 +895,108 @@ class SetupTableTests(unittest.TestCase):
                 if name == 'projects.json':
                     self.assertEqual('CONFLICT', self.state('archive'))
                 path.unlink()
+
+    # --- an unfinished phase 1 run ---
+
+    def phase1_run(self, stops):
+        """Run the phase 1 steps in this home with stub steps; `stops` maps a step to the exception it ends with."""
+        import bootstrap_host as host
+        def step(name):
+            def run(a, ctx):
+                if name in stops: raise stops[name]
+                return 'DONE'
+            return run
+        a = SimpleNamespace(home=self.H, kit=self.K, source=self.C, python=sys.executable, agents=None)
+        with patch.dict(host.STEP_FUNCS, {name: step(name) for name in host.STEPS}):
+            return host.run_steps(a, host.collect_inputs(a), ['core'])[0]
+
+    def run_record(self, change=None):
+        path = self.S / 'bootstrap-run.json'
+        record = json.loads(path.read_text())
+        if change:
+            change(record); self.private(path, record)
+        self.assertEqual(0o600, path.stat().st_mode & 0o777)
+        return record
+
+    def stop_reasons(self):
+        self.run_setup()
+        self.assertEqual('PARTIAL', self.state('kit'), self.row('kit'))
+        return {r['module']: r['reason'] for r in self.rows if 'step ' in r['reason'] and r['module'] != 'archive'}
+
+    @unittest.skipIf(sys.version_info < (3, 13), 'phase 1 pins Python 3.13 or newer')
+    def test_a_stopped_run_keeps_its_reason(self):
+        import bootstrap_host as host
+        time = r'\d{4}-\d\d-\d\d \d\d:\d\d UTC'
+        for step, module in (('export', 'kit'), ('install', 'kit'), ('seed', 'instructions'), ('skills', 'skills'), ('routing', 'routing')):
+            with self.subTest(step=step):
+                out = self.phase1_run({step: host.StepError('no luck in %s/x with %s' % (self.H, step))})
+                self.assertEqual(('BLOCKED', step), (out['status'], out['step']))
+                self.assertEqual(out['reason'], self.run_record()['stopped']['reason'])
+                found = self.stop_reasons()
+                self.assertEqual({'kit', module}, set(found))
+                for reason in found.values():
+                    self.assertRegex(reason, 'step %s stopped %s: no luck in ~/x with %s$' % (step, time, step))
+        self.assertRegex(self.run_setup(json_output=False), 'PARTIAL .*step routing stopped %s: no luck' % time)
+        # Every earlier reason went with its attempt; success leaves none in the table.
+        attempts = self.run_record()['attempts']
+        self.assertEqual(['export', 'install', 'seed', 'skills'], [a['stopped']['step'] for a in attempts])
+        self.assertNotIn('after', attempts[0]['stopped'])
+        self.assertEqual('APPLIED', self.phase1_run({})['status'])
+        record = self.run_record()
+        self.assertNotIn('stopped', record)
+        self.assertEqual('routing', record['attempts'][-1]['stopped']['step'])
+        self.run_setup()
+        self.assertNotIn('no luck', json.dumps(self.out))
+        self.phase1_run({'seed': host.StepError('later')})
+        for _ in range(12): self.phase1_run({'seed': host.StepError('later')})
+        self.assertEqual(10, len(self.run_record()['attempts']))
+        self.assertIn('later', self.stop_reasons()['kit'])
+
+    @unittest.skipIf(sys.version_info < (3, 13), 'phase 1 pins Python 3.13 or newer')
+    def test_a_step_without_a_recorded_reason(self):
+        import bootstrap_host as host
+        killed = 'stopped without a result in step skills'
+        self.phase1_run({'seed': host.StepError('earlier')})
+        with self.assertRaises(KeyboardInterrupt): self.phase1_run({'skills': KeyboardInterrupt()})
+        self.assertEqual('APPLYING', self.run_record()['steps']['skills'])
+        found = self.stop_reasons()
+        self.assertEqual({'kit', 'skills'}, set(found))
+        for reason in found.values(): self.assertTrue(reason.endswith('; ' + killed), reason)
+        self.assertNotIn('earlier', json.dumps(self.out))
+        # An unexpected error is not a refusal, but its reason stays, without the data it may quote.
+        with self.assertRaises(KeyError): self.phase1_run({'skills': KeyError('private')})
+        self.assertRegex(self.stop_reasons()['kit'], r'step skills stopped .*: unreadable or unexpected data \(KeyError\)$')
+        # A record of a version that kept no reason.
+        self.phase1_run({'skills': host.StepError('new reason')})
+        self.run_record(lambda r: (r.pop('stopped'), [a.pop('stopped', None) for a in r['attempts']]))
+        self.assertTrue(self.stop_reasons()['kit'].endswith('; step skills failed, its reason was not recorded'))
+        # That version continues a record of this one: it adds an attempt and leaves the entry it does not know.
+        self.phase1_run({'skills': host.StepError('new reason')})
+        self.assertIn('new reason', self.stop_reasons()['kit'])
+        self.run_record(lambda r: r['attempts'].append({'steps': dict(r['steps'])}))
+        self.assertTrue(self.stop_reasons()['kit'].endswith('its reason was not recorded'))
+        self.phase1_run({'skills': host.StepError('after that')})
+        self.assertNotIn('stopped', self.run_record()['attempts'][-1])
+        # A damaged entry is no reason and no broken table.
+        for damaged in ('text', None, [], {}):
+            self.run_record(lambda r: r.update(stopped=damaged))
+            self.assertTrue(self.stop_reasons()['kit'].endswith('its reason was not recorded'))
+
+    @unittest.skipIf(sys.version_info < (3, 13), 'phase 1 pins Python 3.13 or newer')
+    def test_a_long_reason_and_the_preview_id(self):
+        import bootstrap_host as host
+        self.phase1_run({'install': host.StepError('first\nsecond\tthird \x1b[31m' + 'x' * 5000)})
+        stopped = self.run_record()['stopped']
+        self.assertEqual(1000, len(stopped['reason']))
+        self.assertTrue(stopped['reason'].startswith('first second third'))
+        reason = self.stop_reasons()['kit']
+        self.assertIn('first second third', reason)
+        self.assertNotIn('\x1b', reason)
+        self.assertLessEqual(len(reason), 600)
+        ident = self.out['preview_id']
+        self.run_record(lambda r: r['stopped'].update(reason='another', time='2001-01-01 00:00 UTC'))
+        self.assertIn('stopped 2001-01-01 00:00 UTC: another', self.stop_reasons()['kit'])
+        self.assertEqual(ident, self.out['preview_id'])
 
     def test_command_itself(self):
         """The plain command line, without -B: the table, no bytecode of ours, and what is refused."""
