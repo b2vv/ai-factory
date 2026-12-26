@@ -72,9 +72,12 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 
-def git_routed(path):
+def read_mapping(path):
+    return read_json_file(path, 256 * 1024)
+
+
+def git_routed(raw):
     """Whether this mapping selects by Git root. The kit generates such mappings; an operator's own has no such key."""
-    raw = read_json_file(path, 256 * 1024)
     if not isinstance(raw, dict) or 'routing' not in raw:
         return False
     if raw['routing'] != 'git-root':
@@ -83,12 +86,15 @@ def git_routed(path):
 
 
 def load_mapping(path):
-    """Load the explicit operator mapping. Returns a list of normalized rows
+    return mapping_rows(read_mapping(path))
+
+
+def mapping_rows(raw):
+    """The rows of an explicit operator mapping. Returns a list of normalized rows
     [{root, project, source_instance, credential_file}] sorted by DESCENDING root length
     (longest-prefix wins). Raises ValueError on a malformed file; the caller turns that into
     a no-op status. The mapping holds UUIDs and credential-file paths and is kept OUT of the
     repository (local, operator-authored)."""
-    raw = read_json_file(path, 256 * 1024)
     rows = raw.get("projects") if isinstance(raw, dict) else raw
     if not isinstance(rows, list) or not rows:
         raise ValueError("mapping has no projects")
@@ -402,10 +408,11 @@ def run(stdin_text, env):
         status["error"] = "no mapping configured"
         return status
     try:
-        routed = git_routed(map_path)
+        mapping = read_mapping(map_path)
+        routed = git_routed(mapping)
         if routed:
             bound_status(env.get("AF_CODEX_STATUS_FILE", ""))
-        rows = load_mapping(map_path)
+        rows = mapping_rows(mapping)
     except Exception as e:
         status["error"] = "bad mapping: %s" % type(e).__name__
         return status

@@ -311,7 +311,7 @@
     {
       "path": "docs/managed-capture.md",
       "component": "core",
-      "sha256": "614df2a76407e8842d6fdd0a2c3ca630e48f9e16fd1f0b9543fcd970c339c5ba"
+      "sha256": "37588d5d471d399deffcddee4c09492641a6b1be553f307694cf9f11b92f4bdd"
     },
     {
       "path": "docs/managed-kit-connections.md",
@@ -1176,7 +1176,7 @@
     {
       "path": "runtime/storage/deploy/codex-capture/codex_capture_catcher.py",
       "component": "codex-capture",
-      "sha256": "9aad49051d5dc8fe4536c44b9fdc6860eefac363078eab4ea6a30cd7947e81a7"
+      "sha256": "2cca957e20e9f96be311f8d86cb104f95262bf1d03c799d674630270ed0824ad"
     },
     {
       "path": "runtime/storage/deploy/codex-capture/test_catcher_security.py",
@@ -4660,7 +4660,7 @@
     },
     {
       "path": "tests/projects/test_codex_capture.py",
-      "sha256": "ae645673018841763a24d5901c8f170d96e07c429a447636431fb1d6b5973eb3",
+      "sha256": "a07ea017c66c26895d09f75bbb839ce7afe3d1db816d090542fcab890ac6f4c1",
       "component": "core"
     },
     {
@@ -4795,7 +4795,7 @@
     },
     {
       "path": "tools/projects.py",
-      "sha256": "0a1a677e29d29b059b5264309763f72eaabc15c52331a63747a156ada07413e3",
+      "sha256": "1f26af23ffe6d94c2fdc06240f30e7ea82082e7f548f7dbfa82ad150aeccb15d",
       "component": "core"
     },
     {
@@ -5050,7 +5050,7 @@
     },
     {
       "path": "tests/bootstrap/test_setup_apply.py",
-      "sha256": "5049d7a609921937bd0778bf4d712961d1eb3b55c00357e751705ed72dd171e5",
+      "sha256": "dd1b5948462e4e48eab77eb19b7ae8e19a8f58bfe761114cfa7d5cf99d7362ad",
       "component": "core"
     },
     {
@@ -5060,7 +5060,7 @@
     },
     {
       "path": "tests/bootstrap/test_archive_init.py",
-      "sha256": "2fbc3b7d334003abd847b88cc4b824aa34eaad9bbb1a82e7628620767688938c",
+      "sha256": "ee91730a8743bcbc2485bd5d47e42bec57e68a611ab65c22bba7a43d6e522c9c",
       "component": "core"
     }
   ],

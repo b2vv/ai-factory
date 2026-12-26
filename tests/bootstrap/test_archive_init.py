@@ -34,6 +34,7 @@ DRIVER = """
 import json, os, pathlib, sys
 o = json.loads(sys.argv[1])
 sys.path.insert(0, o['tools'])
+import urllib.request  # before the platform is replaced: on macOS it needs a module that Linux does not have
 if o['platform']: sys.platform = o['platform']
 import archive_init as m
 m.detect.EXTRA_BIN, m.detect.DOCKER_TIMEOUT, m.WAIT, m.POLL = (), 20, o['start'], .02

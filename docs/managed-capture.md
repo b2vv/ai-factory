@@ -190,6 +190,9 @@ already has and turns the Codex consent on again; no new grant is issued. After 
   removes them later.
 - After `kit.py python set` with another interpreter, `project list` and `kit.py update` say so; repeat `--enable` to write
   the hooks again, and then review them again.
+- Close every Codex session before you enable capture again after `--disable`: an old session still runs the same command,
+  and its events would count as proof for hooks in a new place that you have not reviewed.
+- `--disable` does not delete turns that are already queued: they stay in `capture-queue` beside the capture credential.
 - No worker sends the Codex queue yet: each event sends one queued item. `codex_capture_catcher.py --worker` can run under
   your own supervisor.
 - While the hooks are registered, `kit.py` refuses with `CODEX_CAPTURE_BLOCKS_THIS_CHANGE` an update, a component choice or

@@ -110,6 +110,9 @@ class Routing(unittest.TestCase):
         target = self.base / 'target'; target.write_bytes(line * 5000); self.status.unlink(); self.status.symlink_to(target)
         self.pick(self.repo)
         self.assertEqual(5000 * len(line), target.stat().st_size)
+        self.status.unlink(); os.link(target, self.status)  # the same file under another name
+        self.pick(self.repo)
+        self.assertEqual(5000 * len(line), target.stat().st_size)
 
 
 @unittest.skipUnless(AR.GO, 'Go toolchain is not available')
@@ -279,6 +282,8 @@ class Command(unittest.TestCase):
         path = Path(name); self.assertEqual(self.state, path.parent)
         path.write_bytes(b'{"event":"Stop"}\n' + b'not json\n[]\n' * 300000 + b'{"event":"UserPromptSubmit"}\n')
         self.assertEqual({'UserPromptSubmit'}, P.codex_ran(P.codex_record(self.fx.kit)))
+        other = self.fx.base / 'other.jsonl'; os.replace(path, other); path.symlink_to(other)
+        self.assertEqual(set(), P.codex_ran(P.codex_record(self.fx.kit)))  # a link is not the file that the hooks write
 
     def test_no_operation_moves_another_group(self):
         self.owner_hooks(Stop=['owner-1'])
@@ -305,6 +310,34 @@ class Command(unittest.TestCase):
         self.disable(beta)
         self.assertFalse(self.hooks.exists()); self.assert_off()
         self.assertEqual('NOOP', self.codex('--all', '--disable')['status'])
+
+    def test_an_empty_file_of_the_owner_stays(self):
+        self.hooks.parent.mkdir(); self.hooks.write_text('{"hooks": {}}')
+        self.enable(); self.disable()
+        self.assertEqual({'hooks': {}}, json.loads(self.hooks.read_text())); self.assert_off()
+
+    def test_a_record_of_another_home(self):
+        self.enable(); record = P.codex_record(self.fx.kit)
+        with self.assertRaisesRegex(P.Blocked, 'registered in another home'): P.codex_register(self.fx.kit, record, self.fx.base)
+        self.assertEqual(record['hook'], P.codex_register(self.fx.kit, record, self.home)[0])
+
+    @unittest.skipIf(os.getuid() == 0, 'root ignores folder modes')
+    def test_a_codex_folder_that_is_closed_or_read_only(self):
+        """The hooks stay and are named; the record without rows keeps the guard of kit.py and the way to remove them later."""
+        folder = self.hooks.parent; self.addCleanup(lambda: folder.exists() and folder.chmod(0o700))
+        for mode, argv in ((0, ('codex', '--all', '--disable')), (0, None), (0o500, ('codex', '--all', '--disable')), (0o500, None)):
+            with self.subTest(mode=oct(mode), remove=argv is None):
+                self.enable(); good = self.hooks.read_bytes(); folder.chmod(mode)
+                cap, _ = self.fx.creds('alpha'); ident = P.load(self.fx.kit)['projects'][-1]['id']
+                if argv: out = self.fx.ok(*argv, '--apply', '--plan-id', self.fx.ok(*argv)['plan_id'])
+                else:
+                    out = self.fx.ok('remove', '--project', str(self.alpha), '--apply')
+                    self.assertEqual(403, self.fx.whoami(ident, 'capture', cap['principal_id'], cap['epoch'], cap['secret']))
+                self.assertIn('hooks.json', out['codex_capture']['hooks_left']); self.assertEqual([], self.rows())
+                self.assertIn('labelled', self.fx.blocked('codex', '--all', '--disable')['reason'])
+                folder.chmod(0o700); self.assertEqual(good, self.hooks.read_bytes())
+                self.run_it('--all', '--disable'); self.assertFalse(self.hooks.exists()); self.assert_off()
+                if not argv: self.alpha, _ = self.fx.install('alpha')
 
     def test_empty_hook_files_are_written_and_a_broken_one_is_not(self):
         self.hooks.parent.mkdir()

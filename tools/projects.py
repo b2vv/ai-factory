@@ -1343,7 +1343,7 @@ def check_codex(root, doc):
 
 def codex_hooks_doc(path):
     """(bytes, document) of the Codex hooks file. A blank file and an empty or null "hooks" hold no hook and may be written."""
-    raw = k.regular(path)
+    raw = k.regular(path) if exists(path) else None  # a folder that may not be searched is not an absent file
     doc = hook_doc(None) if raw is None or not raw.strip() else strict(raw)
     if isinstance(doc, dict) and doc.get('hooks') in (None, []): doc = {**doc, 'hooks': {}}
     return raw, hook_doc(k.encode(doc))
@@ -1386,6 +1386,7 @@ def codex_unregister(record):
         if place is not None:
             drop_group(doc['hooks'], event, place, keep_places=True); changed = True
     if not changed: return raw
+    if not os.access(path.parent, os.W_OK): raise Blocked(f'the folder {path.parent} is not writable')
     return None if record['hook']['created'] and doc == {'hooks': {}} else k.encode(doc)
 
 

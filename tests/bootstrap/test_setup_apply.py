@@ -601,6 +601,18 @@ class Apply(unittest.TestCase):
         s = SimpleNamespace(table={'notes': []}, archive_notes=[], checked=[row], text=str, reasons=[])
         self.assertEqual(['Codex capture: a hook is missing -> the command'], setup_host.Setup.report(s)['notes'])
 
+    def test_codex_needs_the_claude_capture_of_the_kit(self):
+        """The rows decide: a Claude capture that is not the kit's own gives no credential, whatever else is good."""
+        import setup_host
+        for state, missing in (('PRESENT', []), ('EXTERNAL', ['claude capture'])):
+            s = setup_host.Setup.__new__(setup_host.Setup); s.actions, s.left_out = [], []
+            s.text = str
+            s.s = unittest.mock.Mock(rows=[{'module': m, 'state': 'PRESENT', 'reason': '', 'action': ''} for m in setup_host.detect.NEEDS
+                                           if m not in ('claude capture', 'codex capture')]
+                                     + [{'module': 'kit', 'state': 'PRESENT', 'reason': '', 'action': ''}, {'module': 'project list', 'state': 'PRESENT', 'reason': '', 'action': ''},
+                                        {'module': 'claude capture', 'project': 'alpha', 'state': state, 'reason': '', 'action': ''}])
+            self.assertEqual(missing, s.ready('codex capture', 'alpha'))
+
     def test_codex_hooks_of_another_origin_stay_alone(self):
         """The owner's host: its table, actions and exit code do not change for hooks that the kit did not register."""
         self.ready(); alpha = self.checkout('alpha'); (self.home / '.codex/config.toml').write_text('')
