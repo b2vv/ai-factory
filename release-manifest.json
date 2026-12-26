@@ -311,7 +311,7 @@
     {
       "path": "docs/managed-capture.md",
       "component": "core",
-      "sha256": "c3f7f71b7307a8f228fbbc9cec83b13bdef3173bcb5bafbdffa0bbd2da6e6cbe"
+      "sha256": "634409b5dcaf7d33484d991576f9176cd7c84f71b69c2421729656f10aaeb8a3"
     },
     {
       "path": "docs/managed-kit-connections.md",
@@ -4665,7 +4665,7 @@
     },
     {
       "path": "tests/projects/test_capture_worker.py",
-      "sha256": "8671008e581b2c67f0aa8959c385ce956708e3fb1accb154d5d7da787fbdd710",
+      "sha256": "e1ab2a71e6447d3f058a0bf278c839cc98d15c0564e718d1c8388a4fd69f8d2a",
       "component": "core"
     },
     {
@@ -4795,7 +4795,7 @@
     },
     {
       "path": "tools/project_archive.py",
-      "sha256": "587ea5a000b558090df8c24b545f07f9cab3ae75e3261bdd981110e4f8832a58",
+      "sha256": "cbc61fe839bff8a7f76ea1a9088c78d8375880c144bfd623b53df2ef12d84cb8",
       "component": "core"
     },
     {
@@ -5055,7 +5055,7 @@
     },
     {
       "path": "tests/bootstrap/test_setup_table.py",
-      "sha256": "d9be49c26c51dc0a007c29a68d420942feb9989179f534dc076ca854a99659da",
+      "sha256": "0e07df2a6e3527ec29ae1a5c3a20655b576d35fa5a4da8c65b7b2d0c10442741",
       "component": "core"
     },
     {

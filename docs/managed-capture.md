@@ -213,8 +213,9 @@ per project (worker kind `launchd`) stay as they are and serve Claude Code.
   An attempt is a line each time; a blocked queue or a row that cannot be sent only when that changes.
 - It reads the project list's mappings again in every cycle, so projects come and go without a restart, and it idles when nothing is
   captured. One project that fails does not stop the others: a row whose project folder or credential file is missing, moved or behind a
-  symbolic link is skipped and named in the messages, and its queue waits on disk. The capture hooks are stricter: they refuse the whole
-  mapping until that row is repaired or its project removed. A mapping that is invalid as a whole stops all its rows. After a kit update it ends itself and the supervisor starts the new code.
+  symbolic link is skipped and named in the messages, and its queued turns wait on disk; a row with an unusable queue folder is also skipped
+  alone. The capture hooks accept a mapping with a missing or moved folder or credential file; when one of the two is behind a symbolic link,
+  they refuse the whole mapping until that row is repaired or its project removed. A mapping that is invalid as a whole stops all its rows. After a kit update it ends itself and the supervisor starts the new code.
 - The files are written in one guarded write and the supervisor is called after it. After a stop or a refusal anywhere, repeat the same
   command. A file, unit or label with this name that the kit did not write, or a file changed since, is never touched.
 - A symbolic link on the way to the unit, the plist or the state folder (dotfile managers make such links for `~/.config`) is refused with its

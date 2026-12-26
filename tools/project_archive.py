@@ -516,6 +516,8 @@ def load_bridge():
 
 def worker_sign(state):
     """Whether a capture_worker.py of the kit with this state folder, whoever supervises it, gave a sign of life in the last three minutes."""
+    try: os.lstat(Path(__file__).absolute().parent.parent / BRIDGE)
+    except FileNotFoundError: return False  # these tools came without the component
     return load_bridge().worker_alive(SimpleNamespace(path=Path(state) / WORKER_SIGN))
 
 

@@ -823,6 +823,12 @@ class SetupTableTests(unittest.TestCase):
         cfg['worker'] = {'kind': 'launchd', 'agents_dir': str(self.base / 'agents'), 'log_dir': str(self.base / 'logs'), 'python': sys.executable}
         self.private(self.S / 'archive.json', cfg); self.run_setup(platform='darwin'); self.assertIn('its own worker', self.expect('OFF', 'capture worker'))
 
+    def test_the_capture_worker_without_the_component(self):
+        """Tools from a tree without capture-bridge: no sign of life can be read. A bridge that is there but broken still shows."""
+        bridge = self.C / P.A.BRIDGE; self.linux(); self.expect('OFF', 'capture worker')
+        bridge.write_text('raise OSError'); self.linux(); self.assertIn('OSError', self.expect('CONFLICT', 'capture worker'))
+        shutil.rmtree(bridge.parent); self.linux(); self.expect('OFF', 'capture worker')
+
     def test_no_pin_but_registrations_with_an_interpreter(self):
         cfg = self.config(self.server().server_port)
         self.older_kit()

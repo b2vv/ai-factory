@@ -239,7 +239,7 @@ class Process(unittest.TestCase):
         for path, what in ((self.base / 'alpha', 'root'), (self.private / 'alpha/c.json', 'credential_file')):
             for link in (False, True):
                 with self.subTest(path=what, link=link):
-                    turn += 1; path.rename(moved); before = self.log.read_text().count('"skipped: its ' + what)
+                    turn += 1; before = self.log.read_text().count('"skipped: its ' + what); path.rename(moved)
                     if link: path.symlink_to(moved)
                     count = lambda: self.log.read_text().count('"skipped: its ' + what) - before
                     self.until(lambda: count() == 2, 'not named')  # one line per provider
