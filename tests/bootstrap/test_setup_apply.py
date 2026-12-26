@@ -118,6 +118,12 @@ class Apply(unittest.TestCase):
         """From now on the worker and the new archive are set up as on Linux, with the fake systemctl."""
         (self.sd / 'linux').write_text('')
 
+    def is_linux(self): return sys.platform != 'darwin' or (self.sd / 'linux').exists()
+
+    def kit_worker(self):
+        """The last step of a new host: without a LaunchAgent per project the Claude queues need the one worker of the kit."""
+        return ['worker'] if self.is_linux() else []
+
     def private_dir(self, name):
         path = self.base / name; path.mkdir(mode=0o700); return path
 
@@ -153,7 +159,10 @@ class Apply(unittest.TestCase):
         return out
 
     def apply(self, *argv, **kw):
-        return self.setup_command(*argv, '--apply', '--exclusive-window', '--preview-id', self.preview(*argv, **kw)['preview_id'], **kw)
+        out = self.setup_command(*argv, '--apply', '--exclusive-window', '--preview-id', self.preview(*argv, **kw)['preview_id'], **kw)
+        # No worker runs here, and a test may take longer than the three minutes that a new installation has for its first sign of life.
+        if (self.state / A.WORKERS).exists() and not (self.state / 'capture.worker').exists(): self.sign(86400)
+        return out
 
     def applied(self, *argv, **kw):
         out = self.apply(*argv, **kw)
@@ -178,7 +187,7 @@ class Apply(unittest.TestCase):
 
     def settled_files(self):
         return {str(p): (p.lstat().st_mtime_ns, None if p.is_symlink() else p.read_bytes()) for top in (self.home, self.kit) for p in top.rglob('*')
-                if p.is_symlink() or p.is_file()}
+                if (p.is_symlink() or p.is_file()) and p != self.state / 'capture.worker'}
 
     def kinds(self, out):
         return [x['kind'] + (':' + x['project'] if 'project' in x else '') for x in out.get('actions', out.get('done'))]
@@ -276,21 +285,22 @@ class Apply(unittest.TestCase):
         before = self.settled_files()
         out = self.preview(*wanted, runner=runner)
         self.assertEqual((before, False, []), (self.settled_files(), self.kit.exists(), w.writes()))
-        self.assertEqual(['phase1', 'create', 'configure', 'install:alpha', 'register', 'enable:alpha'], self.kinds(out))
+        steps = ['phase1', 'create', 'configure', 'install:alpha', 'register', 'enable:alpha'] + self.kit_worker()
+        self.assertEqual(steps, self.kinds(out))
         for text in ('in Docker context default on port %d' % w.port, 'needs the network', 'no backup of it will exist'):
             self.assertIn(text, out['actions'][1]['what'])
         self.assertEqual('after the actions listed before it', self.row(out, 'project', 'alpha')['action'])
         self.assertNotIn('waits for: archive', self.row(out, 'claude capture', 'alpha')['action'])
         out = self.applied(*wanted, runner=runner)
-        self.assertEqual(['phase1', 'create', 'configure', 'install:alpha', 'register', 'enable:alpha'], self.kinds(out))
+        self.assertEqual(steps, self.kinds(out))
         self.assertEqual((['PRESENT', 'PRESENT'], []), ([self.row(out, m)['state'] for m in ('archive', 'archive configuration')], w.problems()))
         for text in ('compose -p ai-factory-storage -f ~/.ai-factory-archive/compose.json down', 'no backup of this archive exists', 'ai-factory-storage-pgdata'):
             self.assertIn(text, ' '.join(out['notes']))
         self.assert_captured('alpha')
         config = k.read_json(self.state / 'archive.json')
-        self.assertEqual((self.srv.endpoint, 'launchd' if sys.platform == 'darwin' else 'none'), (config['endpoint'], config['worker']['kind']))
-        if sys.platform == 'darwin':
-            self.assertEqual([A.LABEL.format(name='alpha')], (self.fake / 'loaded').read_text().split())
+        self.assertEqual((self.srv.endpoint, 'none' if self.is_linux() else 'launchd'), (config['endpoint'], config['worker']['kind']))
+        if self.is_linux(): self.assert_worker_runs()
+        else: self.assertEqual([A.LABEL.format(name='alpha')], (self.fake / 'loaded').read_text().split())
         values = w.secrets()
         kept = [p for top in (self.home, self.kit, Path(self.env['TMPDIR'])) for p in top.rglob('*') if p.is_file() and not p.is_symlink()
                 and any(v.encode() in p.read_bytes() for v in values)]
@@ -407,7 +417,7 @@ class Apply(unittest.TestCase):
             self.assertTrue(out['actions'][0]['what'].endswith('create it again on port %d' % port_now))
         self.assertNotEqual(one['preview_id'], other['preview_id'])
         out = self.applied(*chosen, '--archive-port', w.port)
-        self.assertEqual(['finish', 'configure', 'install:alpha', 'register', 'enable:alpha'], self.kinds(out))
+        self.assertEqual(['finish', 'configure', 'install:alpha', 'register', 'enable:alpha'] + self.kit_worker(), self.kinds(out))
         self.assertEqual((w.port, []), (w.record()['port'], w.problems()))
         self.assert_captured('alpha')
 
@@ -560,7 +570,7 @@ class Apply(unittest.TestCase):
         out = self.preview(*wanted)
         steps = ['phase1', 'create', 'configure', 'install:alpha', 'register', 'enable:alpha', 'codex:alpha', 'worker']
         self.assertEqual((before, steps), (self.settled_files(), self.kinds(out)))
-        self.assertIn('only after you trust them', out['actions'][-2]['what']); self.assertIn('LaunchAgent', out['actions'][-1]['what'])
+        self.assertIn('only after you trust them', out['actions'][-2]['what']); self.assertIn('systemd user service' if self.is_linux() else 'LaunchAgent', out['actions'][-1]['what'])
         waits = self.waits(*wanted, done=steps)
         self.assertEqual(1, len(self.last['waiting']), waits)
         for text in ('codex capture [alpha] is WAITING_OWNER', 'not run yet: UserPromptSubmit, Stop', 'open /hooks in Codex', '"AI Factory Codex capture"'):
@@ -682,7 +692,6 @@ class Apply(unittest.TestCase):
         self.assertEqual(self.unit().read_bytes(), (self.sd / 'running').read_bytes())
         self.assertIn('kit/runtime/storage/deploy/capture-bridge/capture_worker.py', self.unit().read_text())
         self.assertTrue(json.loads((self.state / A.WORKERS).read_text())['started'])
-        self.sign(86400)  # nothing runs here, and a test may take longer than a sign of life stays fresh
 
     def sign(self, ahead):
         path = self.state / 'capture.worker'; path.touch(mode=0o600); when = time.time() + ahead; os.utime(path, (when, when))

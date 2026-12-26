@@ -5060,7 +5060,7 @@
     },
     {
       "path": "tests/bootstrap/test_setup_apply.py",
-      "sha256": "621c1897c96db5fde700994630724ea4283f570225b74f16dd94301873c42b99",
+      "sha256": "16eeeeedb493dd4da0430455eed4da70a72c477b29ace410f8587e4c25cf3cff",
       "component": "core"
     },
     {
