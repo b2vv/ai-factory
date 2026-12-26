@@ -176,7 +176,7 @@ def open_engine(home, target, folder=None):
     if endpoint is None:
         raise Unavailable('context %s is not known to docker' % name)
     if not detect.local_endpoint(endpoint):
-        raise Blocked('Docker context %s is not on this machine; an archive is created only on an engine of this machine' % name)
+        raise Blocked('Docker context %s is not on this machine' % name)
     engine = Engine(home, name, folder)
     info = engine.info()
     if info is None:

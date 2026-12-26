@@ -353,6 +353,7 @@ class Survey:
         self.unfinished_installs, self.enrolment_error = [], None
         self.waiting = set()       # new projects whose own row waits for the owner
         self.docker = None         # docker facts of an earlier survey in the same run
+        self.managed_dashboard, self.cards = None, []
         self.notes = []
 
     def add(self, module, state, reason, action=None, project=None):
@@ -385,7 +386,7 @@ class Survey:
             except OSError as exc:
                 self.locked = 'the kit folder cannot be read: ' + why(exc)
 
-    def run(self):
+    def run(self, defer_dashboard=False):
         self.check_readable()
         try:
             docker = self.docker = self.docker or docker_facts(self.home, self.context)
@@ -423,7 +424,8 @@ class Survey:
         self.guard('capture worker', self.capture_worker)
         self.guard('search', self.search)
         self.guard('handoff', self.handoff)
-        self.guard('dashboard', self.dashboard, docker)
+        if not defer_dashboard:
+            self.guard('dashboard', self.dashboard, docker)
         self.block_dependants()
         try:
             facts = host_facts(self.home, docker)
@@ -1247,33 +1249,86 @@ class Survey:
         return found
 
     def dashboard_traces(self, docker):
-        found = [text for name, text in ((projects.REMINDER_REG, 'a reminder record'), (dashboard.GENERATED, 'a generated projects file'))
-                 if exists(self.state / name)]
+        found = ['a reminder record'] if exists(self.state / projects.REMINDER_REG) else []
         if any(hook_commands(self.home / f, *REMINDER_HOOKS) for f in ('.claude/settings.json', '.codex/hooks.json')) \
                 or self.any_project_hooks(*REMINDER_HOOKS):
             found.append('reminder hooks')
-        if any('dashboard' in e['capabilities'] for e in self.entries()):
-            found.append('dashboard ids in the project list')
         found += ['container %s in context %s' % (name, c['name']) for c in docker['contexts'] for name in c['dashboards']]
         listener = port_problem(DASHBOARD_PORT)
         return found + ([listener] if listener else [])
 
-    def dashboard(self, docker):
-        config = self.record(dashboard.CONFIG, dashboard.load_config(self.root, projects.private_json))
+    def dashboard(self, docker, installs=()):
+        import dashboard_init as init
+        folder = self.home / init.FOLDER
+        recorded = exists(folder / init.RECORD)
         if self.doc_error:
+            if recorded:
+                self.managed_dashboard = init.archive.row('CONFLICT', self.doc_error)
             return self.add('dashboard', 'CONFLICT', 'the project list cannot be read')
-        if config is None:
+        configured = exists(self.state / dashboard.CONFIG)
+        if not recorded and not configured:
             traces = self.dashboard_traces(docker)
             if traces:
                 return self.add('dashboard', 'CONFLICT', 'the kit has no dashboard configuration, but found: ' + names(traces),
                                 'record it with `kit.py project dashboard`; no second dashboard is created')
-            silent = [c['name'] for c in docker['contexts'] if not c['answered']]
-            return self.add('dashboard', 'MISSING', 'not configured' + (
-                '; Docker contexts that did not answer were not searched: ' + ', '.join(silent) if silent else ''), NOT_YET)
+        entries, skipped = planned_cards(self.entries(), installs, configured)
+        engine = (self.own_archive or {}).get('target')
+        if engine is None and (recorded or (entries and not configured)):
+            engine = init.archive.read_record(init.archive.folder_of(self.home))
+        found = init.probe(self.home, self.root, CLONE, entries, self.context, docker, engine)
+        if found:
+            self.managed_dashboard = found
+            self.cards = entries
+            self.notes.extend(skipped)
+            for path, cap in entries:
+                self.notes.append('dashboard card %s for %s' % (cap['id'], path))
+            reason = '; '.join([found['reason'], *found['notes']])
+            action = {'ensure': 'build or refresh the dashboard', 'remove': 'remove the empty dashboard container'}.get(found['do'])
+            if found['state'] == 'WAITING_OWNER':
+                action = 'run setup again after the Docker step, or use --no-dashboard'
+            if not entries and found['state'] in ('MISSING', 'STOPPED') and not found['do']:
+                action = 'none'
+            self.add('dashboard', found['state'], reason, action)
+            return
+        self.record(dashboard.CONFIG, dashboard.load_config(self.root, projects.private_json))
         projects.check_dashboard(self.root, self.doc)
         off = [e['name'] for e in self.entries() if 'dashboard' not in e['capabilities']]
         self.add('dashboard', 'PRESENT', 'configured; whether it runs is not recorded' + ('; off for: ' + names(off) if off else ''))
 
+
+
+def planned_cards(listed, installs, configured):
+    """Reserve existing ids and aliases before allocating any new ones, in project list order."""
+    existing = dict(projects.dashboard_entries({'projects': listed}))
+    used = {cap['id'] for cap in existing.values()}
+    used.update(alias['id'] for cap in existing.values() for alias in cap.get('aliases', []))
+    entries, skipped = [], []
+    roots = {e['root'] for e in listed}
+    candidates = [(e['name'], e['root']) for e in listed]
+    candidates.extend(installs)
+    for name, path in candidates:
+        if path in existing:
+            entries.append((path, existing[path]))
+            continue
+        if configured and path in roots:
+            skipped.append('dashboard off for ' + name)
+            continue
+        base = re.sub('[^a-z0-9]', '-', name.lower()).lstrip('-')[:63] or 'project'
+        ident, n = base, 1
+        while ident in used:
+            n += 1
+            suffix = '-%d' % n
+            ident = base[:63 - len(suffix)] + suffix
+        cap = dict(id=ident, name=name)
+        try:
+            dashboard.check_capabilities([*existing.items(), (path, cap)])
+        except ValueError as exc:
+            skipped.append('no dashboard card for %s: %s' % (name, exc))
+            continue
+        used.add(ident)
+        existing[path] = cap
+        entries.append((path, cap))
+    return entries, skipped
 
 
 def port_problem(port):

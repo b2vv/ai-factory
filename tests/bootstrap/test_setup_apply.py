@@ -6,6 +6,7 @@ stops at every durable write instead of a few.
 """
 import hashlib
 import importlib.util
+import inspect
 import json
 import os
 from pathlib import Path
@@ -149,7 +150,11 @@ class Apply(unittest.TestCase):
         if code is not None: self.assertEqual(code, r.returncode, r.stdout + r.stderr)
         return {**json.loads(r.stdout), 'exit': r.returncode} if r.returncode in (0, 1, 3) else {'status': 'KILLED'}
 
+    dashboard = False
+
     def setup_command(self, *argv, runner=None):
+        if not self.dashboard:
+            argv = ('--no-dashboard', *argv)
         return self.run_json([runner or sys.executable, '-B', self.clone / 'tools/bootstrap_host.py', 'setup', '--home', self.home,
                               '--kit', self.kit, '--json', *argv])
 
@@ -277,6 +282,141 @@ class Apply(unittest.TestCase):
         return self.applied(*argv)
 
     # --- cases ---
+
+    def dashboard_engine(self, archive=False, unavailable=False):
+        """Keep the fake Docker objects between setup processes. The archive still uses its own CLI."""
+        fixture = load('setup_docker_dashboard', ROOT / 'tests/bootstrap/test_dashboard_init.py')
+        tool = self.clone / 'tools/dashboard_init.py'
+        with tool.open('a') as f:
+            f.write("""
+import subprocess
+m = sys.modules[__name__]
+""" + inspect.getsource(fixture.Docker) + """
+real_run = archive.Engine.run
+def fake_run(self, *args, data=None, limit=None):
+    if self.folder.name != FOLDER:
+        return real_run(self, *args, data=data, limit=limit)
+    state = self.home / 'dashboard-engine.json'
+    cli = Docker()
+    cli.engine = 'engine-1'
+    if state.exists():
+        vars(cli).update(json.loads(state.read_text()))
+        if cli.image:
+            cli.image = tuple(cli.image)
+            cli.images = {key: tuple(value) for key, value in cli.images.items()}
+    result = cli.run('', self.home, args, self.context, data, limit, {'BUILDX_CONFIG': str(self.folder / 'buildx')})
+    if args[:2] == ('buildx', 'build') and 'publisher' in args:
+        (Path(args[args.index('--output') + 1].split('dest=')[1]) / 'factory-dashboard').write_text('#!/bin/sh\\nexit 0\\n')
+    if args and args[0] == 'run' and (self.home / 'interrupt').exists():
+        os._exit(90)
+    if args in cli.writes:
+        state.write_text(json.dumps(vars(cli), default=str))
+    return result
+
+archive.Engine.run = fake_run
+healthy = lambda ids: True
+detect.port_problem = lambda port: None
+""")
+            if unavailable:
+                f.write("detect.docker_facts = lambda home, chosen: dict(problem='no docker', cli=None, chosen=chosen, contexts=[])\n")
+            elif not archive:
+                f.write("""
+archive.endpoints = lambda home: {'local': 'unix:///run/docker.sock'}
+detect.docker_facts = lambda home, chosen: dict(problem=None, cli='docker', chosen=chosen,
+    contexts=[dict(name='local', endpoint='unix:///run/docker.sock', answered=True, answer='local', matches=[], candidates=[], dashboards=[])])
+""")
+        self.rehash()
+        self.dashboard = True
+
+    def test_dashboard_list(self):
+        self.dashboard_engine()
+        self.dashboard = False
+        self.applied()
+        one, two = self.checkout('Alpha'), self.checkout('alpha.two')
+        for path in (one, two):
+            self.project('install', '--project', path, '--no-capture', '--apply')
+        self.dashboard = True
+        out = self.apply()
+        self.assertEqual('APPLIED', out['status'], out.get('stopped'))
+        self.assertEqual(['dashboard', 'pointer:Alpha', 'pointer:alpha.two'], self.kinds(out), out)
+        self.assertEqual('PRESENT', self.row(out, 'dashboard')['state'])
+        self.assertEqual(['alpha', 'alpha-two'], [e['capabilities']['dashboard']['id'] for e in self.listed().values()])
+        self.noop()
+        self.project('install', '--project', one, '--no-dashboard', '--apply')
+        self.assertEqual('OUTDATED', self.row(self.preview(), 'dashboard')['state'])
+        self.assertEqual(['dashboard'], self.kinds(self.applied()))
+        self.assertNotIn('dashboard', self.listed()['Alpha']['capabilities'])
+        self.noop()
+        self.project('remove', '--id', self.listed()['alpha.two']['id'], '--apply')
+        self.assertEqual(['dashboard'], self.kinds(self.applied()))
+        self.noop()
+
+    def test_dashboard_in_one_run_with_archive(self):
+        self.dashboard_engine(archive=True)
+        world = self.engine()
+        alpha, beta = self.checkout('Alpha.X'), self.checkout('alpha_X')
+        args = ('--project', alpha, '--project', beta, '--archive-port', world.port, '--python', sys.executable)
+        out = self.applied(*args)
+        self.assertEqual(['create', 'install:Alpha.X', 'install:alpha_X', 'dashboard', 'pointer:Alpha.X', 'pointer:alpha_X'],
+                         [kind for kind in self.kinds(out) if kind.split(':')[0] in ('create', 'install', 'dashboard', 'pointer')])
+        from dashboard_init import FOLDER, RECORD
+        self.assertEqual('default', k.read_json(self.home / FOLDER / RECORD)['context'])
+        self.assertEqual('alpha-x-2', self.listed()['alpha_X']['capabilities']['dashboard']['id'])
+        self.noop(*args)
+        more = self.checkout('alpha.more')
+        self.applied('--project', more)
+        self.assertEqual('alpha-more', self.listed()['alpha.more']['capabilities']['dashboard']['id'])
+        self.noop()
+        self.dashboard = False
+        old = self.checkout('Old')
+        self.project('install', '--project', old, '--no-capture', '--apply')
+        self.dashboard = True
+        self.assertNotIn('dashboard', self.listed()['Old']['capabilities'])
+        self.noop()
+
+    def test_dashboard_recovery(self):
+        self.dashboard_engine()
+        self.applied()
+        one, two = self.checkout('one'), self.checkout('two')
+        for path in (one, two):
+            self.project('install', '--project', path, '--no-capture', '--apply')
+        self.assertTrue(self.killed(['dashboard-import', '--apply'], 1))
+        self.assertTrue(self.killed(['project dashboard ', '--apply'], 1))
+        self.assertTrue((self.state / P.DB.GENERATED).is_file())
+        self.assertFalse((self.state / P.DB.CONFIG).exists())
+        marker = self.home / 'interrupt'
+        marker.touch()
+        self.assertEqual('KILLED', self.apply()['status'])
+        marker.unlink()
+        self.assertTrue(self.killed(['project install', str(two), '--apply'], 1))
+        self.assertEqual(['pointer:two'], self.kinds(self.applied()))
+        self.noop()
+        self.project('dashboard', '--remove', '--apply')
+        self.assertEqual(['dashboard'], self.kinds(self.applied()))
+        self.noop()
+        block = one / 'AGENTS.local.md'
+        previous = block.read_text()
+        block.write_text(previous.replace('Dashboard status for this project: id `one`', 'Dashboard status for this project: id `other`'))
+        self.assertNotEqual(previous, block.read_text())
+        (one / 'CLAUDE.local.md').unlink()
+        (one / 'CLAUDE.local.md').symlink_to(block)
+        out = self.applied()
+        self.assertEqual(0, out['exit'])
+        self.assertIn('project install', ' '.join(out['notes']))
+        self.assertIn('pointer:one', self.kinds(self.preview()))
+
+    def test_dashboard_waits_for_docker(self):
+        self.dashboard_engine(unavailable=True)
+        self.dashboard = False
+        self.applied()
+        self.project('install', '--project', self.checkout('one'), '--no-capture', '--apply')
+        self.dashboard = True
+        out = self.apply()
+        self.assertEqual(3, out['exit'], out)
+        self.assertEqual('WAITING_OWNER', self.row(out, 'dashboard')['state'])
+        self.assertNotIn('dashboard', self.listed()['one']['capabilities'])
+        self.dashboard = False
+        self.noop()
 
     def test_new_host_with_a_new_archive_in_one_run(self):
         w, alpha = self.engine(), self.checkout('alpha')
@@ -1170,7 +1310,7 @@ class Apply(unittest.TestCase):
     def test_a_reason_that_appears_during_the_run_stops_it(self):
         import setup_host
         s = setup_host.Setup.__new__(setup_host.Setup)
-        s.archive_notes = []
+        s.run_notes = []
         s.a = BH.SimpleNamespace(apply=True, preview_id='x', exclusive_window=True)
         s.text, s.table, s.checked = str, {'notes': []}, None
         steps = [{'kind': kind, 'modules': ['kit'], 'folder': None, 'project': None, 'target': None, 'what': kind} for kind in ('first', 'second')]

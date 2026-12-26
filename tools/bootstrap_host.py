@@ -1223,6 +1223,7 @@ def main(argv=None):
                    help='turn capture on for this listed project (name or folder): Claude Code, and Codex when this home uses it; repeatable')
     p.add_argument('--python', help='absolute Python 3.13+ to pin; default: the pinned one, else the newest that passes')
     p.add_argument('--context', help='Docker context for a new archive; needed when several engines answer')
+    p.add_argument('--no-dashboard', action='store_true', help='leave the dashboard out of this run')
     p.add_argument('--archive-port', type=port, metavar='N', help='loopback port of a new archive, 1024-65535; default: 8780')
     p.add_argument('--new-archive', action='store_true',
                    help='create an archive although another Docker context holds an archive or could not be searched')

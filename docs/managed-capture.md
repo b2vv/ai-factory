@@ -240,6 +240,8 @@ per project (worker kind `launchd`) stay as they are and serve Claude Code.
 
 ### The dashboard's project list
 
+For the dashboard managed by [setup](managed-kit-connections.md#the-dashboard-that-setup-creates), run setup again after install, remove or move-root so Docker sees the new inputs. New setup installs get an id automatically. Use `project install --no-dashboard` to turn a card off.
+
 An entry may carry a `dashboard` capability `{id, name, workflow?, updateLabel?, aliases?}`. Every list
 write also writes `<kit>/.ai-factory-state/dashboard-projects.json` (0600): the dashboard's
 projects config for the entries that have it, in list order, with `root` = the entry root;
@@ -259,8 +261,8 @@ kit stops the write.
   dashboard config once: each row is matched to a list entry by root; an unknown root or an
   entry that already has a different id stops with nothing written.
 - To switch, run `kit.py project dashboard --projects <kit>/.ai-factory-state/dashboard-projects.json`
-  and start the dashboard containers with `DASHBOARD_PROJECTS` set to that file. Install and
-  remove then report `restart` whenever the file changes; the kit never restarts containers.
+  and start the manual dashboard containers with `DASHBOARD_PROJECTS` set to that file. For the binary configuration,
+  the `restart` field asks you to run setup again.
 
 A write takes the kit lock, backs up every file it may change, writes the list last and
 restores the backup on failure; an interrupted write is restored by the next write command.

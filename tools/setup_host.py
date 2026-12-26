@@ -9,16 +9,19 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 from types import SimpleNamespace
 
 sys.dont_write_bytecode = True
 
 import archive_init
 import bootstrap_host as host
+import dashboard_init
 import export_release
 import host_detect as detect
 import instruction_update
@@ -85,6 +88,11 @@ def identities(root):
     return {'clone': clone, 'installed': installed, 'relation': relation}
 
 
+def dashboard_pointer(folder):
+    current = kit.regular(folder / 'AGENTS.local.md')
+    return projects.connection().prior_dashboard(current.decode() if current else '')
+
+
 class Setup:
     def __init__(self, a):
         self.a = a
@@ -96,7 +104,8 @@ class Setup:
         self.text = detect.Text(self.home, self.root)
         self.docker = None
         self.checked = None  # project rows of the last kit command
-        self.archive_notes = []  # what the owner must know about an archive this run created
+        self.pointer_attempts = set()
+        self.run_notes = []  # messages that must survive re-detection
 
     # --- what is needed ---
 
@@ -105,13 +114,20 @@ class Setup:
         self.s = s = detect.Survey(self.home, self.root, self.a.project, self.a.context, self.a.capture, self.a.python,
                                    self.a.new_archive, self.a.archive_port)
         s.docker = self.docker
-        self.table = s.run()
+        self.table = s.run(defer_dashboard=True)
         self.docker = s.docker
         self.actions, self.reasons, self.left_out = [], [], []
         try:
             self.plan()
         except Exception as exc:  # an unreadable record: its row says more; the table stays
             self.actions, self.reasons = [], ['nothing can run: ' + host.why(exc)]
+        if getattr(self.a, 'no_dashboard', False):
+            s.add('dashboard', 'OFF', '--no-dashboard')
+        else:
+            installs = [(a['project'], str(a['folder'])) for a in self.actions if a['kind'] == 'install']
+            s.guard('dashboard', s.dashboard, s.docker, installs)
+            self.table['notes'] = [self.text(n) for n in s.notes]
+            self.dashboard_actions()
         for row in s.rows:
             if row['state'] in ('MISSING', 'OUTDATED', 'PARTIAL') and row['module'] in self.left_out:
                 row['action'] = 'left out: see the reasons'
@@ -338,6 +354,54 @@ class Setup:
                          'in Codex', ['codex capture'], name, folder)
         self.worker_action()
 
+    def dashboard_actions(self):
+        """Approve ids on installs first. Then reconcile the final list and add missing pointers."""
+        s = self.s
+        found = s.managed_dashboard
+        if not found or self.reasons:
+            return
+        row = self.row('dashboard')
+        if found['state'] == 'CONFLICT':
+            row['action'] = 'resolve the conflict and run setup again'
+            return
+        cards = dict(s.cards)
+        configured = detect.exists(s.state / projects.DB.CONFIG)
+        if found['do'] == 'ensure' or configured:
+            for action in self.actions:
+                if action['kind'] == 'install' and str(action['folder']) in cards:
+                    action['target'] = cards[str(action['folder'])]
+                    action['what'] += ' with dashboard id ' + action['target']['id']
+        if found['do']:
+            missing = self.ready('dashboard') if s.cards else self.ready('python pin')
+            if missing:
+                row['action'] = 'waits for: ' + ', '.join(missing)
+                return
+            target = found['target']
+            what = 'remove the dashboard container in ' + target['context']
+            if s.cards:
+                what = ('serve http://127.0.0.1:%d in Docker context %s with %d cards (%s); '
+                        'register one Stop reminder in Claude Code and Codex; skip with --no-dashboard' %
+                        (dashboard_init.PORT, target['context'], len(s.cards), ', '.join(target['ids'])))
+                what = '; '.join([what, *found['notes']])
+            self.add('dashboard', what, ['dashboard'], target=target)
+        if not s.cards or (found['state'] != 'PRESENT' and found['do'] != 'ensure'):
+            return
+        installing = {a['folder'] for a in self.actions if a['kind'] == 'install'}
+        for path, cap in s.cards:
+            folder = Path(path)
+            if configured and folder in installing:
+                continue  # that install writes the pointer itself
+            try:
+                if detect.folder_problem(folder) or detect.interpreter_trust.drive_mount(folder):
+                    self.table['notes'].append('dashboard pointer skipped for %s: missing main checkout or drive mount' % path)
+                    continue
+                if dashboard_pointer(folder) == cap['id']:
+                    continue
+            except (OSError, ValueError):
+                pass  # let the guarded install explain the refusal
+            if folder not in self.pointer_attempts:
+                self.add('pointer', 'add the dashboard pointer for ' + cap['id'], [], cap['name'], folder, cap['id'])
+
     def worker_action(self):
         """Last: one worker for everything the kit captures, when a queue is there or comes with the actions before it."""
         s = self.s
@@ -465,7 +529,7 @@ class Setup:
             raise Stop('%s of the archive ended with an unexpected error: %s' % (kind, host.why(exc))) from exc
         finally:
             self.docker = None  # what the contexts hold is another list now
-        self.archive_notes += out['notes']
+        self.run_notes += out['notes']
 
     do_create = do_finish = do_start = do_archive
 
@@ -501,7 +565,50 @@ class Setup:
         # An interrupted install is finished only by the options it started with; its record names what it asked for.
         started = self.s.enrolment(action['folder'])
         with_capture = started is not None and any(p.endswith('-capture') for p in started['principals'])
-        self.project('install', action['folder'], *([] if with_capture else ['--no-capture']))
+        options = [] if with_capture else ['--no-capture']
+        if action['target']:
+            options.extend(['--dashboard-id', action['target']['id'], '--dashboard-name', action['target']['name']])
+        self.project('install', action['folder'], *options)
+
+    def do_dashboard(self, action):
+        entries = self.s.cards
+
+        def apply(command, *options):
+            _, out = host.run_child([self.kit, 'project', command, '--root', self.root, *options, '--apply'], self.home, self.env)
+            if out.get('status') not in ('APPLIED', 'NOOP'):
+                raise Stop(str(out.get('reason') or out.get('conflicts') or out.get('status')))
+
+        def configure(argv):
+            data = projects.DB.generated_bytes(entries)
+            if kit.regular(projects.dashboard_path(self.root)) != data:
+                # ensure holds the dashboard lock and sweeps abandoned .kit-* files on retry.
+                with tempfile.NamedTemporaryFile(dir=self.home / dashboard_init.FOLDER, prefix='.kit-') as source:
+                    source.write(data)
+                    source.flush()
+                    apply('dashboard-import', '--from', source.name)
+            registered = detect.exists(self.root / kit.STATE / projects.REMINDER_REG)
+            apply('dashboard', *argv, '--home', self.home)
+            if not registered and detect.exists(self.root / kit.STATE / projects.REMINDER_REG):
+                self.run_notes.append('Review and trust the new Stop reminder in Codex under /hooks.')
+
+        try:
+            dashboard_init.ensure(self.home, self.root, self.release(), entries, action['target'], configure)
+        except dashboard_init.Blocked as exc:
+            raise Stop(str(exc)) from exc
+        finally:
+            self.docker = None
+
+    def do_pointer(self, action):
+        folder = action['folder']
+        self.pointer_attempts.add(folder)
+        try:
+            self.project('install', folder)
+            if dashboard_pointer(folder) != action['target']:
+                raise Stop('dashboard pointer still missing')
+        except (Stop, host.StepError, OSError, ValueError, subprocess.SubprocessError) as exc:
+            cmd = shlex.join(['python3', '-I', str(self.kit), 'project', 'install', '--root', str(self.root),
+                              '--project', str(folder), '--apply'])
+            self.run_notes.append('dashboard pointer: %s. Retry with %s' % (exc, cmd))
 
     def do_enable(self, action):
         self.project('capture', action['folder'], '--enable')
@@ -533,7 +640,7 @@ class Setup:
     # --- the command ---
 
     def report(self, **more):
-        notes = self.table['notes'] + self.archive_notes
+        notes = self.table['notes'] + self.run_notes
         for row in self.checked or []:
             if isinstance(row, dict) and 'capture' in row:  # not a project
                 notes.append('%s: %s -> %s' % ('capture worker' if row['capture'] == 'worker' else row['capture'] + ' capture',
@@ -555,6 +662,9 @@ class Setup:
         own = s.own_archive and archive['state'] in ('PARTIAL', 'STOPPED')  # one of the owner that is stopped is not reported here
         if archive['state'] not in GOOD and (own or self.a.new_archive or (archive['state'] == 'WAITING_OWNER' and (s.captured or self.a.capture))):
             out.append('archive is %s: %s -> %s' % (archive['state'], archive['reason'], archive['action']))
+        board = self.row('dashboard')
+        if s.managed_dashboard and board['state'] != 'PRESENT' and (s.cards or board['state'] in ('CONFLICT', 'WAITING_OWNER')):
+            out.append('dashboard is %s: %s -> %s' % (board['state'], board['reason'], board['action']))
         worker = self.row('capture worker')
         if worker['state'] not in (*GOOD, 'OFF') and (worker['state'] != 'MISSING' or s.captured or self.a.capture):
             out.append('capture worker is %s: %s -> %s' % (worker['state'], worker['reason'], worker['action']))
@@ -576,7 +686,7 @@ class Setup:
         self.releases = identities(self.root)
         a = self.a
         facts = {'home': str(self.home), 'kit': str(self.root), 'project': a.project, 'capture': a.capture, 'context': a.context,
-                 'new_archive': a.new_archive, 'archive_port': a.archive_port,
+                 'no_dashboard': getattr(a, 'no_dashboard', False), 'new_archive': a.new_archive, 'archive_port': a.archive_port,
                  'python': kit.interpreter_identity(self.s.interpreter) if self.actions else None,
                  'clone': self.releases['clone'], 'installed': self.releases['installed'],
                  'actions': [{**x, 'folder': str(x['folder'])} for x in self.actions]}
@@ -623,6 +733,9 @@ class Setup:
 
     def unsettled(self, action):
         """Why a module is still not good after its action, or None."""
+        if action['kind'] == 'dashboard' and not action['target']['ids']:
+            if self.s.managed_dashboard and not self.s.managed_dashboard['do']:
+                return None
         for module in action['modules']:
             row = self.row(module, action['project'])
             if row['state'] in GOOD or row['state'] == SETTLED.get(action['kind']) or (action['kind'] in ('rollback', 'restore') and row['state'] != 'PARTIAL'):

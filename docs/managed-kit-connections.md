@@ -303,17 +303,20 @@ capture and never leaves its file except as the loopback operator header.
 
 ## What is present, what is missing, and installing it (`setup`)
 
-`python3 -B tools/bootstrap_host.py setup --home /absolute/home --kit /absolute/kit [--project PATH ...] [--capture PROJECT ...] [--python PATH] [--context NAME] [--archive-port N] [--new-archive] [--json]`
+`python3 -B tools/bootstrap_host.py setup --home /absolute/home --kit /absolute/kit [--project PATH ...] [--capture PROJECT ...] [--python PATH] [--context NAME] [--archive-port N] [--new-archive] [--no-dashboard] [--json]`
 prints one row per module (state, reason, planned action), the host facts, a numbered action list and a preview id. It runs from a clone, on Python 3.9 or
 newer, also when the kit is absent or older (`-B` stops Apple's system Python from caching its own start-up modules in
 the home). It writes nothing and starts nothing except `docker context ls`, `version`,
-`ps -a` and `volume ls` with named output fields (while no archive is recorded also `info`, `network ls`, `compose version`
+`ps -a` and `volume ls` with named output fields (during the archive and dashboard checks also `info`, `network ls`, `compose version`
 and `buildx version`), read-only `git` questions about the clone, a version probe of the
 Python that would be pinned, `launchctl print` for the worker of a project whose capture is asked for, and questions about the
 capture worker of the kit (`launchctl print`, or `systemctl --user` with `show`, `is-active` and `is-enabled`); a context
 whose endpoint is on another machine is not contacted, and `DOCKER_HOST` is not used. The
-only requests are `/health` and `/v1/whoami` GETs to the endpoint recorded in `archive.json` or in the record of an archive
+archive requests are `/health` and `/v1/whoami` GETs to the endpoint recorded in `archive.json` or in the record of an archive
 this command created; only the latter gets its own operator secret, to prove that the port leads to it.
+
+For a dashboard build or health check, the preview can also read Docker security options, labels,
+networks, images and container state. It checks the local dashboard with `GET /api/status`.
 
 To run the listed actions, repeat the command with `--apply --exclusive-window --preview-id ID`. Close every running
 Claude Code and Codex session of this home first, the one running setup included: a session that writes
@@ -333,8 +336,10 @@ Claude Code and Codex session of this home first, the one running setup included
   the kit no longer has a record of cannot be found: when every record and trace is lost, check for them yourself. The
   match list is in `tools/host_detect.py`; a lone postgres or mongo and other named
   volumes are listed for you to check. A silent context means CONFLICT, which is normal while an engine is stopped.
-- The dashboard is MISSING only without a configuration, record, hook or other trace. A listed project that does not use
-  it is named in an "off for" note. A handoff row appears only when hooks still run the scripts of the
+- The [dashboard](#the-dashboard-that-setup-creates) waits for the first project. With projects it can be MISSING,
+  PARTIAL, STOPPED, OUTDATED or PRESENT. WAITING_OWNER names the missing Docker step. CONFLICT names an ownership or
+  configuration problem. A configured dashboard of your own keeps its existing row and commands. `--no-dashboard`
+  gives OFF for this run. A handoff row appears only when hooks still run the scripts of the
   [removed native handoff](#the-removed-native-handoff); nothing runs until you remove them. An unreadable kit folder makes every row CONFLICT.
 - A folder given with `--project` that is already listed under another spelling is the listed project. A new one that
   its own hooks already capture is EXTERNAL; when the project list or the folder cannot be used, its rows are CONFLICT.
@@ -353,7 +358,7 @@ Claude Code and Codex session of this home first, the one running setup included
   manager does not answer. CONFLICT: a file, unit or label of its name that the kit did not write, a symbolic link on the way to its files, or, on Linux, a `--home` that is
   not the login home of this user. OUTDATED: its Python is no longer the pinned one.
 - Not checked, because it would start a process or needs a record that does not exist: whether the capture workers of
-  projects you did not name and the dashboard run, Codex hook trust, a project's managed block, and hooks inside projects that are neither listed nor given with `--project`.
+  projects you did not name, Codex hook trust, a project's managed block, and hooks inside projects that are neither listed nor given with `--project`.
 
 What `--apply` does:
 
@@ -365,7 +370,7 @@ What `--apply` does:
   an interrupted project write; the phase 1 steps that are due (kit, Python pin, entry files, skills, routing); create,
   finish or start [the archive](#the-archive-that-setup-creates) and connect the kit to it; install the new projects; register the global Claude Code capture hook; turn capture on for each named project; then
   [Codex capture](managed-capture.md#codex-capture) for each of them, when this home uses Codex; last, the capture worker, when anything
-  that the kit captures needs it, also a project you did not name.
+  that the kit captures needs it, also a project you did not name. Setup then refreshes the dashboard and adds missing publishing pointers.
 - No action runs until the Python is settled: the pinned one, `--python`, or the newest found that passes the trust check
   and is 3.13 or newer. Without a pin, when capture, its workers or the reminder already name an interpreter,
   setup pins only that one and only when you give it with `--python`.
@@ -406,8 +411,41 @@ What `--apply` does:
 - After a kit command the report names listed projects whose managed block needs `kit.py project install`.
 - Codex capture hooks that the kit did not register are left alone: their rows are EXTERNAL, no project gets the kit's own
   Codex hooks beside them, and nothing waits for that.
-- Not installed by this command yet: the dashboard.
 - NOT_TESTED: the capture worker under a real systemd or launchd, WSL2, a real drive mount and a real review of the hooks in Codex.
+
+### The dashboard that `setup` creates
+
+When the first card is ready, open [the local dashboard](http://127.0.0.1:8732). Setup uses the archive's recorded Docker
+engine or the answering local engine you select with `--context NAME`. The first build needs buildx and network
+access for missing dependencies. Docker builds both the server and the host publisher. A dashboard can run without
+an archive. If Docker needs your attention, other steps can finish and setup exits 3. Use `--no-dashboard` to skip it once.
+
+The first setup gives each eligible listed project a card. Later it adds cards for new installs and respects
+`kit.py project install --root KIT --project PATH --no-dashboard --apply` on existing entries. Check the notes for
+skipped roots and the 32-card limit. After a list or release change, preview and apply setup again. Removing the last
+card removes the container. Setup retries missing managed pointers separately. A refused pointer has a retry command
+in the notes. Review the Stop reminder in Codex under `/hooks`. Claude Code and Codex each get one reminder when present.
+
+The kit keeps `dashboard.json` and `dashboard-projects.json` in `<kit>/.ai-factory-state/`.
+The server mounts the list, feed and available Git metadata read-only. It publishes port 8732 on loopback.
+`~/.ai-factory-dashboard/` holds `dashboard-init.json`, the publisher in `bin/`, build state and the private `feed/`.
+Keep a backup of the record and feed. To stop the dashboard, run `docker --context NAME stop factory-dashboard`.
+Apply setup to start it again. For a permanent removal or a switch to another engine, use the recorded context
+and the absolute kit root. Check that the container and network carry the record's `ai-factory.dashboard` label.
+
+```sh
+docker --context NAME rm -f factory-dashboard
+docker --context NAME network rm factory-dashboard
+python3 -I KIT/tools/kit.py project dashboard --root KIT --remove --apply
+mv ~/.ai-factory-dashboard ~/.ai-factory-dashboard.saved
+```
+
+Choose an unused backup name. For the tagged server image, verify the run label and use
+`docker --context NAME image rm factory-dashboard:setup-RUN` with the run id from the record. Keep the feed for recovery.
+Use `--no-dashboard` on subsequent runs to keep it off.
+To recreate it, run setup with the desired context. A recorded archive pins its engine. If the record is lost,
+restore it from backup before setup. Without a backup, verify ownership by hand before the removal steps.
+NOT_TESTED: a real Docker engine, WSL2 and amd64.
 
 ### The archive that `setup` creates
 

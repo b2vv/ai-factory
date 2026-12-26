@@ -185,6 +185,13 @@ def dashboard_bytes(doc):
     return DB.generated_bytes(dashboard_entries(doc))
 
 
+def dashboard_restart(root):
+    cfg = DB.load_config(root, private_json)
+    if cfg and cfg['schema'] == 2:
+        return 'dashboard-projects.json changes: run setup again'
+    return 'dashboard-projects.json changes: restart the dashboard containers to show it'
+
+
 def check_dashboard(root, doc):
     """The generated dashboard projects file must be exactly what the current list generates."""
     now = k.regular(dashboard_path(root))
@@ -703,7 +710,7 @@ def install(root, args):
     if report.get('obsidian'): out['obsidian'] = report['obsidian']
     if dash_cfg: out['dashboard'] = {'project': dash_id} if dash_id else {'project': None, 'note': 'root is not in the dashboard projects config'}
     if dash_changed:
-        out.setdefault('dashboard', {})['restart'] = 'dashboard-projects.json changes: restart the dashboard containers to show it'
+        out.setdefault('dashboard', {})['restart'] = dashboard_restart(root)
     if enroll:
         out['archive'] = {'authority': 'uses the operator secret file named in the archive configuration',
                           'will_issue': sorted(rec['principals'].values()), 'worker': rec['worker'],
@@ -992,7 +999,7 @@ def remove(root, args):
     check_dashboard(root, before)
     new_dash = dashboard_bytes(doc)
     if k.regular(dashboard_path(root)) != new_dash:
-        out['dashboard'] = {'restart': 'dashboard-projects.json changes: restart the dashboard containers to show it'}
+        out['dashboard'] = {'restart': dashboard_restart(root)}
     codex = list_write(root, doc)[2]
     if codex: out['codex_capture'] = codex
     if not args.apply: return out
@@ -1966,7 +1973,7 @@ def dashboard(root, args):
                      'the Stop reminder asks once per new commit in a dashboard project to publish or say why not'}
     if args.remove:
         out['effect'] = 'remove the dashboard configuration and reminder; keep the feed and container'
-    elif args.no_reminder:
+    elif args.no_reminder and not setup:
         out['effect'] = 'remove the dashboard reminder'
     if out['status'] == 'NOOP' or not args.apply: return out
     steps = [('config', lambda: guarded(path, data))]
@@ -2247,7 +2254,7 @@ def move_root(root, args):
     out = {'status': 'PLANNED (dry-run; pass --apply to write)', 'project': public_entry(entry), 'from': old, 'to': str(new),
            'follows': follows, 'connection': report['actions']}
     if k.regular(dashboard_path(root)) != new_dash:
-        out['dashboard'] = {'restart': 'dashboard-projects.json changes: restart the dashboard containers to show it'}
+        out['dashboard'] = {'restart': dashboard_restart(root)}
     if not args.apply: return out
     if k.regular(dashboard_path(root)) != new_dash: dashboard_validated(root, new_dash)
     files = [new / n for n in ('AGENTS.local.md', 'CLAUDE.local.md', '.gitignore')]

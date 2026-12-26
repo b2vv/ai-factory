@@ -1,5 +1,7 @@
 # Publishing a project's status to the dashboard
 
+[Setup](managed-kit-connections.md#the-dashboard-that-setup-creates) installs the publisher, reminder and managed publishing pointers. Run setup again after changing the list. Review the Stop hook in Codex under `/hooks`.
+
 For agents working in a project whose managed block (AGENTS.local.md) contains
 "Dashboard status for this project". Without that line, the host has no dashboard
 configured for the project: skip this.

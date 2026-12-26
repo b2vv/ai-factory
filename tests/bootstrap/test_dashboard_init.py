@@ -5,11 +5,13 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 import dashboard_init as m
+import setup_host as setup
 
 
 class Docker:
@@ -469,7 +471,10 @@ class Dashboard(unittest.TestCase):
         plan = self.preview()
         for kind in ('network', 'container'):
             setattr(self.docker, kind, ('', 'f' * 64))
-            self.assertEqual(self.preview()['state'], 'CONFLICT')
+            failed = self.preview()
+            self.assertEqual(failed['state'], 'CONFLICT')
+            repair = 'docker --context local network rm ' + m.NAME if kind == 'network' else 'rename or remove'
+            self.assertIn(repair, failed['reason'])
             with self.assertRaises(m.Blocked):
                 self.apply_plan(plan)
             setattr(self.docker, kind, None)
@@ -695,6 +700,309 @@ class Dashboard(unittest.TestCase):
         self.assertEqual(self.preview()['state'], 'MISSING')
         self.assertFalse(self.folder.exists())
         self.assertFalse(self.docker.writes)
+
+
+class Cards(unittest.TestCase):
+    def test_ids_and_limits(self):
+        listed = [dict(name='First', root='/first', capabilities={}),
+                  dict(name='Existing', root='/existing', capabilities={'dashboard':
+                       dict(id='first', name='Original', aliases=[dict(id='first-2', task='check')])})]
+        installs = [('Bad', '/a,b'), ('Quoted', '/a"b'), ('_FIRST', '/third'), ('___', '/dots'),
+                    ('X' * 64, '/long'), ('x' * 64, '/long2')] + [('card%d' % i, '/work/%d' % i) for i in range(27)]
+        rows, notes = m.detect.planned_cards(listed, installs, False)
+        self.assertEqual(['first-3', 'first', 'first-4', 'project', 'x' * 63, 'x' * 61 + '-2'],
+                         [cap['id'] for _, cap in rows[:6]])
+        self.assertEqual(32, len(rows))
+        self.assertEqual(3, len(notes))
+        for name, note in zip(['Bad', 'Quoted', 'card26'], notes):
+            self.assertIn(name, note)
+        self.assertIn('32', notes[-1])
+        self.assertEqual(rows, m.detect.planned_cards(listed, installs, False)[0])
+        rows, notes = m.detect.planned_cards(listed, installs[2:3], True)
+        self.assertEqual([('/existing', listed[1]['capabilities']['dashboard']),
+                          ('/third', dict(id='first-3', name='_FIRST'))], rows)
+        self.assertEqual(['dashboard off for First'], notes)
+        self.assertEqual(rows, m.detect.planned_cards(listed + [dict(name='_FIRST', root='/third',
+                         capabilities={'dashboard': rows[-1][1]})], [], True)[0])
+
+    def test_install_target_and_pointer_guards(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            folder = home / 'project'
+            (folder / '.git').mkdir(parents=True)
+            s = setup.Setup(SimpleNamespace(home=home, kit=home / 'kit'))
+            survey = s.s = m.detect.Survey(home, s.root, [], None)
+            s.table, s.actions, s.reasons, s.left_out = {'notes': []}, [], [], []
+            for module in ('kit', 'project list', 'dashboard'):
+                survey.add(module, 'PRESENT', 'ready')
+            cap = dict(id='alpha', name='Alpha')
+            survey.cards = [(str(folder), cap)]
+            s.add('install', 'install', [], 'Alpha', folder)
+            install = s.actions[0]
+            for state in ('WAITING_OWNER', 'CONFLICT'):
+                survey.managed_dashboard = m.archive.row(state, 'engine')
+                s.dashboard_actions()
+                self.assertIsNone(install['target'])
+                self.assertEqual([install], s.actions)
+                with patch.object(s, 'project') as call:
+                    s.do_install(install)
+                    call.assert_called_once_with('install', folder, '--no-capture')
+                if state == 'CONFLICT':
+                    self.assertIn('conflict', s.row('dashboard')['action'])
+            target = dict(context='chosen', ids=['alpha'])
+            survey.managed_dashboard = m.archive.row('MISSING', 'build', 'ensure', target, ['needs network'])
+            with patch.object(m.detect.interpreter_trust, 'drive_mount', return_value='drvfs'):
+                s.dashboard_actions()
+            self.assertIn('drive mount', s.table['notes'][0])
+            self.assertEqual(cap, install['target'])
+            self.assertEqual(['install', 'dashboard'], [a['kind'] for a in s.actions])
+            self.assertIn('alpha', s.actions[-1]['what'])
+            self.assertIn('needs network', s.actions[-1]['what'])
+            with patch.object(s, 'project') as command:
+                s.do_install(install)
+                command.assert_called_once_with('install', folder, '--no-capture', '--dashboard-id', 'alpha', '--dashboard-name', 'Alpha')
+            self.assertEqual(target, s.actions[1]['target'])
+            s.actions = [install]
+            (survey.state / m.DB.CONFIG).parent.mkdir(parents=True)
+            (survey.state / m.DB.CONFIG).touch()
+            install['target'] = None
+            survey.managed_dashboard = m.archive.row('WAITING_OWNER', 'offline')
+            s.dashboard_actions()
+            self.assertEqual(cap, install['target'])
+            self.assertEqual([install], s.actions)
+            install['target'] = None
+            survey.managed_dashboard = m.archive.row('CONFLICT', 'wrong engine')
+            s.dashboard_actions()
+            self.assertIsNone(install['target'])
+            survey.managed_dashboard = m.archive.row('PRESENT', 'ok')
+            s.dashboard_actions()
+            self.assertEqual([install], s.actions)
+            s.actions = []
+            with patch.object(m.detect.interpreter_trust, 'drive_mount', return_value=None):
+                s.dashboard_actions()
+                self.assertEqual('pointer', s.actions[0]['kind'])
+                with patch.object(s, 'project') as command:
+                    s.do_pointer(s.actions.pop())
+                    command.assert_called_once_with('install', folder)
+                self.assertIn('project install', s.run_notes[-1])
+                s.dashboard_actions()
+                self.assertEqual([], s.actions)
+                s.pointer_attempts.clear()
+                with patch.object(setup, 'dashboard_pointer', return_value=cap['id']):
+                    s.dashboard_actions()
+                self.assertFalse(s.actions)
+                folder.rename(home / 'gone')
+                s.dashboard_actions()
+                self.assertFalse(s.actions)
+                self.assertIn('missing', s.table['notes'][-1])
+
+    def test_survey_approval_and_unmanaged_traces(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            s = m.detect.Survey(home, home / 'kit', [], None)
+            s.own_archive = dict(target=dict(context='same', engine_id='one', endpoint='unix:///x'))
+            s.state.mkdir(parents=True)
+            (s.state / m.DB.GENERATED).touch()
+            s.doc = dict(projects=[dict(name='Alpha', root='/alpha', capabilities={})])
+            facts = dict(contexts=[])
+            with patch.object(m.detect, 'port_problem', return_value=None), patch.object(m, 'probe', return_value=m.archive.row(
+                    'MISSING', 'ready')) as probe:
+                s.dashboard(facts, [('Beta', '/beta')])
+                self.assertEqual(s.own_archive['target'], probe.call_args.args[-1])
+                self.assertEqual(['alpha', 'beta'], [cap['id'] for _, cap in s.cards])
+                self.assertNotIn('--no-dashboard', s.rows[-1]['action'])
+                probe.return_value = m.archive.row('WAITING_OWNER', 'offline')
+                s.dashboard(facts)
+                self.assertIn('--no-dashboard', s.rows[-1]['action'])
+                probe.return_value = m.archive.row('MISSING', 'empty')
+                s.doc = None
+                s.dashboard(facts)
+                self.assertEqual('none', s.rows[-1]['action'])
+                probe.return_value = m.archive.row('STOPPED', 'empty', 'remove', dict(ids=[], context='local'))
+                s.dashboard(facts)
+                self.assertIn('remove', s.rows[-1]['action'])
+                probe.reset_mock()
+                s.doc = dict(projects=[dict(name='Alpha', root='/alpha', capabilities={})])
+                s.dashboard(facts)
+                (s.state / m.projects.REMINDER_REG).touch()
+                s.dashboard(facts)
+                self.assertEqual('CONFLICT', s.rows[-1]['state'])
+                self.assertEqual(1, probe.call_count)
+                folder = home / m.FOLDER
+                folder.mkdir()
+                (folder / m.RECORD).touch()
+                s.dashboard(facts)
+                self.assertEqual(2, probe.call_count)
+                s.own_archive = None
+                with patch.object(m.archive, 'read_record', return_value={'context': 'recorded'}) as read:
+                    s.dashboard(facts)
+                    self.assertEqual({'context': 'recorded'}, probe.call_args.args[-1])
+                    read.assert_called_once()
+                (folder / m.RECORD).unlink()
+                (s.state / m.projects.REMINDER_REG).unlink()
+                with patch.object(m.detect, 'port_problem', return_value='in use'):
+                    s.dashboard(facts)
+                    self.assertEqual('CONFLICT', s.rows[-1]['state'])
+                before = probe.call_count
+                s.dashboard({'contexts': [dict(name='other', dashboards=['external'])]})
+                self.assertEqual(before, probe.call_count)
+                self.assertEqual('CONFLICT', s.rows[-1]['state'])
+
+    def test_unmanaged_and_broken(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            s = m.detect.Survey(home, home / 'kit', [], None)
+            s.state.mkdir(parents=True)
+            m.archive.write_json(s.state / m.DB.CONFIG,
+                                 dict(schema=2, binary='/usr/bin/local', projects=str(s.state / m.DB.GENERATED), feed='/custom/feed'))
+            with patch.object(m, 'choose') as choose, patch.object(m.archive, 'read_record') as read:
+                s.dashboard({})
+                self.assertEqual('PRESENT', s.rows[-1]['state'])
+                self.assertIsNone(s.managed_dashboard)
+                choose.assert_not_called()
+                read.assert_not_called()
+            s.doc_error = 'unreadable'
+            s.dashboard({})
+            self.assertEqual('CONFLICT', s.rows[-1]['state'])
+            self.assertIsNone(s.managed_dashboard)
+            folder = home / m.FOLDER
+            folder.mkdir()
+            (folder / m.RECORD).touch()
+            s.dashboard({})
+            self.assertEqual('CONFLICT', s.managed_dashboard['state'])
+
+    def test_remote_message(self):
+        with patch.object(m.archive, 'endpoints', return_value={'foreign': 'ssh://other'}):
+            with self.assertRaises(m.Blocked) as refusal:
+                m.archive.open_engine(Path('/home'), dict(context='foreign'), Path('/dashboard'))
+            self.assertIn('foreign', str(refusal.exception))
+            self.assertNotIn('archive', str(refusal.exception))
+            self.assertIn('not on this machine', str(refusal.exception))
+        with patch.object(m.archive, 'endpoints', return_value={'local': 'unix:///docker.sock'}), patch.object(m.archive, 'Engine') as cls:
+            cls.return_value.info.return_value = dict(id='one')
+            self.assertEqual(cls.return_value, m.archive.open_engine(Path('/home'),
+                             dict(context='local', endpoint='unix:///docker.sock', engine_id='one'), Path('/dashboard')))
+
+    def test_first_project_and_last_container(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            s = setup.Setup(SimpleNamespace(home=home, kit=home / 'kit', capture=[], new_archive=False))
+            survey = s.s = m.detect.Survey(home, s.root, [], None)
+            s.actions, s.reasons, s.left_out = [], [], []
+            for module in ('kit', 'python pin', 'archive', 'capture worker'):
+                survey.add(module, 'PRESENT', 'ready')
+            survey.add('project list', 'MISSING', 'empty')
+            survey.add('dashboard', 'MISSING', 'empty')
+            target = dict(ids=[], context='default')
+            survey.managed_dashboard = m.archive.row('MISSING', 'empty')
+            s.dashboard_actions()
+            self.assertFalse(s.actions)
+            self.assertFalse(s.waiting())
+            survey.managed_dashboard = m.archive.row('STOPPED', 'empty', 'remove', target)
+            s.dashboard_actions()
+            self.assertEqual(['dashboard'], [a['kind'] for a in s.actions])
+            self.assertIn('remove', s.actions[-1]['what'])
+            self.assertIsNotNone(s.unsettled(s.actions[0]))
+            survey.managed_dashboard = m.archive.row('STOPPED', 'empty')
+            self.assertIsNone(s.unsettled(s.actions[0]))
+            self.assertFalse(s.waiting())
+            self.assertIsNotNone(s.unsettled(dict(s.actions[0], target=dict(ids=['a']))))
+            survey.rows[-1]['state'] = 'CONFLICT'
+            survey.managed_dashboard = m.archive.row('CONFLICT', 'record')
+            self.assertIn('dashboard', ' '.join(s.waiting()))
+            for state in ('WAITING_OWNER', 'CONFLICT', 'PARTIAL', 'STOPPED', 'OUTDATED'):
+                survey.rows[-1]['state'] = state
+                survey.managed_dashboard = m.archive.row(state, 'fix')
+                survey.cards = [('/work', dict(id='work', name='Work'))]
+                self.assertIn('dashboard', ' '.join(s.waiting()))
+            survey.managed_dashboard = None
+            self.assertFalse(s.waiting())
+
+    def test_survey_switch_and_dependencies(self):
+        home = Path('/owner')
+        args = SimpleNamespace(home=home, kit=home / 'kit', capture=[], new_archive=False, project=[], context=None, python=None,
+                               archive_port=None, no_dashboard=True)
+        s = setup.Setup(args)
+        survey = m.detect.Survey(home, s.root, [], None)
+        survey.add('kit', 'CONFLICT', 'unavailable')
+        survey.add('project list', 'PRESENT', 'present')
+        with patch.object(m.detect, 'Survey', return_value=survey), patch.object(survey, 'run', return_value={'notes': []}) as run, \
+                patch.object(survey, 'dashboard') as probe, patch.object(s, 'plan') as plan:
+            plan.side_effect = lambda: s.add('install', 'first', [], 'One', home / 'one')
+            s.look()
+            run.assert_called_once_with(defer_dashboard=True)
+            probe.assert_not_called()
+            self.assertEqual('OFF', s.state('dashboard'))
+            args.no_dashboard = False
+            survey.rows.pop()
+            s.look()
+            probe.assert_called_once_with(None, [('One', str(home / 'one'))])
+            survey.add('dashboard', 'MISSING', 'build')
+            survey.cards = [('/a', dict(id='a', name='A'))]
+            survey.managed_dashboard = m.archive.row('MISSING', 'ready', 'ensure', dict(ids=['a'], context='local'))
+            s.dashboard_actions()
+            self.assertIn('kit', s.row('dashboard')['action'])
+            self.assertEqual(['install'], [a['kind'] for a in s.actions])
+
+    def test_guarded_import_and_refusal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            s = setup.Setup(SimpleNamespace(home=home, kit=home / 'kit'))
+            s.s = m.detect.Survey(home, s.root, [], None)
+            s.s.cards = [('/repo', dict(id='a', name='A'))]
+            (home / m.FOLDER).mkdir(mode=0o700)
+            calls = []
+
+            def run(argv, home, env):
+                calls.append(argv[2])
+                self.assertIn('--apply', argv)
+                if argv[2] == 'dashboard-import':
+                    src = Path(argv[argv.index('--from') + 1])
+                    self.assertEqual(src.stat().st_mode & 0o777, 0o600)
+                    self.assertEqual(src.read_bytes(), m.DB.generated_bytes(s.s.cards))
+                    return 0, dict(status='APPLIED')
+                self.assertEqual(str(home), str(argv[argv.index('--home') + 1]))
+                return 1, dict(status='BLOCKED', reason='fixture refusal')
+
+            def ensure(home, root, release, entries, target, configure):
+                configure(['--binary', 'binary'])
+
+            with patch.object(setup.host, 'run_child', run), patch.object(s, 'release'), patch.object(m, 'ensure', ensure):
+                with self.assertRaisesRegex(setup.Stop, 'fixture refusal'):
+                    s.do_dashboard(dict(target={}))
+                self.assertEqual(['dashboard-import', 'dashboard'], calls)
+                self.assertFalse(list((home / m.FOLDER).iterdir()))
+                with patch.object(m.kit, 'regular', return_value=m.DB.generated_bytes(s.s.cards)):
+                    with self.assertRaisesRegex(setup.Stop, 'fixture refusal'):
+                        s.do_dashboard(dict(target={}))
+                self.assertEqual(['dashboard-import', 'dashboard', 'dashboard'], calls)
+                with patch.object(setup.host, 'run_child', return_value=(0, dict(status='APPLIED'))), \
+                        patch.object(setup.detect, 'exists', return_value=False) as exists:
+                    def register(argv, *args):
+                        if argv[2] == 'dashboard':
+                            exists.return_value = True
+                        return 0, dict(status='APPLIED')
+
+                    s.do_dashboard(dict(target={}))
+                    self.assertFalse(s.run_notes)
+                    with patch.object(setup.host, 'run_child', side_effect=register):
+                        s.do_dashboard(dict(target={}))
+                        s.do_dashboard(dict(target={}))
+                    self.assertEqual(1, len(s.run_notes))
+                    self.assertIn('Codex', s.run_notes[0])
+
+    def test_manual_restart_and_no_reminder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            with patch.object(m.projects.DB, 'load_config', return_value={'schema': 2}):
+                self.assertIn('setup', m.projects.dashboard_restart(root))
+            with patch.object(m.projects.DB, 'load_config', return_value={'schema': 1}):
+                self.assertIn('restart', m.projects.dashboard_restart(root))
+            args = SimpleNamespace(remove=False, no_reminder=True, python=None, python_undo=None,
+                                   binary=None, source='source', go=None, projects='projects', feed='feed', apply=False)
+            with patch.object(m.DB, 'build_config', return_value={}), patch.object(m.DB, 'validate_projects', return_value=[]), \
+                    patch.object(m.projects, 'reminder_plan', return_value=({}, [], None)):
+                self.assertIn('publish', m.projects.dashboard(root, args)['effect'])
 
 
 if __name__ == '__main__':

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import sys
 import tempfile
@@ -96,7 +97,9 @@ def owned(engine, kind, run):
         return None
     label, compose, ident = obj
     if not run or label != run or compose or not re.fullmatch('[0-9a-f]{64}', ident):
-        raise Blocked('foreign %s %s: move it or remove it yourself before setup' % (kind, NAME))
+        repair = ('docker --context %s network rm %s' % (shlex.quote(engine.context), NAME) if kind == 'network'
+                  else 'rename or remove the container')
+        raise Blocked('foreign %s %s: %s before setup' % (kind, NAME, repair))
     return ident
 
 

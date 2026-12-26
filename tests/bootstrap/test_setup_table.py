@@ -44,7 +44,8 @@ if [ "$1" = --context ]; then ctx=$2; shift 2; fi
 case "$1" in
   context) cat "$d/contexts" ;;
   version) [ -e "$d/$ctx.hangs" ] && exec sleep 30; [ -e "$d/$ctx.fails" ] && exit 1; echo 29.0.0 ;;
-  info) printf 'Docker Desktop\\taarch64\\tengine-%s\\t29.0.0\\n' "$ctx" ;;
+  info) case "$*" in *SecurityOptions*) echo '[]'; exit 0 ;; esac
+        printf 'Docker Desktop\\taarch64\\tengine-%s\\t29.0.0\\n' "$ctx" ;;
   compose|buildx) [ "$2" = version ] && echo v2 ;;
   network) ;;
   ps) case "$3" in
@@ -241,6 +242,8 @@ class SetupTableTests(unittest.TestCase):
         return self.list_projects(self.config(port), 'alpha', 'beta')
 
     def run_setup(self, *argv, platform=None, json_output=True, mounts=None, places=()):
+        if not getattr(self, 'dashboard', False):
+            argv = ('--no-dashboard', *argv)
         args = ['setup', '--home', str(self.H), '--kit', str(self.K), *argv] + (['--json'] if json_output else [])
         options = {'platform': platform, 'tools': str(self.C / 'tools'), 'root': str(self.root), 'port': self.port, 'argv': args,
                    'dashboard_port': self.dashboard_port, 'bind_errno': self.bind_errno,
@@ -272,7 +275,10 @@ class SetupTableTests(unittest.TestCase):
             words = words[2:] if words[0] == '--context' else words
             self.assertIn(' '.join(words[:2]), ('context ls', 'version --format', 'ps -a', 'volume ls', 'info --format', 'compose version',
                                                  'buildx version', 'network ls'))
-            self.assertNotRegex(call, r'json|Command|Env')
+            if call.endswith('info --format {{json .SecurityOptions}}'):
+                self.assertTrue(self.dashboard)
+            else:
+                self.assertNotRegex(call, r'json|Command|Env')
         if calls:
             self.assertEqual('', (self.fake / 'stdin').read_text())
         return r
@@ -381,8 +387,9 @@ class SetupTableTests(unittest.TestCase):
     def test_empty_home(self):
         self.run_setup()
         for module in ('kit', 'instructions', 'skills', 'routing', 'archive', 'archive configuration', 'project list',
-                       'claude capture', 'codex capture', 'search', 'dashboard'):
+                       'claude capture', 'codex capture', 'search'):
             self.assertEqual('MISSING', self.state(module), self.row(module))
+        self.expect('OFF', 'dashboard')
         self.assertEqual('WAITING_OWNER', self.state('agents'))
         self.assertIn('answered', self.host['docker context default'])
 
@@ -687,7 +694,7 @@ class SetupTableTests(unittest.TestCase):
         for module in ('project', 'claude capture', 'codex capture'):
             self.assertIn('unknown', self.expect('CONFLICT', module, 'alpha'))
         self.run_setup()
-        for module in ('claude capture', 'codex capture', 'search', 'dashboard'):
+        for module in ('claude capture', 'codex capture', 'search'):
             self.expect('CONFLICT', module)
 
     def test_a_linked_worktree_waits(self):
@@ -871,9 +878,10 @@ class SetupTableTests(unittest.TestCase):
         self.docker('default', 'second'); (self.fake / 'second.fails').write_text('')
         doc = self.connected(self.server().server_port)
         self.run_setup('--project', str(self.base / 'work/gone'))
-        self.assertIn('not searched: second', self.expect('MISSING', 'dashboard'))
+        self.expect('OFF', 'dashboard')
         self.assertEqual([], self.modules('handoff'))  # an unusable folder is its own row only
         self.private(Path(doc['projects'][1]['root']) / '.claude/settings.json', '{')
+        self.dashboard = True
         self.run_setup()
         self.assertIn('project beta', self.expect('CONFLICT', 'dashboard'))
         self.assertEqual([], self.modules('handoff'))  # no script of it is installed
@@ -949,13 +957,27 @@ class SetupTableTests(unittest.TestCase):
             self.assertIn(text, reason)
         self.assertIn('docs/managed-kit-connections.md', self.row('handoff')['action'])
 
+    def test_dashboard_off_and_manual(self):
+        self.connected(self.server().server_port)
+        self.run_setup()
+        self.expect('OFF', 'dashboard')
+        self.dashboard = True
+        self.private(self.S / P.DB.CONFIG, dict(schema=2, binary='/manual/publisher', feed='/manual/feed',
+                                                projects=str(self.S / P.DB.GENERATED)))
+        out = self.run_setup()
+        self.assertIn('whether it runs', self.expect('PRESENT', 'dashboard'))
+        self.assertNotIn('dashboard', [a['kind'] for a in out['actions']])
+        self.assertFalse(any('SecurityOptions' in c for c in (self.fake / 'calls').read_text().splitlines()))
+
     def test_dashboard_traces(self):
+        self.dashboard = True
         self.connected(self.server().server_port)
         self.run_setup()
         self.expect('MISSING', 'dashboard')
-        self.assertIn('not installed by this command yet', self.row('dashboard')['action'])
+        self.assertIn('build', self.row('dashboard')['reason'])
+        self.assertIn('alpha', ' '.join(self.out['notes']))
         hook = {'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': '/x/dashboard_reminder.py --host claude'}]}]}}
-        for name, data in ((self.S / P.DB.CONFIG, 'null'), (self.S / P.REMINDER_REG, '{}'), (self.S / P.DB.GENERATED, '[]'),
+        for name, data in ((self.S / P.DB.CONFIG, 'null'), (self.S / P.REMINDER_REG, '{}'),
                            (self.H / '.claude/settings.json', hook),
                            (self.fake / 'default.ps', 'factory-dashboard\tx\texited\t\t\t\n')):
             with self.subTest(trace=name.name):
@@ -969,7 +991,7 @@ class SetupTableTests(unittest.TestCase):
         self.dashboard_port = free
         self.edit_list(lambda entries: entries[0]['capabilities'].update(dashboard={'id': 'alpha', 'name': 'Alpha'}))
         self.run_setup()
-        self.assertIn('ids in the project list', self.expect('CONFLICT', 'dashboard'))
+        self.expect('MISSING', 'dashboard')
 
     def linux(self, *argv, **mounts):
         """The table on SIMULATED Linux: ext4 everywhere except the given folders of the fixture."""
@@ -1074,6 +1096,7 @@ class SetupTableTests(unittest.TestCase):
         self.expect('PRESENT', 'archive configuration')
 
     def test_broken_state_files(self):
+        self.dashboard = True
         broken = {'projects.json': 'project list', 'archive.json': 'archive', 'installed.json': 'kit', 'host.json': 'python pin',
                   'model-routing.json': 'routing', 'dashboard.json': 'dashboard',
                   'bootstrap-run.json': 'kit', 'bootstrap-owned.json': 'skills', 'instruction-registration.json': 'instructions'}
