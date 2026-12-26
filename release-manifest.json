@@ -1124,6 +1124,11 @@
       "component": "capture-bridge"
     },
     {
+      "path": "runtime/storage/deploy/capture-bridge/capture_worker.py",
+      "sha256": "71ef762a70ae3e1ae4130ffd64e749476c815f3cc318d8acc958c1706a5c056b",
+      "component": "capture-bridge"
+    },
+    {
       "path": "runtime/storage/deploy/capture-bridge/claude-code-stop-hook.sh",
       "sha256": "6be62710c9bac33d3db6a3688651a48dd63c3924d98498dce7b3d93e6fab60d3",
       "component": "capture-bridge"
@@ -1176,7 +1181,7 @@
     {
       "path": "runtime/storage/deploy/codex-capture/codex_capture_catcher.py",
       "component": "codex-capture",
-      "sha256": "2cca957e20e9f96be311f8d86cb104f95262bf1d03c799d674630270ed0824ad"
+      "sha256": "fd7b03de627830c75b799ec0a6f051b4250a79283c634992f1f7c18196e2193c"
     },
     {
       "path": "runtime/storage/deploy/codex-capture/test_catcher_security.py",
@@ -1196,7 +1201,7 @@
     {
       "path": "runtime/storage/deploy/codex-capture/test_codex_queue.py",
       "component": "codex-capture",
-      "sha256": "b85ae63bbba633df01f9d7f4161b5cd888924b07690598daff122e0e22c4b557"
+      "sha256": "18e38a124791532210b1dd712b048b43d759c50c227d77f74a7030b57dced469"
     },
     {
       "path": "runtime/storage/deploy/codex-capture/worker.launchagent.example.plist",
@@ -4615,7 +4620,7 @@
     },
     {
       "path": "tests/modules.json",
-      "sha256": "aa1d3f49efadee8b4a1f588f79748238a729616a7783dd5b7b1d2cb33ee43ce5",
+      "sha256": "ebf002d1d83f59510878a308fe5735d0818fda76a98ad68d832a11bc66ee4b28",
       "component": "core"
     },
     {
@@ -4656,6 +4661,11 @@
     {
       "path": "tests/projects/test_clean_machine.py",
       "sha256": "ea3c07b068ef5a21641c7817d5d972b0f1c69872a1d759b8156b9d9af6e8cb24",
+      "component": "core"
+    },
+    {
+      "path": "tests/projects/test_capture_worker.py",
+      "sha256": "3ae6504df60d87b9c3b7512838b9b901157d6fcc45fc89b6dae648ef0a6e50ac",
       "component": "core"
     },
     {
@@ -4775,7 +4785,7 @@
     },
     {
       "path": "tools/kit.py",
-      "sha256": "6a1cb4427cebde43dc59b54c729443c155554cecd262d9407080e8ea69a45be3",
+      "sha256": "1e91f508516be597fb0796c7e913aca98930937474c4d84ec73b185f41a5dc3a",
       "component": "core"
     },
     {
@@ -4785,7 +4795,7 @@
     },
     {
       "path": "tools/project_archive.py",
-      "sha256": "825580c8fc1c35f0d54964cceee53c2419791f3814576157c54ea2aba09314e0",
+      "sha256": "8b27b888829a773c5bcf6f22868fb1af52494a8df579473b31fdfd56ff718de7",
       "component": "core"
     },
     {
@@ -4795,7 +4805,7 @@
     },
     {
       "path": "tools/projects.py",
-      "sha256": "1f26af23ffe6d94c2fdc06240f30e7ea82082e7f548f7dbfa82ad150aeccb15d",
+      "sha256": "65e7053590c9622466b99e11029fe1b3fbf70f781443b52871dcb62dca502fbd",
       "component": "core"
     },
     {

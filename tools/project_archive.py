@@ -13,12 +13,15 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import pwd
 import re
 import secrets
 import sqlite3
 import stat
 import subprocess
 import sys
+import time
+from types import SimpleNamespace
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -37,6 +40,9 @@ ENDPOINT = 'http://127.0.0.1:8780'
 # The capture hooks accept exactly this form (capture_bridge.py ENDPOINT_FORM): they use the recorded string as is.
 ENDPOINT_FORM = re.compile(r'http://127\.0\.0\.1:([1-9][0-9]{0,4})')
 LAUNCHCTL = '/bin/launchctl'  # tests replace it with a recording fake
+SYSTEMCTL = '/usr/bin/systemctl'  # this one too, and the two folders
+BOOTED = '/run/systemd/system'  # sd_booted(3): it exists while systemd is the init system
+LINGER = '/var/lib/systemd/linger'
 BRIDGE = 'runtime/storage/deploy/capture-bridge/capture_bridge.py'
 SEARCH_CLIENT = 'runtime/storage/deploy/search-client/archive_search.py'
 LABEL = 'local.ai-factory.capture.{name}'
@@ -361,6 +367,151 @@ def bootstrap(plist):
 def bootout(label):
     if not worker_loaded(label): return True
     return launchctl('bootout', f'{domain()}/{label}') == 0
+
+
+# --- the one worker of the kit (T52 S6): a systemd user service, or a LaunchAgent on macOS ------------------------------
+# What systemctl does with these calls is known from its manual pages only; no real systemd was used (NOT_TESTED).
+
+WORKERS = 'workers.json'
+WORKER = 'runtime/storage/deploy/capture-bridge/capture_worker.py'
+UNIT = 'ai-factory-capture.service'
+WORKER_LABEL = 'local.ai-factory.capture-worker'  # LABEL needs a dot after `capture`, so no project can get this one
+WORKER_STOP = 90  # seconds a worker may need to finish its item (capture_worker.py ROW_DEADLINE) before it is killed
+STOP_WAIT = WORKER_STOP + 10  # until launchd has let go of it
+UP = ('active', 'reloading', 'refreshing', 'activating', 'deactivating')  # words of `systemctl is-active` for a unit with a process or a planned start
+
+
+def worker_kind():
+    return 'launchd' if sys.platform == 'darwin' else 'systemd'
+
+
+def worker_file(kind, home):
+    return Path(home) / ('Library/LaunchAgents/%s.plist' % WORKER_LABEL if kind == 'launchd' else '.config/systemd/user/' + UNIT)
+
+
+def systemd_word(value):
+    """One argument of ExecStart (systemd.service(5), "Command lines"): quoted, without specifiers and variables."""
+    value = str(value)
+    if any(ord(c) < 32 or ord(c) == 127 for c in value): raise Blocked('a path with a control character cannot be written into a systemd unit')
+    for char, escaped in (('\\', '\\\\'), ('"', '\\"'), ('%', '%%'), ('$', '$$')): value = value.replace(char, escaped)
+    return f'"{value}"'
+
+
+def worker_bytes(kind, kit, python):
+    argv = [str(python), '-I', '-B', str(Path(kit) / WORKER), '--kit', str(kit)]
+    if kind == 'launchd':
+        doc = {'Label': WORKER_LABEL, 'ProgramArguments': argv, 'StandardErrorPath': str(Path(kit) / '.ai-factory-state' / 'capture-worker.log'),
+               'Umask': 63, 'RunAtLoad': True, 'KeepAlive': True, 'ThrottleInterval': 30, 'ExitTimeOut': WORKER_STOP, 'ProcessType': 'Background'}
+        return plistlib.dumps(doc, sort_keys=True)
+    if any(c in argv[0] for c in '\\"\'$'):  # systemd takes no variable escape and no such character in the program itself
+        raise Blocked(f'systemd cannot start an interpreter with a quote, a backslash or $ in its path: {argv[0]}')
+    return ('# Written by `kit.py project worker`; remove it with `kit.py project worker --remove`.\n'
+            '[Unit]\nDescription=AI Factory capture worker\n\n'
+            '[Service]\nType=exec\nExecStart=' + ' '.join(map(systemd_word, argv)) + '\nRestart=always\nRestartSec=30\nUMask=0077\n'
+            f'TimeoutStopSec={WORKER_STOP}\n\n[Install]\nWantedBy=default.target\n').encode()
+
+
+def check_worker(record):
+    """The record {schema, kind, file, sha256, python, started}: `started` is false from the write of the file until the
+    supervisor has taken it, so that a stop in between is seen and finished by the same command."""
+    if (not isinstance(record, dict) or set(record) != {'schema', 'kind', 'file', 'sha256', 'python', 'started'} or record['schema'] != 1
+            or type(record['started']) is not bool or any(not isinstance(record[key], str) for key in ('kind', 'file', 'sha256', 'python'))
+            or record['kind'] not in ('launchd', 'systemd') or not Path(record['file']).is_absolute()
+            or not record['file'].endswith(str(worker_file(record['kind'], '/')))):
+        raise Blocked(f'the record of the capture worker ({WORKERS}) cannot be used: correct it, or move it away and remove the service '
+                      f'{UNIT} or the LaunchAgent {WORKER_LABEL} by hand')
+    return record
+
+
+def worker_home(record):
+    return Path(record['file']).parents[2 if record['kind'] == 'launchd' else 3]
+
+
+def systemctl(*args):
+    """(exit code, first word of the answer) of `systemctl --user`."""
+    env = {'PATH': '/usr/bin:/bin', 'LC_ALL': 'C', 'HOME': login_home(),
+           'XDG_RUNTIME_DIR': os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}'}  # setup starts this with a small environment
+    if os.environ.get('DBUS_SESSION_BUS_ADDRESS'): env['DBUS_SESSION_BUS_ADDRESS'] = os.environ['DBUS_SESSION_BUS_ADDRESS']
+    try:
+        r = subprocess.run([SYSTEMCTL, '--user', *args], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=WORKER_STOP + 30)
+    except (OSError, subprocess.TimeoutExpired):
+        return 127, ''
+    return r.returncode, (r.stdout.split() or [''])[0]
+
+
+def login_home():
+    return pwd.getpwuid(os.getuid()).pw_dir
+
+
+def lingering():
+    return os.path.exists(os.path.join(LINGER, pwd.getpwuid(os.getuid()).pw_name))
+
+
+def supervisor_problem(kind, home):
+    """(state for the setup table, why the supervisor cannot take a worker for this home, what the owner can do), or None."""
+    by_hand = 'or supervise `capture_worker.py --kit <kit>` yourself'
+    if kind == 'launchd': return None
+    if os.path.realpath(login_home()) != os.path.realpath(home):
+        return ('CONFLICT', 'the systemd user manager belongs to the login home of this user, and this is another home',
+                'run this as the user of that home, ' + by_hand)
+    if not os.path.isdir(BOOTED):
+        return ('WAITING_OWNER', 'systemd is not running, so nothing can start the worker',
+                'in WSL2 write the two lines `[boot]` and `systemd=true` into /etc/wsl.conf, run `wsl --shutdown` in Windows, then repeat; '
+                'elsewhere use a system that runs systemd, ' + by_hand)
+    if systemctl('show', '--property=Version')[0] != 0:
+        return ('WAITING_OWNER', 'the systemd user manager does not answer',
+                'log in as this user in a session of its own (not through su or sudo), then repeat, ' + by_hand)
+    return None
+
+
+def worker_up(kind):
+    """Whether the supervisor has the worker: it runs, or it is about to be started again (after a kit update it ends itself)."""
+    if kind == 'launchd': return worker_loaded(WORKER_LABEL)
+    return systemctl('is-active', UNIT)[1] in UP
+
+
+def worker_at_login(kind):
+    return kind == 'launchd' or systemctl('is-enabled', UNIT)[0] == 0
+
+
+def bootout_worker():
+    """launchctl may answer before a worker that finishes its item is gone; the same label is refused until then."""
+    if not worker_loaded(WORKER_LABEL): return True
+    try: launchctl('bootout', f'{domain()}/{WORKER_LABEL}')
+    except subprocess.TimeoutExpired: pass
+    end = time.monotonic() + STOP_WAIT
+    while worker_loaded(WORKER_LABEL):
+        if time.monotonic() > end: return False
+        time.sleep(.2)
+    return True
+
+
+def worker_start(kind, path):
+    """Make the supervisor run the file as it is now. Every call may be repeated. Returns what failed, or None."""
+    if kind == 'launchd':
+        if not bootout_worker(): return 'launchctl bootout'
+        return None if bootstrap(str(path)) else 'launchctl bootstrap'
+    for args in (('daemon-reload',), ('enable', UNIT), ('restart', UNIT), ('is-active', UNIT)):
+        if systemctl(*args)[0] != 0: return 'systemctl --user ' + ' '.join(args)
+    return None
+
+
+def worker_stop(kind, path):
+    """Stop it and forget its start at login, before its file goes. Repeatable. Returns what failed, or None."""
+    if kind == 'launchd': return None if bootout_worker() else 'launchctl bootout'
+    link = Path(path).parent / 'default.target.wants' / UNIT  # what `enable` creates
+    if os.path.isdir(BOOTED):
+        if systemctl('is-active', UNIT)[1] in UP and systemctl('stop', UNIT)[0] != 0: return 'systemctl --user stop ' + UNIT
+        if os.path.lexists(path) and systemctl('disable', UNIT)[0] != 0: return 'systemctl --user disable ' + UNIT
+    if link.is_symlink(): link.unlink()  # systemd does not run, or the unit file was gone
+    return None
+
+
+def worker_serves(endpoint, ident, route):
+    """Whether a worker, whoever supervises it, sent a fresh sign of life for the Claude queue of this route."""
+    spec = importlib.util.spec_from_file_location('_archive_bridge', Path(__file__).absolute().parent.parent / BRIDGE)
+    bridge = importlib.util.module_from_spec(spec); spec.loader.exec_module(bridge)
+    return any(bridge.worker_alive(SimpleNamespace(path=Path(route['queue_dir']) / name)) for name in queue_names([(ident, route)], [endpoint]))
 
 
 # --- probes of an existing enrollment ------------------------------------------------------

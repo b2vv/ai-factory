@@ -44,6 +44,7 @@ MAX_RESPONSE = 64 * 1024
 # This catcher understands "routing": "git-root" in its mapping. tools/kit.py looks for this exact line before an
 # update or a rollback leaves another catcher: an older one ignores the key and captures nested foreign repositories.
 CODEX_GIT_ROUTING_API = 1
+HOOK_LIMITS = (1, 2)  # seconds: each socket wait and the whole POST. The kit's worker passes the longer ones of the bridge.
 STATUS_LIMIT, STATUS_KEEP = 256 * 1024, 64 * 1024  # of a kit-generated mapping's status file
 
 def canonical_path(value):
@@ -262,7 +263,7 @@ def post_event(endpoint, project, source, headers, body, timeout=1, opener=None)
     return post_bytes(endpoint,project,source,headers,raw,timeout,opener)
 
 
-def post_bytes(endpoint, project, source, headers, raw_body, timeout=1, opener=None):
+def post_bytes(endpoint, project, source, headers, raw_body, timeout=None, opener=None, limits=HOOK_LIMITS):
     """Send EXACT queued bytes; never re-sanitize/re-encode a persisted payload."""
     try:
         if endpoint != recorded_endpoint():
@@ -289,8 +290,8 @@ def post_bytes(endpoint, project, source, headers, raw_body, timeout=1, opener=N
         req.add_header(name, value)
     resp = None
     try:
-        with deadline(2):
-            resp = opener(req, timeout=min(1,timeout))
+        with deadline(limits[1]):
+            resp = opener(req, timeout=min(limits[0],timeout or limits[0]))
             raw = resp.read(MAX_RESPONSE + 1)
             if len(raw) > MAX_RESPONSE:
                 return {"error": "response exceeds limit"}
@@ -313,7 +314,8 @@ def post_bytes(endpoint, project, source, headers, raw_body, timeout=1, opener=N
                     "redactions":len(payload['redactions'] or []),"delivered":True}
     except urllib.error.HTTPError as e:
         return {"http_status":e.code,"error":"http %d" % e.code}
-    except Exception as e:
+    except (Exception, DeadlineExpired) as e:
+        # A spent wall budget is a failed attempt to record, so that the item is finished with a reason.
         return {"error":"post failed: %s" % type(e).__name__}
     finally:
         if resp is not None and hasattr(resp,'close'):
@@ -330,7 +332,7 @@ def queue_for(row, env, principal, endpoint=None):
                       'project':row['project'],'source':row['source_instance'],'principal':'agent:'+principal})
 
 
-def deliver(row, env, body=None, mode='hook'):
+def deliver(row, env, body=None, mode='hook', limits=HOOK_LIMITS):
     status={'delivered':False,'queued':False}
     queue=None
     try:
@@ -349,7 +351,7 @@ def deliver(row, env, body=None, mode='hook'):
             if state=='done':return {**status,'delivered':True,'deduplicated':True,'queue':queue.status()}
         item=queue.claim()
         if item is not None:
-            result=post_bytes(endpoint,row['project'],row['source_instance'],headers,item['body'])
+            result=post_bytes(endpoint,row['project'],row['source_instance'],headers,item['body'],None,None,limits)
             result['queue_state']=queue.finish(item,result)
             status.update(result,attempted=True)
         else:status['attempted']=False

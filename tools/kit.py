@@ -224,6 +224,7 @@ def plan(package, root, components=()):
         if old != new: changes.append({'path':name,'before':old,'after':new})
     refuse_handoff_hooks(root, [e['path'] for e in changes if e['after'] is None])
     codex_gate(root, files.get(CODEX_CATCHER))
+    worker_gate(root, files.get(CAPTURE_WORKER))
     data={'root':str(root),'package':str(package),'release_sha256':digest(encode(m)),
           'version':m['version'],'components':selected,'before':before,'changes':changes,
           'files':{n:{'sha256':digest(b),'mode':0o644} for n,b in files.items()}}
@@ -631,6 +632,7 @@ CAPTURE_DISPATCHER = 'runtime/storage/deploy/capture-bridge/claude_capture_dispa
 READS_ENDPOINT = re.compile(rb'^ARCHIVE_ENDPOINT_API = 1$', re.M)
 OLD_ENDPOINT = 'http://127.0.0.1:8780'
 CODEX_CATCHER = 'runtime/storage/deploy/codex-capture/codex_capture_catcher.py'
+CAPTURE_WORKER = 'runtime/storage/deploy/capture-bridge/capture_worker.py'
 ROUTES_BY_GIT = re.compile(rb'^CODEX_GIT_ROUTING_API = 1$', re.M)
 
 
@@ -644,6 +646,12 @@ def codex_gate(root, catcher):
     routing key and captures nested foreign repositories, and without a file the hooks fail on every event."""
     if os.path.lexists(root/STATE/'codex-capture.json') and not routes_by_git(catcher):
         raise ValueError('codex capture blocks this change')
+
+
+def worker_gate(root, worker):
+    """Refuse a change that leaves no capture_worker.py (None) while the supervisor of this home starts it: it would fail forever."""
+    if worker is None and os.path.lexists(root/STATE/'workers.json'):
+        raise ValueError('capture worker blocks this change')
 
 
 def completed(root, tx):
@@ -687,6 +695,8 @@ def rollback_plan(root, txid, *, keeps_capture=True):
     codex = next((e for e in tx['plan']['changes'] if e['path'] == CODEX_CATCHER), None)
     if codex is not None and completed(root, tx):
         codex_gate(root, regular(root/STATE/'objects'/codex['before']['sha256']) if codex['before'] else None)
+    if completed(root, tx) and any(e['path'] == CAPTURE_WORKER and e['before'] is None for e in tx['plan']['changes']):
+        worker_gate(root, None)
     allowed = {str(root/relative(e['path'])) for e in tx['plan']['changes'] if e['before'] is None}
     stages = creation_rollback(tx, allowed)
     restorations = {name: restoration_state(name, record) for name, record in tx.get('restorations', {}).items()}
@@ -1001,6 +1011,10 @@ def blocked_reason(exc):
         return ('CODEX_CAPTURE_BLOCKS_THIS_CHANGE: the Codex capture hooks of this kit are registered, but the release or the components to '
                 'install have no catcher that selects a project by its Git root. Nothing was changed. Keep this release with its '
                 'codex-capture component, or first turn Codex capture off with `kit.py project codex --disable --all`; then repeat.')
+    if msg == 'capture worker blocks this change':
+        return ('CAPTURE_WORKER_BLOCKS_THIS_CHANGE: the capture worker of this kit is installed, but the release or the components to install '
+                'have no capture_worker.py, so it could not start any more. Nothing was changed. Keep this release with its capture-bridge '
+                'component, or first remove the worker with `kit.py project worker --remove --apply`; then repeat.')
     bound = 'home already bound to another managed root'
     if msg.startswith(bound):
         # The one path echoed: the existing kit root, only when it is a plain absolute path.
@@ -1103,6 +1117,7 @@ INTERPRETER_EFFECTS = {
                  'remove': 'c', 'group': 'c', 'move-root': 'c', 'migrate': 'c',
                  'archive': 'b launchd configuration; c none', 'capture': 'b worker plist; a worker start; c otherwise',
                  'codex': 'b Codex hook write; c disable or unchanged hooks',
+                 'worker': 'b unit or plist write; a worker start; c remove',
                  'dashboard': 'b reminder write or repair; c remove/config-only with unchanged hooks; d pending undo',
                  'status': 'c', 'queue': 'c', 'dashboard-import': 'c'},
     'vendors': {'add': 'c', 'update': 'c', 'assign': 'c', 'show': 'c'},

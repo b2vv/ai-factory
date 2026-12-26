@@ -116,6 +116,19 @@ class Delivery(unittest.TestCase):
         self.assertEqual(result['delivery_confirmation'],'not_retained')
         self.assertFalse(result['delivered']);self.assertTrue(result['drained_delivered'])
         self.assertEqual(result['queue']['receipts'],1)
+    def test_a_spent_time_budget_ends_with_a_reason(self):
+        """The wall limit of a POST is no error of the catcher: the item is finished, never left leased. The worker's limits are its own."""
+        def item():
+            q=self.queue();row=q.db.execute('SELECT state,reason,lease,attempts FROM items').fetchone();q.close();return tuple(row)
+        self.delay=1;self.seed_pending(event())
+        with patch.object(c,'ENDPOINT',self.env['AF_CODEX_ENDPOINT']):
+            status=c.deliver(self.row,self.env,mode='flush',limits=(5,.3))
+            self.assertEqual(('post failed: DeadlineExpired','pending'),(status['error'],status['queue_state']))
+            self.assertEqual(('pending','transport_or_invalid_ack',None,1),item())
+            self.due();self.delay=1.5
+            self.assertIn('Timeout',c.deliver(self.row,self.env,mode='flush')['error'])  # a hook still waits one second
+            self.assertEqual(('pending','transport_or_invalid_ack',None,2),item())
+            self.due();self.assertTrue(c.deliver(self.row,self.env,mode='flush',limits=(5,5))['delivered'])
     def test_old_pending_ack_can_evict_its_own_receipt(self):
         current=event(turn='old');key=self.seed_pending(current)
         q=self.queue();q.db.execute('UPDATE items SET next=? WHERE id=?',(time.time()+60,key));q.close()

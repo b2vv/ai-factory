@@ -12,7 +12,7 @@ access (grants, credential files, search route and contract, worker) under the o
 authority and remove revokes it; see tools/project_archive.py. Such an install first records its project id
 (project-enrolments.json), so the same command finishes the same project after a stop; `remove` drops it. `project capture --enable` turns capture on
 for a project installed without it, and `project codex` turns Codex capture on or off with the kit's own hooks
-(codex-capture.json). With a dashboard configuration
+(codex-capture.json). `project worker` installs the one supervised worker that sends queued turns (workers.json). With a dashboard configuration
 (`project dashboard`, which also registers the kit's publish reminder Stop hook for Claude Code and Codex,
 tools/dashboard_reminder.py; `--no-reminder` removes it), `project status` publishes an agent's task status (tools/project_dashboard.py)
 and install adds the publishing pointer to the project's managed block. `kit.py update` reports each listed project
@@ -65,8 +65,9 @@ NAME = re.compile(r'[A-Za-z0-9_.-]{1,64}')
 ROUTE_KEYS = {'source_instance', 'credential_file', 'queue_dir', 'status_file'}
 ENTRY_KEYS = {'id', 'name', 'root', 'group', 'capabilities'}
 CHANNELS = (None, 'global', 'project-local')
-SUPERVISE = ('no worker is installed on this OS: supervise `capture_bridge.py --worker` yourself, with the AF_CAPTURE_* variables of the '
-             'project. Without it each turn sends one queued item, so a backlog does not shrink by itself')
+WORKER_INSTALL = '`kit.py project worker --install --apply`'
+SUPERVISE = (f'this command starts no worker: install the one worker of this kit with {WORKER_INSTALL}, or supervise `capture_worker.py --kit <kit>` '
+             'yourself. Without a worker each turn sends one queued item, so a backlog does not shrink by itself')
 FAULT = None  # tests only: (checkpoint name, exception)
 
 
@@ -433,6 +434,11 @@ def cmd_list(root, dashboard_config=False):
             if codex['problem']: out['codex_capture'].update(problem=codex['problem'], fix=codex['fix'])
     except (ValueError, OSError) as exc:
         out['codex_capture'] = {'status': 'NOT_READ', 'reason': str(exc) if isinstance(exc, ValueError) else type(exc).__name__}
+    try:
+        found = worker_health(root)
+        if found: out['capture_worker'] = found
+    except (ValueError, OSError) as exc:
+        out['capture_worker'] = {'status': 'NOT_READ', 'reason': str(exc) if isinstance(exc, ValueError) else type(exc).__name__}
     if (root / k.STATE / MARKER).exists(): out['interrupted'] = 'a project write was interrupted; the next write command restores it'
     return out
 
@@ -709,7 +715,8 @@ def install(root, args):
             'bootstrap needed' if bootstrap_needed else ('loaded' if rec['worker'] else 'none'))}
     elif cfg is None:
         out['not_done'] = ['archive access: no archive configuration (`kit.py project archive`)']
-    if cfg is not None and rec is not None and cfg['worker']['kind'] == 'none' and 'capture' in rec['principals']:
+    if (cfg is not None and rec is not None and cfg['worker']['kind'] == 'none' and 'capture' in rec['principals']
+            and not (root / k.STATE / A.WORKERS).exists()):
         out['supervise'] = SUPERVISE
     if unchanged or not args.apply:
         if not unchanged: out['status'] = 'PLANNED (dry-run; pass --apply to write)'
@@ -863,7 +870,7 @@ def capture(root, args):
            'archive': {'will_issue': [rec['principals']['capture']] if enable else [],
                        'worker': 'none' if plist is None else 'bootstrap needed' if start else 'loaded'}}
     if enable: out['archive']['authority'] = 'uses the operator secret file named in the archive configuration'
-    if cfg['worker']['kind'] == 'none':
+    if cfg['worker']['kind'] == 'none' and not (root / k.STATE / A.WORKERS).exists():
         out['supervise'] = SUPERVISE
     if done or not args.apply: return out
     if args.plan_id != plan_id: raise Blocked('stale or missing plan: run without --apply and pass its plan_id as --plan-id')
@@ -1261,8 +1268,8 @@ CODEX_TAIL = 256 * 1024
 CODEX_ALL_OFF = '`kit.py project codex --disable --all`'
 CODEX_TRUST = (f'open /hooks in Codex and trust the two hooks labelled "{CODEX_LABEL}" (UserPromptSubmit and Stop): Codex runs a new or '
                'changed hook only after that, and the kit never writes Codex trust')
-CODEX_SUPERVISE = ('no worker sends the Codex queue: each Codex event sends one queued item, so a backlog does not shrink by itself. '
-                   '`codex_capture_catcher.py --worker` with AF_CODEX_CATCHER_MAP and AF_CODEX_WORKER_PROJECT can run under your own supervisor')
+CODEX_SUPERVISE = (f'no worker sends the Codex queue yet: each Codex event sends one queued item, so a backlog does not shrink by itself. {WORKER_INSTALL} '
+                   'installs the worker of this kit, which sends it')
 
 
 def codex_command(root, home, python):
@@ -1540,7 +1547,7 @@ def codex(root, args):
     (paths, steps, report), plan_id = planned()
     out = {'status': 'PLANNED (dry-run; pass --apply --plan-id to write)' if paths else 'NOOP', 'plan_id': plan_id, 'codex_capture': report,
            'files': {str(p): name for p, (name, _) in zip(paths, steps)}}
-    if args.enable: out.update(codex_trust=CODEX_TRUST, supervise=CODEX_SUPERVISE)
+    if args.enable: out.update(codex_trust=CODEX_TRUST, **({} if (root / k.STATE / A.WORKERS).exists() else {'supervise': CODEX_SUPERVISE}))
     if not paths and 'hooks_left' in report: raise Blocked(report['hooks_left'])
     if not paths or not args.apply: return out
     if args.plan_id != plan_id: raise Blocked('stale or missing plan: run without --apply and pass its plan_id as --plan-id')
@@ -1551,6 +1558,107 @@ def codex(root, args):
         if args.enable: server.consent(entry['id'], (A.CODEX_PROVIDER,))  # an enrolment before 2026-11-27 lacks it
         op = commit(root, 'codex', paths, steps)
     return {**out, 'status': 'APPLIED', 'op': op} | ({'restored_first': restored} if restored else {})
+
+
+# --- the one capture worker (T52 S6): its file and workers.json here, the supervisor calls in project_archive.py ----
+
+def worker_record(root):
+    path = root / k.STATE / A.WORKERS
+    record = private_json(path)
+    if record is None and not os.path.lexists(path): return None
+    return A.check_worker(record)
+
+
+def worker_raw(path): return k.regular(path) if exists(path) else None  # a folder that may not be searched is not an absent file
+
+
+def worker_wanted(root, kind, record):
+    """(python, bytes of the file) as they must be now. Without a pin the recorded interpreter stays while it exists."""
+    used = record['python'] if record else None
+    python = k.approved_interpreter(root, default=used if used and Path(used).exists() else sys.executable)
+    A.trust.trusted_interpreter(python)
+    return python, A.worker_bytes(kind, root, python)
+
+
+def worker_state(root, home, record, raw, removing=False):
+    """(state of the setup table, reason, what to do) of the one worker for this home; `raw` is its file. Read-only.
+    `removing`: a pin that is refused now does not matter."""
+    kind = record['kind'] if record else A.worker_kind()
+    path = A.worker_file(kind, home)
+    if record and Path(record['file']) != path:
+        return 'CONFLICT', f"the worker is installed for another home: {record['file']}", 'remove it first with `kit.py project worker --remove --apply`'
+    if raw is not None and (record is None or k.digest(raw) != record['sha256']):
+        return ('CONFLICT', f'{path} ' + ('was changed since the kit wrote it' if record else 'exists, and this kit did not write it'),
+                f'move that file away, then repeat {WORKER_INSTALL}')
+    problem = A.supervisor_problem(kind, home)
+    if problem: return problem
+    if record is None:
+        if A.worker_up(kind):
+            return ('CONFLICT', f'{A.UNIT if kind == "systemd" else A.WORKER_LABEL} runs already, and this kit did not install it',
+                    f'stop and remove it, then repeat {WORKER_INSTALL}')
+        return 'MISSING', 'no worker sends the queued turns when no new turn comes', f'install it: {WORKER_INSTALL}'
+    again = f'repeat {WORKER_INSTALL}'
+    if raw is not None and not removing and raw != worker_wanted(root, kind, record)[1]:
+        return 'OUTDATED', 'the worker runs another Python than the pinned one, or its file is of an older release', f'write it again: {WORKER_INSTALL}'
+    if raw is None or not record['started']: return 'PARTIAL', 'its installation did not finish', again
+    if not A.worker_up(kind): return 'STOPPED', 'installed, but it does not run', again
+    if not A.worker_at_login(kind): return 'STOPPED', 'it runs, but does not start at login', again
+    return 'PRESENT', 'the worker of this kit runs under ' + kind, 'none'
+
+
+def worker_health(root):
+    """What `list` and `kit.py update` say about an installed worker, or None. Read-only."""
+    record = worker_record(root)
+    if record is None: return None
+    state, reason, fix = worker_state(root, A.worker_home(record), record, worker_raw(Path(record['file'])))
+    return {'supervisor': record['kind'], 'state': state} | ({} if state == 'PRESENT' else {'problem': reason, 'fix': fix})
+
+
+def worker(root, args):
+    """Install or remove the one capture worker of this kit. Files and record change in one guarded write; the calls to the
+    supervisor may be repeated, so after a stop anywhere the same command finishes."""
+    busy(root)
+    record_path = root / k.STATE / A.WORKERS
+    record = worker_record(root)
+    if args.remove and record is None: return {'status': 'NOOP', 'reason': 'this kit has no capture worker'}
+    if args.remove: home = k.absolute(args.home) if args.home else A.worker_home(record)
+    else: home = reminder_home(root, args.home) or (A.worker_home(record) if record else None)
+    if home is None: raise Blocked('no kit registration names the home: pass --home')
+    kind = record['kind'] if record else A.worker_kind()
+    path = A.worker_file(kind, home)
+    raw = worker_raw(path)
+    state, reason, fix = worker_state(root, home, record, raw, args.remove)
+    out = {'status': 'PLANNED (dry-run; pass --apply to write)', 'supervisor': kind, 'file': str(path), 'state': state}
+    if kind == 'systemd' and not A.lingering():
+        out['lingering'] = 'off: the worker stops when your last session ends; `loginctl enable-linger` keeps it running'
+    if args.remove:
+        # Without a running systemd nothing runs, so the files may go; a manager that cannot be asked may still run it.
+        if state == 'CONFLICT' or state == 'WAITING_OWNER' and os.path.isdir(A.BOOTED): raise Blocked(f'{reason}: {fix}')
+        out.pop('lingering', None)
+    elif state in ('CONFLICT', 'WAITING_OWNER'): raise Blocked(f'{reason}: {fix}')
+    elif not (root / A.WORKER).is_file(): raise Blocked('the capture-bridge component of this release is not installed: update the kit with it first')
+    elif state == 'PRESENT': return {**out, 'status': 'NOOP'}
+    else:
+        python, data = worker_wanted(root, kind, record)
+        new = {'schema': 1, 'kind': kind, 'file': str(path), 'sha256': k.digest(data), 'python': python, 'started': False}
+    if not args.apply: return out
+
+    def write(data, new):
+        return commit(root, 'worker', [path, record_path], [('worker-file', lambda: guarded(path, data)),
+                                                            ('worker-record', lambda: guarded(record_path, new and k.encode(new)))])
+    with operation(root, None) as restored:
+        if worker_record(root) != record or worker_raw(path) != raw: raise Blocked('the capture worker changed while planning')
+        if args.remove:
+            failed = A.worker_stop(kind, path)
+            if failed: raise Blocked(f'{failed} failed, so nothing was deleted: repeat this command')
+            op = write(None, None)
+            if kind == 'systemd' and os.path.isdir(A.BOOTED): A.systemctl('daemon-reload')  # only forgets a unit that is stopped and gone
+        else:
+            op = write(data, new)
+            failed = A.worker_start(kind, path)
+            if failed: raise Blocked(f'{failed} failed; the files are written: repeat this command to finish')
+            guarded(record_path, k.encode({**new, 'started': True}))
+    return {**out, 'status': 'APPLIED', 'state': 'removed' if args.remove else 'PRESENT', 'op': op} | ({'restored_first': restored} if restored else {})
 
 
 def command_token(raw, old, wanted, expected):
@@ -1919,7 +2027,7 @@ def archive(root, args):
            'config': str(path), 'worker': cfg['worker']['kind'],
            'effect': 'later `project install` runs issue archive grants with the operator secret file named here'}
     if cfg['worker']['kind'] == 'none':
-        out['supervise'] = 'no worker will be installed: supervise `capture_bridge.py --worker` yourself'
+        out['supervise'] = f'no worker per project will be installed: install the one worker of this kit with {WORKER_INSTALL}'
     def left_behind(): return check_endpoint_change(root, path, cfg['endpoint'], args.leave_undelivered)
     left = left_behind()
     if left: out['left_undelivered'] = left
@@ -2117,7 +2225,7 @@ def move_root(root, args):
 def check_projects(root):
     """After a kit update: the install plan of every listed project, read-only (S6/A6).
 
-    Returns None without a project list. A last row appears when Codex capture needs attention. Each row is OK, NEEDS_REPAIR (what install would change, and the
+    Returns None without a project list. Last rows appear when Codex capture or the capture worker need attention. Each row is OK, NEEDS_REPAIR (what install would change, and the
     standard command that repairs it) or PROBLEM (why the plan stopped). Nothing is written or repaired.
     """
     doc = load(root)
@@ -2150,6 +2258,13 @@ def check_projects(root):
         rows.append({'capture': 'Codex', 'status': 'PROBLEM' if codex['problem'] else 'NEEDS_REPAIR',
                      'problem': codex['problem'] or f"{codex['stale']} mapping rows of projects that are not in the list any more",
                      'fix': codex['fix'] or 'the next write of the project list drops them'})
+    try:
+        found = worker_health(root)
+    except (ValueError, OSError) as exc:
+        found = {'state': 'CONFLICT', 'problem': str(exc) if isinstance(exc, ValueError) else type(exc).__name__, 'fix': 'see the problem'}
+    if found and 'problem' in found:
+        rows.append({'capture': 'worker', 'status': 'PROBLEM' if found['state'] in ('CONFLICT', 'WAITING_OWNER') else 'NEEDS_REPAIR',
+                     'problem': found['problem'], 'fix': found['fix']})
     return rows
 
 
@@ -2157,7 +2272,7 @@ def parser():
     ap = argparse.ArgumentParser(prog='kit.py project', description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='command', required=True)
-    for name in ('list', 'install', 'remove', 'group', 'move-root', 'migrate', 'archive', 'capture', 'codex', 'dashboard', 'status', 'queue', 'dashboard-import'):
+    for name in ('list', 'install', 'remove', 'group', 'move-root', 'migrate', 'archive', 'capture', 'codex', 'worker', 'dashboard', 'status', 'queue', 'dashboard-import'):
         p = sub.add_parser(name); p.add_argument('--root', required=True, help='installed kit root')
         if name != 'list': p.add_argument('--apply', action='store_true', help='write (default: dry-run plan)')
         if name == 'install':
@@ -2188,6 +2303,12 @@ def parser():
             w.add_argument('--disable', action='store_true', help='stop it; the last project takes the hooks away')
             p.add_argument('--home', help='home whose ~/.codex/hooks.json gets the hooks (default: the home a kit registration names)')
             p.add_argument('--plan-id', help='the plan_id of the dry-run; required with --apply')
+        if name == 'worker':
+            w = p.add_mutually_exclusive_group(required=True)
+            w.add_argument('--install', action='store_true', help='one supervised worker (a systemd user service, or a LaunchAgent on macOS) that '
+                           'sends queued turns; also repairs and restarts it')
+            w.add_argument('--remove', action='store_true', help='stop it and delete its file; queued turns stay on disk')
+            p.add_argument('--home', help='login home of this user (default: the home a kit registration names)')
         if name == 'move-root':
             p.add_argument('--project', required=True, help='listed (old) root of the project')
             p.add_argument('--to', required=True, help='main checkout root after the move')
@@ -2255,7 +2376,7 @@ def main(argv=None):
             ctx = capture_context(root)
             with k.lock(root), (k.lock(ctx['registration_root']) if ctx else nullcontext()):
                 restored = restore(root)
-        out = {'list': cmd_list, 'install': install, 'remove': remove, 'group': group, 'move-root': move_root, 'migrate': migrate, 'archive': archive, 'capture': capture, 'codex': codex,
+        out = {'list': cmd_list, 'install': install, 'remove': remove, 'group': group, 'move-root': move_root, 'migrate': migrate, 'archive': archive, 'capture': capture, 'codex': codex, 'worker': worker,
                'dashboard': dashboard, 'status': status, 'queue': queue, 'dashboard-import': dashboard_import}[a.command](
             *((root, a.dashboard_config) if a.command == 'list' else (root, a)))
         if restored: out['restored_first'] = restored
