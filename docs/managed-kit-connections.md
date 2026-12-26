@@ -452,7 +452,9 @@ To recreate it with the saved feed, choose the engine first (a recorded archive 
 `mkdir -m 700 ~/.ai-factory-dashboard` and
 `mv ~/.ai-factory-dashboard.saved/feed ~/.ai-factory-dashboard/feed` before running setup. If the record is lost,
 restore it from backup before setup. Without a backup, verify ownership by hand before the removal steps.
-NOT_TESTED: a real Docker engine, WSL2 and amd64.
+Tried on 2026-12-27 on macOS with one arm64 engine (Docker 27.5, containerd image store): create, repeat, changed list and
+release, stopped and removed container, port in use, removal by hand and creation with the saved feed.
+NOT_TESTED: native Linux, WSL2, amd64 and the review of the reminder in Codex.
 
 ### The archive that `setup` creates
 
