@@ -316,7 +316,7 @@
     {
       "path": "docs/managed-kit-connections.md",
       "component": "core",
-      "sha256": "881bffbaf396a7ccde0db2e581ff115354a10bb40370ff1505967dd0dc88fc65"
+      "sha256": "b3f0c60863614513e4e59af1c90eed05a8ad7196016f8f2e8478345380d6cba4"
     },
     {
       "path": "docs/migration-0.4.md",

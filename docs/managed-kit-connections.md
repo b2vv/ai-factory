@@ -423,7 +423,8 @@ network for the images and the Go modules; Go and Node are not needed on the hos
 - An unfinished archive (PARTIAL) that you do not want to finish where it is can be removed by hand too. In its Docker context, remove
   the containers, then the networks, then the volumes that carry the label `ai-factory.archive=RUN` (RUN as above), then
   `~/.ai-factory-archive`. Setup never connects a project to an unfinished archive, so its next run can create one elsewhere.
-- A kit update does not change the archive. Its parts were run on a real Docker engine; the whole `setup` command was not yet.
+- A kit update does not change the archive. The whole `setup` command was run on a real Docker engine
+  in a virtual machine on macOS (arm64), without its launchd worker; native Linux, WSL2 and amd64 were not tried yet.
 
 ## Exact legacy instruction migration in normal update
 
