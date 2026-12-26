@@ -84,6 +84,10 @@ def objects():
 
 # --- Docker ----------------------------------------------------------------------------------
 
+class Unavailable(Blocked):
+    """Docker did not answer a required query."""
+
+
 class Engine:
     """The docker command, always with an explicit context."""
 
@@ -92,7 +96,7 @@ class Engine:
         self.home, self.context = home, context
         self.cli = shutil.which('docker', path=detect.search_path(home))
         if not self.cli:
-            raise Blocked('no docker command found: install Docker, then run setup again')
+            raise Unavailable('no docker command found: install Docker, then run setup again')
 
     def run(self, *args, data=None, limit=QUICK):
         """The finished process, or None when it did not finish in time."""
@@ -104,7 +108,8 @@ class Engine:
     def do(self, *args, data=None, limit=QUICK, quote=True):
         r = self.run(*args, data=data, limit=limit)
         if r is None or r.returncode:
-            raise Blocked('docker %s %s' % (' '.join(a for a in args[:2] if not a.startswith('-')), said(r) if quote else ending(r)))
+            failure = Unavailable if r is None else Blocked
+            raise failure('docker %s %s' % (' '.join(a for a in args[:2] if not a.startswith('-')), said(r) if quote else ending(r)))
         return r.stdout
 
     def rows(self, *args, limit=None):
@@ -118,12 +123,14 @@ class Engine:
         rows = self.rows(*command, '--format', '{{.%s}}\t{{.Label "%s"}}\t{{.Label "%sproject"}}\t{{.%s}}' % (
             name, label, detect.COMPOSE, ident), limit=QUICK)
         if rows is None or any(len(r) != 4 for r in rows):
-            raise Blocked('Docker context %s did not list its %ss' % (self.context, kind))
+            raise Unavailable('Docker context %s did not list its %ss' % (self.context, kind))
         return {r[0]: tuple(r[1:]) for r in rows}
 
-    def image(self, ref):
+    def image(self, ref, *, require_answer=False):
         """(architecture, id, labels) or None."""
         r = self.run('image', 'inspect', '--format', '{{.Architecture}}\t{{.Id}}\t{{json .Config.Labels}}', ref)
+        if require_answer and r is None:
+            raise Unavailable('Docker did not answer image inspect in time')
         if r is None or r.returncode:
             return None
         arch, ident, labels = r.stdout.decode('utf-8', 'replace').strip().split('\t')
@@ -147,14 +154,18 @@ def ending(r):
 def said(r):
     """How a command ended, with its last line. Never used for a command that can print a container's log."""
     lines = [] if r is None else r.stderr.decode('utf-8', 'replace').strip().splitlines()
-    return ending(r) + (': ' + lines[-1].strip()[:300] if lines else '')
+    for line in reversed(lines):
+        line = line.strip()
+        if line and not line.startswith(("Run 'docker ", "See 'docker ")):
+            return ending(r) + ': ' + line[:300]
+    return ending(r)
 
 
 def endpoints(home):
     """{context: endpoint} as docker knows them without DOCKER_HOST."""
     rows = Engine(home).rows(*detect.DOCKER_ASKS['contexts'])
     if not rows or any(len(r) != 2 for r in rows):
-        raise Blocked('the docker command did not list its contexts')
+        raise Unavailable('the docker command did not list its contexts')
     return dict(rows)
 
 
@@ -163,15 +174,18 @@ def open_engine(home, target, folder=None):
     name = target['context']
     endpoint = endpoints(home).get(name)
     if endpoint is None:
-        raise Blocked('context %s is not known to docker' % name)
+        raise Unavailable('context %s is not known to docker' % name)
     if not detect.local_endpoint(endpoint):
         raise Blocked('Docker context %s is not on this machine; an archive is created only on an engine of this machine' % name)
     engine = Engine(home, name, folder)
     info = engine.info()
     if info is None:
-        raise Blocked('Docker context %s does not answer: start Docker, then run setup again' % name)
+        raise Unavailable('Docker context %s does not answer: start Docker, then run setup again' % name)
     if (endpoint, info['id']) != (target['endpoint'], target['engine_id']):
-        raise Blocked('Docker context %s leads to another engine than before; nothing is changed' % name)
+        reason = 'Docker context %s leads to another engine than before; nothing is changed' % name
+        if folder is not None:
+            reason += '. Switch back to the recorded engine or move the dashboard folder aside and run setup again'
+        raise Blocked(reason)
     return engine
 
 

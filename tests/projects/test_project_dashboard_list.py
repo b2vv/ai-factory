@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -197,6 +198,27 @@ class ListCommands(T.Base):
         self.assertEqual('beta', out['dashboard']['project'])
         self.assertIn('Dashboard status for this project: id `beta`', (self.b / 'AGENTS.local.md').read_text())
 
+    def test_unavailable_validator(self):
+        binary = self.cf.base / 'publisher'
+        cfg = dict(schema=2, binary=str(binary), projects=str(self.gen), feed=str(self.feed))
+        binary.write_bytes(b'invalid executable')
+        binary.chmod(0o700)
+        DB.go_validate(cfg, b'[]')
+        with self.assertRaises(DB.CannotExecute):
+            DB.go_validate(dict(go=str(binary), source=str(self.cf.base)), b'[]')
+        binary.chmod(0o600)
+        with patch.object(DB, 'run_dashboard', side_effect=AssertionError('unusable publisher')):
+            DB.go_validate(cfg, b'[]')
+            binary.unlink()
+            DB.go_validate(cfg, b'[]')
+            binary.mkdir(mode=0o700)
+            DB.go_validate(cfg, b'[]')
+            binary.rmdir()
+        binary.write_text('#!/bin/sh\nexit 1\n')
+        binary.chmod(0o700)
+        with self.assertRaises(DB.Blocked):
+            DB.go_validate(cfg, b'[]')
+
     def test_generated_list_can_be_recreated_with_both_publishers(self):
         self.install(self.a, '--dashboard-id', 'alpha')
         paths = ('--projects', str(self.gen), '--feed', str(self.feed))
@@ -215,6 +237,9 @@ class ListCommands(T.Base):
         binary.write_text('#!/bin/sh\nexit 1\n')
         self.blocked('install', '--project', str(self.a), '--dashboard-id', 'alpha', '--apply')
         self.install(self.b, '--no-dashboard')
+        binary.chmod(0o600)
+        self.install(self.a, '--dashboard-id', 'alpha')
+        self.install(self.a, '--no-dashboard')
         binary.unlink()
         self.feed.rmdir()
         self.install(self.a, '--dashboard-id', 'alpha')

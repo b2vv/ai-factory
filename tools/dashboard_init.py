@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -24,10 +25,6 @@ PORT = detect.DASHBOARD_PORT
 WAIT = 30
 ENGINE = ('context', 'endpoint', 'engine_id')
 FILES = 'runtime/dashboard/'
-
-
-class Waiting(Blocked):
-    """An engine prerequisite the owner can supply."""
 
 
 def configuration(folder, root):
@@ -63,29 +60,33 @@ def choose(home, context, docker):
             if info:
                 answers.setdefault(info['id'], dict(context=c['name'], endpoint=c['endpoint'], engine_id=info['id']))
     if len(answers) != 1:
-        raise Waiting('choose one answering local Docker engine with --context' if answers else
-                      'start a local Docker engine and run setup again')
+        if answers:
+            raise archive.Unavailable('choose one answering local Docker engine with --context')
+        raise archive.Unavailable('start a local Docker engine and run setup again')
     return next(iter(answers.values()))
 
 
 def requirements(engine):
     info = engine.info()
-    if not info or not engine.rows(*detect.DOCKER_ASKS['buildx']):
-        raise Waiting('start Docker and install buildx')
+    if not info:
+        raise archive.Unavailable('start Docker and run setup again')
     if sys.platform.startswith('linux') and 'Docker Desktop' not in info['system'] and int((re.match(r'\d+', info['version']) or ['0'])[0]) < 28:
-        raise Waiting('update Docker Engine to 28 or later for loopback isolation on Linux')
-    security = json.loads(engine.do('info', '--format', '{{json .SecurityOptions}}'))
+        raise archive.Unavailable('update Docker Engine to 28 or later for loopback isolation on Linux')
+    try:
+        security = json.loads(engine.do('info', '--format', '{{json .SecurityOptions}}'))
+    except (Blocked, ValueError) as exc:
+        raise archive.Unavailable('cannot read Docker security options: ' + str(exc)) from exc
     if not isinstance(security, list) or not all(isinstance(item, str) for item in security):
-        raise Waiting('cannot read Docker security options')
+        raise archive.Unavailable('cannot read Docker security options')
     security = ' '.join(security).lower()
     if 'rootless' in security or 'userns' in security:
-        raise Waiting('the dashboard needs host file ownership; rootless and user-remapped engines are unsupported')
+        raise archive.Unavailable('the dashboard needs host file ownership; rootless and user-remapped engines are unsupported')
     if os.getuid() == 0:
-        raise Waiting('run setup as a non-root user')
+        raise archive.Unavailable('run setup as a non-root user')
     host = archive.MACHINES.get(os.uname().machine)
     arch = archive.MACHINES.get(info['machine'])
     if not host or not arch or sys.platform not in ('linux', 'darwin'):
-        raise Waiting('the dashboard needs macOS or Linux and amd64 or arm64')
+        raise archive.Unavailable('the dashboard needs macOS or Linux and amd64 or arm64')
     return dict(server='linux/' + arch, publisher=sys.platform + '/' + host)
 
 
@@ -104,7 +105,7 @@ def healthy(ids):
     try:
         connection.request('GET', '/api/status')
         response = connection.getresponse()
-        return response.status == 200 and sorted(p['id'] for p in json.loads(response.read(2**20))['projects']) == sorted(ids)
+        return response.status == 200 and sorted(p['id'] for p in json.loads(response.read(8 * 2**20))['projects']) == sorted(ids)
     except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError):
         return False
     finally:
@@ -139,12 +140,19 @@ def options(cfg, entries, platform):
     return args
 
 
-def current(engine, ident, target, record):
+def inspect_container(engine, ident, run):
     fmt = '{{.State.Running}}\t{{.Image}}\t{{index .Config.Labels "%s"}}\t{{index .Config.Labels "%s"}}' % (LABEL, INPUTS)
-    rows = engine.rows('container', 'inspect', '--format', fmt, ident)
-    if not rows or len(rows) != 1 or len(rows[0]) != 4 or rows[0][2] != record['run']:
+    result = engine.run('container', 'inspect', '--format', fmt, ident)
+    rows = detect.fields(result)
+    if not rows:
+        raise archive.Unavailable('cannot inspect the dashboard container: ' + archive.said(result))
+    if len(rows) != 1 or len(rows[0]) != 4 or rows[0][2] != run:
         raise Blocked('cannot verify dashboard container ownership')
-    running, image, _, inputs = rows[0]
+    return rows[0]
+
+
+def current(details, target, record):
+    running, image, _, inputs = details
     if running != 'true':
         return 'STOPPED'
     if inputs != target['inputs'] or image != record['image']:
@@ -154,9 +162,10 @@ def current(engine, ident, target, record):
 
 def built(engine, folder, record, source):
     binary = folder / 'bin/factory-dashboard'
-    if not record['image'] or record['source'] != source or not os.access(binary, os.X_OK) or binary.is_symlink() or not binary.is_file():
+    if (not record['image'] or record['source'] != source or not os.access(binary, os.X_OK)
+            or binary.is_symlink() or not binary.is_file()):
         return False
-    image = engine.image(record['image'])
+    image = engine.image(record['image'], require_answer=True)
     return (digest(binary.read_bytes()) == record['binary'] and image and image[1] == record['image']
             and image[2].get(SOURCE) == source and image[2].get(LABEL) == record['run'])
 
@@ -169,18 +178,28 @@ def probe(home, root, package, entries, context=None, docker=None, engine_target
     try:
         record = record_at(folder, root)
         config_path = root / kit.STATE / DB.CONFIG
+        wanted = configuration(folder, root)
+        try:
+            cfg = projects.private_json(config_path)
+        except (OSError, ValueError):
+            if not record:
+                return None
+            raise
         if not record and os.path.lexists(config_path):
-            return None
-        cfg = projects.private_json(config_path)
+            if cfg != wanted:
+                return None
+            raise Blocked('dashboard.json matches setup but the record is missing. Restore ' + RECORD +
+                          ' from backup or run kit.py project dashboard --remove --apply, move ~/' + FOLDER +
+                          ' aside and run setup again')
         if cfg is None and os.path.lexists(config_path):
             raise Blocked('invalid dashboard.json')
-        wanted = configuration(folder, root)
         if cfg is not None and cfg != wanted:
             raise Blocked('dashboard.json belongs to another dashboard')
         for path in (folder / 'feed', folder / 'bin', folder / 'buildx'):
             if os.path.lexists(path):
-                if not record:
-                    raise Blocked(FOLDER + ' holds files without a record')
+                if not record and path.name != 'feed':
+                    raise Blocked(FOLDER + ' holds files without a record. Restore ' + RECORD +
+                                  ' from backup or move ~/' + FOLDER + ' aside and run setup again')
                 private.private_dir(path, path.name)
         if not entries and not record:
             return archive.row('MISSING', 'waiting for the first project')
@@ -191,7 +210,7 @@ def probe(home, root, package, entries, context=None, docker=None, engine_target
             choice = dict(choice, endpoint=archive.endpoints(home).get(choice['context']))
         target = {k: choice[k] for k in ENGINE}
         if record and any(record[k] != target[k] for k in ENGINE):
-            raise Blocked('another engine is recorded for the dashboard')
+            raise Blocked('another engine is recorded for the dashboard. Switch back to the recorded engine and run setup again')
         engine = archive.open_engine(home, target, folder)
         run = record and record['run']
         target.update(run=run, kit=str(root), ids=[cap['id'] for _, cap in entries])
@@ -199,7 +218,8 @@ def probe(home, root, package, entries, context=None, docker=None, engine_target
         network = owned(engine, 'network', run)
         if not entries:
             return archive.row('STOPPED', 'waiting for the first project', 'remove' if container else None, target)
-        if not container:
+        details = inspect_container(engine, container, run) if container else None
+        if not details or details[0] != 'true':
             problem = detect.port_problem(PORT)
             if problem:
                 raise Blocked(problem)
@@ -209,28 +229,58 @@ def probe(home, root, package, entries, context=None, docker=None, engine_target
         source = digest(kit.encode(sources(package)))
         target.update(source=source, inputs=digest(kit.encode([source, digest(data), args])))
         ready = record and built(engine, folder, record, source)
-        notes = [] if ready else ['Building the dashboard and publisher needs network access on the first build.']
+        if not ready and not engine.rows(*detect.DOCKER_ASKS['buildx']):
+            raise archive.Unavailable('install Docker buildx and run setup again')
+        notes = [] if ready else ['Building the dashboard and publisher requires network access to fetch missing dependencies.']
         if not record:
             state = 'MISSING'
         elif record['state'] == 'STARTED':
             state = 'PARTIAL'
         elif not container:
             state = 'STOPPED'
-        elif not ready or not network or cfg != wanted or not Path(wanted['feed']).is_dir() or kit.regular(Path(wanted['projects'])) != data:
+        elif (not ready or not network or cfg != wanted or not Path(wanted['feed']).is_dir()
+              or kit.regular(Path(wanted['projects'])) != data):
             state = 'OUTDATED'
         else:
-            state = current(engine, container, target, record)
+            state = current(details, target, record)
         if state == 'PRESENT':
             return archive.row(state, 'dashboard answers on 127.0.0.1:%d' % PORT)
         return archive.row(state, 'build or refresh the local dashboard in ' + target['context'], 'ensure', target, notes)
+    except archive.Unavailable as exc:
+        return archive.row('WAITING_OWNER', str(exc))
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        reason = str(exc)
-        waiting = ('does not answer', 'no docker command', 'did not list', 'docker info', 'is not known to docker')
-        return archive.row('WAITING_OWNER' if isinstance(exc, Waiting) or any(t in reason for t in waiting) else 'CONFLICT', reason)
+        return archive.row('CONFLICT', str(exc))
+
+
+def sweep(folder):
+    """Remove interrupted build contexts and atomic writes under the setup lock."""
+    if folder.is_symlink():
+        return
+    for path in folder.glob('tmp*'):
+        if (re.fullmatch('tmp[a-z0-9_]{8}', path.name) and not path.is_symlink() and path.is_dir()
+                and {item.name for item in path.iterdir()} <= {'src', 'out', 'id'}):
+            shutil.rmtree(path)
+    for parent in (folder, folder / 'bin'):
+        if parent.is_symlink():
+            continue
+        for path in parent.glob('.kit-*'):
+            if re.fullmatch(r'\.kit-[a-z0-9_]{8}', path.name) and not path.is_symlink() and path.is_file():
+                path.unlink()
+
+
+def discard_image(engine, old, record):
+    if not old or old == record['image']:
+        return
+    try:
+        image = engine.image(old)
+        if image and image[1] == old and isinstance(image[2], dict) and image[2].get(LABEL) == record['run']:
+            engine.do('image', 'rm', old)
+    except (OSError, ValueError):
+        pass  # A failed cleanup cannot invalidate the healthy replacement.
 
 
 def build(engine, package, folder, record, target):
-    """Send only released dashboard files. Neither output overwrites a Docker tag."""
+    """Send only released dashboard files. Tag the server by setup run."""
     source = target['source']
     files = sources(package)
     if digest(kit.encode(files)) != source:
@@ -253,14 +303,15 @@ def build(engine, package, folder, record, target):
         binary = work / 'out/factory-dashboard'
         if not binary.is_file() or binary.is_symlink() or not os.access(binary, os.X_OK):
             raise Blocked('build did not export the publisher')
-        engine.do(*args, '--target', 'server', '--platform', target['server'], '--load', '--iidfile', work / 'id',
+        tag = 'factory-dashboard:setup-' + record['run']
+        engine.do(*args, '--target', 'server', '--platform', target['server'], '--load', '--tag', tag,
                   '--label', LABEL + '=' + record['run'], '--label', SOURCE + '=' + source, context, limit=archive.FETCH)
-        image = (work / 'id').read_text().strip()
-        if not re.fullmatch('sha256:[a-f0-9]{64}', image):
+        inspected = engine.image(tag, require_answer=True)
+        if not inspected or not re.fullmatch('sha256:[a-f0-9]{64}', inspected[1]):
             raise Blocked('invalid dashboard image id')
         data = binary.read_bytes()
         kit.atomic(folder / 'bin/factory-dashboard', data, 0o700)
-        record.update(image=image, source=source, binary=digest(data))
+        record.update(image=inspected[1], source=source, binary=digest(data))
         if not built(engine, folder, record, source):
             raise Blocked('cannot verify the built dashboard image')
         archive.write_json(folder / RECORD, record)
@@ -278,6 +329,7 @@ def ensure(home, root, package, entries, target, configure=None):
                 raise Blocked((preview['reason'] if preview else 'unmanaged dashboard') + '; dashboard preview changed, run setup again')
             engine = archive.open_engine(home, target, folder)
             record = record_at(folder, root)
+            sweep(folder)
             if not entries:
                 ident = owned(engine, 'container', record['run'])
                 if ident:
@@ -291,6 +343,7 @@ def ensure(home, root, package, entries, target, configure=None):
             for name in ('feed', 'bin', 'buildx'):
                 (folder / name).mkdir(mode=0o700, exist_ok=True)
                 private.private_dir(folder / name, name)
+            old = record['image']
             if not built(engine, folder, record, target['source']):
                 build(engine, package, folder, record, target)
             cfg = configuration(folder, root)
@@ -319,12 +372,13 @@ def ensure(home, root, package, entries, target, configure=None):
             deadline = time.monotonic() + WAIT
             while True:
                 ident = owned(engine, 'container', run)
-                if ident and current(engine, ident, target, record) == 'PRESENT':
+                if ident and current(inspect_container(engine, ident, run), target, record) == 'PRESENT':
                     break
                 if time.monotonic() >= deadline:
                     raise Blocked('dashboard did not answer with the expected project ids')
                 time.sleep(0.5)
             record['state'] = 'HEALTHY'
             archive.write_json(folder / RECORD, record)
+            discard_image(engine, old, record)
     except (OSError, ValueError) as exc:
         raise Blocked(str(exc)) from exc

@@ -22,6 +22,9 @@ class Docker:
         self.fail = None
         self.fault = ''
         self.owner = None
+        self.images = {}
+        self.compose = ''
+        self.container_image = None
 
     def run(self, cli, home, args, context, data, limit, more):
         def answer(value='', status=0):
@@ -43,11 +46,20 @@ class Docker:
             return answer('buildx')
         if args[0] == 'ps' or args[:2] == ('network', 'ls'):
             obj = self.container if args[0] == 'ps' else self.network
-            return answer('%s\t%s\t\t%s' % (m.NAME, obj[0], obj[1]) if obj else '')
+            return answer('%s\t%s\t%s\t%s' % (m.NAME, obj[0], self.compose, obj[1]) if obj else '')
         if args[:2] == ('image', 'inspect'):
-            return answer('arm64\t%s\t%s' % self.image) if self.image else answer('', 1)
+            if self.fault == 'image timeout':
+                return None
+            image = self.image if args[-1] == self.tag else self.images.get(args[-1])
+            return answer('arm64\t%s\t%s' % image) if image else answer('', 1)
         if args[:2] == ('container', 'inspect'):
-            return answer('%s\t%s\t%s\t%s' % (str(self.running).lower(), self.image[0], self.owner or self.container[0], self.inputs))
+            if self.fault == 'shape':
+                return answer('true')
+            if self.fault == 'duplicate':
+                return answer('true\tid\t%s\tx\n' % self.container[0] * 2)
+            if self.fault == 'timeout':
+                return None
+            return answer('%s\t%s\t%s\t%s' % (str(self.running).lower(), self.container_image, self.owner or self.container[0], self.inputs))
         self.writes.append(args)
         if self.fail == len(self.writes):
             return answer('', 1)
@@ -60,6 +72,10 @@ class Docker:
             self.container = None
         elif args[0] == 'run':
             assert self.network and not self.container and args[-1] == self.image[0]
+            if self.fault == 'port':
+                return subprocess.CompletedProcess(args, 125, b'',
+                    b"docker: Error response from daemon: bind: address already in use\n\nRun 'docker run --help' for more information\n")
+            self.container_image = args[-1]
             self.container = labels[m.LABEL], 'c' * 64
             self.inputs = labels[m.INPUTS]
             self.running = True
@@ -74,8 +90,15 @@ class Docker:
             else:
                 if self.fault == 'label':
                     labels.clear()
-                self.image = 'sha256:' + 'b' * 64, json.dumps(labels)
-                Path(value('--iidfile')).write_text('bad' if self.fault == 'id' else self.image[0])
+                self.tag = value('--tag')
+                ident = 'bad' if self.fault == 'id' else 'sha256:%064x' % len(self.writes)
+                self.image = ident, json.dumps(labels)
+                self.images[ident] = self.image
+        elif args[:2] == ('image', 'rm'):
+            assert json.loads(self.images[args[-1]][1])[m.LABEL] == self.container[0] and self.running
+            if self.fault == 'cleanup':
+                return answer('', 1)
+            del self.images[args[-1]]
         else:
             raise AssertionError(args)
         return answer()
@@ -120,7 +143,8 @@ class Dashboard(unittest.TestCase):
     status = 200
 
     def read(self, size):
-        return json.dumps(dict(projects=[dict(id=i) for i in self.ids])).encode()
+        body = json.dumps(dict(projects=[dict(id=i) for i in self.ids])).encode()
+        return body.rjust(getattr(self, 'payload_size', 0))[:size]
 
     def close(self):
         pass
@@ -151,10 +175,18 @@ class Dashboard(unittest.TestCase):
         self.assertEqual(self.preview()['state'], 'PRESENT')
         self.assertEqual(len(self.docker.writes), 4)
         args = self.docker.writes[-1]
-        self.assertIn('127.0.0.1:8732:8732', args)
-        self.assertIn('linux/arm64', args)
-        self.assertTrue(any(str(self.git) in str(a) for a in args))
-        self.assertFalse(any(str(self.home) in a for a, b in zip(args[1:], args) if b == '--label'))
+        record = m.record_at(self.folder, self.root)
+        run = record['run']
+        self.assertEqual(self.docker.tag, 'factory-dashboard:setup-' + run)
+        self.assertEqual(args, (
+            'run', '--label', 'ai-factory.dashboard=' + run, '--label', 'ai-factory.dashboard.inputs=' + p['target']['inputs'],
+            '--detach', '--platform', 'linux/arm64', '--label', 'app=ai-factory-dashboard', '--network', 'a' * 64,
+            '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
+            '--user', '%d:%d' % (os.getuid(), os.getgid()), '--pids-limit', '32', '--memory', '128m',
+            '--name', 'factory-dashboard', '--restart', 'unless-stopped', '--publish', '127.0.0.1:8732:8732',
+            '--mount', f'type=bind,src={m.projects.dashboard_path(self.root)},dst=/inputs/projects.json,readonly',
+            '--mount', f'type=bind,src={self.folder}/feed,dst=/inputs/feed,readonly',
+            '--mount', f'type=bind,src={self.git},dst=/inputs/projects/one/.git,readonly', record['image']))
         self.git.rmdir()
         self.assertEqual(self.preview()['state'], 'OUTDATED')
         self.apply_plan()
@@ -167,7 +199,225 @@ class Dashboard(unittest.TestCase):
         self.assertEqual(self.preview()['state'], 'OUTDATED')
         self.apply_plan()
         self.assertEqual(self.preview()['state'], 'PRESENT')
-        self.assertEqual(len(self.docker.writes), 12)
+        self.assertEqual(len(self.docker.writes), 13)
+
+    def test_git_file_and_link(self):
+        self.git.rmdir()
+        self.git.write_text('gitdir: elsewhere')
+        self.apply_plan()
+        self.assertNotIn(str(self.git), str(self.docker.writes[-1]))
+        self.git.unlink()
+        self.git.symlink_to(self.home)
+        self.assertEqual(self.preview()['state'], 'PRESENT')
+
+    def test_external_edits_and_identity(self):
+        self.apply_plan()
+        path = m.projects.dashboard_path(self.root)
+        data = path.read_bytes()
+        path.write_bytes(b'[]')
+        self.assertEqual(self.preview()['state'], 'OUTDATED')
+        path.write_bytes(data)
+        network = self.docker.network
+        self.docker.network = None
+        self.assertEqual(self.preview()['state'], 'OUTDATED')
+        self.docker.network = network
+        self.docker.compose = 'foreign'
+        self.assertEqual(self.preview()['state'], 'CONFLICT')
+        self.docker.compose = ''
+        self.docker.container_image = 'sha256:' + 'd' * 64
+        self.assertEqual(self.preview()['state'], 'OUTDATED')
+        self.docker.container_image = self.docker.image[0]
+        key = self.docker.image[0]
+        labels = json.loads(self.docker.image[1])
+        self.docker.images[key] = key, json.dumps(dict(labels, **{m.LABEL: 'foreign'}))
+        self.assertEqual(self.preview()['state'], 'OUTDATED')
+        self.docker.images[key] = self.docker.image
+        (self.folder / 'bin/factory-dashboard').chmod(0o600)
+        self.assertEqual(self.preview()['state'], 'OUTDATED')
+
+    def test_port_and_reason(self):
+        self.docker.fault = 'port'
+        with self.assertRaisesRegex(m.Blocked, 'address already in use'):
+            self.apply_plan()
+        for help_line in ("See 'docker run --help'.", "Run 'docker run --help' for more information"):
+            result = subprocess.CompletedProcess([], 1, b'', ('reason\n' + help_line + '\n  \n').encode())
+            self.assertTrue(m.archive.said(result).endswith('reason'))
+        self.assertEqual(m.archive.said(subprocess.CompletedProcess([], 1, b'', b"See 'docker run --help'.\n")),
+                         m.archive.ending(subprocess.CompletedProcess([], 1)))
+        self.docker.fault = ''
+        self.apply_plan()
+        with patch.object(m.detect, 'port_problem', return_value='busy'):
+            self.assertEqual(self.preview()['state'], 'PRESENT')
+        self.docker.running = False
+        plan = self.preview()
+        with patch.object(m.detect, 'port_problem', return_value='busy'):
+            self.assertEqual(self.preview()['reason'], 'busy')
+            with self.assertRaisesRegex(m.Blocked, 'busy'):
+                self.apply_plan(plan)
+        self.assertIsNotNone(self.docker.container)
+
+    def test_engine_delays_and_buildx(self):
+        self.docker.security = ''
+        self.assertEqual(self.preview()['state'], 'WAITING_OWNER')
+        self.docker.security = '[]'
+        self.apply_plan()
+        for fault in ('timeout', 'image timeout'):
+            self.docker.fault = fault
+            self.assertEqual(self.preview()['state'], 'WAITING_OWNER')
+        for fault in ('shape', 'duplicate'):
+            self.docker.fault = fault
+            self.assertEqual(self.preview()['state'], 'CONFLICT')
+        self.docker.fault = 'buildx'
+        self.assertEqual(self.preview()['state'], 'PRESENT')
+        self.docker.running = False
+        self.apply_plan()
+        self.release('new')
+        self.assertEqual(self.preview()['state'], 'WAITING_OWNER')
+
+    def test_typed_errors(self):
+        self.apply_plan()
+        with patch.object(m, 'requirements', side_effect=m.Blocked('docker info changed')):
+            self.assertEqual(self.preview()['state'], 'CONFLICT')
+        with patch.object(m.archive.Engine, 'run', return_value=None):
+            with self.assertRaises(m.archive.Unavailable):
+                m.archive.Engine(self.home).do('info')
+        for cmd in ('ps', 'context'):
+            original = self.docker.run
+
+            def silent(cli, home, args, *rest):
+                if args[0] != cmd:
+                    return original(cli, home, args, *rest)
+
+            with patch.object(m.detect, 'run_docker', silent):
+                self.assertEqual(self.preview()['state'], 'WAITING_OWNER')
+        with patch.object(m.archive.shutil, 'which', return_value=None):
+            self.assertEqual(self.preview()['state'], 'WAITING_OWNER')
+
+    def test_desktop(self):
+        with patch.object(m.sys, 'platform', 'linux'), patch.object(m.archive.Engine, 'info', return_value=dict(
+                system='Docker Desktop', version='27', machine='aarch64', id='engine')):
+            self.assertEqual(self.preview()['state'], 'MISSING')
+
+    def test_lost_record_and_private_feed(self):
+        feed = self.folder / 'feed'
+        self.folder.mkdir(mode=0o700)
+        feed.mkdir(mode=0o700)
+        saved = feed / '.kit-abcdefgh'
+        saved.write_bytes(b'keep')
+        feed.chmod(0o755)
+        self.assertEqual(self.preview()['state'], 'CONFLICT')
+        feed.chmod(0o700)
+        self.apply_plan()
+        self.assertEqual(saved.read_bytes(), b'keep')
+        (self.folder / m.RECORD).unlink()
+        row = self.preview()
+        self.assertEqual(row['state'], 'CONFLICT')
+        self.assertIn('--remove', row['reason'])
+        self.assertIn(m.RECORD, row['reason'])
+        (self.root / m.kit.STATE / m.DB.CONFIG).unlink()
+        self.assertIn('move', self.preview()['reason'])
+
+    def test_cleanup_after_health_record(self):
+        self.apply_plan()
+        old = self.docker.image[0]
+        self.release('next')
+
+        def after_health(engine, previous, record):
+            self.assertEqual(previous, old)
+            self.assertEqual(m.record_at(self.folder, self.root)['state'], 'HEALTHY')
+
+        with patch.object(m, 'discard_image', side_effect=after_health) as remove:
+            self.apply_plan()
+            remove.assert_called_once()
+
+    def test_sweep(self):
+        self.apply_plan()
+        work = self.folder / 'tmp12345678'
+        (work / 'src').mkdir(parents=True)
+        (work / 'src/file').touch()
+        link = self.folder / 'tmpabcdefgh'
+        link.symlink_to(self.folder / 'feed')
+        stray = self.folder / '.kit-abcd0123'
+        stray.touch()
+        stage = self.folder / 'bin/.kit-abcdefgh'
+        stage.touch()
+        keep = self.folder / 'bin/.kit-short'
+        keep.touch()
+        self.docker.running = False
+        self.apply_plan()
+        self.assertTrue(link.is_symlink() and keep.exists())
+        directory = self.folder / '.kit-12345678'
+        directory.mkdir()
+        regular = self.folder / 'tmp00000000'
+        regular.touch()
+        other = self.folder / 'tmp87654321'
+        other.mkdir()
+        (other / 'unrelated').touch()
+        stage.symlink_to(keep)
+        m.sweep(self.folder)
+        self.assertTrue(stage.is_symlink() and other.exists())
+        stage.unlink()
+        (self.folder / 'bin').rename(self.folder / 'saved')
+        (self.folder / 'bin').symlink_to(self.folder / 'feed')
+        marker = self.folder / 'feed/.kit-12345678'
+        marker.touch()
+        unrelated = self.folder / 'tmpshort'
+        unrelated.mkdir()
+        m.sweep(self.folder)
+        self.assertTrue(marker.exists() and unrelated.exists() and directory.exists() and regular.exists())
+        alias = self.home / 'alias'
+        alias.symlink_to(self.folder / 'feed')
+        context = alias / 'tmp12345678'
+        context.mkdir()
+        m.sweep(alias)
+        self.assertTrue(context.exists() and marker.exists())
+        for path in (work, stray, stage):
+            self.assertFalse(path.exists())
+
+    def test_status_limit(self):
+        self.payload_size = 8 * 2**20
+        self.assertTrue(m.healthy(self.ids))
+        self.payload_size += 1
+        self.assertFalse(m.healthy(self.ids))
+
+    def test_preserve_images(self):
+        self.apply_plan()
+        record = m.record_at(self.folder, self.root)
+        old = record['image']
+        engine = m.archive.Engine(self.home, 'local', self.folder)
+        with patch.object(engine, 'image') as inspect:
+            m.discard_image(engine, '', record)
+            m.discard_image(engine, old, record)
+            inspect.assert_not_called()
+        self.assertIn(old, self.docker.images)
+        self.release('changed')
+        self.ids = ['wrong']
+        with self.assertRaisesRegex(m.Blocked, 'expected project ids'):
+            self.apply_plan()
+        self.assertIn(old, self.docker.images)
+        self.docker.images[old] = old, '["not labels"]'
+        m.discard_image(engine, old, m.record_at(self.folder, self.root))
+        self.assertIn(old, self.docker.images)
+        with patch.object(engine, 'image', return_value=None):
+            m.discard_image(engine, old, m.record_at(self.folder, self.root))
+        self.docker.images[old] = self.docker.image
+        m.discard_image(engine, old, m.record_at(self.folder, self.root))
+        self.assertIn(old, self.docker.images)
+        self.docker.images[old] = old, json.dumps({m.LABEL: 'foreign'})
+        m.discard_image(engine, old, m.record_at(self.folder, self.root))
+        self.assertIn(old, self.docker.images)
+
+    def test_rebuild(self):
+        self.apply_plan()
+        old = self.docker.image[0]
+        self.release('next')
+        self.apply_plan()
+        self.assertNotIn(old, self.docker.images)
+        self.docker.fault = 'cleanup'
+        self.release('again')
+        self.apply_plan()
+        self.assertEqual(self.preview()['state'], 'PRESENT')
+        self.assertEqual(self.docker.writes[-1][:2], ('image', 'rm'))
 
     def test_empty(self):
         self.apply_plan()
@@ -279,7 +529,8 @@ class Dashboard(unittest.TestCase):
         self.docker.engine = 'another'
         changed = dict(approved, engine_id=self.docker.engine)
         self.assertEqual(self.preview(engine_target=changed)['state'], 'CONFLICT')
-        self.assertEqual(self.preview()['state'], 'CONFLICT')
+        self.assertIn('Switch back', self.preview(engine_target=changed)['reason'])
+        self.assertIn('Switch back', self.preview()['reason'])
         self.docker.engine = ''
         self.assertEqual(self.preview()['state'], 'WAITING_OWNER')
 
@@ -344,7 +595,7 @@ class Dashboard(unittest.TestCase):
         self.docker.inputs = 'old'
         self.assertEqual(self.preview()['state'], 'OUTDATED')
         self.apply_plan()
-        self.docker.image = self.docker.image[0], '{}'
+        self.docker.images[self.docker.image[0]] = self.docker.image[0], '{}'
         self.assertEqual(self.preview()['state'], 'OUTDATED')
         self.apply_plan()
         (self.folder / 'bin/factory-dashboard').write_bytes(b'changed')
