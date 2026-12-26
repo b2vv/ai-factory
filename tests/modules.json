@@ -108,6 +108,7 @@
    ],
    "suites": [
     "tests/bootstrap/test_setup_apply.py::Apply.test_new_host_in_two_runs",
+    "tests/bootstrap/test_setup_apply.py::Apply.test_codex_from_an_empty_home",
     "tests/projects/test_projects.py",
     "tests/projects/test_projects_obsidian.py",
     "tests/projects/test_clean_machine.py",
@@ -155,6 +156,7 @@
    ],
    "suites": [
     "tests/bootstrap/test_setup_apply.py::Apply.test_new_host_in_two_runs",
+    "tests/bootstrap/test_setup_apply.py::Apply.test_codex_from_an_empty_home",
     "script:runtime/storage/deploy/capture-bridge/test_capture_bridge.py",
     "runtime/storage/deploy/capture-bridge/test_capture_auth.py",
     "runtime/storage/deploy/capture-bridge/test_capture_queue.py",

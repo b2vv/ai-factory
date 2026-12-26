@@ -80,6 +80,9 @@ class Apply(unittest.TestCase):
         tool = self.clone / 'tools/project_archive.py'; text = tool.read_text()
         self.assertEqual(1, text.count("LAUNCHCTL = '/bin/launchctl'"))
         tool.write_text(text.replace("LAUNCHCTL = '/bin/launchctl'", 'LAUNCHCTL = %r' % str(self.fake / 'launchctl')))
+        tool = self.clone / 'tools/host_detect.py'; text = tool.read_text()
+        self.assertEqual(1, text.count("which('codex', path=search_path(self.home))"))  # a Codex of this machine is none of the temporary home
+        tool.write_text(text.replace("which('codex', path=search_path(self.home))", "which('codex', path=os.environ['PATH'])"))
         self.rehash()
         self.script('docker', "#!/bin/sh\n[ \"$1\" = context ] && printf 'remote\\tssh://user@host.test\\n'\n")
         self.env = {'PATH': '%s:/usr/bin:/bin' % self.fake, 'HOME': str(self.home), 'LC_ALL': 'C', 'PYTHONDONTWRITEBYTECODE': '1',
@@ -517,6 +520,126 @@ class Apply(unittest.TestCase):
         self.noop(*argv, runner=runner)
         self.assertEqual(['enable:two'], self.kinds(self.applied('--capture', two)))
         self.assert_captured('one', 'two')
+
+    # --- Codex capture ---
+
+    def codex(self, *argv): return self.project('codex', *argv)
+
+    def codex_ran(self, *events):
+        """What Codex does after the owner's review: it runs the registered commands."""
+        hooks = json.loads((self.home / '.codex/hooks.json').read_text())['hooks']
+        for name in events:
+            text = {'prompt': 'question'} if name == 'UserPromptSubmit' else {'last_assistant_message': 'answer', 'stop_hook_active': False}
+            event = {'session_id': 's', 'turn_id': 't', 'cwd': str(self.home), 'hook_event_name': name, **text}
+            subprocess.run(['/bin/sh', '-c', hooks[name][-1]['hooks'][0]['command']], input=json.dumps(event), text=True, check=True,
+                           capture_output=True, env=self.env, timeout=30)
+
+    def test_codex_from_an_empty_home(self):
+        """One preview and one apply; what is left is the owner's review in Codex. After both hooks ran nothing is left."""
+        w, alpha = self.engine(), self.checkout('alpha')
+        self.script('codex', '#!/bin/sh\nexit 97\n')
+        wanted = ('--project', alpha, '--capture', alpha, '--archive-port', w.port, '--python', sys.executable)
+        before = self.settled_files()
+        out = self.preview(*wanted)
+        steps = ['phase1', 'create', 'configure', 'install:alpha', 'register', 'enable:alpha', 'codex:alpha']
+        self.assertEqual((before, steps), (self.settled_files(), self.kinds(out)))
+        self.assertIn('only after you trust them', out['actions'][-1]['what'])
+        waits = self.waits(*wanted, done=steps)
+        self.assertEqual(1, len(self.last['waiting']), waits)
+        for text in ('codex capture [alpha] is WAITING_OWNER', 'not run yet: UserPromptSubmit, Stop', 'open /hooks in Codex', '"AI Factory Codex capture"'):
+            self.assertIn(text, waits)
+        self.assert_captured('alpha')
+        self.waits(*wanted)  # says so again and does nothing
+        self.codex_ran('Stop')
+        self.assertIn('not run yet: UserPromptSubmit', self.waits(*wanted))
+        self.codex_ran('UserPromptSubmit')
+        self.noop(*wanted)
+        self.assertIn('both hooks have run', self.row(self.preview(*wanted), 'codex capture', 'alpha')['reason'])
+        beta = self.checkout('beta')  # the hooks are the same, so nothing has to be reviewed again
+        self.assertEqual(['install:beta', 'enable:beta', 'codex:beta'], self.kinds(self.applied('--project', beta)))
+        self.noop('--project', beta, *wanted)
+
+    def test_codex_states_of_a_listed_project(self):
+        self.applied(); alpha, beta = self.checkout('alpha'), self.checkout('beta'); wanted = ('--project', alpha)
+        uses = self.home / '.codex/config.toml'; uses.write_text(''); out = self.preview(*wanted); uses.unlink()
+        self.assertEqual([], self.kinds(out))  # it waits with the capture it needs
+        self.assertIn('waits for: ', self.row(out, 'codex capture', 'alpha')['action']); self.archive()
+        self.assertEqual(['install:alpha', 'register', 'enable:alpha'], self.kinds(self.applied(*wanted)))  # Codex is not used here
+        self.assertIn('Codex was not found', self.row(self.preview(*wanted), 'codex capture', 'alpha')['reason']); self.noop(*wanted)
+        uses.write_text('')
+        self.assertEqual([], self.kinds(self.preview()))  # not asked for
+        self.assertEqual('OFF', self.row(self.preview(), 'codex capture', 'alpha')['state'])
+        self.waits(*wanted, done=['codex:alpha']); self.noop()
+        self.env['CODEX_HOME'] = str(self.base / 'elsewhere')
+        self.assertIn('CODEX_HOME is set to', self.row(self.preview(*wanted), 'codex capture', 'alpha')['reason']); del self.env['CODEX_HOME']
+        self.codex_ran('Stop', 'UserPromptSubmit'); self.noop(*wanted)
+        hooks = self.home / '.codex/hooks.json'; good = hooks.read_bytes()
+        # The hooks are gone, changed or doubled: never repaired without the owner, and never silent.
+        doc = json.loads(good); del doc['hooks']['Stop']; hooks.write_text(json.dumps(doc))
+        text = self.waits(*wanted); self.assertIn('the Stop hook is missing', text); self.assertIn('kit.py project codex --project', text)
+        doc = json.loads(good); doc['hooks']['Stop'].append({'hooks': [{'type': 'command', 'command': '/x/codex-capture-hook.sh'}]})
+        hooks.write_text(json.dumps(doc)); self.assertIn('captured twice', self.waits(*wanted))
+        hooks.write_text('{'); self.assertIn('cannot be read', self.waits(*wanted)); hooks.write_bytes(good)
+        own = alpha / '.codex/hooks.json'; own.parent.mkdir()
+        own.write_text(json.dumps({'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': '/x/codex-capture-hook.sh'}]}]}}))
+        self.assertIn('captured twice', self.waits(*wanted)); own.unlink(); self.noop(*wanted)
+        record = self.state / P.CODEX_STATE; raw = record.read_bytes(); k.atomic(record, b'{')
+        self.assertIn('cannot be', self.waits(*wanted)); k.atomic(record, raw); self.noop(*wanted)
+        # A project whose Claude capture the kit does not manage has no credential for Codex.
+        (beta / '.claude').mkdir()
+        (beta / '.claude/settings.json').write_text(json.dumps({'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': '/x/claude-code-stop-hook.sh'}]}]}}))
+        self.applied('--project', beta)
+        self.assertEqual('OFF', self.row(self.preview('--project', beta), 'codex capture', 'beta')['state'])
+        self.assertIn('no capture credential', self.row(self.preview('--project', beta), 'codex capture', 'beta')['reason'])
+        self.srv.stop_server()
+        self.assertEqual('STOPPED', self.row(self.preview(), 'codex capture', 'alpha')['state'])
+
+    def test_the_kit_report_about_codex_is_no_project(self):
+        import setup_host
+        from types import SimpleNamespace
+        row = {'capture': 'Codex', 'status': 'PROBLEM', 'problem': 'a hook is missing', 'fix': 'the command'}
+        s = SimpleNamespace(table={'notes': []}, archive_notes=[], checked=[row], text=str, reasons=[])
+        self.assertEqual(['Codex capture: a hook is missing -> the command'], setup_host.Setup.report(s)['notes'])
+
+    def test_codex_hooks_of_another_origin_stay_alone(self):
+        """The owner's host: its table, actions and exit code do not change for hooks that the kit did not register."""
+        self.ready(); alpha = self.checkout('alpha'); (self.home / '.codex/config.toml').write_text('')
+        hooks = self.home / '.codex/hooks.json'; mapping = self.fake / 'map.json'
+        credential = self.fake / 'c.json'; credential.write_text('{}')
+        mapping.write_text(json.dumps({'projects': [{'root': str(self.checkout('mine')), 'project': 'p', 'source_instance': 's', 'credential_file': str(credential)}]}))
+        for command in ('AF_CODEX_CATCHER_MAP=%s /x/codex-capture-hook.sh' % mapping, '/x/codex-capture-hook.sh'):
+            with self.subTest(command=command.split()[-2:]):
+                hooks.write_text(json.dumps({'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': command}]}]}})); raw = hooks.read_bytes()
+                out = self.preview('--project', alpha)
+                self.assertNotIn('codex:alpha', self.kinds(out))
+                self.assertEqual('EXTERNAL', self.row(out, 'codex capture')['state'])
+                if out['actions']: self.assertEqual(['install:alpha', 'register', 'enable:alpha'], self.kinds(self.applied('--project', alpha)))
+                self.noop('--project', alpha)
+                self.assertEqual('OFF' if 'MAP' in command else 'CONFLICT', self.row(self.preview('--project', alpha), 'codex capture', 'alpha')['state'])
+                self.assertEqual(raw, hooks.read_bytes()); self.assertFalse((self.state / P.CODEX_STATE).exists())
+
+    def test_kill_at_writes_of_the_codex_step(self):
+        self.ready(worker='launchd'); (self.home / '.codex/config.toml').write_text('')
+        words = ['project codex', '--apply']; root = self.checkout('alpha'); wanted = ('--project', root)
+        self.waits(*wanted, done=['install:alpha', 'register', 'enable:alpha', 'codex:alpha'])
+        def off(): self.codex('--all', '--disable', '--apply', '--plan-id', self.codex('--all', '--disable')['plan_id'])
+        off(); at = 0
+        while True:
+            at += 1
+            ident = self.preview(*wanted)['preview_id']
+            self.kill_log.write_text(''); self.kill_plan.write_text(json.dumps({'words': words, 'log': str(self.kill_log), 'at': at}))
+            try: out = self.setup_command(*wanted, '--apply', '--exclusive-window', '--preview-id', ident)
+            finally: self.kill_plan.unlink()
+            if out['status'] != 'KILLED': break
+            with self.subTest(write=at):
+                out = self.clear_named(*wanted)
+                self.assertEqual((self.state / P.MARKER).exists(), 'restore' in self.kinds(out), self.kinds(out))
+                self.assertIn(self.kinds(out)[-1:], ([], ['codex:alpha']))
+                self.waits(*wanted, done=self.kinds(out))
+                self.assertFalse((self.state / P.MARKER).exists())
+                self.assertIsNone(self.project('list')['codex_capture'].get('problem'))
+                off()
+        self.assertEqual(('INCOMPLETE', 3), (out['status'], out['exit'])); self.assertGreater(at, 5)
 
     def test_a_codex_hooks_file_without_hooks_changes_nothing(self):
         path = self.home / '.codex/hooks.json'; path.parent.mkdir(); path.write_text('')

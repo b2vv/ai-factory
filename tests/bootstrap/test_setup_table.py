@@ -377,10 +377,36 @@ class SetupTableTests(unittest.TestCase):
 
     def test_new_project_and_bad_folders(self):
         (self.base / 'work/new/.git').mkdir(parents=True); (self.base / 'work/plain').mkdir()
+        self.private(self.H / '.codex/config.toml', '')  # this home uses Codex
         self.run_setup(*[x for n in ('new', 'plain', 'gone') for x in ('--project', str(self.base / 'work' / n))])
         self.assertEqual(['MISSING', 'CONFLICT', 'CONFLICT'], [self.state('project', n) for n in ('new', 'plain', 'gone')])
         for module in ('claude capture', 'codex capture'):
             self.assertEqual(['MISSING', 'CONFLICT', 'CONFLICT'], [self.state(module, n) for n in ('new', 'plain', 'gone')])
+        self.assertIn('waits for: ', self.row('codex capture', 'new')['action'])
+        for name in ('AGENTS.md', 'hooks.json'):  # phase 1 and the kit's hook writers put these there without any Codex
+            shutil.rmtree(self.H / '.codex'); self.private(self.H / '.codex' / name, '')
+            self.run_setup('--project', str(self.base / 'work/new'))
+            self.assertIn('Codex was not found', self.expect('OFF', 'codex capture', 'new'))
+
+    def test_a_codex_of_windows_is_not_a_codex_of_this_home(self):
+        sys.path.insert(0, str(self.C / 'tools')); self.addCleanup(sys.path.remove, str(self.C / 'tools'))
+        import host_detect
+        s = host_detect.Survey(self.H, self.K, [], None)
+        for found, wsl, here in (('/mnt/c/Users/x/AppData/Roaming/npm/codex', True, False), ('/usr/bin/codex', True, True),
+                                 ('/mnt/c/x/codex', False, True), (None, True, False)):
+            with self.subTest(found=found, wsl=wsl), patch.object(host_detect.shutil, 'which', return_value=found), \
+                    patch.object(host_detect, 'is_wsl', return_value=wsl):
+                self.assertEqual(here, s.codex_installed())
+
+    def test_the_interpreter_of_the_codex_hooks_is_a_recorded_one(self):
+        self.older_kit()
+        command = P.codex_command(self.K, self.H, '/opt/synthetic/python3')
+        self.private(self.S / P.CODEX_STATE, {'schema': 1, 'routing': 'git-root', 'projects': [], 'hook': {
+            'path': str(self.H / '.codex/hooks.json'), 'home': str(self.H), 'created': True, 'commands': {e: command for e in P.CODEX_EVENTS}}})
+        self.run_setup()
+        self.assertIn('/opt/synthetic/python3', self.expect('WAITING_OWNER', 'python pin'))
+        self.assertIn('no project is captured', self.expect('CONFLICT', 'codex capture'))
+        self.assertIn('--disable --all', self.row('codex capture')['action'])
 
     @unittest.skipIf(sys.version_info < (3, 13), 'phase 1 pins Python 3.13 or newer')
     def test_phase1_end_state(self):

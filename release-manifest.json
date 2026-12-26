@@ -316,7 +316,7 @@
     {
       "path": "docs/managed-kit-connections.md",
       "component": "core",
-      "sha256": "b3f0c60863614513e4e59af1c90eed05a8ad7196016f8f2e8478345380d6cba4"
+      "sha256": "5cc3362e3630a843ba9f265bea2379a4256091191104c0965729179ae54a656d"
     },
     {
       "path": "docs/migration-0.4.md",
@@ -4615,7 +4615,7 @@
     },
     {
       "path": "tests/modules.json",
-      "sha256": "58b3f29bdbdb6d30eecb9c85710ff5677c01b3b04f78cafbf4fad634626cd726",
+      "sha256": "aa1d3f49efadee8b4a1f588f79748238a729616a7783dd5b7b1d2cb33ee43ce5",
       "component": "core"
     },
     {
@@ -4795,7 +4795,7 @@
     },
     {
       "path": "tools/projects.py",
-      "sha256": "e966b3ab43f5e35a8e94e558a1ce2cc008fda6379846e091159a3521eb66593f",
+      "sha256": "0a1a677e29d29b059b5264309763f72eaabc15c52331a63747a156ada07413e3",
       "component": "core"
     },
     {
@@ -5010,7 +5010,7 @@
     },
     {
       "path": "tools/bootstrap_host.py",
-      "sha256": "f7bbffdfd91da40785eb308510ad5297366e98ea1b76701e2fdca103eaf2e98a",
+      "sha256": "9f9bbf579d25eb375626aed34254a0473cacd9449acaf6cfa820a498672692ca",
       "component": "core"
     },
     {
@@ -5030,7 +5030,7 @@
     },
     {
       "path": "tools/host_detect.py",
-      "sha256": "c68bdfd366e670ba90d6e5f8317233001608c5ca3ceb44f1d727af5cdb1b70fb",
+      "sha256": "7b3be6123559ae8a050c62314af1cb1cb19b401692330957ba79af8307617ad8",
       "component": "core"
     },
     {
@@ -5040,17 +5040,17 @@
     },
     {
       "path": "tools/setup_host.py",
-      "sha256": "6025b29d4a7aa3ba9e56b89c4ae255fba9d83158528a386cf8e5f2e5e0432bb1",
+      "sha256": "a007d242a770ea6cd67c490327cb5ddcdab055cb27edc425686227c4c42ca38b",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/test_setup_table.py",
-      "sha256": "e2237dda0f40fd33fe985b0ee269a18d856403c3e09b24b11206f7396368a230",
+      "sha256": "cd9be5b7c7c40111be7291428d1217d642c85edb8cdeb751145c90cfe2d9d541",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/test_setup_apply.py",
-      "sha256": "8470965fc75fc1ed7488601309db86baf5a0408c794fb72f81dd8471b5aa179d",
+      "sha256": "5049d7a609921937bd0778bf4d712961d1eb3b55c00357e751705ed72dd171e5",
       "component": "core"
     },
     {

@@ -11,7 +11,8 @@ With an archive configuration (`project archive`), install also issues the proje
 access (grants, credential files, search route and contract, worker) under the operator's
 authority and remove revokes it; see tools/project_archive.py. Such an install first records its project id
 (project-enrolments.json), so the same command finishes the same project after a stop; `remove` drops it. `project capture --enable` turns capture on
-for a project installed without it. With a dashboard configuration
+for a project installed without it, and `project codex` turns Codex capture on or off with the kit's own hooks
+(codex-capture.json). With a dashboard configuration
 (`project dashboard`, which also registers the kit's publish reminder Stop hook for Claude Code and Codex,
 tools/dashboard_reminder.py; `--no-reminder` removes it), `project status` publishes an agent's task status (tools/project_dashboard.py)
 and install adds the publishing pointer to the project's managed block. `kit.py update` reports each listed project
@@ -1276,6 +1277,12 @@ def codex_command(root, home, python):
 def codex_python(command): return shlex.split(command)[3]
 
 
+def codex_by_kit(root, home, command):
+    """Whether this is a command that this kit writes for this home, with any interpreter."""
+    try: return command == codex_command(root, home, codex_python(command))
+    except (ValueError, IndexError): return False
+
+
 def codex_handler(command):
     return {'type': 'command', 'command': command, 'timeout': CODEX_TIMEOUT, 'statusMessage': CODEX_LABEL}
 
@@ -1293,7 +1300,7 @@ def codex_record(root):
         home = k.absolute(hook['home'])
         if hook['path'] != str(home / HOOK_FILES['codex']) or set(hook['commands']) != set(CODEX_EVENTS): raise Blocked('invalid hook')
         for command in hook['commands'].values():
-            if command != codex_command(root, home, codex_python(command)): raise Blocked('invalid hook')
+            if not codex_by_kit(root, home, command): raise Blocked('invalid hook')
         for row in doc['projects']:
             if (set(row) != {'root', 'project', 'source_instance', 'credential_file'}
                     or not all(isinstance(v, str) for v in row.values())): raise Blocked('invalid row')

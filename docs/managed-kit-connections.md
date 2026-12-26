@@ -339,6 +339,11 @@ Claude Code and Codex session of this home first, the one running setup included
   its own hooks already capture is EXTERNAL; when the project list or the folder cannot be used, its rows are CONFLICT.
 - A project install that stopped after its first archive change (`project-enrolments.json` in the kit state) is PARTIAL.
   Naming its folder with `--project` repeats the same install; one that was not named is only shown.
+- Codex capture is OFF, with the reason, when Codex was not found for the home (no `codex` command and nothing of Codex in
+  `~/.codex`), when the kit does not manage the project's Claude capture, or when you did not name the project. PRESENT means that both
+  hooks have run with their present command. Before that the row is WAITING_OWNER: open `/hooks` in Codex and trust the
+  two hooks labelled "AI Factory Codex capture". Whether Codex trusts them now is not readable. When `CODEX_HOME` names
+  another folder, the row says that Codex reads its hooks there.
 - Not checked, because it would start a process or needs a record that does not exist: whether the capture workers of
   projects you did not name and the dashboard run, Codex hook trust, a project's managed block, and hooks inside projects that are neither listed nor given with `--project`.
 
@@ -347,10 +352,11 @@ What `--apply` does:
 - It detects, runs the first listed action that is still needed and detects again, until nothing is left. It keeps no
   state of its own, so after a stop anywhere a new preview and `--apply` of the same command continue. A step the preview
   did not list, or a module that is still not good after its action, stops the run with the reason. A second run changes
-  nothing.
+  nothing. The Codex step ends with an owner step (the review in Codex) and does not stop the run.
 - Order: roll back an interrupted capture registration; continue an unfinished phase 1 run with its own inputs; restore
   an interrupted project write; the phase 1 steps that are due (kit, Python pin, entry files, skills, routing); create,
-  finish or start [the archive](#the-archive-that-setup-creates) and connect the kit to it; install the new projects; register the global Claude Code capture hook; turn capture on for each named project.
+  finish or start [the archive](#the-archive-that-setup-creates) and connect the kit to it; install the new projects; register the global Claude Code capture hook; turn capture on for each named project; then
+  [Codex capture](managed-capture.md#codex-capture) for each of them, when this home uses Codex.
 - No action runs until the Python is settled: the pinned one, `--python`, or the newest found that passes the trust check
   and is 3.13 or newer. Without a pin, when capture, its workers or the reminder already name an interpreter,
   setup pins only that one and only when you give it with `--python`.
@@ -374,7 +380,7 @@ What `--apply` does:
   until the archive answers. An archive that exists already is connected by you with the `kit.py project archive` step that
   the table prints, because it names the operator secret file.
 - When the run ends and something you asked for could not be done (the archive does not answer, the Python is not settled,
-  a project cannot be used), or an archive that this command created stays unfinished or stopped until a step of yours, the
+  a project cannot be used), the two Codex hooks have not both run yet, or an archive that this command created stays unfinished or stopped until a step of yours, the
   status is INCOMPLETE with the list of what waits and why, exit code 3. Exit code 0 means done or nothing to do, 1 means
   stopped or refused.
 - An unfinished run is continued only with its own release and Python. When the clone moved on meanwhile, setup names the
@@ -389,8 +395,11 @@ What `--apply` does:
 - A stop in the middle of a write can leave `.kit-*` files. They are named in the notes; when they block a step, check
   and remove them by hand.
 - After a kit command the report names listed projects whose managed block needs `kit.py project install`.
-- Not installed by this command yet: Codex capture hooks, the dashboard and Linux workers.
-  With worker kind `none` each turn sends one queued item. WSL2 and a real drive mount have not been tried.
+- Codex capture hooks that the kit did not register are left alone: their rows are EXTERNAL, no project gets the kit's own
+  Codex hooks beside them, and nothing waits for that.
+- Not installed by this command yet: the dashboard, Linux workers and a worker for the Codex queue on any system.
+  With worker kind `none` each turn sends one queued item, and so does each Codex event. WSL2, a real drive mount and a
+  real review of the hooks in Codex have not been tried.
 
 ### The archive that `setup` creates
 

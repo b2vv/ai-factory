@@ -27,6 +27,7 @@ import projects
 
 FOLDER = '.ai-factory-host'  # in the home: private, outside the kit and every managed folder
 GOOD = ('PRESENT', 'EXTERNAL')
+SETTLED = {'codex': 'WAITING_OWNER'}  # the end of an action that leaves only a step of the owner
 PHASE1 = {'kit': 'install', 'python pin': 'python', 'instructions': 'seed', 'skills': 'skills', 'routing': 'routing'}
 CLOSE_SESSIONS = ('before --apply, close every running Claude Code and Codex session of this home, the one running setup included: '
                   'a session that writes its settings meanwhile stops the capture registration and its rollback')
@@ -266,13 +267,15 @@ class Setup:
             return False
         return all(x['state'] in ('CLEAN', 'COMMITTED', 'ROLLED_BACK') and not x['unproven'] for x in (tool, entries))
 
-    def ready(self, module):
-        """What this module needs that is not good and will not be after the actions listed so far."""
-        listed = {m for a in self.actions for m in a['modules']}
+    def ready(self, module, project=None):
+        """What this module (of one project) needs that is not good and will not be after the actions listed so far."""
+        listed = {m for a in self.actions if project is None or a['project'] in (None, project) for m in a['modules']}
 
         def good(name):
             if name == 'project list':
                 return self.state(name) == 'PRESENT' or bool(listed & {'project list', 'project'})
+            if name == 'claude capture':
+                return self.state(name, project) == 'PRESENT' or name in listed
             return (self.state(name) in GOOD and name not in self.left_out) or name in listed
         needs, todo = set(), [module]
         while todo:
@@ -322,8 +325,20 @@ class Setup:
         added = {a['folder'] for a in self.actions if a['kind'] == 'install'}
         due = [(name, folder) for name, folder, here in wanted if self.state('claude capture', name) in ('MISSING', 'PARTIAL')
                and (folder in added or (here and self.state('project', name) == 'PRESENT'))]
-        if not due:
-            return
+        if due:
+            self.claude_actions(due)
+        for name, folder, here in wanted:
+            if self.state('codex capture', name) != 'MISSING' or s.codex_foreign:
+                continue
+            waits = self.ready('codex capture', name)
+            if waits:
+                self.row('codex capture', name)['action'] = 'waits for: ' + ', '.join(waits)
+            else:
+                self.add('codex', 'turn Codex capture on with two hooks of the kit in ~/.codex/hooks.json, which run only after you trust them '
+                         'in Codex', ['codex capture'], name, folder)
+
+    def claude_actions(self, due):
+        s = self.s
         waits = self.ready('capture registration')
         if self.state('capture registration') in ('MISSING', 'PARTIAL') and (self.state('capture registration') == 'MISSING' or s.unfinished):
             if waits or self.ready('project'):
@@ -477,6 +492,9 @@ class Setup:
     def do_enable(self, action):
         self.project('capture', action['folder'], '--enable')
 
+    def do_codex(self, action):
+        self.project('codex', action['folder'], '--enable', '--home', self.home)
+
     def do_register(self, action):
         package = self.release()
         kit.atomic(self.spec, kit.encode({
@@ -496,7 +514,9 @@ class Setup:
     def report(self, **more):
         notes = self.table['notes'] + self.archive_notes
         for row in self.checked or []:
-            if isinstance(row, dict) and row.get('status') in ('NEEDS_REPAIR', 'PROBLEM'):
+            if isinstance(row, dict) and 'capture' in row:  # not a project
+                notes.append('%s capture: %s -> %s' % (row['capture'], row['problem'], row['fix']))
+            elif isinstance(row, dict) and row.get('status') in ('NEEDS_REPAIR', 'PROBLEM'):
                 notes.append('project %s: %s; run `kit.py project install` for it%s' % (
                     row['project'], row['status'], ' after this is solved: ' + str(row['problem']) if 'problem' in row else ''))
         return {**self.table, 'notes': [self.text(n) for n in notes], 'reasons': [self.text(r) for r in self.reasons], **more}
@@ -514,7 +534,10 @@ class Setup:
         if archive['state'] not in GOOD and (own or self.a.new_archive or (archive['state'] == 'WAITING_OWNER' and (s.captured or self.a.capture))):
             out.append('archive is %s: %s -> %s' % (archive['state'], archive['reason'], archive['action']))
         for row in s.rows:
-            asked = row.get('project') in map(self.text, named + self.a.capture) and row['module'] in ('project', 'claude capture')
+            asked = row.get('project') in map(self.text, named + self.a.capture) and row['module'] in ('project', 'claude capture', 'codex capture')
+            if row['module'] == 'codex capture' and (row['state'] == 'OFF' or s.codex_foreign and row.get('project') not in map(
+                    self.text, s.codex['projects'] if s.codex else ())):
+                continue  # not wanted here, or the business of hooks the kit did not register
             if asked and row['state'] not in GOOD:
                 out.append('%s [%s] is %s: %s -> %s' % (row['module'], row['project'], row['state'], row['reason'], row['action']))
         return list(dict.fromkeys(out))
@@ -577,7 +600,7 @@ class Setup:
         """Why a module is still not good after its action, or None."""
         for module in action['modules']:
             row = self.row(module, action['project'])
-            if row['state'] in GOOD or (action['kind'] in ('rollback', 'restore') and row['state'] != 'PARTIAL'):
+            if row['state'] in GOOD or row['state'] == SETTLED.get(action['kind']) or (action['kind'] in ('rollback', 'restore') and row['state'] != 'PARTIAL'):
                 continue
             return '%s is %s after its action: %s' % (module, row['state'], row['reason'])
         return None

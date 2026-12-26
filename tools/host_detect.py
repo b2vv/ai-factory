@@ -47,7 +47,7 @@ PYTHON_PLACES = (Path('/usr/local/bin'), Path('/opt'))  # Linux; the home follow
 PYTHONS = tuple('python3.%d' % n for n in range(20, 12, -1)) + ('python3',)
 # Scripts that mark a capture or reminder hook, whoever registered it.
 CLAUDE_HOOKS = projects.CLAUDE_HOOKS
-CODEX_HOOKS = ('codex-capture-hook.sh', 'codex_capture_catcher.py')
+CODEX_HOOKS = projects.CODEX_HOOKS
 REMINDER_HOOKS = ('dashboard_reminder.py',)
 DASHBOARD_PORT = 8732  # runtime/dashboard/README.md
 HTTP_TIMEOUT = 5
@@ -67,7 +67,7 @@ ACTIONS = {
 STEP_MODULES = {'export': 'kit', 'install': 'kit', 'python': 'python pin', 'seed': 'instructions'}  # the other steps are named as their row
 NOT_YET = 'not installed by this command yet'
 CAPTURE_OFF = 'listed with this capture not set up; name the project with --capture to turn it on'
-CODEX_OFF = 'listed with this capture not set up; this command cannot turn it on yet'
+CODEX_FOREIGN = 'not set up for this project; hooks that the kit did not register capture Codex here, so this command does not turn it on'
 ARCHIVE_STEP = ('owner step: kit.py project archive --root KIT --endpoint http://127.0.0.1:PORT --operator-secret-file FILE '
                 '--capture-dir DIR --search-dir DIR --search-routes KIT/%s --apply'
                 % projects.A.SEARCH_CLIENT.replace('archive_search.py', 'search-routes.json'))
@@ -79,7 +79,7 @@ NEEDS = {
     'archive': ('kit',), 'archive configuration': ('archive',), 'project': ('archive configuration', 'project list'),
     'capture registration': ('instructions', 'project list'),
     'claude capture': ('archive configuration', 'project list', 'capture registration'),
-    'codex capture': ('archive configuration', 'project list'),
+    'codex capture': ('claude capture',),
     'search': ('archive configuration', 'project list'),
     'dashboard': ('kit', 'project list'),
 }
@@ -340,6 +340,9 @@ class Survey:
         self.captured = set()      # folder keys of the projects whose capture is wanted
         self.interpreter_problem = None
         self.registration = {'problem': 'the capture registration was not read', 'command': None, 'foreign': []}
+        self.codex = None          # projects.codex_health: the kit's own Codex capture, None when it is off
+        self.codex_error = None    # why its record or the Codex hooks file cannot be read
+        self.codex_foreign = []    # user-level Codex capture hooks the kit did not register
         self.settings_problem = None
         self.unwritable = None     # why the capture hook cannot be written into the user's settings, when it is needed
         self.unfinished = None     # id of the outermost unfinished capture registration
@@ -606,7 +609,7 @@ class Survey:
         self.add('python pin', 'WAITING_OWNER', reason, action)
 
     def recorded_interpreters(self):
-        """Interpreters that capture, its workers or the reminder of this kit were registered with."""
+        """Interpreters that capture (Claude Code and Codex), its workers or the reminder of this kit were registered with."""
         found = set()
         registration = projects.private_json(self.state / projects.CAPTURE_REG)
         if registration is not None:
@@ -614,6 +617,9 @@ class Survey:
         config = projects.private_json(self.state / archive.CONFIG)
         if config is not None and config['worker'].get('python'):
             found.add(config['worker']['python'])
+        codex = projects.private_json(self.state / projects.CODEX_STATE)
+        if codex is not None:
+            found.update(map(projects.codex_python, codex['hook']['commands'].values()))
         for f in ('.claude/settings.json', '.codex/hooks.json'):
             for command in hook_commands(self.home / f, *CLAUDE_HOOKS, *REMINDER_HOOKS):
                 first = shlex.split(command)[0]
@@ -1051,32 +1057,109 @@ class Survey:
         unique = {r['root']: r for r in rows}
         return catcher, sorted(unique.values(), key=lambda r: -len(r['root']))
 
+    def codex_installed(self):
+        """Whether this home uses Codex. Phase 1 and the kit's hook writers create ~/.codex themselves, so the folder alone, or
+        with only their files in it, proves nothing. In WSL a program of the Windows side reads the hooks of its own home."""
+        found = shutil.which('codex', path=search_path(self.home))
+        if found and not (is_wsl() and found.startswith('/mnt/')):
+            return True
+        folder = self.home / '.codex'
+        return exists(folder) and bool(set(os.listdir(folder)) - {'AGENTS.md', 'hooks.json', '.DS_Store'})
+
+    def codex_state(self):
+        """Reads the kit's own Codex capture. An interrupted write is read as its restore will leave it."""
+        try:
+            if self.interrupted:
+                raw = self.restored(projects.CODEX_STATE)
+                ids = projects.codex_ids(projects.strict(raw)) if raw else set()
+                self.codex = raw and {'projects': [e['name'] for e in self.entries() if e['id'] in ids], 'stale': 0, 'problem': None,
+                                      'fix': None, 'not_run': list(projects.CODEX_EVENTS)}
+                # The stopped write may have put the kit's hooks there already; its restore takes them back.
+                self.codex_foreign = [c for c in hook_commands(self.home / '.codex/hooks.json', *CODEX_HOOKS)
+                                      if not projects.codex_by_kit(self.root, self.home, c)]
+            else:
+                self.codex = projects.codex_health(self.root, self.doc)
+                self.codex_foreign = projects.codex_foreign(projects.codex_record(self.root), self.home)
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            self.codex_error = why(exc)
+
     def codex_capture(self):
-        commands = hook_commands(self.home / '.codex/hooks.json', *CODEX_HOOKS)
+        self.codex_state()
+        commands = self.codex_foreign
         catcher, rows = self.codex_mapping(commands) if commands else (None, [])
-        if commands:
+        if self.codex_error:
+            self.add('codex capture', 'CONFLICT', self.codex_error)
+        elif commands:
             listed = {e['root'] for e in self.entries()}
             other = len([r for r in rows or [] if r['root'] not in listed])
             self.add('codex capture', 'EXTERNAL', 'user-level hooks the kit did not register; ' + (
                 'their mapping file is not visible in the command' if rows is None else
                 '%d mapping rows, %d outside the project list' % (len(rows), other)))
+        elif self.codex and not self.codex['projects']:
+            self.add('codex capture', 'CONFLICT', self.codex['problem'] or 'its hooks are registered, but no project is captured', self.codex['fix'])
         elif not self.entries() and not self.new_projects():
             if self.doc_error:
                 self.add('codex capture', 'CONFLICT', 'the project list cannot be read')
             else:
                 self.add('codex capture', 'MISSING', 'no project yet')
+        if self.codex and self.codex['stale']:
+            self.notes.append('%d Codex mapping rows belong to projects that are not in the list any more; the next write of the list drops them'
+                              % self.codex['stale'])
         for e in self.entries():
-            self.guard('codex capture', self.codex_project, Path(e['root']), e['name'], True, catcher, rows, project=e['name'])
-        self.new_capture('codex capture', lambda p: self.codex_project(p, self.new_name(p), False, catcher, rows))
+            self.guard('codex capture', self.codex_project, Path(e['root']), e['name'], e, catcher, rows, project=e['name'])
+        self.new_capture('codex capture', lambda p: self.codex_project(p, self.new_name(p), None, catcher, rows))
 
-    def codex_project(self, root, name, listed, catcher, rows):
-        if hook_commands(root / '.codex/hooks.json', *CODEX_HOOKS) or (rows and catcher.select_project(str(root), rows)):
+    def codex_own(self, name):
+        """Whether the kit's own Codex capture has this listed project."""
+        return self.codex is not None and name in self.codex['projects']
+
+    def codex_project(self, root, name, e, catcher, rows):
+        foreign = hook_commands(root / '.codex/hooks.json', *CODEX_HOOKS) or (rows and catcher.select_project(str(root), rows))
+        own = e is not None and self.codex_own(name)
+        if foreign and own:
+            return self.add('codex capture', 'CONFLICT', 'captured by the kit and by a hook the kit did not register: every turn is captured '
+                            'twice; remove one of the two', project=name)
+        if foreign:
             return self.add('codex capture', 'EXTERNAL', 'captured by hooks the kit did not register', project=name)
-        if rows is None:
+        if rows is None and not own:
             return self.add('codex capture', 'CONFLICT', 'a hook exists, but which projects it captures is not visible', project=name)
-        if listed:
-            return self.add('codex capture', 'OFF', CODEX_OFF, project=name)
-        self.add('codex capture', 'MISSING', 'not set up for this project', NOT_YET, name)
+        if self.codex_error:
+            return self.add('codex capture', 'CONFLICT', 'whether Codex is captured here already cannot be read', project=name)
+        if own:
+            return self.codex_enabled(e)
+        if self.codex_foreign:
+            return self.add('codex capture', 'OFF' if e else 'MISSING', CODEX_FOREIGN, 'none', name)
+        if e and same_folder(root) not in self.captured:
+            return self.add('codex capture', 'OFF', CAPTURE_OFF, project=name)
+        if not self.codex_installed():
+            return self.add('codex capture', 'OFF', 'Codex was not found for this home: no codex command, and nothing of Codex in ~/.codex', project=name)
+        claude = next((r['state'] for r in self.rows if r['module'] == 'claude capture' and r.get('project') == self.text(name)), None)
+        if claude == 'EXTERNAL' or (e and 'archive' not in e):
+            return self.add('codex capture', 'OFF', 'the kit does not manage Claude capture for this project, so there is no capture '
+                            'credential that Codex capture could use', project=name)
+        self.add('codex capture', 'MISSING', ('off, and it was asked for' if e else 'a new project gets it on') + self.codex_elsewhere(), project=name)
+
+    def codex_elsewhere(self):
+        folder = os.environ.get('CODEX_HOME')
+        if not folder or os.path.realpath(folder) == os.path.realpath(self.home / '.codex'):
+            return ''
+        return '; CODEX_HOME is set to %s: Codex reads its hooks in that folder and never runs the ones in ~/.codex' % folder
+
+    def codex_enabled(self, e):
+        """The row of a project that the kit captures. It works once both hooks have run: Codex trust itself is not readable."""
+        name = e['name']
+        if self.codex['problem']:
+            return self.add('codex capture', 'CONFLICT', self.codex['problem'], self.codex['fix'], name)
+        broken = [p for p in self.grants.get(e['id'], []) if not p.startswith('search')]
+        if broken:
+            return self.add('codex capture', 'CONFLICT', '; '.join(broken), project=name)
+        gone = self.without_archive()
+        if gone:
+            return self.add('codex capture', *gone, project=name)
+        if self.codex['not_run']:
+            return self.add('codex capture', 'WAITING_OWNER', 'its hooks are registered, but not run yet: ' + ', '.join(self.codex['not_run'])
+                            + self.codex_elsewhere(), 'owner step: ' + projects.CODEX_TRUST, name)
+        self.add('codex capture', 'PRESENT', 'both hooks have run; whether Codex still trusts them is not readable' + self.codex_elsewhere(), project=name)
 
     # --- search, leftover handoff hooks, dashboard ---
 

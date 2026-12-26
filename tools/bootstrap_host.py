@@ -1220,7 +1220,7 @@ def main(argv=None):
     p.add_argument('--kit', required=True)
     p.add_argument('--project', action='append', default=[], help='a Git checkout to connect; repeatable')
     p.add_argument('--capture', action='append', default=[], metavar='PROJECT',
-                   help='turn Claude Code capture on for this listed project (name or folder); repeatable')
+                   help='turn capture on for this listed project (name or folder): Claude Code, and Codex when this home uses it; repeatable')
     p.add_argument('--python', help='absolute Python 3.13+ to pin; default: the pinned one, else the newest that passes')
     p.add_argument('--context', help='Docker context for a new archive; needed when several engines answer')
     p.add_argument('--archive-port', type=port, metavar='N', help='loopback port of a new archive, 1024-65535; default: 8780')
