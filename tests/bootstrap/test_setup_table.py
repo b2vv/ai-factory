@@ -1082,6 +1082,19 @@ class PortCheck(unittest.TestCase):
                         s.bind((address, 0)); s.listen()
                         self.assertIn('is in use', str(self.problem(s.getsockname()[1])))
 
+    def test_wildcards_only_on_macos(self):
+        """On Linux they would also meet a listener on another address of the machine, beside which 127.0.0.1 is free."""
+        import host_detect
+        real, tried = socket.socket.bind, []
+        def bind(s, address):
+            tried.append(address[0]); return real(s, address)
+        for platform, expected in (('linux', {'127.0.0.1', '::1'}), ('darwin', {'127.0.0.1', '::1', '0.0.0.0', '::'})):
+            port = free_port(); tried.clear()
+            with patch.object(host_detect.sys, 'platform', platform), patch.object(
+                    host_detect.socket, 'socket', type('Socket', (socket.socket,), {'bind': bind})):
+                self.assertIsNone(host_detect.port_problem(port))
+            self.assertEqual(expected, set(tried))
+
     def test_free_port_and_closed_connections(self):
         self.assertIsNone(self.problem(free_port()))
         with socket.socket() as s:

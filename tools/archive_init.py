@@ -9,6 +9,10 @@ the archive holds nothing. Once it says HEALTHY, nothing here deletes a volume, 
 
 Secrets exist in memory, in operator.json and in the tar streams sent to `docker cp`; never in an argument, an environment
 variable, a compose field or a message.
+
+Known limits. A docker command outlives setup when setup is killed, and it does not hold the lock: the next run can then meet
+its volumes, in use or not labelled yet, and refuses. The server writes its log before control.meta, so a kill inside the
+very first request for a project or grant leaves `high_water` 0, and `finish` may delete that one, whose answer reached nobody.
 """
 import sys
 
@@ -188,7 +192,10 @@ def folder_of(home):
 
 def read_record(folder):
     """The checked record, or None when there is none. An unreadable one raises."""
-    doc = projects.private_json(folder / RECORD)
+    try:
+        doc = projects.private_json(folder / RECORD)
+    except ValueError as exc:  # also invalid JSON
+        raise Blocked('%s cannot be read: %s' % (RECORD, host.why(exc))) from None
     if doc is None:
         if detect.exists(folder / RECORD):
             raise Blocked(RECORD + ' exists but holds no record')
@@ -370,12 +377,12 @@ def compose_model(record):
                 healthcheck=check('pg_isready', '-h', 'postgres', '-U', 'factory', '-d', 'factory')),
             'mongo': service(
                 'mongo', record['images']['mongo'], [('mongodata', '/data/db'), ('mongo-setup', INITDB + ':ro')],
-                environment={'HOME': '/mongosh', 'MONGO_INITDB_ROOT_USERNAME': 'root', 'MONGO_INITDB_ROOT_PASSWORD_FILE': INITDB + '/root.pw'},
-                # Without the first an unnamed volume appears at every recreate. mongosh writes a log per call into its home, which is
-                # the data volume in this image: HOME moves it for the health checks, but the entrypoint starts the first-start
-                # scripts as another user with the home of that user, hence the third (not proven on a real engine yet).
-                tmpfs=['/data/configdb', '/mongosh:size=64m,mode=1777', '/data/db/.mongodb:size=64m,mode=1777'],
-                healthcheck=check('mongosh', '--quiet', '--host', 'mongo', '--eval', "db.adminCommand('ping').ok")),
+                environment={'MONGO_INITDB_ROOT_USERNAME': 'root', 'MONGO_INITDB_ROOT_PASSWORD_FILE': INITDB + '/root.pw'},
+                # Without the first an unnamed volume appears at every recreate. The second holds the logs that mongosh writes during
+                # the first start, into its home, which is the data volume in this image.
+                tmpfs=['/data/configdb', '/data/db/.mongodb:size=64m,mode=1777'],
+                # Not mongosh: it writes a log per call, so any place for them is full one day and the check then fails.
+                healthcheck=check('bash', '-c', 'exec 3<>/dev/tcp/mongo/27017')),
             'factory': {**service(
                 'factory', record['images']['server']['tag'], [('state', '/state'), ('server-config', '/config:ro')],
                 pull_policy='never', read_only=True, tmpfs=['/tmp'], cap_drop=['ALL'], security_opt=['no-new-privileges:true'],
@@ -428,10 +435,11 @@ def helper(engine, record, volume, mount):
         drop(engine, record, 'container', named('seed'))
 
 
-def foreign(engine, kind, name):
+def foreign(engine, kind, name, project=''):
+    """`project` is its Compose project: with ours, another name does not help (see only_ours)."""
     return Blocked('%s %s exists in context %s and was not created by this run; it is left as it is. Setup goes on only without it: when '
                    'it holds nothing you need, remove %s, then run setup again' % (
-                       kind, name, engine.context, 'or rename it' if kind == 'container' else 'it'))
+                       kind, name, engine.context, 'or rename it' if kind == 'container' and project != PREFIX else 'it'))
 
 
 def only_ours(engine, run):
@@ -440,7 +448,7 @@ def only_ours(engine, run):
     for kind in ('container', 'network'):
         for name, (label, project, _) in engine.listed(kind).items():
             if project == PREFIX and label != run:
-                raise foreign(engine, kind, name)
+                raise foreign(engine, kind, name, project)
 
 
 def nothing_here(engine):
@@ -448,7 +456,7 @@ def nothing_here(engine):
     for kind in ('container', 'network', 'volume'):
         here = engine.listed(kind)
         for name in (n for k, n in objects() if k == kind and n in here):
-            raise foreign(engine, kind, name)
+            raise foreign(engine, kind, name, here[name][1])
     only_ours(engine, None)
 
 
@@ -456,11 +464,11 @@ def drop(engine, record, kind, name):
     """Delete one object of an unfinished run. The only place that deletes a Docker object."""
     if record['state'] != 'STARTED' or (kind, name) not in objects():
         raise Blocked('%s %s is not part of an unfinished archive; it is not deleted' % (kind, name))
-    label, _, ident = engine.listed(kind).get(name, (None, None, None))
+    label, project, ident = engine.listed(kind).get(name, (None, None, None))
     if label is None:
         return
     if label != record['run']:
-        raise foreign(engine, kind, name)
+        raise foreign(engine, kind, name, project)
     engine.do(*{'container': ('rm', '-f'), 'network': ('network', 'rm'), 'volume': ('volume', 'rm')}[kind], ident)  # a volume has no id
 
 
@@ -552,7 +560,7 @@ def discard(engine, folder, record, package):
     for kind in ('container', 'network', 'volume'):  # every check comes before the first deletion
         here = engine.listed(kind)
         for name in (n for k, n in objects() if k == kind and n in here and here[n][0] != record['run']):
-            raise foreign(engine, kind, name)
+            raise foreign(engine, kind, name, here[name][1])
     only_ours(engine, record['run'])
     volumes = [n for k, n in reversed(objects()) if k == 'volume' and n in here]  # `here` lists the volumes last
     if volumes:
@@ -598,11 +606,12 @@ def start(home, root):
         archive.private_file(folder / COMPOSE, 'the Compose file of the archive')
         engine = open_engine(home, record)
         here = engine.listed('volume')
+        restore = 'a volume restored from a backup must be created with --label %s=%s' % (LABEL, record['run'])
         for volume in map(named, VOLUMES):
             if volume not in here:
-                raise Blocked('data volume %s of the archive is missing; it is never created empty. Restore it from a backup' % volume)
+                raise Blocked('data volume %s of the archive is missing; it is never created empty. Restore it: %s' % (volume, restore))
             if here[volume][0] != record['run']:
-                raise Blocked('volume %s does not carry the label of this archive; the archive is not started with it' % volume)
+                raise Blocked('volume %s does not carry the label of this archive; the archive is not started with it: %s' % (volume, restore))
         tag = record['images']['server']['tag']
         if not server_image(engine, tag, record['release'], record['arch']):
             archive.private_file(folder / SERVER_TAR, 'the saved server image of the archive')

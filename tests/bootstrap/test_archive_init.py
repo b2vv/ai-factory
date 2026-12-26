@@ -304,13 +304,16 @@ class Create(Case):
         target = {'context': 'default', 'endpoint': 'unix:///run/docker.sock', 'engine_id': 'engine-1', 'arch': 'arm64', 'port': w.port}
         out = w.run('create', target=target)
         self.assertIn('volume %s-pgdata exists in context default and was not created by this run' % P, out['error'])
+        self.assertNotIn('rename', out['error'])
         self.assertEqual(w.writes(), [])
         self.assertFalse((w.folder / 'archive-init.json').exists())
         for kind in ('containers', 'networks'):
             w = self.world()
             name = P + ('-factory' if kind == 'containers' else '-db')
             w.edit_engine(lambda e: e[kind].update({name: {'id': 'f' * 64, 'labels': {}, 'image': 'x', 'state': 'exited', 'status': '', 'mounts': [], 'networks': []}}))
-            self.assertIn('%s %s exists' % (kind[:-1], name), w.run('create', target={**target, 'port': w.port})['error'])
+            error = w.run('create', target={**target, 'port': w.port})['error']
+            self.assertIn('%s %s exists' % (kind[:-1], name), error)
+            self.assertEqual('or rename it' in error, kind == 'containers')
             self.assertEqual(w.writes(), [])
         # The name check is passed here; only the look at the label after `volume create` can find this one.
         w = self.world()
@@ -333,8 +336,12 @@ class Create(Case):
         w = self.world(); target = w.run('probe')['probes'][0]['target']
         w.edit_engine(lambda e: e['containers'].update({'somebody-db': self.stranger()}))
         self.assertEqual([(p['state'], p['do']) for p in w.run('probe')['probes']], [('CONFLICT', None)])
-        self.assertIn('container somebody-db exists', w.run('create', target=target)['error'])
+        error = w.run('create', target=target)['error']
+        self.assertIn('container somebody-db exists', error)
+        self.assertNotIn('rename', error)  # Compose would find it under any name
         self.assertEqual((w.writes(), w.engine['containers']), ([], {'somebody-db': self.stranger()}))
+        w.edit_engine(lambda e: e.update(containers={P + '-mongo': self.stranger('mongo')}))
+        self.assertNotIn('rename', w.run('create', target=target)['error'])
         w.edit_engine(lambda e: e.update(containers={}, networks={'net': {'id': 'e' * 64, 'labels': {'com.docker.compose.project': P}}}))
         self.assertIn('network net exists', w.run('create', target=target)['error'])
         self.assertEqual(w.writes(), [])
@@ -434,16 +441,13 @@ class Create(Case):
         self.assertEqual({n: s['networks'] for n, s in services.items()}, {'postgres': ['db'], 'mongo': ['db'], 'factory': ['db', 'front']})
         self.assertEqual((model['networks']['db']['internal'], 'internal' in model['networks']['front']), (True, False))
         self.assertEqual({k for s in services.values() for k in s.get('environment', {})}, {
-            'HOME', 'POSTGRES_USER', 'POSTGRES_PASSWORD_FILE', 'MONGO_INITDB_ROOT_USERNAME', 'MONGO_INITDB_ROOT_PASSWORD_FILE'})
+            'POSTGRES_USER', 'POSTGRES_PASSWORD_FILE', 'MONGO_INITDB_ROOT_USERNAME', 'MONGO_INITDB_ROOT_PASSWORD_FILE'})
         self.assertEqual((services['factory']['read_only'], services['factory']['cap_drop'], services['factory']['pull_policy']), (True, ['ALL'], 'never'))
         self.assertEqual({s['restart'] for s in services.values()}, {'unless-stopped'})
         self.assertIn('postgres', services['postgres']['healthcheck']['test'][3])
-        self.assertEqual(services['mongo']['healthcheck']['test'][3:5], ['--host', 'mongo'])
-        # mongosh writes into its home at every check: that is memory, not the data volume.
-        home = services['mongo']['environment']['HOME']
-        self.assertTrue([t for t in services['mongo']['tmpfs'] if t.startswith(home + ':size=')])
-        self.assertTrue([t for t in services['mongo']['tmpfs'] if t.startswith('/data/db/.mongodb:size=')])  # the scripts of the first start
-        self.assertFalse([v for v in services['mongo']['volumes'] if home.startswith(v.split(':')[1])])
+        # The check may write nothing: mongosh logs every call, and full log space made a working database unhealthy.
+        self.assertEqual(services['mongo']['healthcheck']['test'], ['CMD', 'bash', '-c', 'exec 3<>/dev/tcp/mongo/27017'])
+        self.assertEqual([t.split(':')[0] for t in services['mongo']['tmpfs']], ['/data/configdb', '/data/db/.mongodb'])  # the first start
         for db in ('postgres', 'mongo'):
             check = services[db]['healthcheck']
             self.assertEqual((check['interval'], check['start_interval'], check['start_period']), ('30s', '3s', '150s'))
@@ -627,6 +631,8 @@ class Healthy(Case):
                     self.assertEqual((out['error'], w.problems()), (None, []))
                 else:
                     self.assertIn(text, out['error'])
+                    if 'volume' in name:
+                        self.assertIn('must be created with --label ai-factory.archive=' + w.record()['run'], out['error'])
                 self.harmless(w, start)
                 self.assertTrue(volumes == w.engine['volumes'])
                 self.assertTrue(secret == ((w.folder / 'operator.json').read_bytes() if secret else None))
@@ -760,6 +766,11 @@ class Engines(Case):
             self.assertEqual((p['state'], p['do']), ('CONFLICT', None))
             self.assertIn(text, p['reason'])
             self.assertIsNotNone(w.run('start')['error'])
+        for raw in ('', good[:40], 'null'):  # not JSON, or no record in it
+            path.write_text(raw)
+            self.assertEqual([(p['state'], p['do']) for p in w.run('probe')['probes']], [('CONFLICT', None)])
+            for action in ('start', 'finish', 'create', 'configure'):
+                self.assertIn('archive-init.json ', w.run(action, target={'context': 'default'})['error'])
         path.write_text(good)
         config = w.kit / '.ai-factory-state/archive.json'
         config.write_text('[]'); config.chmod(0o600)
