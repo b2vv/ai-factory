@@ -277,6 +277,10 @@ func dashboardAtOrigin(host, origin string, read func(context.Context) snapshot,
 	})
 }
 
+func probeProcess(platform string, uid int) bool {
+	return platform == "linux" && uid != 0
+}
+
 func main() {
 	projectsPath := flag.String("projects", os.Getenv("DASHBOARD_PROJECTS"), "absolute path to the projects JSON config outside the kit (default $DASHBOARD_PROJECTS)")
 	rootsUnder := flag.String("roots-under", "", "replace every configured root with DIR/<id> (read-only container mounts)")
@@ -288,7 +292,7 @@ func main() {
 	apply := flag.Bool("apply", false, "atomically publish the validated JSON instead of dry-run")
 	port := flag.Int("port", 8732, "local IPv4 port; 0 selects a temporary free port")
 	container := flag.Bool("container", false, "listen on the container bridge; publish only a host loopback port")
-	probe := flag.Bool("probe", false, "verify architecture and local shell health inside the container, then exit")
+	probe := flag.Bool("probe", false, "verify non-root Linux and local shell health inside the container, then exit")
 	shareHost := flag.String("share-host", "", "share hostname one label under -share-domain on the main listener (exact, prefix* for a changing random suffix, or *.<domain> for any one-label name under the domain)")
 	shareDomain := flag.String("share-domain", "", "required with sharing: the share provider's domain, e.g. share.example.test")
 	var allowHostValues hostValues
@@ -367,8 +371,8 @@ func main() {
 	}
 	address := fmt.Sprintf("127.0.0.1:%d", *port)
 	if *probe {
-		if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" || os.Geteuid() == 0 {
-			log.Fatal("expected a non-root linux/amd64 process")
+		if !probeProcess(runtime.GOOS, os.Geteuid()) {
+			log.Fatal("expected a non-root Linux process")
 		}
 		client := http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		res, err := client.Get("http://" + address + "/")

@@ -152,3 +152,9 @@ func TestGitMetadataReader(t *testing.T) {
 		t.Fatalf("unsafe ref parsed: %q", got)
 	}
 }
+
+func TestProbeProcess(t *testing.T) {
+	if !probeProcess("linux", 1000) || probeProcess("linux", 0) || probeProcess("darwin", 1000) {
+		t.Fatal("probe requires a non-root Linux process on any architecture")
+	}
+}

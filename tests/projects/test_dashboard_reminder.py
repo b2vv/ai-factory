@@ -334,6 +334,60 @@ class Registration(T.Base):
         doc['hooks']['Stop'] = [g for g in doc['hooks']['Stop'] if not any(P.REMINDER in h['command'] for h in g['hooks'])]
         return doc
 
+    def test_binary_remove_is_one_guarded_write(self):
+        config = self.kit / k.STATE / 'dashboard.json'
+        self.dash('--apply')
+        binary = self.cf.base / 'publisher'
+        cfg = {'schema': 2, 'binary': str(binary), 'projects': str(self.projects), 'feed': str(self.feed)}
+        for bad in (dict(cfg, binary='relative'), dict(cfg, projects='/a/../b'), dict(cfg, go='unexpected')):
+            config.write_bytes(k.encode(bad))
+            self.blocked('dashboard', '--remove', '--apply')
+        config.write_bytes(k.encode(cfg))
+        before = self.cf.snapshot()
+        self.blocked('dashboard', '--remove', '--binary', str(binary), '--apply')
+        self.ok('dashboard', '--remove')
+        self.assertEqual(before, self.cf.snapshot())
+        plan = P.reminder_plan
+
+        def drift(*args):
+            result = plan(*args)
+            config.write_bytes(k.encode(dict(cfg, binary='/changed')))
+            return result
+
+        with patch.object(P, 'reminder_plan', side_effect=drift):
+            self.blocked('dashboard', '--remove', '--apply')
+        self.assertEqual('/changed', json.loads(config.read_bytes())['binary'])
+        config.write_bytes(k.encode(cfg))
+        P.FAULT = ('before-reminder-record', ValueError('injected'))
+        self.blocked('dashboard', '--remove', '--apply')
+        P.FAULT = None
+        for path in (self.settings, self.codex):
+            self.assertTrue(self.own(path))
+        self.assertTrue(self.record.exists())
+        self.assertEqual(cfg, json.loads(config.read_bytes()))
+        self.ok('dashboard', '--remove', '--apply')
+        self.assertFalse(config.exists())
+        self.assertFalse(self.record.exists())
+        for path in (self.settings, self.codex):
+            self.assertFalse(self.own(path))
+        self.assertTrue(self.feed.exists())
+
+    @native_trust
+    def test_binary_python_repair(self):
+        binary = self.cf.base / 'publisher'
+        cfg = {'schema': 2, 'binary': str(binary), 'projects': str(self.projects), 'feed': str(self.feed)}
+        self.dash('--apply')
+        config = self.kit / k.STATE / 'dashboard.json'
+        config.write_bytes(k.encode(cfg))
+        with patch.object(P.DB, 'build_config', return_value=cfg):
+            out = self.ok('dashboard', '--binary', str(binary), '--projects', str(self.projects), '--feed', str(self.feed),
+                          '--python', self.repair_python(), '--apply')
+        self.assertEqual('APPLIED', out['status'])
+        self.assertEqual(cfg, json.loads(config.read_bytes()))
+        self.ok('dashboard', '--no-reminder', '--apply')
+        self.assertTrue(config.exists())
+        self.assertFalse(self.record.exists())
+
     def test_5_register_rerun_noop_and_owner_content_kept(self):
         plan = self.dash()
         self.assertTrue(plan['status'].startswith('PLANNED'))
@@ -500,6 +554,7 @@ class Registration(T.Base):
         hidden.rename(self.codex.parent)
         files = {p: p.read_bytes() for p in (self.settings, self.codex, self.record)}
         plan = P.reminder_plan
+
         def drifting(*a):
             result = plan(*a); self.drift(); return result  # Drift after planning, before the operation lock.
         with patch.object(P, 'reminder_plan', side_effect=drifting):

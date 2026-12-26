@@ -197,6 +197,29 @@ class ListCommands(T.Base):
         self.assertEqual('beta', out['dashboard']['project'])
         self.assertIn('Dashboard status for this project: id `beta`', (self.b / 'AGENTS.local.md').read_text())
 
+    def test_generated_list_can_be_recreated_with_both_publishers(self):
+        self.install(self.a, '--dashboard-id', 'alpha')
+        paths = ('--projects', str(self.gen), '--feed', str(self.feed))
+        self.ok('dashboard', '--source', str(SOURCE), *paths, '--go', GO, '--apply')
+        self.assertIn('schema 2', self.blocked('dashboard', '--remove', '--apply')['reason'])
+        self.install(self.a, '--no-dashboard')
+        self.assertFalse(self.gen.exists())
+        self.install(self.b, '--dashboard-id', 'beta')
+        self.gen.unlink()
+        self.blocked('install', '--project', str(self.a), '--apply')
+        self.gen.write_bytes(DB.generated_bytes(P.dashboard_entries(P.load(self.kit))))
+        binary = self.cf.base / 'publisher'
+        binary.write_text('#!/bin/sh\nexit 0\n')
+        binary.chmod(0o700)
+        self.ok('dashboard', '--binary', str(binary), *paths, '--apply')
+        binary.write_text('#!/bin/sh\nexit 1\n')
+        self.blocked('install', '--project', str(self.a), '--dashboard-id', 'alpha', '--apply')
+        self.install(self.b, '--no-dashboard')
+        binary.unlink()
+        self.feed.rmdir()
+        self.install(self.a, '--dashboard-id', 'alpha')
+        self.assertEqual('alpha', self.generated()[0]['id'])
+
     def test_import_matches_by_root_not_order(self):
         self.ok('install', '--project', str(self.a), '--apply')
         self.ok('install', '--project', str(self.b), '--apply')

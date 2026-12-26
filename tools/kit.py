@@ -225,6 +225,7 @@ def plan(package, root, components=()):
     refuse_handoff_hooks(root, [e['path'] for e in changes if e['after'] is None])
     codex_gate(root, files.get(CODEX_CATCHER))
     worker_gate(root, files.get(CAPTURE_WORKER))
+    dashboard_gate(root, files.get(DASHBOARD_PUBLISHER))
     data={'root':str(root),'package':str(package),'release_sha256':digest(encode(m)),
           'version':m['version'],'components':selected,'before':before,'changes':changes,
           'files':{n:{'sha256':digest(b),'mode':0o644} for n,b in files.items()}}
@@ -648,6 +649,21 @@ def codex_gate(root, catcher):
         raise ValueError('codex capture blocks this change')
 
 
+DASHBOARD_PUBLISHER = 'tools/project_dashboard.py'
+BINARY_PUBLISHER = re.compile(rb'^DASHBOARD_BINARY_API = 2$', re.M)
+
+
+def dashboard_gate(root, publisher):
+    if publisher is not None and BINARY_PUBLISHER.search(publisher):
+        return
+    raw = regular(root / STATE / 'dashboard.json')
+    if raw is None: return
+    config = json.loads(raw)
+    if not isinstance(config, dict): raise ValueError('invalid dashboard configuration')
+    if config.get('schema') == 2:
+        raise ValueError('dashboard blocks this change')
+
+
 def worker_gate(root, worker):
     """Refuse a change that leaves no capture_worker.py (None) while the supervisor of this home starts it: it would fail forever."""
     if worker is None and os.path.lexists(root/STATE/'workers.json'):
@@ -692,6 +708,9 @@ def rollback_plan(root, txid, *, keeps_capture=True):
     if tx['status']=='ROLLED_BACK':return {'status':'NOOP','transaction':txid,'changes':[]}
     if txid not in (current(root)['latest'],pending(root)):raise ValueError('rollback must target latest/pending transaction')
     if keeps_capture: endpoint_gate(root, tx)
+    dashboard = next((e for e in tx['plan']['changes'] if e['path'] == DASHBOARD_PUBLISHER), None)
+    if dashboard is not None and completed(root, tx):
+        dashboard_gate(root, regular(root/STATE/'objects'/dashboard['before']['sha256']) if dashboard['before'] else None)
     codex = next((e for e in tx['plan']['changes'] if e['path'] == CODEX_CATCHER), None)
     if codex is not None and completed(root, tx):
         codex_gate(root, regular(root/STATE/'objects'/codex['before']['sha256']) if codex['before'] else None)
@@ -971,7 +990,8 @@ def blocked_reason(exc):
         return 'interpreter differs from host.json; use kit.py python set'
     # A hand-edited instruction target: re-emit only a strictly matched suffix (position, fixed recipe name, hash prefixes).
     if re.fullmatch('(rollback target drift|capture rollback target changed|newer dependency update blocks rollback): settings[.]json', msg):
-        return ('SETTINGS_EDITED: ~/.claude/settings.json is not as this transaction left it, so it cannot be rolled back. Keep your '
+        return ('SETTINGS_EDITED: ~/.claude/settings.json is not as this transaction left it, so it cannot be rolled back. '
+                'If the dashboard reminder changed it, first run `kit.py project dashboard --no-reminder --apply`. Keep your '
                 'edit aside, put the file back to the bytes the transaction left, roll back, then make the edit again '
                 '(docs/managed-capture.md).')
     edited = 'instruction user edit blocks rollback'
@@ -1007,6 +1027,10 @@ def blocked_reason(exc):
                 'queues empty and then either turn capture off for every project (`kit.py project install --no-capture`, or '
                 '`kit.py project remove` where the kit manages the archive access), or serve the archive on 127.0.0.1:8780 and '
                 'record it with `kit.py project archive --endpoint http://127.0.0.1:8780`; then roll back.')
+    if msg == 'dashboard blocks this change':
+        return ('DASHBOARD_BLOCKS_THIS_CHANGE: the target kit cannot publish with dashboard schema 2. '
+                'Keep a compatible release or run `kit.py project dashboard --remove --apply` first. '
+                'Remove the container and dashboard folder by hand if retiring them.')
     if msg == 'codex capture blocks this change':
         return ('CODEX_CAPTURE_BLOCKS_THIS_CHANGE: the Codex capture hooks of this kit are registered, but the release or the components to '
                 'install have no catcher that selects a project by its Git root. Nothing was changed. Keep this release with its '

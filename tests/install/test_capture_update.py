@@ -38,9 +38,31 @@ class UpdateTests(unittest.TestCase):
         self.release('1',dispatcher=False)
         p=k.plan(self.pkg,self.root,[]);k.apply(self.pkg,self.root,[],p['plan_id'])
         self.release('2')
+
+    def test_binary_dashboard_requires_compatible_target(self):
+        self.release('2', binary_dashboard=False)
+        config = self.root / k.STATE / 'dashboard.json'
+        config.write_bytes(k.encode({'schema': 1}))
+        plan = k.plan(self.pkg, self.root, [])
+        config.write_bytes(k.encode({'schema': 2}))
+        with self.assertRaisesRegex(ValueError, 'dashboard blocks'):
+            k.plan(self.pkg, self.root, [])
+        self.assertIn('project dashboard --remove --apply', k.blocked_reason(ValueError('dashboard blocks this change')))
+        config.unlink()
+        k.apply(self.pkg, self.root, [], plan['plan_id'])
+        self.release('3')
+        tx = k.apply(self.pkg, self.root, [], k.plan(self.pkg, self.root, [])['plan_id'])['transaction']
+        config.write_bytes(k.encode({'schema': 2}))
+        k.plan(self.pkg, self.root, [])
+        with self.assertRaisesRegex(ValueError, 'dashboard blocks'):
+            k.rollback_plan(self.root, tx)
+        config.unlink()
+        self.assertEqual('PLANNED', k.rollback_plan(self.root, tx)['status'])
+        self.assertIn('project dashboard --no-reminder --apply', k.blocked_reason(ValueError('capture rollback target changed: settings.json')))
+
     def save_spec(self):
         self.sp.write_bytes(k.encode(self.spec));self.sp.chmod(0o600)
-    def release(self,version,dispatcher=True,reads_endpoint=True):
+    def release(self,version,dispatcher=True,reads_endpoint=True,binary_dashboard=True):
         shutil.rmtree(self.pkg);self.pkg.mkdir()
         names=['tools/kit.py','tools/capture_update.py','tools/connect-capture.py','tools/connect-project.py','tools/interpreter_trust.py',
                'tools/projects.py','tools/project_archive.py','tools/project_dashboard.py',
@@ -51,6 +73,8 @@ class UpdateTests(unittest.TestCase):
         files={n:(ROOT/n).read_bytes() for n in names};files['rules/agent-entry.md']=b'fixture';files['docs/version.md']=version.encode()
         if not reads_endpoint:  # a release whose dispatcher posts to port 8780 only
             files[u.DISPATCHER]=files[u.DISPATCHER].replace(b'\nARCHIVE_ENDPOINT_API = 1\n',b'\n')
+        if not binary_dashboard:
+            files[k.DASHBOARD_PUBLISHER] = files[k.DASHBOARD_PUBLISHER].replace(b'DASHBOARD_BINARY_API = 2', b'')
         entries=[]
         for n,raw in files.items():
             p=self.pkg/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(raw)

@@ -715,12 +715,12 @@
     },
     {
       "path": "runtime/dashboard/main.go",
-      "sha256": "96da1054bf416fcb56a0c1fb66bae45eb0ffde97af99015e099d326d0e40ef9d",
+      "sha256": "8b2584dbfa719194c2e22bc59d6d844712aaf9f16c731500d05f3e7d5c838e02",
       "component": "dashboard"
     },
     {
       "path": "runtime/dashboard/main_test.go",
-      "sha256": "ef6cf267045079caceedc520e39248ff920877173224e69d21c43dc79b124d25",
+      "sha256": "9a3c7011bb750359444c41d9d405ce2dd65142636d1576efc1beb66365472a0f",
       "component": "dashboard"
     },
     {
@@ -4581,7 +4581,7 @@
     {
       "path": "tests/install/test_capture_update.py",
       "component": "core",
-      "sha256": "1850dd849cd8d09a214ab4aad39321fbef5b3da1c8d11cc2fb0ef6d0c1515180"
+      "sha256": "7056815ca1dfae1bd7ad7695f8845398dc09349fb9b6c6e7fd2d691439b946f7"
     },
     {
       "path": "tests/install/test_components.py",
@@ -4675,7 +4675,7 @@
     },
     {
       "path": "tests/projects/test_dashboard_reminder.py",
-      "sha256": "d21920c2f71b1e733ee48ca53c4b3bb53eafccbf4944f13e0d63840d5d16fcba",
+      "sha256": "243dda189a64ecfc20e6ff327d46ed1f6ef21c5a0ccb018295ff3d6fd4f887e9",
       "component": "core"
     },
     {
@@ -4690,12 +4690,12 @@
     },
     {
       "path": "tests/projects/test_project_dashboard.py",
-      "sha256": "b4e1374f3dc9d23ddd7d7ffb3f0b0eb1fcb8836b49d23f60796726015d5ddb8a",
+      "sha256": "01fe04cd397145217b6ed1422663368708ec2e4200e2946f71dc426780f64739",
       "component": "core"
     },
     {
       "path": "tests/projects/test_project_dashboard_list.py",
-      "sha256": "30f3c804e76c720309e8bd1bc929a5a531ed4b05257a6ef597d8324d0006a7c1",
+      "sha256": "025db09b214faea0f686c57742372642295f76ae32048decc6f1c1254f7db254",
       "component": "core"
     },
     {
@@ -4785,7 +4785,7 @@
     },
     {
       "path": "tools/kit.py",
-      "sha256": "1e91f508516be597fb0796c7e913aca98930937474c4d84ec73b185f41a5dc3a",
+      "sha256": "9551c46bd56e0438ddbd43a7d3951f5ad2655dee11b251466dd7ce783d624914",
       "component": "core"
     },
     {
@@ -4800,12 +4800,12 @@
     },
     {
       "path": "tools/project_dashboard.py",
-      "sha256": "bfd8f26ede862fc3a08b2c4678d7ca6ee947a8ac240832bfe2d7e7252ff05d74",
+      "sha256": "e69c994943c5ac4ec0509647894bf43072798c73e994523fe95544898e196bd3",
       "component": "core"
     },
     {
       "path": "tools/projects.py",
-      "sha256": "46ab7f3497e0a08b3be65be33f8256614a71e89c6a4922d588cf88293bb2ec51",
+      "sha256": "8a8b8f4fafc465214ad214c7ae78ef919174a7dd2d8c416aa871d29ccf83bb21",
       "component": "core"
     },
     {

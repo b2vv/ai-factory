@@ -95,6 +95,32 @@ class Dashboard(T.Base):
         self.assertIn('feed', self.blocked('dashboard', '--source', str(SOURCE), '--projects', str(self.projects),
                                            '--feed', str(self.feed), '--go', GO)['reason'])
 
+    def test_binary_configuration_publishing_and_loss(self):
+        binary = self.base / 'publisher'
+        subprocess.run([GO, 'build', '-tags', 'nobundle', '-o', str(binary), '.'], cwd=SOURCE, check=True)
+        args = ('dashboard', '--binary', str(binary), '--projects', str(self.projects), '--feed', str(self.feed))
+        for option in ('--source', '--go'):
+            self.blocked(*args, option, str(SOURCE))
+        binary.chmod(0o600)
+        self.blocked(*args)
+        binary.chmod(0o700)
+        self.assertEqual('APPLIED', self.ok(*args, '--apply')['status'])
+        self.assertEqual({'schema': 2, 'binary': str(binary), 'projects': str(self.projects), 'feed': str(self.feed)},
+                         json.loads((self.kit / k.STATE / 'dashboard.json').read_bytes()))
+        self.assertEqual('NOOP', self.ok(*args)['status'])
+        self.assertNotEqual('BLOCKED', self.status(status_doc(), '--apply')['status'])
+        self.assertNotEqual('BLOCKED', self.queue({'items': []}, '--apply')['status'])
+        self.feed.chmod(0o755)
+        self.assertIn('feed', self.status(status_doc())['reason'])
+        self.feed.chmod(0o700)
+        saved = self.projects.read_bytes()
+        self.projects.write_text(json.dumps([{'id': 'INVALID', 'name': 'Alpha', 'root': str(self.project)}]))
+        self.blocked(*args)
+        self.projects.write_bytes(saved)
+        binary.unlink()
+        self.assertIn('binary', self.status(status_doc())['reason'])
+        self.ok('dashboard', '--remove', '--apply')
+
     def test_status_without_config_names_the_setup_command(self):
         self.assertIn('project dashboard', self.status(status_doc())['reason'])
 
