@@ -311,12 +311,12 @@
     {
       "path": "docs/managed-capture.md",
       "component": "core",
-      "sha256": "81687e48a0687f50335e73cc7548d48c1b3c7b64390f024c10f30ff9c1f941f5"
+      "sha256": "c3f7f71b7307a8f228fbbc9cec83b13bdef3173bcb5bafbdffa0bbd2da6e6cbe"
     },
     {
       "path": "docs/managed-kit-connections.md",
       "component": "core",
-      "sha256": "9c92b22d0e408e98e123122f3727134e19ca91e8807c7e8e2b6bc2dce5f06910"
+      "sha256": "1ce5b4aca9977e168a0501ce19ffc302e8764b9468ceb33b8031bb9f681d54e8"
     },
     {
       "path": "docs/migration-0.4.md",
@@ -1115,7 +1115,7 @@
     },
     {
       "path": "runtime/storage/deploy/capture-bridge/capture_bridge.py",
-      "sha256": "fc93375ffaaac0da9f763d263fa0d1c437c5746be720c9ac822f5904197be8e1",
+      "sha256": "ba7cb5ee0ed1bbd0a25846716f45eb0bca37c8a9f2b5ce3f0940708b3be930df",
       "component": "capture-bridge"
     },
     {
@@ -1125,7 +1125,7 @@
     },
     {
       "path": "runtime/storage/deploy/capture-bridge/capture_worker.py",
-      "sha256": "71ef762a70ae3e1ae4130ffd64e749476c815f3cc318d8acc958c1706a5c056b",
+      "sha256": "525a35c65d36add4589787b25e89377017e8310f67ac875a30c1214b718b6e5b",
       "component": "capture-bridge"
     },
     {
@@ -4665,7 +4665,7 @@
     },
     {
       "path": "tests/projects/test_capture_worker.py",
-      "sha256": "41877ba59d968d86ef4c7defdadd926b24edbc61a84073df0c6138820edbdd46",
+      "sha256": "8671008e581b2c67f0aa8959c385ce956708e3fb1accb154d5d7da787fbdd710",
       "component": "core"
     },
     {
@@ -4795,7 +4795,7 @@
     },
     {
       "path": "tools/project_archive.py",
-      "sha256": "8b27b888829a773c5bcf6f22868fb1af52494a8df579473b31fdfd56ff718de7",
+      "sha256": "587ea5a000b558090df8c24b545f07f9cab3ae75e3261bdd981110e4f8832a58",
       "component": "core"
     },
     {
@@ -4805,7 +4805,7 @@
     },
     {
       "path": "tools/projects.py",
-      "sha256": "65e7053590c9622466b99e11029fe1b3fbf70f781443b52871dcb62dca502fbd",
+      "sha256": "46ab7f3497e0a08b3be65be33f8256614a71e89c6a4922d588cf88293bb2ec51",
       "component": "core"
     },
     {
@@ -5040,7 +5040,7 @@
     },
     {
       "path": "tools/host_detect.py",
-      "sha256": "a2258229870d3ac1b981c7e10ce954d257ea55259f3d3cbc745bd3fcdd64630c",
+      "sha256": "0828bfc395e4d5b835d47182ff0e115778cf6e6c979ba9170fc2a5346790621d",
       "component": "core"
     },
     {
@@ -5055,12 +5055,12 @@
     },
     {
       "path": "tests/bootstrap/test_setup_table.py",
-      "sha256": "047359a449e774fa4056e8eb153da4ecd1258e2143e657093eea4a09e75c9737",
+      "sha256": "d9be49c26c51dc0a007c29a68d420942feb9989179f534dc076ca854a99659da",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/test_setup_apply.py",
-      "sha256": "b6f0c71786b859bb0550f66bc1584cc31a9e38a425ba1a29cd49c005f1b04975",
+      "sha256": "621c1897c96db5fde700994630724ea4283f570225b74f16dd94301873c42b99",
       "component": "core"
     },
     {

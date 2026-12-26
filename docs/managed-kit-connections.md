@@ -348,8 +348,9 @@ Claude Code and Codex session of this home first, the one running setup included
 - `capture worker` is the [one worker](managed-capture.md#the-capture-worker) that sends queued turns when no new turn comes. It is
   wanted when Codex is captured through the kit, or when `archive.json` records worker kind `none` and a captured project has no
   worker that gave a sign of life in the last three minutes. Otherwise it is OFF, or EXTERNAL when a worker you supervise
-  yourself serves every queue. WAITING_OWNER: systemd does not run (in WSL2 the row names the two lines for `/etc/wsl.conf`) or its user
-  manager does not answer. CONFLICT: a file, unit or label of its name that the kit did not write, or, on Linux, a `--home` that is
+  yourself serves every queue; a `capture_worker.py` of this kit does, also for Codex. WAITING_OWNER: the supervisor holds the worker, but
+  it gave no sign of life for three minutes, so its messages must be read; or systemd does not run (in WSL2 the row names the two lines for `/etc/wsl.conf`) or its user
+  manager does not answer. CONFLICT: a file, unit or label of its name that the kit did not write, a symbolic link on the way to its files, or, on Linux, a `--home` that is
   not the login home of this user. OUTDATED: its Python is no longer the pinned one.
 - Not checked, because it would start a process or needs a record that does not exist: whether the capture workers of
   projects you did not name and the dashboard run, Codex hook trust, a project's managed block, and hooks inside projects that are neither listed nor given with `--project`.

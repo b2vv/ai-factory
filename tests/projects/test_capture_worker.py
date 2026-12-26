@@ -133,7 +133,7 @@ class Process(unittest.TestCase):
         self.log = self.base / 'log'
 
     def row(self, name, n):
-        folder = self.private / name; folder.mkdir(mode=0o700)
+        folder = self.private / name; folder.mkdir(mode=0o700); (self.base / name).mkdir()
         k.atomic(folder / 'c.json', json.dumps({'principal_id': 'p-' + name, 'epoch': 1, 'secret': 'SECRET_CANARY'}).encode())
         return {'root': str(self.base / name), 'project': f'{n}1111111-1111-4111-8111-111111111111', 'credential_file': str(folder / 'c.json')}
 
@@ -233,6 +233,97 @@ class Process(unittest.TestCase):
         self.done('claude-beta', 'codex-beta')
         self.finish()
 
+    def test_a_row_whose_folder_or_credential_is_gone(self):
+        """Missing, or a symbolic link now: that row of both providers is skipped and named once, the others go out, and it returns by itself."""
+        self.start(); turn = 0; moved = self.base / 'moved'
+        for path, what in ((self.base / 'alpha', 'root'), (self.private / 'alpha/c.json', 'credential_file')):
+            for link in (False, True):
+                with self.subTest(path=what, link=link):
+                    turn += 1; path.rename(moved); before = self.log.read_text().count('"skipped: its ' + what)
+                    if link: path.symlink_to(moved)
+                    count = lambda: self.log.read_text().count('"skipped: its ' + what) - before
+                    self.until(lambda: count() == 2, 'not named')  # one line per provider
+                    if what == 'root':
+                        for source in ('claude-alpha', 'codex-alpha'): self.put(source, 'x%d' % turn)
+                    for source in ('claude-beta', 'codex-beta'): self.put(source, 'x%d' % turn); self.done(source); self.put(source, 'y%d' % turn); self.done(source)
+                    self.assertEqual(2, count())
+                    if what == 'root':
+                        for source in ('claude-alpha', 'codex-alpha'): self.assertIn('pending', {i[0] for i in self.items(source)})
+                    if link: path.unlink()
+                    moved.rename(path); self.put('claude-alpha', 'z%d' % turn); self.put('codex-alpha', 'z%d' % turn); self.done(*self.ALL)
+        text = self.finish()
+        for source in ('claude-alpha', 'codex-alpha'): self.assertIn('"part": "row %s"' % source, text)
+        self.assertNotIn('"part": "row claude-beta"', text); self.assertNotIn('cannot be used', text)
+
+    def test_what_refuses_a_whole_mapping(self):
+        """A bad row still counts for the checks over all rows, so skipping it never lets another row take its place."""
+        worker = W.Worker(self.kit); (self.base / 'alpha').rmdir()  # alpha is a row that will be skipped
+        good, codex = json.loads(self.claude('alpha', 'beta')), json.loads(self.codex('alpha', 'beta'))
+        def rows(load, path, doc, mode=0o600):
+            k.atomic(path, k.encode(doc)); path.chmod(mode)
+            with patch.object(W.bridge, 'emit_status') as said: found = worker.read('m', load); worker.said.clear()
+            return [r['source_instance'] for r in found], len(said.call_args_list)
+        self.assertEqual((['claude-alpha', 'claude-beta'], 0), rows(worker.claude_rows, self.map, good))
+        self.assertEqual((['codex-alpha', 'codex-beta'], 0), rows(worker.codex_rows, self.codex_map, codex))
+        def with_beta(doc, **change): return {**doc, 'projects': [doc['projects'][0], {**doc['projects'][1], **change}]}
+        first = good['projects'][0]
+        bad = [with_beta(good, **{key: first[key]}) for key in ('root', 'project', 'source_instance', 'status_file')]
+        bad += [with_beta(good, **change) for change in ({'project': 'X'}, {'project': good['projects'][1]['project'].replace('-', '')}, {'source_instance': 'a b'}, {'root': 3}, {'extra': 'x'})]
+        bad += [{**good, 'schema': 2}, {**good, 'more': 1}, {**good, 'projects': {}}, {**good, 'projects': [3]}, {'schema': 1}]
+        bad += [{**good, 'projects': [{**first, 'root': '/r%d' % n, 'project': '%08d-1111-4111-8111-111111111111' % n, 'source_instance': 's%d' % n, 'status_file': '/s%d' % n}
+                                      for n in range(129)]}]
+        for doc in bad:
+            with self.subTest(claude=str(doc)[:300]): self.assertEqual(([], 1), rows(worker.claude_rows, self.map, doc))
+        for doc in (with_beta(codex, root=codex['projects'][0]['root']), with_beta(codex, credential_file=''), {**codex, 'projects': {}}, {**codex, 'projects': [3]}):
+            with self.subTest(codex=str(doc)[:300]): self.assertEqual(([], 1), rows(worker.codex_rows, self.codex_map, doc))
+        for args in ((worker.claude_rows, self.map, good), (worker.codex_rows, self.codex_map, codex)): self.assertEqual(([], 1), rows(*args, mode=0o644))
+        self.map.chmod(0o600); self.private.chmod(0o755); self.assertEqual(([], 1), rows(worker.claude_rows, self.map, good)); self.private.chmod(0o700)
+
+    def test_the_hooks_still_refuse_a_mapping_with_one_bad_row(self):
+        (self.base / 'alpha').rename(self.base / 'moved'); (self.base / 'alpha').symlink_to(self.base / 'moved')
+        with self.assertRaises(ValueError): W.dispatcher.load_mapping(str(self.map))
+        with self.assertRaises(ValueError): catcher.load_mapping(str(self.codex_map))
+
+    def test_a_blocked_queue_is_said_when_its_numbers_change(self):
+        self.archive.how.update({'claude-alpha': 409, 'codex-alpha': 409})
+        lines = lambda source: [x for x in self.log.read_text().splitlines() if '"source": "%s"' % source in x]
+        for source in self.archive.how: self.put(source)
+        self.start()
+        for source in self.archive.how: self.until(lambda: self.items(source)[0][0] == 'blocked', 'not blocked')
+        self.put('codex-beta'); self.done('codex-beta'); before = {s: len(lines(s)) for s in self.archive.how}
+        for turn in ('t2', 't3', 't4'): self.put('codex-beta', turn); self.done('codex-beta')  # some cycles
+        self.assertEqual(before, {s: len(lines(s)) for s in self.archive.how}); self.assertEqual({s: 1 for s in before}, before)
+        for source in self.archive.how: self.put(source, 'other'); self.until(lambda: [i[0] for i in self.items(source)] == ['blocked'] * 2, 'not blocked')
+        self.put('codex-beta', 't5'); self.done('codex-beta')
+        for source in before: self.assertEqual(2, len(lines(source))); self.assertIn('"blocked": 2', lines(source)[-1])
+        self.finish()
+
+    def test_what_is_worth_a_line(self):
+        worker, said = W.Worker(self.kit), []
+        def report(source='s', **status): said.clear(); worker.report(source, status, lambda *a: said.append(a)); return len(said)
+        blocked = lambda n, pending=0, age=0: {'blocked': n, 'pending': pending, 'oldest_pending_seconds': age}
+        self.assertEqual(0, report(queue=blocked(0, 3)))
+        self.assertEqual([1, 0, 1, 1], [report(queue=q) for q in (blocked(1), blocked(1, age=30), blocked(2), blocked(1))])
+        self.assertEqual(1, report('other', queue=blocked(1)))
+        self.assertEqual([1, 1, 0], [report(attempted=True, queue=blocked(1)), report(attempted=True, queue=blocked(1)), report(queue=blocked(1))])
+        self.assertEqual([1, 0, 1], [report(error='a'), report(error='a'), report(error='b')])
+        self.assertEqual([0, 1], [report(queue=blocked(0)), report(error='b')])  # it was well in between
+
+    def test_the_sign_of_life(self):
+        """Touched at the start of a cycle and before every row, also without anything to send; private, empty, no link followed."""
+        sign = self.state / 'capture.worker'; worker = W.Worker(self.kit); ages = []
+        def send(row, endpoint): ages.append(time.time() - sign.stat().st_mtime); os.utime(sign, (1, 1))
+        with patch.object(W.bridge, 'archive_endpoint', return_value='http://127.0.0.1:1'), patch.object(worker, 'send_claude', send), patch.object(worker, 'send_codex', send):
+            worker.cycle()
+        self.assertEqual(4, len(ages)); self.assertLess(max(ages), 60)
+        self.assertEqual((0, 0o600), (sign.stat().st_size, sign.stat().st_mode & 0o777)); self.assertFalse(A.worker_sign(self.state))
+        self.write_maps(); (self.state / 'archive.json').unlink(); worker.cycle(); self.assertTrue(A.worker_sign(self.state))
+        other = self.base / 'other'; other.write_text(''); other.chmod(0o600); os.utime(other, (1, 1)); sign.unlink(); sign.symlink_to(other)
+        with patch.object(W.bridge, 'emit_status') as said: worker.cycle(); worker.cycle()
+        self.assertEqual(['cannot be written: OSError'], [c.args[0]['error'] for c in said.call_args_list]); self.assertEqual(1, other.stat().st_mtime)
+        os.utime(other); self.assertFalse(A.worker_sign(self.state))  # the sign of another kit does not count here
+        sign.unlink(); self.start(); self.until(lambda: A.worker_sign(self.state), 'no sign'); self.finish()
+
     def test_a_slow_archive_gets_more_time_than_a_hook_gives_it(self):
         self.archive.how.update({'claude-alpha': 6.0, 'codex-alpha': 3.0})
         for source in self.archive.how: self.put(source)
@@ -309,10 +400,13 @@ class Process(unittest.TestCase):
     def test_the_kit_must_be_its_own(self):
         r = subprocess.run([sys.executable, '-I', '-B', str(self.kit / k.CAPTURE_WORKER), '--kit', str(self.base)], capture_output=True, text=True, timeout=LIMIT)
         self.assertEqual(2, r.returncode); self.assertIn('not the kit that holds this file', r.stderr)
+        self.assertEqual([], [*self.base.glob('.ai-factory-state'), *self.state.glob('*.worker')])  # no sign of life in either
 
     def test_time_limits(self):
         self.assertEqual((40, 45), W.LIMITS)
         self.assertGreater(W.ROW_DEADLINE, W.LIMITS[1] + 10); self.assertGreater(60, W.LIMITS[1])  # room for claim and finish; the lease
+        # A sign stays fresh through the slowest row, the wait and a restart by the supervisor (30 seconds).
+        self.assertGreater(bridge.WORKER_HEARTBEAT_FRESH, W.ROW_DEADLINE + W.INTERVAL + 30 + 20); self.assertEqual(A.WORKER_SIGN, W.SIGN)
         self.assertGreater(A.WORKER_STOP, W.ROW_DEADLINE); self.assertEqual(30, W.INTERVAL)
         self.assertEqual((1, 2), catcher.HOOK_LIMITS); self.assertEqual((4, 5), (bridge.POST_SOCKET_TIMEOUT, bridge.POST_DEADLINE))
 
@@ -419,6 +513,41 @@ class Shared:
         [row] = [r for r in self.report() if r.get('capture') == 'worker']
         self.assertEqual('NEEDS_REPAIR', row['status']); self.assertIn('project worker --install', row['fix'])
         self.install(); self.assert_on(); self.assertEqual([], [r for r in self.report() if r.get('capture') == 'worker'])
+
+    def test_a_worker_that_gives_no_sign_of_life(self):
+        """The supervisor holds it, but it may end at every start. A new installation has three minutes, and so has every repeated one."""
+        sign = self.state / 'capture.worker'; old = time.time() - 200
+        def state(): return self.ok('list')['capture_worker']['state']
+        def touch(when): sign.write_text(''); sign.chmod(0o600); os.utime(sign, (when, when))
+        self.install(); self.assert_on(); touch(1); self.assertEqual('PRESENT', state())  # an old sign, a new installation
+        os.utime(self.record, (old, old)); self.assertEqual('SILENT', state()); sign.unlink()
+        found = self.ok('list')['capture_worker']; self.assertEqual('SILENT', found['state']); self.assertIn('no sign of life', found['problem'])
+        self.assertIn('journalctl' if self.KIND == 'systemd' else 'capture-worker.log', found['fix']); self.assertIn('project worker --install', found['fix'])
+        [row] = [r for r in self.report() if r.get('capture') == 'worker']; self.assertEqual('PROBLEM', row['status'])
+        touch(time.time() - 120); self.assertEqual('PRESENT', state()); touch(old); self.assertEqual('SILENT', state())
+        touch(time.time()); sign.chmod(0o644); self.assertEqual('SILENT', state()); sign.unlink()
+        self.calls(); self.assertEqual('APPLIED', self.install()['status']); self.assertTrue({'restart', 'bootstrap'} & set(self.calls())); self.assert_on()
+        touch(time.time()); os.utime(self.record, (old, old)); self.remove(); self.assert_off(); self.assertFalse(sign.exists())  # it does not pass as another worker
+        self.install(); sign.unlink(missing_ok=True); os.utime(self.record, (old, old)); self.assertEqual('SILENT', state()); self.remove(); self.assert_off()
+
+    def test_a_symbolic_link_on_the_way_to_a_file(self):
+        """Named with what to do, before anything is stopped or written; what it points at stays."""
+        folder, real = self.unit.parent, self.cf.base / 'dotfiles'
+        def refused(link, *argv):
+            reason = self.blocked('worker', *argv)['reason']
+            self.assertIn(f'{link} is a symbolic link', reason); self.assertIn('then repeat', reason)
+        folder.parent.mkdir(parents=True, exist_ok=True); real.mkdir(); folder.symlink_to(real); self.calls()
+        refused(folder, '--install'); refused(folder, '--install', '--apply'); self.assertEqual(([], []), (list(real.iterdir()), self.calls())); self.assertFalse(self.record.exists())
+        folder.unlink(); self.install(); self.unit.rename(real / self.unit.name); self.unit.symlink_to(real / self.unit.name); self.calls()
+        refused(self.unit, '--install', '--apply'); self.unit.unlink(); (real / self.unit.name).rename(self.unit)
+        self.assert_on(); real.rmdir(); folder.rename(real); folder.symlink_to(real); before = self.snapshot(real / self.unit.name, self.record); self.calls()
+        refused(folder, '--remove', '--apply'); self.assertEqual([], self.calls()); self.assertTrue(self.running.exists())
+        found = self.ok('list')['capture_worker']; self.assertEqual('CONFLICT', found['state']); self.assertIn(str(folder), found['problem'])
+        self.assertEqual(before, self.snapshot(real / self.unit.name, self.record))
+        folder.unlink(); real.rename(folder); self.assert_on()
+        real = self.kit / 'state'; self.state.rename(real); self.state.symlink_to(real); self.calls()
+        for argv in ('--install', '--remove'): refused(self.state, argv, '--apply')
+        self.assertEqual([], self.calls()); self.state.unlink(); real.rename(self.state); self.remove(); self.assert_off()
 
     def report(self):
         if P.load(self.kit) is None: self.ok('migrate', '--apply')

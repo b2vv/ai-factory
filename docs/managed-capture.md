@@ -210,17 +210,27 @@ per project (worker kind `launchd`) stay as they are and serve Claude Code.
 - It is `~/.config/systemd/user/ai-factory-capture.service` on Linux and `~/Library/LaunchAgents/local.ai-factory.capture-worker.plist` on
   macOS, recorded in `<kit>/.ai-factory-state/workers.json` (0600, no secret). Its messages are in
   `journalctl --user -u ai-factory-capture`, or in `<kit>/.ai-factory-state/capture-worker.log` (which the kit does not rotate): no text and no secret.
+  An attempt is a line each time; a blocked queue or a row that cannot be sent only when that changes.
 - It reads the project list's mappings again in every cycle, so projects come and go without a restart, and it idles when nothing is
-  captured. One project that fails does not stop the others. After a kit update it ends itself and the supervisor starts the new code.
+  captured. One project that fails does not stop the others: a row whose project folder or credential file is missing, moved or behind a
+  symbolic link is skipped and named in the messages, and its queue waits on disk. The capture hooks are stricter: they refuse the whole
+  mapping until that row is repaired or its project removed. A mapping that is invalid as a whole stops all its rows. After a kit update it ends itself and the supervisor starts the new code.
 - The files are written in one guarded write and the supervisor is called after it. After a stop or a refusal anywhere, repeat the same
   command. A file, unit or label with this name that the kit did not write, or a file changed since, is never touched.
-- `--remove --apply` stops it and deletes its file and record; queued turns stay on disk. For three minutes after that the Claude hooks
+- A symbolic link on the way to the unit, the plist or the state folder (dotfile managers make such links for `~/.config`) is refused with its
+  path. For `setup` the row is then CONFLICT; behind a link to the unit or the plist only the worker waits, and the rest is done.
+- Sign of life: the worker touches the empty file `<kit>/.ai-factory-state/capture.worker` (0600) at the start of each cycle and before each
+  row. When the supervisor holds the worker but this file is older than three minutes, and the installation too, `project list` says SILENT and `setup`
+  WAITING_OWNER: it may end at every start, so nothing is started again and again. Read its messages, correct the cause, then repeat `--install --apply`.
+  Right after a login or a sleep of the computer this can show for a moment. A fresh sign says that it runs, not that every queue is sent.
+- `--remove --apply` stops it and deletes its file, its record and its sign of life; queued turns stay on disk. For three minutes after that the Claude hooks
   may still leave the sending to it. Removing the last project does not remove the worker.
 - Linux: systemd must run (in WSL2 `[boot]` and `systemd=true` in `/etc/wsl.conf`, then `wsl --shutdown` in Windows), and only the login home of
   this user can have the worker. Without `loginctl enable-linger` it stops when your last session ends; the answer says so.
   An interpreter with a quote, a backslash or `$` in its path is refused.
 - A worker that you supervise yourself may stay: an item is leased for 60 seconds, so two workers do not send the same one, and the archive
-  keeps a repeated one once. `kit.py project worker` is not needed then for the Claude Code queues that it serves.
+  keeps a repeated one once. When you supervise `capture_worker.py --kit <kit>`, its sign of life makes the row of `setup` EXTERNAL, also with
+  Codex captured, and `kit.py project worker` is not needed. A bridge `--worker` for one project serves only its Claude Code queue.
 - After `kit.py python set` with another interpreter, `project list`, `kit.py update` and `setup` say so; repeat `--install --apply`.
 - While it is installed, `kit.py` refuses with `CAPTURE_WORKER_BLOCKS_THIS_CHANGE` an update, a component choice or a rollback without
   `capture_worker.py`. An older release run with its own `kit.py` has no such guard: remove the worker first.

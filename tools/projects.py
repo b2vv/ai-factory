@@ -1562,14 +1562,30 @@ def codex(root, args):
 
 # --- the one capture worker (T52 S6): its file and workers.json here, the supervisor calls in project_archive.py ----
 
+def worker_link(path):
+    """The CONFLICT of a file that the kit would reach through a symbolic link, or None."""
+    link = next((p for p in (path, *path.parents) if p.is_symlink()), None)
+    return link and ('CONFLICT', f'{link} is a symbolic link, and the kit does not write {path.name} through one',
+                     'put a real file or folder with its content there, then repeat, or supervise `capture_worker.py --kit <kit>` yourself')
+
+
+def worker_place(root):
+    path = Path(root) / k.STATE / A.WORKERS
+    link = worker_link(path)
+    if link: raise Blocked(f'{link[1]}: {link[2]}')
+    return path
+
+
 def worker_record(root):
-    path = root / k.STATE / A.WORKERS
+    path = worker_place(root)
     record = private_json(path)
     if record is None and not os.path.lexists(path): return None
     return A.check_worker(record)
 
 
-def worker_raw(path): return k.regular(path) if exists(path) else None  # a folder that may not be searched is not an absent file
+def worker_raw(path):
+    """Its bytes, or None: absent, or behind a symbolic link, which worker_state reports."""
+    return None if worker_link(path) or not exists(path) else k.regular(path)  # a folder that may not be searched is not an absent file
 
 
 def worker_wanted(root, kind, record):
@@ -1587,6 +1603,8 @@ def worker_state(root, home, record, raw, removing=False):
     path = A.worker_file(kind, home)
     if record and Path(record['file']) != path:
         return 'CONFLICT', f"the worker is installed for another home: {record['file']}", 'remove it first with `kit.py project worker --remove --apply`'
+    link = worker_link(path)
+    if link: return link
     if raw is not None and (record is None or k.digest(raw) != record['sha256']):
         return ('CONFLICT', f'{path} ' + ('was changed since the kit wrote it' if record else 'exists, and this kit did not write it'),
                 f'move that file away, then repeat {WORKER_INSTALL}')
@@ -1603,6 +1621,10 @@ def worker_state(root, home, record, raw, removing=False):
     if raw is None or not record['started']: return 'PARTIAL', 'its installation did not finish', again
     if not A.worker_up(kind): return 'STOPPED', 'installed, but it does not run', again
     if not A.worker_at_login(kind): return 'STOPPED', 'it runs, but does not start at login', again
+    if A.worker_silent(root / k.STATE):
+        log = 'journalctl --user -u ai-factory-capture' if kind == 'systemd' else root / k.STATE / 'capture-worker.log'
+        return ('SILENT', f'{kind} holds it, but it gave no sign of life for three minutes: it may end at every start',
+                f'right after a login or a sleep of the computer look again in a minute; else read `{log}`, correct the cause and {again}')
     return 'PRESENT', 'the worker of this kit runs under ' + kind, 'none'
 
 
@@ -1651,6 +1673,7 @@ def worker(root, args):
         if args.remove:
             failed = A.worker_stop(kind, path)
             if failed: raise Blocked(f'{failed} failed, so nothing was deleted: repeat this command')
+            (root / k.STATE / (A.WORKER_SIGN + '.worker')).unlink(missing_ok=True)  # else it would pass as another worker for three minutes
             op = write(None, None)
             if kind == 'systemd' and os.path.isdir(A.BOOTED): A.systemctl('daemon-reload')  # only forgets a unit that is stopped and gone
         else:
@@ -2263,7 +2286,7 @@ def check_projects(root):
     except (ValueError, OSError) as exc:
         found = {'state': 'CONFLICT', 'problem': str(exc) if isinstance(exc, ValueError) else type(exc).__name__, 'fix': 'see the problem'}
     if found and 'problem' in found:
-        rows.append({'capture': 'worker', 'status': 'PROBLEM' if found['state'] in ('CONFLICT', 'WAITING_OWNER') else 'NEEDS_REPAIR',
+        rows.append({'capture': 'worker', 'status': 'PROBLEM' if found['state'] in ('CONFLICT', 'WAITING_OWNER', 'SILENT') else 'NEEDS_REPAIR',
                      'problem': found['problem'], 'fix': found['fix']})
     return rows
 
@@ -2365,6 +2388,7 @@ def parser():
 def main(argv=None):
     a = parser().parse_args(argv)
     try:
+        if a.command == 'worker': worker_place(a.root)  # the readers of the kit refuse such a folder without its name
         root = k.safe_root(a.root)
         if not k.current(root)['files']: raise Blocked('no managed kit is installed at --root')
         restored = None

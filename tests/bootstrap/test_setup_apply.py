@@ -13,6 +13,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 import unittest
 import unittest.mock
 import uuid
@@ -681,6 +682,10 @@ class Apply(unittest.TestCase):
         self.assertEqual(self.unit().read_bytes(), (self.sd / 'running').read_bytes())
         self.assertIn('kit/runtime/storage/deploy/capture-bridge/capture_worker.py', self.unit().read_text())
         self.assertTrue(json.loads((self.state / A.WORKERS).read_text())['started'])
+        self.sign(86400)  # nothing runs here, and a test may take longer than a sign of life stays fresh
+
+    def sign(self, ahead):
+        path = self.state / 'capture.worker'; path.touch(mode=0o600); when = time.time() + ahead; os.utime(path, (when, when))
 
     def test_a_worker_from_an_empty_linux_home(self):
         """One preview, one apply: only the review in Codex is left. The archive record keeps the kind that an older kit knows."""
@@ -701,10 +706,20 @@ class Apply(unittest.TestCase):
         (self.sd / 'running').unlink(); self.assertEqual(['worker'], self.kinds(self.applied())); self.assert_worker_runs()
         self.new_release(); self.assertEqual(['phase1'], self.kinds(self.applied()))  # the worker ends itself; systemd starts the new one
         (self.sd / 'word').write_text('activating'); self.noop()
+        # It ends at every start: said each time, and nothing is planned again and again for it.
+        old = time.time() - 200; os.utime(self.state / A.WORKERS, (old, old)); self.sign(-200)
+        for _ in range(2): self.assertIn('capture worker is WAITING_OWNER: systemd holds it, but it gave no sign of life', self.waits(*wanted))
+        (self.sd / 'word').unlink(); self.sign(86400); self.noop(*wanted)
+        # Codex is captured, and the owner supervises the worker without a record of the kit.
+        self.project('worker', '--remove', '--apply'); self.assertEqual(['worker'], self.kinds(self.preview()))
+        self.sign(86400); self.assertEqual('EXTERNAL', self.row(self.preview(), 'capture worker')['state']); self.noop(*wanted); self.noop()
 
     def test_linux_hosts_where_the_worker_waits_or_is_not_needed(self):
-        self.linux(); self.ready(); alpha = self.checkout('alpha'); wanted = ('--project', alpha); booted = self.sd / 'booted'; booted.rmdir()
+        self.linux(); self.ready(); alpha = self.checkout('alpha'); wanted = ('--project', alpha); booted = self.sd / 'booted'
+        config, dotfiles = self.home / '.config', self.private_dir('dotfiles'); config.symlink_to(dotfiles)  # it stops only the worker
         text = self.waits(*wanted, done=['install:alpha', 'register', 'enable:alpha'])
+        self.assertIn('capture worker is CONFLICT: ~/.config is a symbolic link', text); self.assertEqual([], list(dotfiles.iterdir())); config.unlink()
+        booted.rmdir(); text = self.waits(*wanted)
         for part in ('capture worker is WAITING_OWNER', '/etc/wsl.conf', 'wsl --shutdown'): self.assertIn(part, text)
         self.assertIn('worker kind none', ' '.join(self.last['notes']))
         booted.mkdir(); (self.sd / 'refuse-show').write_text(''); self.assertIn('user manager does not answer', self.waits(*wanted)); (self.sd / 'refuse-show').unlink()

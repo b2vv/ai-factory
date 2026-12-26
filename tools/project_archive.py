@@ -376,6 +376,7 @@ WORKERS = 'workers.json'
 WORKER = 'runtime/storage/deploy/capture-bridge/capture_worker.py'
 UNIT = 'ai-factory-capture.service'
 WORKER_LABEL = 'local.ai-factory.capture-worker'  # LABEL needs a dot after `capture`, so no project can get this one
+WORKER_SIGN = 'capture'  # `capture.worker` in the state folder: capture_worker.py touches it (SIGN there)
 WORKER_STOP = 90  # seconds a worker may need to finish its item (capture_worker.py ROW_DEADLINE) before it is killed
 STOP_WAIT = WORKER_STOP + 10  # until launchd has let go of it
 UP = ('active', 'reloading', 'refreshing', 'activating', 'deactivating')  # words of `systemctl is-active` for a unit with a process or a planned start
@@ -507,10 +508,27 @@ def worker_stop(kind, path):
     return None
 
 
-def worker_serves(endpoint, ident, route):
-    """Whether a worker, whoever supervises it, sent a fresh sign of life for the Claude queue of this route."""
+def load_bridge():
     spec = importlib.util.spec_from_file_location('_archive_bridge', Path(__file__).absolute().parent.parent / BRIDGE)
     bridge = importlib.util.module_from_spec(spec); spec.loader.exec_module(bridge)
+    return bridge
+
+
+def worker_sign(state):
+    """Whether a capture_worker.py of the kit with this state folder, whoever supervises it, gave a sign of life in the last three minutes."""
+    return load_bridge().worker_alive(SimpleNamespace(path=Path(state) / WORKER_SIGN))
+
+
+def worker_silent(state):
+    """No sign of life, although the installation is older than the time that a sign stays fresh."""
+    try: started = os.lstat(Path(state) / WORKERS).st_mtime
+    except FileNotFoundError: return False
+    return time.time() - started > load_bridge().WORKER_HEARTBEAT_FRESH and not worker_sign(state)
+
+
+def worker_serves(endpoint, ident, route):
+    """Whether a worker, whoever supervises it, sent a fresh sign of life for the Claude queue of this route."""
+    bridge = load_bridge()
     return any(bridge.worker_alive(SimpleNamespace(path=Path(route['queue_dir']) / name)) for name in queue_names([(ident, route)], [endpoint]))
 
 

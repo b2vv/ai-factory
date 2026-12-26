@@ -806,6 +806,17 @@ class SetupTableTests(unittest.TestCase):
         [name, _] = P.A.queue_names([(ident, route)], [cfg['endpoint']]); beat = queue / (name + '.worker'); beat.write_text(''); beat.chmod(0o600)
         self.linux(); self.expect('EXTERNAL', 'capture worker'); self.assertEqual(set(), self.asked()); self.assertNotIn('worker', ' '.join(self.out['notes']))
         os.utime(beat, (1, 1)); self.linux(); self.expect('MISSING', 'capture worker')
+        # The sign of life of a capture_worker.py that the owner supervises settles the row; an old one does not.
+        self.asked(); sign = self.private(self.S / 'capture.worker', ''); self.linux(); self.expect('EXTERNAL', 'capture worker'); self.assertEqual(set(), self.asked())
+        os.utime(sign, (1, 1)); self.linux(); self.expect('MISSING', 'capture worker'); sign.unlink(); self.asked()
+        # A symbolic link on the way to the unit, or to the state folder: named with what to do, and only when a worker is wanted.
+        real = self.base / 'dotfiles'; real.mkdir(); (self.H / '.config').symlink_to(real); self.linux(); reason = self.expect('CONFLICT', 'capture worker')
+        self.assertIn('~/.config is a symbolic link', reason); self.assertIn('then repeat', self.row('capture worker')['action']); self.assertEqual(set(), self.asked())
+        unit = P.A.worker_file('systemd', self.H); unit.parent.mkdir(parents=True); unit.write_text('mine'); op = '1' * 32  # also while a project write is unfinished
+        self.private(self.S / P.BACKUPS / op / 'op.json', {'op': op, 'command': 'x', 'files': []}); self.private(self.S / P.MARKER, {'op': op}); self.linux()
+        self.assertIn('~/.config is a symbolic link', self.expect('CONFLICT', 'capture worker')); (self.S / P.MARKER).unlink()
+        (self.H / '.config').unlink(); real = self.K / 'state'; self.S.rename(real); self.S.symlink_to(real); self.linux()
+        self.assertIn('.ai-factory-state is a symbolic link', self.expect('CONFLICT', 'capture worker')); self.S.unlink(); real.rename(self.S)
         self.private(self.S / 'workers.json', '{}'); self.linux(); self.assertIn('cannot be used', self.expect('CONFLICT', 'capture worker'))
         (self.S / 'workers.json').unlink(); self.run_setup(platform='darwin'); self.expect('MISSING', 'capture worker')  # kind none on a Mac: the same worker, as a LaunchAgent
         for name in ('agents', 'logs'): (self.base / name).mkdir(mode=0o700)

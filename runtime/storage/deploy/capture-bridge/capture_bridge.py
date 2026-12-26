@@ -360,7 +360,8 @@ def drain(queue, endpoint, project, source, headers):
     return result
 
 
-def run(mode="hook", quiet_idle=False):
+def run(mode="hook", quiet_idle=False, report=None):
+    """`report` gets the status instead of stderr and the status file: the worker of a kit decides itself what is worth a line."""
     endpoint = os.environ.get("AF_CAPTURE_ENDPOINT", "http://127.0.0.1:8780").rstrip('/')
     project = os.environ.get("AF_CAPTURE_PROJECT", "")
     source = os.environ.get("AF_CAPTURE_SOURCE", "claude-code")
@@ -450,7 +451,9 @@ def run(mode="hook", quiet_idle=False):
     finally:
         if queue is not None:
             queue.close()
-        if not quiet_idle or status.get("attempted") or status.get("error") or status.get("queue",{}).get("blocked"):
+        if report is not None:
+            report(status)
+        elif not quiet_idle or status.get("attempted") or status.get("error") or status.get("queue",{}).get("blocked"):
             emit_status(status, status_file)
 
 

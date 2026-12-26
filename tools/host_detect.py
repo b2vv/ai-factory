@@ -1185,17 +1185,18 @@ class Survey:
         if self.interrupted:  # its restore puts the file and the record back together
             raw = self.restored(archive.WORKERS)
             record = None if raw is None else archive.check_worker(projects.strict(raw))
-            raw = self.restored(path)
+            raw = None if projects.worker_link(path) else self.restored(path)
         else:
             record, raw = projects.worker_record(self.root), projects.worker_raw(path)
-        self.unserved = codex or len(served) < len(claude) or record is not None
-        if not self.unserved and not coming:
-            if served:
+        sign = record is None and archive.worker_sign(self.state)  # it serves every queue, also those that come
+        self.unserved = record is not None or not sign and (codex or len(served) < len(claude))
+        if not self.unserved and (sign or not coming):
+            if claude or codex or coming:
                 return self.add('capture worker', 'EXTERNAL', 'a worker that this kit did not install sends the queued turns')
             return self.add('capture worker', 'OFF', 'nothing that this kit captures needs it' + (
                 ': each project has its own worker for Claude Code' if self.per_project_workers() and self.entries() else ''))
         state, reason, action = projects.worker_state(self.root, self.home, record, raw)
-        self.add('capture worker', state, reason, action)
+        self.add('capture worker', 'WAITING_OWNER' if state == 'SILENT' else state, reason, action)  # starting it again would not help
 
     # --- search, leftover handoff hooks, dashboard ---
 
