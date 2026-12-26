@@ -15,7 +15,7 @@ import sys
 import time
 # Slow imports are made where they are needed: a test run starts this file thousands of times.
 
-LABEL = 'ai-factory.archive'
+LABEL, PROJECT, SERVICE = 'ai-factory.archive', 'com.docker.compose.project', 'com.docker.compose.service'
 
 
 def load(folder):
@@ -97,6 +97,15 @@ def options(args, flags, values):
     return found, args
 
 
+def ident(name):
+    return hashlib.sha256(name.encode() + os.urandom(8)).hexdigest()
+
+
+def named(things, value):
+    """The name of a container or network given by its name or id."""
+    return next(n for n, t in things.items() if value in (n, t.get('id')))
+
+
 def labels_of(found):
     return dict(x.split('=', 1) for x in found.get('--label', []))
 
@@ -116,18 +125,19 @@ def ask(state, e, args, line):
             raise Failed('docker: %s is not a docker command' % args[0])
         return args[0] + ' v2'
     if args[:3] == ['ps', '-a', '--format']:
-        rows = {'{{.Names}}\t{{.Label "%s"}}' % LABEL: lambda n, c: [n, c['labels'].get(LABEL, '')],
-                '{{.Names}}\t{{.State}}\t{{.Status}}': lambda n, c: [n, c['state'], c['status']]}
-        full = lambda n, c: [n, c['image'], c['state'], c['labels'].get('com.docker.compose.project', ''),
-                             c['labels'].get('com.docker.compose.service', ''), c['labels'].get(LABEL, '')]
-        row = rows.get(args[3]) or (full if args[3].startswith('{{.Names}}\t{{.Image}}') else None)
+        full = lambda n, c: [n, c['image'], c['state'], c['labels'].get(PROJECT, ''), c['labels'].get(SERVICE, ''), c['labels'].get(LABEL, '')]
+        row = (lambda n, c: [n, c['state'], c['status']]) if args[3] == '{{.Names}}\t{{.State}}\t{{.Status}}' else (
+            full if args[3].startswith('{{.Names}}\t{{.Image}}') else None)
         if row:
             return '\n'.join('\t'.join(row(n, c)) for n, c in e['containers'].items())
-    if args[1:3] == ['ls', '--format'] and args[0] in ('volume', 'network'):
-        things = e[args[0] + 's']
-        if args[3] == '{{.Name}}\t{{.Label "%s"}}' % LABEL:
-            return '\n'.join('%s\t%s' % (n, v['labels'].get(LABEL, '')) for n, v in things.items())
-        if args[0] == 'volume' and args[3].startswith('{{.Name}}\t{{.Label "com.docker.compose.project"}}'):
+    listed = {('ps', '-a', '--no-trunc', '--format'): ('containers', 'Names', 'ID'), ('volume', 'ls', '--format'): ('volumes', 'Name', 'Name'),
+              ('network', 'ls', '--no-trunc', '--format'): ('networks', 'Name', 'ID')}.get(tuple(args[:-1]))
+    if listed and args[-1] == '{{.%s}}\t{{.Label "%s"}}\t{{.Label "%s"}}\t{{.%s}}' % (listed[1], LABEL, PROJECT, listed[2]):
+        return '\n'.join('\t'.join([n, x['labels'].get(LABEL, ''), x['labels'].get(PROJECT, ''), n if listed[2] == 'Name' else x['id']])
+                         for n, x in e[listed[0]].items())
+    if args[:3] == ['volume', 'ls', '--format']:
+        things = e['volumes']
+        if args[3].startswith('{{.Name}}\t{{.Label "com.docker.compose.project"}}'):
             return '\n'.join('%s\t\t%s' % (n, v['labels'].get(LABEL, '')) for n, v in things.items())
     if args[:3] == ['image', 'inspect', '--format']:
         image = e['images'].get(args[4])
@@ -148,6 +158,9 @@ def act(folder, state, name, args, data):
         e['images'][ref] = {'arch': state['pull_arch'] or found['--platform'][0].split('/')[1], 'id': 'sha256:' + ref[-64:], 'labels': {}}
     elif args[:2] == ['buildx', 'build']:
         found, (context,) = options(args[2:], ('--load',), ('--platform', '-f', '--label', '-t'))
+        own = os.environ.get('BUILDX_CONFIG')
+        if not own or not Path(own).is_dir():
+            raise Failed('ERROR: the current builder of the user is used')
         assert found['--load'] and Path(found['-f'][0]).is_file() and Path(context).is_dir()
         tag = found['-t'][0]
         e['images'][tag] = {'arch': found['--platform'][0].split('/')[1], 'labels': labels_of(found),
@@ -162,18 +175,18 @@ def act(folder, state, name, args, data):
         e['volumes'].setdefault(volume, {'labels': labels_of(found), 'files': {}})  # succeeds for one that exists
         return volume.encode()
     elif args[:2] in (['volume', 'rm'], ['network', 'rm']):
-        users = [n for n, c in e['containers'].items() if args[2] in [m[0] for m in c['mounts']] + c['networks']]
+        name = named(e[args[0] + 's'], args[2])
+        users = [n for n, c in e['containers'].items() if name in [m[0] for m in c['mounts']] + c['networks']]
         if users:
             raise Failed('Error response from daemon: %s is in use' % args[2])
-        del e[args[0] + 's'][args[2]]
+        del e[args[0] + 's'][name]
     elif args[:2] == ['rm', '-f']:
-        kill(e['containers'][args[2]])
-        del e['containers'][args[2]]
+        kill(e['containers'].pop(named(e['containers'], args[2])))
     elif verb == 'create':
         found, (image,) = options(args[1:], (), ('--name', '--label', '--network', '--pull', '-v'))
         if found['--name'][0] in e['containers'] or image not in e['images']:
             raise Failed('Error response from daemon: conflict or no such image')
-        e['containers'][found['--name'][0]] = {'image': image, 'state': 'created', 'status': 'Created', 'labels': labels_of(found),
+        e['containers'][found['--name'][0]] = {'id': ident('c'), 'image': image, 'state': 'created', 'status': 'Created', 'labels': labels_of(found),
                                                'networks': [], 'mounts': [mount(e, v) for v in found['-v']]}
     elif verb == 'cp' and args[1] == '-':
         container, _, path = args[2].partition(':')
@@ -221,18 +234,22 @@ def up(folder, state, name, project, model):
                 raise Failed('external volume "%s" not found' % v['name'])
             e['volumes'][v['name']] = {'labels': {}, 'files': {}}
     for n in model['networks'].values():
-        e['networks'].setdefault(n['name'], {'labels': n['labels']})
+        e['networks'].setdefault(n['name'], {'id': ident('n'), 'labels': {**n['labels'], PROJECT: project}})
     sick = False
     for service, s in sorted(model['services'].items(), key=lambda item: item[0] == 'factory'):
         if s['image'] not in e['images']:
             raise Failed('No such image: ' + s['image'])
-        old = e['containers'].get(s['container_name'])
-        if old and old['labels'].get('com.docker.compose.project') != project:
-            raise Failed('Conflict. The container name "/%s" is already in use' % s['container_name'])
-        if old and old['state'] == 'running' and service not in state['sick']:
+        # Compose finds a container by project and service, whatever its name is, and replaces one that differs.
+        old = next((n for n, c in e['containers'].items() if (c['labels'].get(PROJECT), c['labels'].get(SERVICE)) == (project, service)), None)
+        if old == s['container_name'] and e['containers'][old]['labels'].get(LABEL) == s['labels'][LABEL] \
+                and e['containers'][old]['state'] == 'running' and service not in state['sick']:
             continue
+        if old:
+            kill(e['containers'].pop(old))
+        if s['container_name'] in e['containers']:
+            raise Failed('Conflict. The container name "/%s" is already in use' % s['container_name'])
         c = e['containers'][s['container_name']] = {
-            'image': s['image'], 'labels': {**s['labels'], 'com.docker.compose.project': project, 'com.docker.compose.service': service},
+            'id': ident('c'), 'image': s['image'], 'labels': {**s['labels'], PROJECT: project, SERVICE: service},
             'networks': [model['networks'][n]['name'] for n in s['networks']],
             'mounts': [mount(e, model['volumes'][v.split(':')[0]]['name'] + ':' + v.split(':', 1)[1]) for v in s['volumes']],
             'state': 'running', 'status': 'Up 1 second (healthy)' if service != 'factory' else 'Up 1 second'}

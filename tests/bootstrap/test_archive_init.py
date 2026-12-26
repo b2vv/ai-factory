@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 
 REPO = Path(__file__).resolve().parents[2]
@@ -23,7 +24,7 @@ OCI = 'runtime/storage/deploy/oci'
 P = 'ai-factory-storage'
 VOLUMES = {P + '-' + v for v in ('state', 'pgdata', 'mongodata', 'postgres-setup', 'mongo-setup', 'server-config')}
 CONTAINERS = {P + '-' + s for s in ('postgres', 'mongo', 'factory')}
-FILES = {'archive-init.json', 'lock', 'compose.json', 'operator.json', 'server-image.tar', 'capture', 'search', 'logs'}
+FILES = {'archive-init.json', 'lock', 'compose.json', 'operator.json', 'server-image.tar', 'buildx', 'capture', 'search', 'logs'}
 READS = {'info', 'context', 'ps'}
 DESTRUCTIVE = ('rm', 'volume rm', 'network rm')
 
@@ -57,6 +58,13 @@ def write(engine, *args):
     args = [str(x) for x in args]
     if args[0] in ('info', 'context', 'ps', 'image') or args[1:2] in (['ls'], ['version']) or args[-1] == '-': return None
     return ' '.join(args[:2] if args[0] in ('volume', 'network', 'buildx') else args[:1])
+if o['full']:
+    import errno
+    replace = os.replace
+    def no_space(a, b):
+        if pathlib.Path(b).name == o['full']: raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), str(b))
+        replace(a, b)
+    os.replace = no_space
 around(m.Engine, 'run', write)
 around(m.kit, 'atomic', lambda path, data: 'write ' + pathlib.Path(path).name)
 around(os, 'replace', lambda a, b: 'replace ' + pathlib.Path(b).name)
@@ -165,10 +173,10 @@ class World:
                 if s.connect_ex(('127.0.0.1', self.port)):
                     return
 
-    def run(self, do='loop', kill=0, evidence=(), context=None, new=False, start=20, platform=None, env=None, target=None, trace=None):
+    def run(self, do='loop', kill=0, evidence=(), context=None, new=False, start=20, platform=None, env=None, target=None, trace=None, full=None):
         options = {'tools': str(REPO / 'tools'), 'home': str(self.home), 'kit': str(self.kit), 'package': str(self.package), 'do': do, 'kill': kill,
                    'evidence': list(evidence), 'context': context, 'new': new, 'port': self.port, 'start': start, 'platform': platform,
-                   'target': target, 'trace': str(trace) if trace else None}
+                   'target': target, 'full': full, 'trace': str(trace) if trace else None}
         r = subprocess.run([sys.executable, '-B', '-c', DRIVER, json.dumps(options)], stdin=subprocess.DEVNULL, capture_output=True, text=True,
                            env={'PATH': '%s:/usr/bin:/bin' % (self.base / 'bin'), 'HOME': str(self.home), **(env or {})}, timeout=300)
         if kill and r.returncode == 137:
@@ -270,7 +278,7 @@ class Create(Case):
         self.assertEqual(w.writes(), ['pull', 'pull', 'buildx build', 'save'] + ['volume create'] * 6 + ['create', 'cp', 'rm'] * 3 + ['run', 'compose'])
         self.assertIn('no backup of this archive exists; none is scheduled', out['results'][0]['notes'])
         self.assertEqual([oct((w.folder / n).stat().st_mode & 0o777) for n in sorted(FILES)],
-                         ['0o700' if n in ('capture', 'search', 'logs') else '0o600' for n in sorted(FILES)])
+                         ['0o700' if n in ('buildx', 'capture', 'search', 'logs') else '0o600' for n in sorted(FILES)])
         self.assertEqual(w.folder.stat().st_mode & 0o777, 0o700)
         record, pinned = w.record(), json.loads((REPO / OCI / 'manifest.json').read_text())['runtime_images']
         self.assertEqual(record['images']['postgres'], 'postgres@' + pinned['postgres']['linux_arm64_digest'])
@@ -301,7 +309,7 @@ class Create(Case):
         for kind in ('containers', 'networks'):
             w = self.world()
             name = P + ('-factory' if kind == 'containers' else '-db')
-            w.edit_engine(lambda e: e[kind].update({name: {'labels': {}, 'image': 'x', 'state': 'exited', 'status': '', 'mounts': [], 'networks': []}}))
+            w.edit_engine(lambda e: e[kind].update({name: {'id': 'f' * 64, 'labels': {}, 'image': 'x', 'state': 'exited', 'status': '', 'mounts': [], 'networks': []}}))
             self.assertIn('%s %s exists' % (kind[:-1], name), w.run('create', target={**target, 'port': w.port})['error'])
             self.assertEqual(w.writes(), [])
         # The name check is passed here; only the look at the label after `volume create` can find this one.
@@ -316,8 +324,81 @@ class Create(Case):
         self.assertEqual(w.writes()[-2:], ['volume create'] * 2)
         self.assertEqual(w.engine['volumes'][P + '-pgdata'], {'labels': {}, 'files': {}})
 
+    def stranger(self, service='postgres'):
+        """A container that another program made in a Compose project of our name; Compose would replace it."""
+        return {'id': 'f' * 64, 'image': 'db', 'state': 'running', 'status': 'Up', 'mounts': [], 'networks': [],
+                'labels': {'com.docker.compose.project': P, 'com.docker.compose.service': service}}
+
+    def test_a_foreign_compose_project(self):
+        w = self.world(); target = w.run('probe')['probes'][0]['target']
+        w.edit_engine(lambda e: e['containers'].update({'somebody-db': self.stranger()}))
+        self.assertEqual([(p['state'], p['do']) for p in w.run('probe')['probes']], [('CONFLICT', None)])
+        self.assertIn('container somebody-db exists', w.run('create', target=target)['error'])
+        self.assertEqual((w.writes(), w.engine['containers']), ([], {'somebody-db': self.stranger()}))
+        w.edit_engine(lambda e: e.update(containers={}, networks={'net': {'id': 'e' * 64, 'labels': {'com.docker.compose.project': P}}}))
+        self.assertIn('network net exists', w.run('create', target=target)['error'])
+        self.assertEqual(w.writes(), [])
+
+    def test_a_foreign_container_that_appears_before_compose_up(self):
+        w = self.world(); target = w.run('probe')['probes'][0]['target']
+        (w.fake / 'stranger').write_text(json.dumps(self.stranger()))
+        code = ('import json,sys; d=sys.argv[1]; s=json.load(open(d+"/state.json")); s["engines"]["engine-1"]["containers"]["somebody-db"]='
+                'json.load(open(d+"/stranger")); json.dump(s,open(d+"/state.json","w"))')
+        docker = w.base / 'bin/docker'
+        docker.write_text(docker.read_text().replace('\nexec', '\ncase "$*" in *" -init") "%s" -ISB -c \'%s\' "%s";; esac\nexec' % (
+            sys.executable, code, w.fake)))
+        self.assertIn('container somebody-db exists', w.run('create', target=target)['error'])
+        self.assertEqual(w.engine['containers'], {'somebody-db': self.stranger()})
+        self.assertNotIn('compose', w.writes())
+        start = len(w.calls())  # `finish` changes nothing either while it is there
+        self.assertIn('container somebody-db exists', w.run('finish')['error'])
+        self.assertEqual(w.writes(start), [])
+        w = self.created(); w.down()
+        w.edit_engine(lambda e: e['containers'].update({'somebody-db': self.stranger()}))
+        self.assertIn('container somebody-db exists', w.run('start')['error'])
+        self.assertEqual(w.engine['containers'], {'somebody-db': self.stranger()})
+
+    def test_two_at_once(self):
+        w = self.world(); target = w.run('probe')['probes'][0]['target']
+        docker, inside, hold = w.base / 'bin/docker', w.base / 'inside', w.base / 'hold'
+        hold.touch()
+        docker.write_text(docker.read_text().replace('\nexec', '\ncase "$*" in *" pull "*) if [ ! -e "{0}" ]; then : > "{0}"; '
+                                                     'while [ -e "{1}" ]; do sleep .05; done; fi;; esac\nexec'.format(inside, hold)))
+        with ThreadPoolExecutor(1) as pool:
+            first = pool.submit(w.run, 'create', target=target)
+            try:
+                for _ in range(2000):
+                    if inside.exists():
+                        break
+                    time.sleep(.01)
+                self.assertTrue(inside.exists())
+                second = w.run('create', target=target)
+            finally:
+                hold.unlink()
+            self.assertIn('another setup is working on the archive', str(second['error']))
+            self.assertEqual((first.result()['error'], w.problems()), (None, []))
+
+    def test_errors_of_the_disk(self):
+        for do in ('create', 'finish', 'start'):
+            with self.subTest(do):
+                w = self.world() if do == 'create' else self.created()
+                target = {'context': 'default', 'endpoint': 'unix:///run/docker.sock', 'engine_id': 'engine-1', 'arch': 'arm64', 'port': w.port}
+                if do == 'finish':
+                    w.down(); (w.folder / 'archive-init.json').write_text(json.dumps({**w.record(), 'state': 'STARTED'}))
+                    (w.folder / 'archive-init.json').chmod(0o600)
+                if do == 'start':
+                    (w.folder / 'lock').chmod(0)
+                    self.assertIn('a file operation failed (lock): Permission denied', w.run(do)['error'])
+                    continue
+                self.assertRegex(w.run(do, target=target, full='server-image.tar')['error'],
+                                 r'a file operation failed \(server-image.tar\): No space left on device')
+
     def test_secrets_stay_in_the_streams(self):
         w = self.created(); values = w.secrets()
+        for line in (w.fake / 'calls').read_text().splitlines():
+            call = json.loads(line)
+            if 'buildx' in call['argv'] and 'build' in call['argv']:
+                self.assertEqual(call['env']['BUILDX_CONFIG'], str(w.folder / 'buildx'))
         self.assertEqual((len(set(values)), min(map(len, values)) >= 43), (5, True))
         calls = (w.fake / 'calls').read_text()
         places = {'calls and environment': calls, 'output': w.printed}
@@ -353,11 +434,19 @@ class Create(Case):
         self.assertEqual({n: s['networks'] for n, s in services.items()}, {'postgres': ['db'], 'mongo': ['db'], 'factory': ['db', 'front']})
         self.assertEqual((model['networks']['db']['internal'], 'internal' in model['networks']['front']), (True, False))
         self.assertEqual({k for s in services.values() for k in s.get('environment', {})}, {
-            'POSTGRES_USER', 'POSTGRES_PASSWORD_FILE', 'MONGO_INITDB_ROOT_USERNAME', 'MONGO_INITDB_ROOT_PASSWORD_FILE'})
+            'HOME', 'POSTGRES_USER', 'POSTGRES_PASSWORD_FILE', 'MONGO_INITDB_ROOT_USERNAME', 'MONGO_INITDB_ROOT_PASSWORD_FILE'})
         self.assertEqual((services['factory']['read_only'], services['factory']['cap_drop'], services['factory']['pull_policy']), (True, ['ALL'], 'never'))
         self.assertEqual({s['restart'] for s in services.values()}, {'unless-stopped'})
         self.assertIn('postgres', services['postgres']['healthcheck']['test'][3])
         self.assertEqual(services['mongo']['healthcheck']['test'][3:5], ['--host', 'mongo'])
+        # mongosh writes into its home at every check: that is memory, not the data volume.
+        home = services['mongo']['environment']['HOME']
+        self.assertTrue([t for t in services['mongo']['tmpfs'] if t.startswith(home + ':size=')])
+        self.assertTrue([t for t in services['mongo']['tmpfs'] if t.startswith('/data/db/.mongodb:size=')])  # the scripts of the first start
+        self.assertFalse([v for v in services['mongo']['volumes'] if home.startswith(v.split(':')[1])])
+        for db in ('postgres', 'mongo'):
+            check = services[db]['healthcheck']
+            self.assertEqual((check['interval'], check['start_interval'], check['start_period']), ('30s', '3s', '150s'))
         used = {v.split(':')[0] for s in services.values() for v in s['volumes']}
         self.assertEqual(used, set(model['volumes']))  # no bind mount and no unnamed volume
 
@@ -497,7 +586,7 @@ class Finish(Case):
         """A server that is still running makes a project after the first look at control.meta."""
         w = self.unfinished()
         script = (w.base / 'bin/docker').read_text()
-        plant = ('case "$*" in *"rm -f {1}-mongo") sed -i.bak \'s/high_water\\\\\\\\":0/high_water\\\\\\\\":1/;s/high_water\\\\":0/high_water\\\\":1/\' "{0}/state.json";; esac\n').format(w.fake, P)
+        plant = ('case "$*" in *"network rm"*) sed -i.bak \'s/high_water\\\\\\\\":0/high_water\\\\\\\\":1/;s/high_water\\\\":0/high_water\\\\":1/\' "{0}/state.json";; esac\n').format(w.fake, P)
         (w.base / 'bin/docker').write_text(script.replace('\nexec', '\n' + plant + 'exec'))
         out = w.run('finish')
         self.assertIn('already holds projects or grants', out['error'])
@@ -519,7 +608,7 @@ class Healthy(Case):
             'stopped': (lambda w: None, None),
             'images pruned': (lambda w: w.edit_engine(lambda e: e.update(images={})), None),
             'missing volume': (lambda w: w.edit_engine(lost), 'data volume %s-pgdata of the archive is missing' % P),
-            'another volume': (lambda w: w.edit_engine(lambda e: e['volumes'][P + '-state'].update(labels={})), 'volume %s-state exists' % P),
+            'another volume': (lambda w: w.edit_engine(lambda e: e['volumes'][P + '-state'].update(labels={})), 'volume %s-state does not carry the label' % P),
             'no operator.json': (lambda w: (w.folder / 'operator.json').unlink(), 'the operator secret file of the archive is missing'),
             'no compose.json': (lambda w: (w.folder / 'compose.json').unlink(), 'the Compose file of the archive is missing'),
             'no saved image': (lambda w: (w.edit_engine(lambda e: e.update(images={})), (w.folder / 'server-image.tar').unlink()), 'the saved server image'),
@@ -555,7 +644,7 @@ class Healthy(Case):
     def test_drop_refuses(self):
         """The one function that deletes Docker objects, called directly."""
         code = ("import sys; sys.path.insert(0, sys.argv[1]); import archive_init as m\n"
-                "class E:\n context = 'c'\n def listed(self, kind): return {n: 'r' for k, n in m.objects()}\n"
+                "class E:\n context = 'c'\n def listed(self, kind): return {n: ('r', '', 'id-of-' + n) for k, n in m.objects()}\n"
                 " def do(self, *a): print('DELETED', a)\n"
                 "for state, run, kind, name in (('HEALTHY', 'r', 'volume', m.named('state')), ('STARTED', 'x', 'volume', m.named('state')),\n"
                 "                               ('STARTED', 'r', 'volume', 'other'), ('STARTED', 'r', 'volume', m.named('state'))):\n"
@@ -563,7 +652,7 @@ class Healthy(Case):
                 " except m.Blocked as e: print('refused')\n")
         r = subprocess.run([sys.executable, '-B', '-c', code, str(REPO / 'tools')], capture_output=True, text=True)
         self.assertEqual(r.stdout.splitlines()[:3], ['refused'] * 3, r.stderr)
-        self.assertEqual(len(r.stdout.splitlines()), 4)
+        self.assertEqual(r.stdout.splitlines()[3:], ["DELETED ('volume', 'rm', 'id-of-%s-state')" % P])  # by the listed id
 
     def test_a_lost_record(self):
         """Without its record an archive is not replaced: neither its secret nor its volumes."""
@@ -649,6 +738,8 @@ class Engines(Case):
         w = self.world(); w.context('default', 'engine-2', info=('Ubuntu 24.04', 'x86_64', '27.5.1'))
         self.probe(w, 'WAITING_OWNER', 'Docker Engine 27.5.1 runs directly on Linux and is older than 28', platform='linux')
         self.probe(w, 'MISSING', 'older than 28', 'create', platform='darwin')
+        w = self.world(); w.context('default', 'engine-2', info=('Docker Desktop', 'x86_64', '24.0.7'))
+        self.probe(w, 'WAITING_OWNER', 'older than 25', platform='darwin')
         w = self.world(); w.context('default', 'engine-2', info=('Docker Desktop', 'riscv64', '29.0.0'))
         self.probe(w, 'WAITING_OWNER', 'arm64 or amd64')
         w = self.world()
@@ -662,11 +753,13 @@ class Engines(Case):
         w = self.created()
         path = w.folder / 'archive-init.json'
         good = path.read_text()
-        for change, text in (({'kit': str(w.base)}, 'another kit folder'), ({'state': 'DONE'}, 'is not a record'), ({'port': '1'}, 'is not a record')):
+        for change, text in (({'kit': str(w.base)}, 'another kit folder'), ({'state': 'DONE'}, 'is not a record'), ({'port': '1'}, 'is not a record'),
+                             ({'images': {}}, 'is not a record'), ({'images': {'postgres': 'x', 'mongo': 'x', 'server': {}}}, 'is not a record')):
             path.write_text(json.dumps({**json.loads(good), **change}))
             (p,) = w.run('probe')['probes']
             self.assertEqual((p['state'], p['do']), ('CONFLICT', None))
             self.assertIn(text, p['reason'])
+            self.assertIsNotNone(w.run('start')['error'])
         path.write_text(good)
         config = w.kit / '.ai-factory-state/archive.json'
         config.write_text('[]'); config.chmod(0o600)

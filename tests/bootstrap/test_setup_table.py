@@ -1064,5 +1064,35 @@ class SetupTableTests(unittest.TestCase):
         self.assertIn('no listed project has this name', r.stdout)
 
 
+class PortCheck(unittest.TestCase):
+    """host_detect.port_problem against real sockets of this machine."""
+
+    def problem(self, port):
+        import host_detect
+        return host_detect.port_problem(port)
+
+    def test_listeners(self):
+        for family, address in ((socket.AF_INET, '127.0.0.1'), (socket.AF_INET, '0.0.0.0'), (socket.AF_INET6, '::1'), (socket.AF_INET6, '::')):
+            for reuse in (0, 1):
+                for only in (0, 1) if address == '::' else (None,):
+                    with self.subTest(address=address, reuse=reuse, only=only), socket.socket(family, socket.SOCK_STREAM) as s:
+                        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, reuse)
+                        if only is not None:
+                            s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, only)
+                        s.bind((address, 0)); s.listen()
+                        self.assertIn('is in use', str(self.problem(s.getsockname()[1])))
+
+    def test_free_port_and_closed_connections(self):
+        self.assertIsNone(self.problem(free_port()))
+        with socket.socket() as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.bind(('127.0.0.1', 0)); s.listen(); port = s.getsockname()[1]
+            client = socket.create_connection(('127.0.0.1', port)); server, _ = s.accept()
+            server.close(); self.assertEqual(client.recv(1), b''); client.close()  # the server closes first and keeps TIME_WAIT
+        with socket.socket() as plain, self.assertRaises(OSError):  # the state is there: a bind without the option fails
+            plain.bind(('127.0.0.1', port))
+        self.assertIsNone(self.problem(port))
+
+
 if __name__ == '__main__':
     unittest.main()

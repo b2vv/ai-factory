@@ -1152,10 +1152,16 @@ class Survey:
 
 
 def port_problem(port):
-    """Why the loopback port cannot be called free, or None. Binding and closing sends nothing to a listener."""
-    for family, address in ((socket.AF_INET, '127.0.0.1'), (socket.AF_INET6, '::1')):
+    """Why the loopback port cannot be called free, or None. Binding and closing sends nothing to a listener.
+
+    SO_REUSEADDR: closed connections of an earlier server (TIME_WAIT) do not count. With it macOS lets a loopback address be bound
+    beside a wildcard listener and the reverse, so both addresses are tried. Linux refuses either one beside a listener."""
+    for family, address in ((socket.AF_INET, '127.0.0.1'), (socket.AF_INET, '0.0.0.0'), (socket.AF_INET6, '::1'), (socket.AF_INET6, '::')):
         try:
             with socket.socket(family, socket.SOCK_STREAM) as s:
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                if family == socket.AF_INET6:
+                    s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
                 s.bind((address, port))
         except OSError as exc:
             if exc.errno == errno.EADDRINUSE:

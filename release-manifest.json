@@ -5025,12 +5025,12 @@
     },
     {
       "path": "tools/host_detect.py",
-      "sha256": "51d7b6588139a13f7d050769d112749abb70927c1115c8f514ccf0680e90ce46",
+      "sha256": "ba4610eb2fe12c9bb8879de40302a8c618866b5ea13d57b3a070bba7bea99cfb",
       "component": "core"
     },
     {
       "path": "tools/archive_init.py",
-      "sha256": "69340ee0dc5fa61b43d60f2edcc831b40326d1d523356254d6bf09e964bb44ae",
+      "sha256": "4eb4abd61dd204127b5eb0bd8116e6e97706204eb9b5b1316d50284ab376ff03",
       "component": "core"
     },
     {
@@ -5040,7 +5040,7 @@
     },
     {
       "path": "tests/bootstrap/test_setup_table.py",
-      "sha256": "196024483cdae1732b32a31a4c49ce8a240d75721869b79302567cb6313fae1e",
+      "sha256": "ab2aca7f2291e33ea5566fda741457ca36de711e0cea7f063c4ded886061dbf2",
       "component": "core"
     },
     {
@@ -5050,12 +5050,12 @@
     },
     {
       "path": "tests/bootstrap/docker_fake.py",
-      "sha256": "830fd57964b7357148dbdf2344573997775d9cb053f798e08234a1be00da8802",
+      "sha256": "34367d1157fa167b1865dcc61c736287024b0a2c0d0bbe3be5d2d87fe385ea12",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/test_archive_init.py",
-      "sha256": "976d73f8e366854f9480bf7cb0fb60100ec09d76dd3229e944e3a1e1ed5ac262",
+      "sha256": "4d6ac1fa5ace245640efb3b53d3b272d8cdecb52339265852042b647df5d1226",
       "component": "core"
     }
   ],
