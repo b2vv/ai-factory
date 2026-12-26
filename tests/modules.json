@@ -16,6 +16,7 @@
    "runtime/storage/deploy/capture-bridge/test_sanitizer_parity.py",
    "runtime/storage/deploy/codex-capture/test_codex_queue.py",
    "tests/bootstrap/test_setup_apply.py",
+   "tests/projects/test_codex_capture.py",
    "tests/projects/test_enrolment_retry.py",
    "tests/projects/test_first_capture.py",
    "tests/projects/test_project_archive.py",
@@ -57,6 +58,7 @@
     "tests/packages/test_scanners.py::Migration",
     "tests/projects/test_archive_endpoint.py",
     "tests/projects/test_first_capture.py::SetupOrder",
+    "tests/projects/test_codex_capture.py::Command.test_no_release_without_git_routing_while_capture_is_on",
     "tests/bootstrap/test_removed_handoff.py"
    ]
   },
@@ -101,7 +103,8 @@
     "tests/projects/test_projects_obsidian.py",
     "tests/projects/test_clean_machine.py",
     "tests/projects/test_enrolment_retry.py",
-    "tests/projects/test_first_capture.py"
+    "tests/projects/test_first_capture.py",
+    "tests/projects/test_codex_capture.py"
    ],
    "suites": [
     "tests/bootstrap/test_setup_apply.py::Apply.test_new_host_in_two_runs",
@@ -111,6 +114,7 @@
     "tests/projects/test_project_archive.py",
     "tests/projects/test_enrolment_retry.py",
     "tests/projects/test_first_capture.py",
+    "tests/projects/test_codex_capture.py",
     "tests/projects/test_project_dashboard.py",
     "tests/projects/test_project_dashboard_list.py",
     "tests/projects/test_check_run.py::CheckRunTests.test_p4_b_no_runner_route_from_connect_update_or_hooks",
@@ -171,7 +175,8 @@
     "tests/projects/test_check_run.py::CheckRunTests.test_p4_b_no_runner_route_from_connect_update_or_hooks",
     "tests/bootstrap/test_setup_table.py::SetupTableTests.test_enabled_capture_needs_its_hook_and_grant",
     "tests/projects/test_archive_endpoint.py",
-    "tests/projects/test_first_capture.py"
+    "tests/projects/test_first_capture.py",
+    "tests/projects/test_codex_capture.py"
    ]
   },
   "storage": {

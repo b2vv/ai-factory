@@ -58,6 +58,7 @@ DISPATCH = 'runtime/storage/deploy/capture-bridge/claude_capture_dispatcher.py'
 WRAPPER = 'claude-code-stop-hook.sh'
 # Scripts that mark a Claude capture hook, whoever registered it, and the files of a project that can hold one.
 CLAUDE_HOOKS = (WRAPPER, 'claude_capture_dispatcher.py', 'capture_bridge.py')
+CODEX_HOOKS = ('codex-capture-hook.sh', 'codex_capture_catcher.py')
 PROJECT_HOOK_FILES = ('.claude/settings.json', '.claude/settings.local.json', '.codex/hooks.json')
 NAME = re.compile(r'[A-Za-z0-9_.-]{1,64}')
 ROUTE_KEYS = {'source_instance', 'credential_file', 'queue_dir', 'status_file'}
@@ -423,6 +424,14 @@ def cmd_list(root, dashboard_config=False):
         if rows: out['unfinished_installs'] = rows
     except (ValueError, OSError) as exc:
         out['unfinished_installs'] = {'status': 'NOT_READ', 'reason': str(exc) if isinstance(exc, ValueError) else type(exc).__name__}
+    try:
+        codex = codex_health(root, doc)
+        if codex:
+            out['codex_capture'] = {'projects': codex['projects'], 'hooks_not_run_yet': codex['not_run']}
+            if codex['stale']: out['codex_capture']['dropped_by_the_next_write'] = codex['stale']
+            if codex['problem']: out['codex_capture'].update(problem=codex['problem'], fix=codex['fix'])
+    except (ValueError, OSError) as exc:
+        out['codex_capture'] = {'status': 'NOT_READ', 'reason': str(exc) if isinstance(exc, ValueError) else type(exc).__name__}
     if (root / k.STATE / MARKER).exists(): out['interrupted'] = 'a project write was interrupted; the next write command restores it'
     return out
 
@@ -564,7 +573,7 @@ def install(root, args):
     ctx = capture_context(root)
     cfg = A.load_config(root, private_json)
     before = load(root)
-    check_mapping(root, ctx, before)
+    check_mapping(root, ctx, before); check_codex(root, before)
     doc = json.loads(json.dumps(before or empty()))
     entry = find(doc, root=project)
     new_entry = entry is None
@@ -704,7 +713,7 @@ def install(root, args):
     if unchanged or not args.apply:
         if not unchanged: out['status'] = 'PLANNED (dry-run; pass --apply to write)'
         return out
-    paths = files + created_work(project, report) + list(surface) + ([ctx['mapping']] if ctx else []) + [dashboard_path(root), root / k.STATE / LIST]
+    paths = files + created_work(project, report) + list(surface) + ([ctx['mapping']] if ctx else []) + [dashboard_path(root)]
     if dash_changed: dashboard_validated(root, new_dash)
     if enroll: paths = [Path(rec['files'][r]) for r in ('capture_credential', 'search_secret', 'search_epoch')
                         if r in rec['files']] + paths
@@ -729,7 +738,8 @@ def install(root, args):
             others = [row for row in unfinished if row is not resumed]
             paths.append(root / k.STATE / ENROLMENTS)
             steps.append(('enrolment', lambda: guarded(root / k.STATE / ENROLMENTS, enrolment_bytes(others))))
-        steps.append(('list', lambda: guarded(root / k.STATE / LIST, new_list)))
+        last, writes, _ = list_write(root, doc)
+        paths += last; steps += writes
         if enroll:
             op, minted = enroll_apply(root, server, args, entry, rec, paths, steps, others, resumed)
             out['archive']['project'] = minted
@@ -809,7 +819,7 @@ def capture(root, args):
     if ctx is None: raise Blocked('global capture is not registered in this kit: register it first (`kit.py update --capture-spec`)')
     before = load(root)
     if before is None: raise Blocked('no project list; install a project first')
-    check_mapping(root, ctx, before)
+    check_mapping(root, ctx, before); check_codex(root, before)
     doc = json.loads(json.dumps(before))
     entry = find(doc, root=k.absolute(args.project))
     if entry is None: raise Blocked('project is not in the list; pass its listed root')
@@ -856,14 +866,15 @@ def capture(root, args):
         out['supervise'] = SUPERVISE
     if done or not args.apply: return out
     if args.plan_id != plan_id: raise Blocked('stale or missing plan: run without --apply and pass its plan_id as --plan-id')
-    paths = [Path(p) for p in new.values()] + [p for p in surface if str(p) not in new.values()] + [ctx['mapping'], root / k.STATE / LIST]
+    paths = [Path(p) for p in new.values()] + [p for p in surface if str(p) not in new.values()] + [ctx['mapping']]
     steps = [('surface', lambda: [guarded(p, data) for p, data in surface.items()]),
-             ('mapping', lambda: guarded(ctx['mapping'], new_mapping)),
-             ('list', lambda: guarded(root / k.STATE / LIST, new_list))]
+             ('mapping', lambda: guarded(ctx['mapping'], new_mapping))]
     with operation(root, ctx) as restored:
         if plist is not None: k.approved_interpreter(root, cfg['worker']['python'])
         if load(root) != before: raise Blocked('project list changed while planning')
         check_mapping(root, ctx, before)
+        last, writes, _ = list_write(root, doc)
+        paths += last; steps += writes
         if enable:
             refuse_other_hooks(entry['root'], ctx)
             if any(os.path.lexists(path) for path in new.values()): raise Blocked('a file of this project appeared while planning')
@@ -974,13 +985,17 @@ def remove(root, args):
     new_dash = dashboard_bytes(doc)
     if k.regular(dashboard_path(root)) != new_dash:
         out['dashboard'] = {'restart': 'dashboard-projects.json changes: restart the dashboard containers to show it'}
+    codex = list_write(root, doc)[2]
+    if codex: out['codex_capture'] = codex
     if not args.apply: return out
-    paths = list(edits) + ([ctx['mapping']] if ctx else []) + [dashboard_path(root), root / k.STATE / LIST]
+    paths = list(edits) + ([ctx['mapping']] if ctx else []) + [dashboard_path(root)]
     stale = root / k.STATE / ENROLMENTS
     if rows is not None and k.regular(stale) is not None: paths.append(stale)
     with operation(root, ctx) as restored:
         if load(root) != before or unfinished()[0] != rows: raise Blocked('project list changed while planning')
         check_mapping(root, ctx, before)
+        last, writes, codex = list_write(root, doc)  # before the first grant is revoked: a refusal changes nothing
+        if codex: out['codex_capture'] = codex
         if rec:
             server = A.Server(cfg)
             server.health()
@@ -999,7 +1014,7 @@ def remove(root, args):
         if ctx: steps.append(('mapping', lambda: guarded(ctx['mapping'], mapping_bytes(doc))))
         steps.append(('dashboard', lambda: guarded(dashboard_path(root), new_dash)))
         if stale in paths: steps.append(('enrolment', lambda: guarded(stale, enrolment_bytes(rows))))  # drops a row of this id
-        steps.append(('list', lambda: guarded(root / k.STATE / LIST, encode(doc))))
+        paths += last; steps += writes
         try:
             op = commit(root, 'remove', paths, steps)
         except Exception as exc:
@@ -1055,12 +1070,12 @@ def dashboard_import(root, args):
            'next': 'point `project dashboard --projects` and DASHBOARD_PROJECTS at this file, then restart the dashboard containers'}
     if out['status'] == 'NOOP' or not args.apply: return out
     dashboard_validated(root, data)
-    paths = [dashboard_path(root), root / k.STATE / LIST]
     with operation(root, ctx) as restored:
         if load(root) != before: raise Blocked('project list changed while planning')
         check_dashboard(root, before)
-        op = commit(root, 'dashboard-import', paths, [('dashboard', lambda: guarded(dashboard_path(root), data)),
-                                                      ('list', lambda: guarded(root / k.STATE / LIST, encode(doc)))])
+        last, writes, _ = list_write(root, doc)
+        op = commit(root, 'dashboard-import', [dashboard_path(root)] + last,
+                    [('dashboard', lambda: guarded(dashboard_path(root), data))] + writes)
     return {**out, 'status': 'APPLIED', 'op': op} | ({'restored_first': restored} if restored else {})
 
 
@@ -1128,20 +1143,33 @@ def reminder_handler(command):
     return handler
 
 
+def hook_places(hooks, command):
+    """[(event, group number, group)] of every hook that runs exactly this command."""
+    return [(event, i, g) for event, groups in hooks.items() for i, g in enumerate(groups)
+            for h in g['hooks'] if h.get('command') == command]
+
+
+def drop_group(hooks, event, i, keep_places):
+    """Delete one group. Codex keys the trust of a hook by its place, so in its file (`keep_places`) a group that is not the
+    last of its event becomes an empty one: the groups after it stay where they are."""
+    if keep_places and i != len(hooks[event]) - 1:
+        hooks[event][i] = {'hooks': []}
+        return
+    del hooks[event][i]
+    if not hooks[event]: del hooks[event]
+
+
 def edit_reminder(doc, name, old, wanted):
     """Move this file's reminder hook from `old` (the registered command or None) to `wanted` (None = absent).
 
     Only the exact own group is touched; other hooks keep their order. Returns True when the document changed."""
     hooks = doc.setdefault('hooks', {})
-    def matches(command):
-        return [(event, i, g) for event, groups in hooks.items() for i, g in enumerate(groups)
-                for h in g['hooks'] if h.get('command') == command]
     if old is None:
         if wanted is None: return False
-        if matches(wanted): raise Blocked(f'{name} already has a reminder hook the kit did not register')
+        if hook_places(hooks, wanted): raise Blocked(f'{name} already has a reminder hook the kit did not register')
         hooks.setdefault('Stop', []).append({'hooks': [reminder_handler(wanted)]})
         return True
-    found = matches(old)
+    found = hook_places(hooks, old)
     if not found:
         if wanted is None: return False  # the owner already removed it
         raise Blocked(f'the registered reminder hook is missing from {name}: remove it with --no-reminder --apply, then register again')
@@ -1150,8 +1178,7 @@ def edit_reminder(doc, name, old, wanted):
     _, i, _ = found[0]
     if wanted == old: return False
     if wanted is None:
-        del hooks['Stop'][i]
-        if not hooks['Stop']: del hooks['Stop']
+        drop_group(hooks, 'Stop', i, keep_places=old.endswith('--host codex'))
     else:
         hooks['Stop'][i] = {'hooks': [reminder_handler(wanted)]}  # same place
     return True
@@ -1221,6 +1248,301 @@ def reminder_plan(root, args):
     record = k.encode({'schema': 1, 'hooks': hooks}) if hooks else None
     check_reminder_record_interpreters(root, record)
     return report, writes, record
+
+
+# --- Codex capture (T52 S6): the kit's own hook pair in ~/.codex/hooks.json and the catcher's mapping -------------
+
+CODEX_STATE = 'codex-capture.json'  # both the record and the mapping the catcher reads; only this file writes it
+CODEX_EVENTS = ('UserPromptSubmit', 'Stop')
+CODEX_LABEL = 'AI Factory Codex capture'
+CODEX_TIMEOUT = 10
+CODEX_TAIL = 256 * 1024
+CODEX_ALL_OFF = '`kit.py project codex --disable --all`'
+CODEX_TRUST = (f'open /hooks in Codex and trust the two hooks labelled "{CODEX_LABEL}" (UserPromptSubmit and Stop): Codex runs a new or '
+               'changed hook only after that, and the kit never writes Codex trust')
+CODEX_SUPERVISE = ('no worker sends the Codex queue: each Codex event sends one queued item, so a backlog does not shrink by itself. '
+                   '`codex_capture_catcher.py --worker` with AF_CODEX_CATCHER_MAP and AF_CODEX_WORKER_PROJECT can run under your own supervisor')
+
+
+def codex_command(root, home, python):
+    """The one command of both hooks. The status file is named after its inputs: lines of an older command never count."""
+    state = root / k.STATE
+    mark = k.digest(k.encode({'schema': 1, 'kit': str(root), 'python': str(python), 'home': str(home)}))[:12]
+    return shlex.join(['/usr/bin/env', f'AF_CODEX_CATCHER_MAP={state / CODEX_STATE}',
+                       f'AF_CODEX_STATUS_FILE={state / f"codex-hooks-{mark}.status.jsonl"}',
+                       str(python), '-I', '-B', str(root / k.CODEX_CATCHER)])
+
+
+def codex_python(command): return shlex.split(command)[3]
+
+
+def codex_handler(command):
+    return {'type': 'command', 'command': command, 'timeout': CODEX_TIMEOUT, 'statusMessage': CODEX_LABEL}
+
+
+def codex_record(root):
+    """codex-capture.json, or None when Codex capture is off."""
+    path = root / k.STATE / CODEX_STATE
+    try:
+        doc = private_json(path)
+        if doc is None and not os.path.lexists(path): return None
+        if set(doc) != {'schema', 'routing', 'hook', 'projects'} or doc['schema'] != 1 or doc['routing'] != 'git-root':
+            raise Blocked('unsupported format')
+        hook = doc['hook']
+        if set(hook) != {'path', 'home', 'commands', 'created'} or type(hook['created']) is not bool: raise Blocked('invalid hook')
+        home = k.absolute(hook['home'])
+        if hook['path'] != str(home / HOOK_FILES['codex']) or set(hook['commands']) != set(CODEX_EVENTS): raise Blocked('invalid hook')
+        for command in hook['commands'].values():
+            if command != codex_command(root, home, codex_python(command)): raise Blocked('invalid hook')
+        for row in doc['projects']:
+            if (set(row) != {'root', 'project', 'source_instance', 'credential_file'}
+                    or not all(isinstance(v, str) for v in row.values())): raise Blocked('invalid row')
+        return doc
+    except (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError) as exc:
+        raise Blocked(f'the record of Codex capture ({path}) cannot be used: ' + (str(exc) if isinstance(exc, ValueError) else type(exc).__name__)
+                      + f'. Correct it, or move it away and delete the two hooks labelled "{CODEX_LABEL}" from the Codex hooks file by hand'
+                      ) from None
+
+
+def codex_row(doc, e):
+    """The mapping row of a listed project whose capture credential the kit manages, else None."""
+    rec = e.get('archive')
+    if rec is None or 'capture' not in rec['principals']: return None
+    source = 'codex-' + e['name']
+    if source == doc['routes'][e['id']]['source_instance']: source += '-hook'  # a Claude route may have any name
+    return {'root': e['root'], 'project': e['id'], 'source_instance': source, 'credential_file': rec['files']['capture_credential']}
+
+
+def codex_rows(doc, ids):
+    rows = [codex_row(doc, e) for e in doc['projects'] if e['id'] in ids]
+    return [row for row in rows if row is not None]
+
+
+def codex_ids(record): return {row['project'] for row in record['projects']} if record else set()
+
+
+def check_codex(root, doc):
+    """The record, once its rows are proven to be what the list generates. Only rows of projects that an older kit
+    removed may be left over; the next write drops them."""
+    record = codex_record(root)
+    if record is None: return None
+    known = codex_rows(doc or empty(), codex_ids(record))
+    ids = {row['project'] for row in known}
+    if [row for row in record['projects'] if row['project'] in ids] != known:
+        raise Blocked(f'{CODEX_STATE} differs from the project list; it was edited outside the kit, or an older kit changed the list. '
+                      f'Turn Codex capture off with {CODEX_ALL_OFF}, then turn it on again for each project')
+    return record
+
+
+def codex_hooks_doc(path):
+    """(bytes, document) of the Codex hooks file. A blank file and an empty or null "hooks" hold no hook and may be written."""
+    raw = k.regular(path)
+    doc = hook_doc(None) if raw is None or not raw.strip() else strict(raw)
+    if isinstance(doc, dict) and doc.get('hooks') in (None, []): doc = {**doc, 'hooks': {}}
+    return raw, hook_doc(k.encode(doc))
+
+
+def codex_place(hooks, event, command, path):
+    """The number of our group under this event, or None when it is absent."""
+    found = [(i, g) for name, i, g in hook_places(hooks, command) if name == event]
+    if not found: return None
+    if len(found) != 1 or found[0][1] != {'hooks': [codex_handler(command)]}:
+        raise Blocked(f'the {event} hook labelled "{CODEX_LABEL}" in {path} was changed: delete that hook by hand, then repeat')
+    return found[0][0]
+
+
+def codex_register(root, record, home):
+    """(hook record, new bytes of the hooks file). Our group keeps its place; a new one is appended after every other."""
+    if record and record['hook']['home'] != str(home):
+        raise Blocked(f'Codex capture is registered in another home: turn it off with {CODEX_ALL_OFF} first')
+    path = home / HOOK_FILES['codex']
+    raw, doc = codex_hooks_doc(path)
+    wanted = codex_wanted(root, record, home)
+    for event in CODEX_EVENTS:
+        place = codex_place(doc['hooks'], event, record['hook']['commands'][event], path) if record else None
+        group = {'hooks': [codex_handler(wanted)]}
+        if place is None: doc['hooks'].setdefault(event, []).append(group)
+        else: doc['hooks'][event][place] = group
+    hook = {'path': str(path), 'home': str(home), 'commands': {event: wanted for event in CODEX_EVENTS},
+            'created': record['hook']['created'] if record and raw is not None else raw is None}
+    return hook, raw if raw is not None and raw.strip() and strict(raw) == doc else k.encode(doc)
+
+
+def codex_unregister(record):
+    """New bytes of the hooks file without our pair; None deletes a file that held nothing else and was the kit's own."""
+    path = Path(record['hook']['path'])
+    raw, doc = codex_hooks_doc(path)
+    if raw is None: return None
+    changed = False
+    for event in CODEX_EVENTS:
+        place = codex_place(doc['hooks'], event, record['hook']['commands'][event], path)
+        if place is not None:
+            drop_group(doc['hooks'], event, place, keep_places=True); changed = True
+    if not changed: return raw
+    return None if record['hook']['created'] and doc == {'hooks': {}} else k.encode(doc)
+
+
+def codex_wanted(root, record, home):
+    """The command as it must be now. Without a pin the recorded interpreter stays while it exists."""
+    used = codex_python(record['hook']['commands']['Stop']) if record else None
+    return codex_command(root, home, k.approved_interpreter(root, default=used if used and Path(used).exists() else sys.executable))
+
+
+def codex_change(root, doc, record, ids, home=None):
+    """(paths, steps, report) that make Codex capture serve exactly these project ids. `home` also writes the hook pair there.
+
+    Without a row the pair and the state file go. When the hooks file cannot be edited, capture still ends: the
+    state file stays without rows, so the guard in kit.py and a repeat of the command still know about the hooks."""
+    state = root / k.STATE / CODEX_STATE
+    rows, writes, left = codex_rows(doc, ids), [], None
+    if home is not None:
+        hook, data = codex_register(root, record, home)
+        writes.append(('codex-hooks', Path(hook['path']), data))
+    elif rows or record is None:
+        hook = record['hook'] if record else None
+    else:
+        hook = None
+        try:
+            writes.append(('codex-hooks', Path(record['hook']['path']), codex_unregister(record)))
+        except (ValueError, OSError) as exc:
+            hook, left = record['hook'], str(exc) if isinstance(exc, ValueError) else type(exc).__name__
+    data = None if hook is None else k.encode({'schema': 1, 'routing': 'git-root', 'hook': hook, 'projects': rows})
+    writes.append(('codex-mapping', state, data))
+    if home is not None: writes.reverse()  # hooks never run before their mapping exists
+    writes = [w for w in writes if k.regular(w[1]) != w[2]]
+    steps = [(name, lambda path=path, data=data: guarded(path, data)) for name, path, data in writes]
+    if any(name == 'codex-hooks' for name, _, _ in writes): steps.append(('codex-status', lambda: codex_forget_runs(root)))
+    report = {'projects': [e['name'] for e in doc['projects'] if e['id'] in {row['project'] for row in rows}]}
+    if left:
+        report['hooks_left'] = (f'the two hooks labelled "{CODEX_LABEL}" could not be removed from {record["hook"]["path"]} ({left}). They '
+                                f'capture nothing now; correct that file, then run {CODEX_ALL_OFF}')
+    return [path for _, path, _ in writes], steps, report
+
+
+def codex_forget_runs(root):
+    """A new, moved or removed hook has not run yet. Losing these lines by a restore only asks for the review again."""
+    for path in (root / k.STATE).glob('codex-hooks-*.status.jsonl'): path.unlink()
+
+
+def codex_ran(record):
+    """The events whose hook with the recorded command has run, from the end of its status file."""
+    name = shlex.split(record['hook']['commands']['Stop'])[2].split('=', 1)[1]
+    try:
+        with os.fdopen(os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), 'rb') as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid(): return set()
+            stream.seek(max(0, info.st_size - CODEX_TAIL))
+            lines = stream.read(CODEX_TAIL).splitlines()
+    except OSError:
+        return set()
+    seen = set()
+    for line in lines:
+        try: seen.add(json.loads(line)['event'])
+        except (ValueError, KeyError, TypeError): pass
+    return seen & set(CODEX_EVENTS)
+
+
+def codex_foreign(record, home):
+    """User-level Codex capture hooks that the kit did not register."""
+    own = set(record['hook']['commands'].values()) if record else set()
+    return [c for c in hook_commands(Path(home) / HOOK_FILES['codex'], *CODEX_HOOKS) if c not in own]
+
+
+def codex_health(root, doc):
+    """None when Codex capture is off, else what `list`, `update` and the setup table say about it (read-only)."""
+    record = codex_record(root)
+    if record is None: return None
+    hook, rows = record['hook'], codex_rows(doc or empty(), codex_ids(record))
+    out = {'projects': [e['name'] for e in (doc or empty())['projects'] if e['id'] in {r['project'] for r in rows}],
+           'stale': len(record['projects']) - len(rows), 'not_run': [e for e in CODEX_EVENTS if e not in codex_ran(record)],
+           'problem': None, 'fix': None}
+    enable = f"kit.py project codex --project {shlex.quote(rows[0]['root'])} --enable" if rows else CODEX_ALL_OFF.strip('`')
+    try:
+        check_codex(root, doc)
+        if not rows: raise Blocked('no project is captured, but the hooks are still registered')
+        _, now = codex_hooks_doc(Path(hook['path']))
+        for event in CODEX_EVENTS:
+            if codex_place(now['hooks'], event, hook['commands'][event], hook['path']) is None:
+                raise Blocked(f'the {event} hook is missing from {hook["path"]}')
+        if hook['commands']['Stop'] != codex_wanted(root, record, hook['home']):
+            raise Blocked('the hooks run another Python than the pinned one; writing them again asks for the review in Codex again')
+        if codex_foreign(record, hook['home']):
+            enable = 'remove one of the two'
+            raise Blocked(f'{hook["path"]} also holds a Codex capture hook that this kit did not register: every turn is captured twice')
+    except (ValueError, OSError) as exc:
+        out.update(problem=str(exc) if isinstance(exc, ValueError) else type(exc).__name__, fix=enable)
+    return out
+
+
+def list_write(root, doc):
+    """(paths, steps, report or None) that every command writing the project list ends with: what Codex capture takes from
+    the list follows it in the same guarded write, and the list itself is written last."""
+    data, path = encode(doc), root / k.STATE / LIST
+    record = check_codex(root, load(root))
+    paths, steps, report = codex_change(root, doc, record, codex_ids(record)) if record else ([], [], None)
+    if not paths and 'hooks_left' not in (report or {}): report = None
+    return paths + [path], steps + [('list', lambda: guarded(path, data))], report
+
+
+def codex(root, args):
+    """Turn Codex capture on or off for listed projects. A plan first; --apply needs its plan_id. A stop anywhere is
+    restored by the next command, so the same one finishes it."""
+    if args.all and args.enable: raise Blocked('--all goes with --disable')
+    if args.home is not None and args.disable: raise Blocked('--home goes with --enable')
+    busy(root)
+    ctx, before = capture_context(root), load(root)
+    entry = find(before or empty(), root=k.absolute(args.project)) if args.project else None
+    if entry is None and not args.all: raise Blocked('project is not in the list; pass its listed root')
+    if args.enable:
+        checkout_root(entry['root'])
+        if codex_row(before, entry) is None:
+            raise Blocked('Codex capture uses the capture credential that the kit manages, and this project has none: turn its Claude '
+                          'capture on first with `kit.py project capture --enable`')
+        home = reminder_home(root, args.home)
+        if home is None: raise Blocked('no kit registration names the home: pass --home')
+        if not k.routes_by_git(k.regular(root / k.CODEX_CATCHER)):
+            raise Blocked('the codex-capture component of this release is not installed: update the kit with it first')
+        cfg = A.load_config(root, private_json)
+        if cfg is None: raise Blocked('this project has kit-managed archive access but the archive configuration is absent')
+        server = A.Server(cfg); server.health()
+        problems = A.probe(server, entry['id'], entry['archive'])
+        if problems: raise Blocked('; '.join(problems) + ' — no grant is re-issued automatically; remove and install again')
+
+    def planned():
+        """Everything read again: also under the lock."""
+        if args.enable:
+            check_mapping(root, ctx, before)
+            record = check_codex(root, before)
+            files = sorted({str(path) for path, _ in project_hooks(entry['root'], *CODEX_HOOKS)})
+            if codex_foreign(record, home): files.append(str(home / HOOK_FILES['codex']))
+            if files:
+                raise Blocked('a Codex capture hook that this kit did not register is in ' + ' and '.join(files) + ': with the hooks of the '
+                              'kit every turn would be captured twice. Remove it, then repeat this command')
+            change = codex_change(root, before, record, codex_ids(record) | {entry['id']}, home)
+        elif args.all:  # also the way out of a file that differs from the list
+            record = codex_record(root)
+            change = codex_change(root, before or empty(), record, set())
+        else:
+            record = check_codex(root, before)
+            change = codex_change(root, before, record, codex_ids(record) - {entry['id']})
+        paths, steps, report = change
+        return change, k.digest(k.encode({'command': 'codex', 'enable': args.enable, 'project': entry and entry['id'], 'report': report,
+                                          'steps': [name for name, _ in steps], 'files': {str(p): k.signature(p) for p in paths}}))
+
+    (paths, steps, report), plan_id = planned()
+    out = {'status': 'PLANNED (dry-run; pass --apply --plan-id to write)' if paths else 'NOOP', 'plan_id': plan_id, 'codex_capture': report,
+           'files': {str(p): name for p, (name, _) in zip(paths, steps)}}
+    if args.enable: out.update(codex_trust=CODEX_TRUST, supervise=CODEX_SUPERVISE)
+    if not paths and 'hooks_left' in report: raise Blocked(report['hooks_left'])
+    if not paths or not args.apply: return out
+    if args.plan_id != plan_id: raise Blocked('stale or missing plan: run without --apply and pass its plan_id as --plan-id')
+    with operation(root, ctx) as restored:
+        if load(root) != before: raise Blocked('project list changed while planning')
+        (paths, steps, _), now = planned()
+        if now != plan_id: raise Blocked('the files of Codex capture changed while planning')
+        if args.enable: server.consent(entry['id'], (A.CODEX_PROVIDER,))  # an enrolment before 2026-11-27 lacks it
+        op = commit(root, 'codex', paths, steps)
+    return {**out, 'status': 'APPLIED', 'op': op} | ({'restored_first': restored} if restored else {})
 
 
 def command_token(raw, old, wanted, expected):
@@ -1553,6 +1875,7 @@ def capture_rows(root, *endpoints):
     dirs += [Path(r['credential_file']).parent / 'capture-queue' for _, r in routes]
     try: dirs.append(k.absolute(private_json(root / k.STATE / A.CONFIG)['capture_dir']) / 'capture-queue')
     except (ValueError, KeyError, TypeError): pass
+    routes += [(row['project'], row) for row in codex_rows(doc or empty(), {e['id'] for e in (doc or empty())['projects']})]
     found = A.undelivered(dirs, A.queue_names(routes, [e for e in endpoints if e]))
     return [{'endpoint': e or UNIDENTIFIED, 'waiting': found[e][0], 'blocked': found[e][1]}
             for e in sorted(found, key=lambda e: (e is None, e or ''))]
@@ -1692,8 +2015,8 @@ def migrate(root, args):
     if not args.apply: return out
     with operation(root, ctx) as restored:
         if load(root) is not None: raise Blocked('project list appeared while planning')
-        op = commit(root, 'migrate', [root / k.STATE / LIST],
-                    [('list', lambda: guarded(root / k.STATE / LIST, encode(doc)))])
+        paths, writes, _ = list_write(root, doc)
+        op = commit(root, 'migrate', paths, writes)
     return {**out, 'status': 'APPLIED', 'op': op} | ({'restored_first': restored} if restored else {})
 
 
@@ -1719,7 +2042,8 @@ def group(root, args):
     if unchanged or not args.apply: return out
     with operation(root, ctx) as restored:
         if load(root) != before: raise Blocked('project list changed while planning')
-        op = commit(root, 'group', [root / k.STATE / LIST], [('list', lambda: guarded(root / k.STATE / LIST, encode(doc)))])
+        paths, writes, _ = list_write(root, doc)
+        op = commit(root, 'group', paths, writes)
     return {**out, 'status': 'APPLIED', 'op': op} | ({'restored_first': restored} if restored else {})
 
 
@@ -1733,7 +2057,7 @@ def move_root(root, args):
     ctx = capture_context(root)
     before = load(root)
     if before is None: raise Blocked('no project list; install a project first')
-    check_mapping(root, ctx, before)
+    check_mapping(root, ctx, before); check_codex(root, before)
     check_dashboard(root, before)
     doc = json.loads(json.dumps(before))
     old = str(k.absolute(args.project))
@@ -1758,8 +2082,9 @@ def move_root(root, args):
     contract = rec['files']['search_contract'] if rec else None
     dash_id = entry['capabilities'].get('dashboard', {}).get('id') if generated else None
     report = connect(root, new, False, contract, dash_id, obsidian=obsidian_args(entry))
-    new_list, new_dash = encode(doc), dashboard_bytes(doc)
-    follows = ['project list'] + (['capture mapping'] if ctx and entry['capabilities']['capture']['channel'] == 'global' else []) \
+    new_dash = dashboard_bytes(doc)
+    follows = ['project list'] + (['Codex capture mapping'] if entry['id'] in codex_ids(codex_record(root)) else []) \
+        + (['capture mapping'] if ctx and entry['capabilities']['capture']['channel'] == 'global' else []) \
         + (['dashboard projects'] if 'dashboard' in entry['capabilities'] else [])
     out = {'status': 'PLANNED (dry-run; pass --apply to write)', 'project': public_entry(entry), 'from': old, 'to': str(new),
            'follows': follows, 'connection': report['actions']}
@@ -1768,7 +2093,7 @@ def move_root(root, args):
     if not args.apply: return out
     if k.regular(dashboard_path(root)) != new_dash: dashboard_validated(root, new_dash)
     files = [new / n for n in ('AGENTS.local.md', 'CLAUDE.local.md', '.gitignore')]
-    paths = files + created_work(new, report) + ([ctx['mapping']] if ctx else []) + [dashboard_path(root), root / k.STATE / LIST]
+    paths = files + created_work(new, report) + ([ctx['mapping']] if ctx else []) + [dashboard_path(root)]
     with operation(root, ctx) as restored:
         if load(root) != before: raise Blocked('project list changed while planning')
         check_mapping(root, ctx, before)
@@ -1776,15 +2101,15 @@ def move_root(root, args):
         steps = [('connect', lambda: connect(root, new, True, contract, dash_id, obsidian=obsidian_args(entry)))]
         if ctx: steps.append(('mapping', lambda: guarded(ctx['mapping'], mapping_bytes(doc))))
         steps.append(('dashboard', lambda: guarded(dashboard_path(root), new_dash)))
-        steps.append(('list', lambda: guarded(root / k.STATE / LIST, new_list)))
-        op = commit(root, 'move-root', paths, steps)
+        last, writes, _ = list_write(root, doc)
+        op = commit(root, 'move-root', paths + last, steps + writes)
     return {**out, 'status': 'APPLIED', 'op': op} | ({'restored_first': restored} if restored else {})
 
 
 def check_projects(root):
     """After a kit update: the install plan of every listed project, read-only (S6/A6).
 
-    Returns None without a project list. Each row is OK, NEEDS_REPAIR (what install would change, and the
+    Returns None without a project list. A last row appears when Codex capture needs attention. Each row is OK, NEEDS_REPAIR (what install would change, and the
     standard command that repairs it) or PROBLEM (why the plan stopped). Nothing is written or repaired.
     """
     doc = load(root)
@@ -1809,6 +2134,14 @@ def check_projects(root):
         else:
             changes = [a for a in out['connection'] if a['action'] not in ('noop', 'present')]
             rows.append({**row, 'status': 'NEEDS_REPAIR', 'changes': changes, 'fix': fix})
+    try:
+        codex = codex_health(root, doc)
+    except (ValueError, OSError) as exc:
+        codex = {'problem': str(exc) if isinstance(exc, ValueError) else type(exc).__name__, 'fix': 'see the problem', 'stale': 0}
+    if codex and (codex['problem'] or codex['stale']):
+        rows.append({'capture': 'Codex', 'status': 'PROBLEM' if codex['problem'] else 'NEEDS_REPAIR',
+                     'problem': codex['problem'] or f"{codex['stale']} mapping rows of projects that are not in the list any more",
+                     'fix': codex['fix'] or 'the next write of the project list drops them'})
     return rows
 
 
@@ -1816,7 +2149,7 @@ def parser():
     ap = argparse.ArgumentParser(prog='kit.py project', description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='command', required=True)
-    for name in ('list', 'install', 'remove', 'group', 'move-root', 'migrate', 'archive', 'capture', 'dashboard', 'status', 'queue', 'dashboard-import'):
+    for name in ('list', 'install', 'remove', 'group', 'move-root', 'migrate', 'archive', 'capture', 'codex', 'dashboard', 'status', 'queue', 'dashboard-import'):
         p = sub.add_parser(name); p.add_argument('--root', required=True, help='installed kit root')
         if name != 'list': p.add_argument('--apply', action='store_true', help='write (default: dry-run plan)')
         if name == 'install':
@@ -1837,6 +2170,15 @@ def parser():
         if name == 'capture':
             p.add_argument('--project', required=True, help='listed root of the project')
             p.add_argument('--enable', action='store_true', required=True, help='turn global capture on (there is no disable form)')
+            p.add_argument('--plan-id', help='the plan_id of the dry-run; required with --apply')
+        if name == 'codex':
+            w = p.add_mutually_exclusive_group(required=True)
+            w.add_argument('--project', help='listed root of the project')
+            w.add_argument('--all', action='store_true', help='every project, with --disable: removes the hooks too')
+            w = p.add_mutually_exclusive_group(required=True)
+            w.add_argument('--enable', action='store_true', help='capture Codex for the project, with the kit\'s own user-level hooks')
+            w.add_argument('--disable', action='store_true', help='stop it; the last project takes the hooks away')
+            p.add_argument('--home', help='home whose ~/.codex/hooks.json gets the hooks (default: the home a kit registration names)')
             p.add_argument('--plan-id', help='the plan_id of the dry-run; required with --apply')
         if name == 'move-root':
             p.add_argument('--project', required=True, help='listed (old) root of the project')
@@ -1905,7 +2247,7 @@ def main(argv=None):
             ctx = capture_context(root)
             with k.lock(root), (k.lock(ctx['registration_root']) if ctx else nullcontext()):
                 restored = restore(root)
-        out = {'list': cmd_list, 'install': install, 'remove': remove, 'group': group, 'move-root': move_root, 'migrate': migrate, 'archive': archive, 'capture': capture,
+        out = {'list': cmd_list, 'install': install, 'remove': remove, 'group': group, 'move-root': move_root, 'migrate': migrate, 'archive': archive, 'capture': capture, 'codex': codex,
                'dashboard': dashboard, 'status': status, 'queue': queue, 'dashboard-import': dashboard_import}[a.command](
             *((root, a.dashboard_config) if a.command == 'list' else (root, a)))
         if restored: out['restored_first'] = restored

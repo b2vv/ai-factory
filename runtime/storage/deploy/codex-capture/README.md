@@ -74,6 +74,19 @@ row's scoped credential against the row's project UUID (`requireCapture` →
 `authz.Authorize(..., OpCapture)`), but a spoofed `cwd` can select another mapped credential readable by this process. The mapping is routing, not isolation from untrusted same-user events. Keep the mapping file local (not committed); it holds
 UUIDs and credential-file paths.
 
+### The mapping that the kit generates
+
+`kit.py project codex --enable` writes `<kit>/.ai-factory-state/codex-capture.json`: the same rows with
+`"routing": "git-root"` beside them. With that key the event belongs to the Git root of its `cwd`, by the rules of the
+Claude dispatcher: a subfolder and a linked worktree belong to their main checkout, and a repository nested inside a
+project is captured only when it has its own row. A `cwd` that is not a canonical path, or a Git question that fails,
+captures nothing and leaves a reason in the status. Another value of the key is refused. A mapping without the key
+selects by the longest prefix, as described above.
+
+The catcher marks this with the line `CODEX_GIT_ROUTING_API = 1`; the kit refuses an update or a rollback that leaves a
+catcher without it while its own hooks are registered. The status file named by the kit's command is cut back to its last
+64 KiB when it passes 256 KiB; the status file of an operator's own mapping only grows.
+
 ## Credentials (least privilege)
 Each row points at an AGENT capture credential JSON `{principal_id, epoch (int>0), secret}` —
 reuse the project's EXISTING capture-only key (e.g. from
@@ -104,6 +117,10 @@ The only destination is the endpoint in the kit's `.ai-factory-state/archive.jso
   claims no event chronology or complete session.
 
 ## Install boundary (NOT done by shipping this)
+`kit.py project codex --enable` (see `docs/managed-capture.md`) registers two user-level hooks for the projects whose
+capture credential the kit manages. It never writes Codex trust: the owner reviews both in `/hooks`. The rest of this
+section is about hooks that you install yourself; while such a hook exists, the kit adds none of its own.
+
 Installing global or project-local hooks requires native review of each exact definition
 through `/hooks` or the desktop hook review UI. Preserve every existing hook chain.
 Never bypass trust or infer it from publication.
@@ -194,7 +211,8 @@ all unrelated hook definitions. Already-running native sessions are not restarte
 `test_codex_queue.py` exercises immutable retry, timeout-after-commit, worker restart,
 flag/redaction snapshot collapse, changed snapshots/prompts, parallel hooks, capacity,
 privacy, provider isolation and exact ACK denial. It also compares24 events against the
-actual Go adapter (explicit skip without Go/server source). Existing selector, auth and
+actual Go adapter (explicit skip without Go/server source). The routing by Git root and the hooks that the kit registers are tested in
+`tests/projects/test_codex_capture.py`. Existing selector, auth and
 security suites plus Claude regressions remain required. All fixtures are synthetic.
 Native event emission, reboot, project consent and live route/trust are separate checks;
 passing fixtures does not mean a production hook is connected.

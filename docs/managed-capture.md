@@ -84,8 +84,8 @@ valid stops delivery with the status error `invalid archive configuration`; it n
   recorded, `kit.py rollback` to such a release is refused with `ARCHIVE_ENDPOINT_BLOCKS_ROLLBACK`
   and the ways out. Recovery of an unfinished transaction is never refused for this reason. Only
   `rollback` is guarded: `kit.py update` to such an older package is not refused, and capture then
-  posts to port 8780 again. The guard also cannot see a host that has only Codex hooks, because the
-  kit does not register those.
+  posts to port 8780 again. The guard also cannot see a host that has only Codex hooks that the kit
+  did not register.
 
 ## Adding or removing a project: the kit's project list
 
@@ -136,6 +136,9 @@ command below prints a plan; add `--apply` to write:
   `--no-capture`. That install needs again everything the entry held: `--id` with the old id (without
   it the project gets a new, empty archive project), `--name` if it is not the folder name, the
   `--obsidian-*`, `--dashboard-*`, `--work-dir` and `--rules-path` options, and then `project group`.
+- `kit.py project codex --root <kit> --project <root> --enable` captures Codex for one listed project whose Claude
+  capture the kit manages; `--disable` stops it, and `--disable --all` stops it for every project. See
+  [Codex capture](#codex-capture).
 - Without a worker (`--worker none`, the default outside macOS) each captured turn sends one queued
   item, possibly an older one. A backlog left by an outage therefore does not shrink by itself: run
   `capture_bridge.py --worker` under your own supervisor, with the project's `AF_CAPTURE_*` variables.
@@ -163,6 +166,36 @@ command below prints a plan; add `--apply` to write:
 - `kit.py update` (plan and execute) checks every listed project with the install dry-run and
   adds a `projects` report: OK, NEEDS_REPAIR with the changes and the `project install` command
   that repairs them, or PROBLEM with its reason. It repairs nothing.
+
+### Codex capture
+
+`kit.py project codex --project <root> --enable` prints a plan with a `plan_id`; write with `--apply --plan-id <id>`. The
+first project adds two groups to `~/.codex/hooks.json` (UserPromptSubmit and Stop, label "AI Factory Codex capture"); every
+project gets a row in `<kit>/.ai-factory-state/codex-capture.json` (0600, paths only), which is both the record and the
+mapping of the [catcher](../runtime/storage/deploy/codex-capture/README.md). It uses the capture credential that the project
+already has and turns the Codex consent on again; no new grant is issued. After a stop anywhere the same command finishes.
+
+- **Review.** Codex runs a new or changed hook only after you trust it: open `/hooks` in Codex and trust both hooks with
+  our label. The kit never writes trust and cannot read it. `kit.py project list` names the hooks that have not run yet with
+  the present command (`hooks_not_run_yet`): that both have run is the only proof, and it does not say that they are
+  trusted now.
+- Codex keys trust by file, event and position. The kit therefore appends its groups after yours and never moves another
+  group: a removed group that is not the last of its event becomes an empty one (`{"hooks": []}`). The dashboard reminder
+  follows the same rule in this file.
+- A Codex capture hook that the kit did not register (user-level or in the project) is never changed, and then the kit
+  registers none: every turn would be captured twice.
+- Every command that writes the project list regenerates the rows in the same guarded write. `project remove` drops the
+  row, and the last one takes the hooks and the file away. When the hooks file cannot be edited, the project is removed and
+  its grants are revoked all the same; the answer names the hooks that stay (they capture nothing) and the command that
+  removes them later.
+- After `kit.py python set` with another interpreter, `project list` and `kit.py update` say so; repeat `--enable` to write
+  the hooks again, and then review them again.
+- No worker sends the Codex queue yet: each event sends one queued item. `codex_capture_catcher.py --worker` can run under
+  your own supervisor.
+- While the hooks are registered, `kit.py` refuses with `CODEX_CAPTURE_BLOCKS_THIS_CHANGE` an update, a component choice or
+  a rollback that would leave a catcher that does not select by Git root, or none. An older release run with its own
+  `kit.py` has no such guard: turn Codex capture off first with `kit.py project codex --disable --all`.
+- NOT_TESTED: a real Codex session and its trust review, and whether Codex accepts an empty group.
 
 ### The dashboard's project list
 

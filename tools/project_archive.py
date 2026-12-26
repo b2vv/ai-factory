@@ -29,7 +29,8 @@ trust = importlib.util.module_from_spec(_trust_spec); _trust_spec.loader.exec_mo
 _kit_spec = importlib.util.spec_from_file_location('_archive_kit', Path(__file__).absolute().parent / 'kit.py')
 kit_tools = importlib.util.module_from_spec(_kit_spec); _kit_spec.loader.exec_module(kit_tools)
 
-CAPTURE_PROVIDERS = ('claude-code', 'codex-hook-v2')
+CODEX_PROVIDER = 'codex-hook-v2'
+CAPTURE_PROVIDERS = ('claude-code', CODEX_PROVIDER)
 
 CONFIG = 'archive.json'
 ENDPOINT = 'http://127.0.0.1:8780'
@@ -225,10 +226,10 @@ class Server:
             return 'existing'
         raise Blocked(f'minting the archive project failed (HTTP {code})')
 
-    def consent(self, ident):
+    def consent(self, ident, providers=CAPTURE_PROVIDERS):
         # Every capture provider the kit wires: Claude Code hooks and the Codex v2 hook snapshots
         # (runtime/storage internal/capture CodexSnapshotProvider). Consent is per provider.
-        for provider in CAPTURE_PROVIDERS:
+        for provider in providers:
             code, _ = self.operator('/v1/consent', {'Project': ident, 'Provider': provider,
                                                     'Capability': 'capture', 'Enabled': True})
             if code != 200: raise Blocked(f'turning on {provider} capture consent failed (HTTP {code})')

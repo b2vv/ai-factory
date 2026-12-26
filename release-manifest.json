@@ -311,7 +311,7 @@
     {
       "path": "docs/managed-capture.md",
       "component": "core",
-      "sha256": "f0828fe5970ff4e1b7a7da682d6b373ee805bd778702827c6d6b4984476d7746"
+      "sha256": "614df2a76407e8842d6fdd0a2c3ca630e48f9e16fd1f0b9543fcd970c339c5ba"
     },
     {
       "path": "docs/managed-kit-connections.md",
@@ -1166,7 +1166,7 @@
     {
       "path": "runtime/storage/deploy/codex-capture/README.md",
       "component": "codex-capture",
-      "sha256": "1a1e9aeb72d0fb64e1257cb7c2115459dd7ab1f2f95a13f503eea47a49539c5b"
+      "sha256": "ff22d06f1774cd274994f06a18ca4675e816cde306384bf6a8a4748f2296754d"
     },
     {
       "path": "runtime/storage/deploy/codex-capture/codex-capture-hook.sh",
@@ -1176,7 +1176,7 @@
     {
       "path": "runtime/storage/deploy/codex-capture/codex_capture_catcher.py",
       "component": "codex-capture",
-      "sha256": "3bf0c377a1350bfd1fea0add6a15bedfb0630d64afdb98cb0d0e6ef74805f53f"
+      "sha256": "9aad49051d5dc8fe4536c44b9fdc6860eefac363078eab4ea6a30cd7947e81a7"
     },
     {
       "path": "runtime/storage/deploy/codex-capture/test_catcher_security.py",
@@ -4615,7 +4615,7 @@
     },
     {
       "path": "tests/modules.json",
-      "sha256": "92b8e97be7d6308e2a616c88ade3a7cd2f71c4fd524c362a6207069c28400160",
+      "sha256": "58b3f29bdbdb6d30eecb9c85710ff5677c01b3b04f78cafbf4fad634626cd726",
       "component": "core"
     },
     {
@@ -4656,6 +4656,11 @@
     {
       "path": "tests/projects/test_clean_machine.py",
       "sha256": "ea3c07b068ef5a21641c7817d5d972b0f1c69872a1d759b8156b9d9af6e8cb24",
+      "component": "core"
+    },
+    {
+      "path": "tests/projects/test_codex_capture.py",
+      "sha256": "ae645673018841763a24d5901c8f170d96e07c429a447636431fb1d6b5973eb3",
       "component": "core"
     },
     {
@@ -4770,7 +4775,7 @@
     },
     {
       "path": "tools/kit.py",
-      "sha256": "160654ac44adca4430d5394ae9c62a61f0e78ccd8f00e5ed92a8b4e6a7400436",
+      "sha256": "6a1cb4427cebde43dc59b54c729443c155554cecd262d9407080e8ea69a45be3",
       "component": "core"
     },
     {
@@ -4780,7 +4785,7 @@
     },
     {
       "path": "tools/project_archive.py",
-      "sha256": "fee6e0fc3956e1ef4c4ff8c30e9c6f1e76b3134388adbf1b40b40978268b8bac",
+      "sha256": "825580c8fc1c35f0d54964cceee53c2419791f3814576157c54ea2aba09314e0",
       "component": "core"
     },
     {
@@ -4790,7 +4795,7 @@
     },
     {
       "path": "tools/projects.py",
-      "sha256": "8718981e268d643ed5cd4b98e44558ac6dd2ac2cdd0946e6f85d8b442f03c2d4",
+      "sha256": "e966b3ab43f5e35a8e94e558a1ce2cc008fda6379846e091159a3521eb66593f",
       "component": "core"
     },
     {
@@ -4935,7 +4940,7 @@
     },
     {
       "path": "tests/projects/test_archive_endpoint.py",
-      "sha256": "6b55fa2872fffa36848f8a904b49666cbd08d8888a4456c74aaf506e0545c1e6",
+      "sha256": "5bf897c61b5d430b786f5de7645714d3eb3cb131f00c2a9db7fef2a89ac86559",
       "component": "core"
     },
     {

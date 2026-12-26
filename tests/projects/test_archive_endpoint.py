@@ -49,7 +49,7 @@ class FakeArchive:
     """Acknowledges both capture routes the way the server does and records every request."""
 
     def __init__(self, port):
-        self.requests = requests = []
+        self.requests, self.scopes = requests, scopes = [], []
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args): pass
@@ -58,11 +58,11 @@ class FakeArchive:
                 raw = self.rfile.read(int(self.headers['Content-Length']))
                 url = urlsplit(self.path); q = parse_qs(url.query)
                 scope = [q['project'][0], q['source_instance'][0]]
-                requests.append((url.path, self.headers['X-Principal-Id'], raw))
+                requests.append((url.path, self.headers['X-Principal-Id'], raw)); scopes.append(tuple(scope))
                 if url.path.endswith('codex-event-v2'):
                     body = json.loads(raw)
-                    text = hashlib.sha256(body['last_assistant_message'].encode()).hexdigest()
-                    ids = [[*scope, body['session_id'], f"v2/{body['turn_id']}/assistant/{text}"]]
+                    end = 'prompt' if 'prompt' in body else 'assistant/' + hashlib.sha256(body['last_assistant_message'].encode()).hexdigest()
+                    ids = [[*scope, body['session_id'], f"v2/{body['turn_id']}/{end}"]]
                 else:
                     ids = [[*scope, r['sessionId'], r['uuid']] for r in map(json.loads, raw.splitlines())]
                 self.send_response(200); self.send_header('X-AF-Codex-Contract', '2'); self.end_headers()

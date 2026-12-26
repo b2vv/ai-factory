@@ -223,6 +223,7 @@ def plan(package, root, components=()):
         new={'sha256':digest(files[name]),'mode':0o644} if name in files else None
         if old != new: changes.append({'path':name,'before':old,'after':new})
     refuse_handoff_hooks(root, [e['path'] for e in changes if e['after'] is None])
+    codex_gate(root, files.get(CODEX_CATCHER))
     data={'root':str(root),'package':str(package),'release_sha256':digest(encode(m)),
           'version':m['version'],'components':selected,'before':before,'changes':changes,
           'files':{n:{'sha256':digest(b),'mode':0o644} for n,b in files.items()}}
@@ -629,6 +630,26 @@ def apply(package, root, components, expected_plan):
 CAPTURE_DISPATCHER = 'runtime/storage/deploy/capture-bridge/claude_capture_dispatcher.py'
 READS_ENDPOINT = re.compile(rb'^ARCHIVE_ENDPOINT_API = 1$', re.M)
 OLD_ENDPOINT = 'http://127.0.0.1:8780'
+CODEX_CATCHER = 'runtime/storage/deploy/codex-capture/codex_capture_catcher.py'
+ROUTES_BY_GIT = re.compile(rb'^CODEX_GIT_ROUTING_API = 1$', re.M)
+
+
+def routes_by_git(catcher):
+    """Whether these bytes (None: no file) are a catcher that understands the mapping the kit generates."""
+    return catcher is not None and ROUTES_BY_GIT.search(catcher) is not None
+
+
+def codex_gate(root, catcher):
+    """Refuse a change that leaves this catcher while the kit's own Codex hooks are registered: an older one ignores the
+    routing key and captures nested foreign repositories, and without a file the hooks fail on every event."""
+    if os.path.lexists(root/STATE/'codex-capture.json') and not routes_by_git(catcher):
+        raise ValueError('codex capture blocks this change')
+
+
+def completed(root, tx):
+    """An applied update, with no transaction of any kind under way."""
+    return tx['status'] == 'APPLIED' and not any((root/STATE/name).exists() for name in
+        ('pending.json', 'capture-update-pending.json', 'instruction-update-pending.json'))
 
 
 def endpoint_gate(root, tx):
@@ -637,8 +658,7 @@ def endpoint_gate(root, tx):
     A dispatcher without the ARCHIVE_ENDPOINT_API line posts to port 8780 whatever archive.json says. Recovery
     of any pending transaction passes: every rollback writes its marker before it restores a file."""
     state = root/STATE
-    if tx['status'] != 'APPLIED' or any((state/name).exists() for name in
-            ('pending.json', 'capture-update-pending.json', 'instruction-update-pending.json')): return
+    if not completed(root, tx): return
     entry = next((e for e in tx['plan']['changes'] if e['path'] == CAPTURE_DISPATCHER), None)
     if entry is None or entry['before'] is None: return
     restored = regular(state/'objects'/entry['before']['sha256'])
@@ -664,6 +684,9 @@ def rollback_plan(root, txid, *, keeps_capture=True):
     if tx['status']=='ROLLED_BACK':return {'status':'NOOP','transaction':txid,'changes':[]}
     if txid not in (current(root)['latest'],pending(root)):raise ValueError('rollback must target latest/pending transaction')
     if keeps_capture: endpoint_gate(root, tx)
+    codex = next((e for e in tx['plan']['changes'] if e['path'] == CODEX_CATCHER), None)
+    if codex is not None and completed(root, tx):
+        codex_gate(root, regular(root/STATE/'objects'/codex['before']['sha256']) if codex['before'] else None)
     allowed = {str(root/relative(e['path'])) for e in tx['plan']['changes'] if e['before'] is None}
     stages = creation_rollback(tx, allowed)
     restorations = {name: restoration_state(name, record) for name, record in tx.get('restorations', {}).items()}
@@ -974,6 +997,10 @@ def blocked_reason(exc):
                 'queues empty and then either turn capture off for every project (`kit.py project install --no-capture`, or '
                 '`kit.py project remove` where the kit manages the archive access), or serve the archive on 127.0.0.1:8780 and '
                 'record it with `kit.py project archive --endpoint http://127.0.0.1:8780`; then roll back.')
+    if msg == 'codex capture blocks this change':
+        return ('CODEX_CAPTURE_BLOCKS_THIS_CHANGE: the Codex capture hooks of this kit are registered, but the release or the components to '
+                'install have no catcher that selects a project by its Git root. Nothing was changed. Keep this release with its '
+                'codex-capture component, or first turn Codex capture off with `kit.py project codex --disable --all`; then repeat.')
     bound = 'home already bound to another managed root'
     if msg.startswith(bound):
         # The one path echoed: the existing kit root, only when it is a plain absolute path.
@@ -1075,6 +1102,7 @@ INTERPRETER_EFFECTS = {
     'projects': {'list': 'c', 'install': 'b worker plist; a worker start; c otherwise',
                  'remove': 'c', 'group': 'c', 'move-root': 'c', 'migrate': 'c',
                  'archive': 'b launchd configuration; c none', 'capture': 'b worker plist; a worker start; c otherwise',
+                 'codex': 'b Codex hook write; c disable or unchanged hooks',
                  'dashboard': 'b reminder write or repair; c remove/config-only with unchanged hooks; d pending undo',
                  'status': 'c', 'queue': 'c', 'dashboard-import': 'c'},
     'vendors': {'add': 'c', 'update': 'c', 'assign': 'c', 'show': 'c'},

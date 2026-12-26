@@ -41,6 +41,10 @@ SUPPORTED_EVENTS = ("UserPromptSubmit", "Stop")
 ENDPOINT = "http://127.0.0.1:8780"  # only when the kit has no archive.json; see recorded_endpoint()
 MAX_INPUT = 1024 * 1024
 MAX_RESPONSE = 64 * 1024
+# This catcher understands "routing": "git-root" in its mapping. tools/kit.py looks for this exact line before an
+# update or a rollback leaves another catcher: an older one ignores the key and captures nested foreign repositories.
+CODEX_GIT_ROUTING_API = 1
+STATUS_LIMIT, STATUS_KEEP = 256 * 1024, 64 * 1024  # of a kit-generated mapping's status file
 
 def canonical_path(value):
     if not isinstance(value, str) or not os.path.isabs(value):
@@ -66,6 +70,16 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
+
+
+def git_routed(path):
+    """Whether this mapping selects by Git root. The kit generates such mappings; an operator's own has no such key."""
+    raw = read_json_file(path, 256 * 1024)
+    if not isinstance(raw, dict) or 'routing' not in raw:
+        return False
+    if raw['routing'] != 'git-root':
+        raise ValueError('unknown routing')
+    return True
 
 
 def load_mapping(path):
@@ -117,6 +131,35 @@ def select_project(cwd, rows):
         if c == root or c.startswith(root + os.sep):
             return row
     return None
+
+
+def select_by_git(cwd, rows):
+    """The row of the Git root of cwd, by the Claude dispatcher's own rules: a linked worktree belongs to its main
+    checkout, a nested foreign repository to nobody. A row whose root is no Git root any more is refused."""
+    from claude_capture_dispatcher import git_root, select_route
+    row = select_route(rows, cwd)
+    if row is not None and git_root(row['root']) != Path(row['root']):
+        raise ValueError('enrollment changed')
+    return row
+
+
+def bound_status(path):
+    """Keep only the end of a large status file. A line that another hook writes meanwhile may be lost."""
+    try:
+        fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_NONBLOCK | os.O_NOFOLLOW)
+    except OSError:
+        return
+    try:
+        info = os.fstat(fd)
+        if (stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1
+                and info.st_size > STATUS_LIMIT):
+            tail = os.pread(fd, STATUS_KEEP, info.st_size - STATUS_KEEP).partition(b'\n')[2]
+            os.ftruncate(fd, 0)
+            os.write(fd, tail)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
 
 
 def normalize_event(ev):
@@ -359,13 +402,23 @@ def run(stdin_text, env):
         status["error"] = "no mapping configured"
         return status
     try:
+        routed = git_routed(map_path)
+        if routed:
+            bound_status(env.get("AF_CODEX_STATUS_FILE", ""))
         rows = load_mapping(map_path)
     except Exception as e:
         status["error"] = "bad mapping: %s" % type(e).__name__
         return status
 
     cwd = ev.get("cwd") or ""
-    row = select_project(cwd, rows)
+    if routed:
+        try:
+            row = select_by_git(cwd, rows)
+        except (Exception, DeadlineExpired) as e:
+            status["error"] = "project selection failed: %s" % type(e).__name__
+            return status
+    else:
+        row = select_project(cwd, rows)
     if row is None:
         status["skipped"] = "cwd not mapped"  # unknown project -> never captured
         return status
