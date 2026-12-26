@@ -5005,7 +5005,7 @@
     },
     {
       "path": "tools/bootstrap_host.py",
-      "sha256": "fbe4e120503d567a3ccc9e0260b6d933e14e093cbbcb4ea7450c04e3c10b2cf6",
+      "sha256": "436c8872304edda957ca056e7bab059b927f78bf793c76fb807814c3eeb0acc0",
       "component": "core"
     },
     {
@@ -5025,7 +5025,7 @@
     },
     {
       "path": "tools/host_detect.py",
-      "sha256": "9c323409f6e4b2f721b8cac1a102d7fcdcf25aca26ac4a11a97eff9d6d3ea86e",
+      "sha256": "51d7b6588139a13f7d050769d112749abb70927c1115c8f514ccf0680e90ce46",
       "component": "core"
     },
     {
@@ -5035,7 +5035,7 @@
     },
     {
       "path": "tests/bootstrap/test_setup_table.py",
-      "sha256": "4b6ff5bcbd6d8a3885cd540727c26561a35828ff35586214820adaa122fc1061",
+      "sha256": "196024483cdae1732b32a31a4c49ce8a240d75721869b79302567cb6313fae1e",
       "component": "core"
     },
     {

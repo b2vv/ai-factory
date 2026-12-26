@@ -106,6 +106,9 @@ DOCKER_ASKS = {
 }
 
 
+PRIVATE_WORD = re.compile('cred|secret|token|epoch', re.I)
+
+
 class Text:
     """Printable text: no credential paths, ids or home prefix, one bounded line."""
 
@@ -118,7 +121,8 @@ class Text:
             text = re.sub(re.escape(prefix) + r'(?![^/\s:;,\'")])', lambda _: name, text)
         text = re.sub(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', '<id>', text)
         text = re.sub(r'(/mnt/c/Users/)[^/]+', r'\1<user>', text)
-        text = re.sub(r'(?i)\S*/\S*(?:cred|secret|token|epoch)\S*', '<private path>', text)
+        # Word by word: one pattern for the whole line is cubic in the slashes of a word.
+        text = re.sub(r'\S+', lambda m: '<private path>' if PRIVATE_WORD.search(m[0].partition('/')[2]) else m[0], text)
         return text if len(text) <= 600 else text[:597] + '...'
 
 

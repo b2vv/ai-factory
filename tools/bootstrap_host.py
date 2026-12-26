@@ -128,10 +128,19 @@ def stopped_entry(record):
     return None
 
 
+def one_line(value, limit=1000):
+    """One bounded line. A path at the cut is dropped whole: the output filter could not recognise half of a private one."""
+    text = ' '.join(str(value).split())
+    if len(text) <= limit or text[limit] == ' ':
+        return text[:limit]
+    head = text[:limit].rpartition(' ')[0]
+    return head if '/' in text[len(head):].split()[0] else text[:limit]
+
+
 def note_stop(record, step, reason):
     """Mark the step as failed and keep why: one bounded line, in the private run record only."""
     record['steps'][step] = 'FAILED'
-    record['stopped'] = {'step': step, 'reason': ' '.join(reason.split())[:1000],
+    record['stopped'] = {'step': step, 'reason': one_line(reason),
                          'time': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
                          'after': preview_id(record.get('attempts', []))}
 
@@ -146,7 +155,7 @@ def stopped_step(record):
     entry = stopped_entry(record)
     if entry is None or entry.get('step') != step:
         return step, 'step %s failed, its reason was not recorded' % step
-    return step, 'step %s stopped %s: %s' % (step, entry.get('time'), entry.get('reason'))
+    return step, 'step %s stopped %s: %s' % (step, one_line(entry.get('time')), one_line(entry.get('reason')))
 
 
 def home_strays(root, home):
@@ -1141,6 +1150,13 @@ def run_steps(a, inputs, components, selected=STEPS, export=None):
             record['package'] = str(ctx['package'])
         save_run(a.kit, record)
     ctx['save'] = save
+
+    def failed(step, reason):
+        note_stop(record, step, reason)
+        try:
+            save()
+        except OSError:
+            pass  # the step's own error is the one to report; the record then says "without a result"
     save()
     results = {}
     for step in STEPS:
@@ -1152,12 +1168,10 @@ def run_steps(a, inputs, components, selected=STEPS, export=None):
         try:
             result = STEP_FUNCS[step](a, ctx)
         except (StepError, ValueError, OSError, subprocess.TimeoutExpired) as exc:
-            note_stop(record, step, str(exc))
-            ctx['save']()
+            failed(step, str(exc))
             return {'status': 'BLOCKED', 'step': step, 'reason': str(exc), 'steps': results}, ctx.get('projects')
         except Exception as exc:  # not a refusal: the caller reports it, the record keeps the reason
-            note_stop(record, step, why(exc))
-            ctx['save']()
+            failed(step, why(exc))
             raise
         record['steps'][step] = 'SKIPPED' if result == 'SKIPPED' else 'DONE'
         if result == 'DONE' and step != 'export':

@@ -998,6 +998,53 @@ class SetupTableTests(unittest.TestCase):
         self.assertIn('stopped 2001-01-01 00:00 UTC: another', self.stop_reasons()['kit'])
         self.assertEqual(ident, self.out['preview_id'])
 
+    @unittest.skipIf(sys.version_info < (3, 13), 'phase 1 pins Python 3.13 or newer')
+    def test_a_failed_save_does_not_hide_the_error(self):
+        import bootstrap_host as host
+        real = host.save_run
+        def save(root, record):
+            if 'FAILED' in record['steps'].values(): raise OSError(28, 'No space left on device')
+            real(root, record)
+        with patch.object(host, 'save_run', save):
+            out = self.phase1_run({'skills': host.StepError('the real reason')})
+            self.assertEqual(('BLOCKED', 'skills', 'the real reason'), (out['status'], out['step'], out['reason']))
+            with self.assertRaisesRegex(TypeError, 'the real error'): self.phase1_run({'skills': TypeError('the real error')})
+        self.assertEqual('APPLYING', self.run_record()['steps']['skills'])
+        self.assertTrue(self.stop_reasons()['kit'].endswith('; stopped without a result in step skills'))
+
+    @unittest.skipIf(sys.version_info < (3, 13), 'phase 1 pins Python 3.13 or newer')
+    def test_a_private_path_across_the_cut(self):
+        """The paths before it shrink in the output, so the end of the stored text is shown."""
+        import bootstrap_host as host
+        filler = ' '.join('/x/%s/secret' % ('d' * 88) for _ in range(9))
+        self.assertLess(len(filler), 960)
+        path = '/vault/%s/hidden/operator.cred.json' % ('p' * (985 - len(filler)))
+        text = filler + ' end ' + path
+        self.assertTrue(len(filler) < 1000 < text.index('.cred'))
+        self.phase1_run({'skills': host.StepError(text)})
+        for record in (lambda r: None, lambda r: r['stopped'].update(reason=text, time='t ' * 9000)):  # as stored; as found in a file
+            self.run_record(record)
+            self.assertLess(len(host.stopped_step(self.run_record())[1]), 2100)
+            found = json.dumps(self.stop_reasons())
+            self.assertIn('stopped', found)
+            for part in ('vault', 'hidden', 'ppp', 'ddd'): self.assertNotIn(part, found)
+        self.run_record(lambda r: r['stopped'].update(time='now'))
+        self.assertTrue(self.stop_reasons()['kit'].endswith('<private path> end'))
+        for value, expected in (('a' * 1200, 'a' * 1000), ('b' * 1000 + ' /c', 'b' * 1000), ('/' * 1200, ''),
+                                ('x ' + 'y' * 1100 + '/cred', 'x'), ('a\n b', 'a b'), (None, 'None')):
+            self.assertEqual(expected, host.one_line(value))
+
+    def test_private_words_are_filtered_in_any_text(self):
+        import re, time
+        import host_detect
+        text = host_detect.Text(self.H, self.K)
+        old = re.compile(r'(?i)\S*/\S*(?:cred|secret|token|epoch)\S*')  # what the filter has to be equal to
+        for value in ('a/secret', 'secret/a', 'secret/a/TOKEN.x b', 'x=/a/b.cred.json, c', '/epoch', 'epoch', 'a / token', '//cred//', 'q "/a/Secret" z'):
+            self.assertEqual(old.sub('<private path>', value), text(value), value)
+        start = time.monotonic()
+        text('/' * 1000 + ' ' + 'a/' * 5000)
+        self.assertLess(time.monotonic() - start, 1)
+
     def test_command_itself(self):
         """The plain command line, without -B: the table, no bytecode of ours, and what is refused."""
         # Apple's /usr/bin/python3 caches its own start-up modules under HOME before any script runs; -B stops it.
