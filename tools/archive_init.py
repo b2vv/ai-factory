@@ -226,7 +226,10 @@ def lock(folder):
         if problems:
             raise Blocked('; '.join(problems))
     if not os.path.lexists(folder):
-        os.mkdir(folder, 0o700)
+        try:
+            os.mkdir(folder, 0o700)
+        except FileExistsError:  # another setup made it just now; the lock decides
+            pass
     archive.private_dir(folder, '~/' + FOLDER)
     fd = os.open(folder / 'lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
@@ -239,9 +242,14 @@ def lock(folder):
         os.close(fd)
 
 
-def expect(folder, root, state):
+def approval(record, port=None):
+    """What the approval of `finish` or `start` covers: this run in this place, and the port that will be used."""
+    return {**{k: record[k] for k in ('run', 'context', 'engine_id')}, 'recorded_port': record['port'], 'port': port or record['port']}
+
+
+def expect(folder, root, state, target=None):
     record = read_record(folder)
-    if record is None or record['state'] != state:
+    if record is None or record['state'] != state or (target is not None and approval(record, target.get('port')) != target):
         raise Blocked('the archive changed since the preview: run setup again')
     if detect.same_folder(record['kit']) != detect.same_folder(root):
         raise Blocked('the archive record belongs to another kit folder')
@@ -524,17 +532,17 @@ def healthy(folder, record):
         'no backup of this archive exists; none is scheduled']}
 
 
-def finish(home, root, package, port=None):
+def finish(home, root, package, target):
     """Record an archive that works already; else delete the unfinished one, which holds nothing, and create it again."""
     with locked(home) as folder:
-        record = expect(folder, root, 'STARTED')
+        record = expect(folder, root, 'STARTED', target)
         used_nowhere(root)
         sweep(folder)
         engine = open_engine(home, record)
         if answer(folder, record['port']) is None:
             return healthy(folder, record)
         discard(engine, folder, record, Path(package))
-        return build(home, folder, root, Path(package), {**record, 'port': port or record['port']})
+        return build(home, folder, root, Path(package), {**record, 'port': target['port']})
 
 
 def used_nowhere(root):
@@ -589,10 +597,10 @@ def must_be_empty(engine, record):
                       'Record it with kit.py project archive')
 
 
-def start(home, root):
+def start(home, root, target):
     """Start a finished archive again. Creates no volume, writes no secret and never initialises."""
     with locked(home) as folder:
-        record = expect(folder, root, 'HEALTHY')
+        record = expect(folder, root, 'HEALTHY', target)
         archive.private_file(folder / OPERATOR, 'the operator secret file of the archive')
         archive.private_file(folder / COMPOSE, 'the Compose file of the archive')
         engine = open_engine(home, record)
@@ -642,11 +650,11 @@ def without_record(folder):
 
 
 def row(state, reason, do=None, target=None, notes=()):
-    return {'state': state, 'reason': reason, 'do': do, 'target': target, 'notes': list(notes)}
+    return {'state': state, 'reason': reason, 'do': do, 'target': target, 'notes': list(notes), 'refused': None}
 
 
 def probe(home, root, evidence=(), context=None, new=False, port=None, docker=None):
-    """{'state', 'reason', 'do': create|finish|start|None, 'target', 'notes'}. Writes nothing.
+    """{'state', 'reason', 'do': create|finish|start|None, 'target', 'notes', 'refused': why setup may do nothing at all}. Writes nothing.
 
     `evidence` is `Survey.archive_evidence()`; `new` is --new-archive; `docker` is `detect.docker_facts()`. None: archive.json
     exists without a record of this command, so the archive is not ours to judge."""
@@ -657,18 +665,29 @@ def probe(home, root, evidence=(), context=None, new=False, port=None, docker=No
         if record is None:
             return None if config is not None else fresh(home, folder, list(evidence), context, new, port or urllib.parse.urlsplit(
                 archive.ENDPOINT).port, docker or detect.docker_facts(home, context))
-        return recorded(home, folder, root, record, config)
+        out = recorded(home, folder, root, record, config, port)
+        if context not in (None, record['context']) and out['state'] != 'CONFLICT':
+            out.update(do=None, target=None, refused=elsewhere(record, context))
+        return out
     except (ValueError, OSError) as exc:
         return row('CONFLICT', 'the archive record or archive.json cannot be used: ' + host.why(exc))
 
 
-def recorded(home, folder, root, record, config):
+def elsewhere(record, context):
+    here = record['context']
+    return 'the %s of this kit is in Docker context %s, not in %s, and nothing is moved or deleted: %s. How to remove it by hand: %s' % (
+        'unfinished archive' if record['state'] == 'STARTED' else 'archive', here, context,
+        ('finish it there' if record['state'] == 'STARTED' else 'use it there') + ' (--context %s, or no --context)' % here,
+        'docs/managed-kit-connections.md, "The archive that `setup` creates"')
+
+
+def recorded(home, folder, root, record, config, port):
     if detect.same_folder(record['kit']) != detect.same_folder(root):
         return row('CONFLICT', 'the archive record belongs to another kit folder')
     if record['state'] == 'STARTED':
         if config is not None:
             return row('CONFLICT', 'the archive was not finished, but archive.json exists; nothing is deleted')
-        out = row('PARTIAL', 'the creation of the archive was interrupted', 'finish')
+        out = row('PARTIAL', 'the creation of the archive was interrupted', 'finish', approval(record, port))
     else:
         if config is not None and archive.check_endpoint(config) != 'http://127.0.0.1:%d' % record['port']:
             return row('CONFLICT', 'archive.json names another endpoint than the archive record (port %d)' % record['port'])
@@ -677,12 +696,24 @@ def recorded(home, folder, root, record, config):
             return row('PRESENT', 'created by this kit, answers on port %d' % record['port'])
         if problem[0] not in ('silent', 'down'):
             return row('CONFLICT', problem[1])
-        out = row('STOPPED', problem[1], 'start')
+        out = row('STOPPED', problem[1], 'start', approval(record))
     try:
         open_engine(home, record)
     except Blocked as exc:
-        out.update(reason='%s; %s' % (out['reason'], exc), do=None)
+        out.update(reason='%s; %s' % (out['reason'], exc), do=None, target=None)
     return out
+
+
+def way_to_search(names):
+    """What the owner can do about contexts that were not searched."""
+    silent, steps = [n for n in names if n != detect.HOST_ENGINE], []
+    if silent:
+        steps.append('make %s answer' % ', '.join(silent))
+    if len(silent) < len(names):  # a context for an engine on another machine would not be asked either
+        steps.append('no context leads to the engine of DOCKER_HOST: ' + (
+            'make one with `docker context create`, or ' if detect.local_endpoint(os.environ.get('DOCKER_HOST', '')) else '')
+            + 'unset DOCKER_HOST when that engine holds no archive of yours')
+    return '; '.join(steps)
 
 
 def fresh(home, folder, evidence, context, new, port, docker):
@@ -713,7 +744,8 @@ def fresh(home, folder, evidence, context, new, port, docker):
     if context and context not in found:
         return row('WAITING_OWNER', 'Docker context %s does not answer: start Docker, then run setup again' % context)
     if not found:
-        return row('WAITING_OWNER', 'no Docker engine answers: start Docker, then run setup again (asked: %s)' % ', '.join(known))
+        return row('WAITING_OWNER', 'no Docker engine answers: start Docker, then run setup again (asked: %s)' % ', '.join(known) + (
+            '; ' + way_to_search([detect.HOST_ENGINE]) if detect.HOST_ENGINE in known else ''))
     firsts = {}
     for name, facts in found.items():
         firsts.setdefault(facts['id'], name)
@@ -733,7 +765,7 @@ def fresh(home, folder, evidence, context, new, port, docker):
     if unsearched:
         text = 'Docker contexts that were not searched for an archive: ' + ', '.join(unsearched)
         if not new:
-            return row('CONFLICT', text + '; make them answer, or create a new archive anyway with --new-archive')
+            return row('CONFLICT', text + '; %s; or create a new archive anyway with --new-archive' % way_to_search(unsearched))
         notes.append(text)
     engine = Engine(home, name)
     for label in ('Compose', 'buildx'):

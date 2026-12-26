@@ -89,6 +89,7 @@ NEEDS = {
 # all three archive services. A volume matches by the label, by name prefix or by such a project. A lone
 # postgres or mongo is not a match; it is printed as a candidate, because an unknown name proves nothing.
 ARCHIVE_LABEL = 'ai-factory.archive'  # set by archive_init.py on everything it creates
+HOST_ENGINE = 'the engine of DOCKER_HOST'  # in place of a context name, when no context leads to it
 ARCHIVE_NAME = re.compile(r'(?:ai-?)?factory-storage(?![a-z0-9])', re.I)
 ARCHIVE_SERVICES = {'factory', 'postgres', 'mongo'}
 # After `docker compose down` only the volumes remain: a project without containers whose volumes hold both
@@ -273,7 +274,7 @@ def docker_facts(home, chosen):
         return {**out, 'problem': 'the docker command did not list its contexts'}
     out['contexts'] = [ask_context(cli, home, name, endpoint) for name, endpoint in rows]
     if os.environ.get('DOCKER_HOST', '') not in ('', *[endpoint for _, endpoint in rows]):
-        out['contexts'].append({**ask_context(cli, home, 'the engine of DOCKER_HOST', ''), 'answer': 'not asked: no context leads to it'})
+        out['contexts'].append({**ask_context(cli, home, HOST_ENGINE, ''), 'answer': 'not asked: no context leads to it'})
     if chosen and chosen not in [name for name, _ in rows]:
         out['problem'] = 'context %s is not known to docker' % chosen
     return out
@@ -767,6 +768,8 @@ class Survey:
             return self.check_grants('PRESENT', archive.Server(config, timeout=HTTP_TIMEOUT), [found['reason']])
         self.archive_state = found['state']
         action = {'create': 'create it', 'finish': 'finish it, or delete it and create it again', 'start': 'start it'}.get(found['do'])
+        if found['refused']:
+            action = 'left out: see the reasons'
         if found['state'] == 'CONFLICT' and config is None:
             action = 'if this is your archive, record it with `kit.py project archive`; otherwise look at the reason'
         self.add('archive', found['state'], '; '.join([found['reason'], *found['notes']]), action)

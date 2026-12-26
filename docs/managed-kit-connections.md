@@ -374,8 +374,9 @@ What `--apply` does:
   until the archive answers. An archive that exists already is connected by you with the `kit.py project archive` step that
   the table prints, because it names the operator secret file.
 - When the run ends and something you asked for could not be done (the archive does not answer, the Python is not settled,
-  a project cannot be used), the status is INCOMPLETE with the list of what waits and why, exit code 3. Exit code 0 means
-  done or nothing to do, 1 means stopped or refused.
+  a project cannot be used), or an archive that this command created stays unfinished or stopped until a step of yours, the
+  status is INCOMPLETE with the list of what waits and why, exit code 3. Exit code 0 means done or nothing to do, 1 means
+  stopped or refused.
 - An unfinished run is continued only with its own release and Python. When the clone moved on meanwhile, setup names the
   recorded release (its commit, when the clone has it): check it out, finish the run, then return. Only when no
   transaction of that run is pending does it also offer to move the run record away.
@@ -399,12 +400,14 @@ network for the images and the Go modules; Go and Node are not needed on the hos
 
 - Options: `--context NAME` chooses the engine when more than one answers; `--archive-port N` (1024-65535, default 8780) is the
   loopback port; `--new-archive` creates one although another Docker context holds an archive or could not be searched. It never
-  applies when this kit has traces of an archive or the chosen engine holds an archive-like object.
+  applies when this kit has traces of an archive or the chosen engine holds an archive-like object. Once an archive is recorded,
+  a `--context` that names another context than its own is refused and nothing runs: an archive is never moved.
 - States: MISSING (`create`); WAITING_OWNER (no Docker, no engine, several engines, no Compose or buildx, an engine that is too
   old: the row names your step); CONFLICT (a possible archive elsewhere, a context that was not searched, a port in use, a damaged
   or contradictory record); PARTIAL (`finish`); STOPPED (`start`); PRESENT.
 - `finish`: when the unfinished archive works already, it is only recorded. Otherwise its containers and volumes are deleted and it
-  is created again, but only while no project and no grant was ever made in it, and only objects with the label of that run.
+  is created again, but only while no project and no grant was ever made in it, and only objects with the label of that run. The
+  preview names its context and port; `--archive-port` gives the new one another port.
 - `start` never creates a volume and never writes a secret. Once the archive worked, no command of the kit deletes its data.
 - The data is in six Docker volumes named `ai-factory-storage-*`. `~/.ai-factory-archive` (0700) holds the record, the Compose
   file, the operator secret, the saved server image, and the capture and search credentials of your projects. Keep both.
@@ -417,6 +420,9 @@ network for the images and the Go modules; Go and Node are not needed on the hos
   projects with `kit.py project remove`, stop the archive, delete the six volumes with `docker volume rm`, then `~/.ai-factory-archive` and
   `<kit>/.ai-factory-state/archive.json`. The kit keeps backups of its own project writes, so `setup` still sees traces of an
   archive afterwards and does not create another one for the same kit folder.
+- An unfinished archive (PARTIAL) that you do not want to finish where it is can be removed by hand too. In its Docker context, remove
+  the containers, then the networks, then the volumes that carry the label `ai-factory.archive=RUN` (RUN as above), then
+  `~/.ai-factory-archive`. Setup never connects a project to an unfinished archive, so its next run can create one elsewhere.
 - A kit update does not change the archive. Its parts were run on a real Docker engine; the whole `setup` command was not yet.
 
 ## Exact legacy instruction migration in normal update

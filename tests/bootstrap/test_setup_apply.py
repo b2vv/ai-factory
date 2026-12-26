@@ -289,10 +289,19 @@ class Apply(unittest.TestCase):
         self.assertIn('project [gamma] is MISSING', self.waits('--project', self.checkout('gamma')))
         self.assertIn('does not answer', self.row(self.last, 'archive')['reason'])
         config = (self.state / 'archive.json').rename(self.base / 'kept.json')
+        waiting = self.waits()  # also when nothing else was asked for
+        self.assertTrue(waiting.startswith('archive is STOPPED: ') and 'does not answer' in waiting, waiting)
         self.assertEqual([], self.preview()['actions'])  # the kit is not connected to an archive that does not answer
         config.rename(self.state / 'archive.json')
         w.edit(lambda s: s['contexts']['default'].__setitem__(1, 'engine-1'))
+        # Started again only where it is, and only in the state that was approved.
+        out = self.preview('--context', 'other')
+        self.assertEqual([], out['actions']); self.assertIn('is in Docker context default, not in other', ' '.join(out['reasons']))
+        self.assertIn('use it there', self.waits('--context', 'other'))
+        out = self.preview()
+        self.assertEqual('start the archive in Docker context default on port %d again' % w.port, out['actions'][0]['what'])
         self.assertEqual(['start'], self.kinds(self.applied()))
+        self.assertIn('use it there', self.waits('--context', 'other'))  # also while it works
         # Without the record the same archive is one of the owner, as an older release of setup sees it.
         (w.folder / 'archive-init.json').unlink()
         out = self.preview()
@@ -327,8 +336,9 @@ class Apply(unittest.TestCase):
                     self.assertIn((state, [x for x in kinds if x != 'restore']), (
                         ('PARTIAL', ['finish', 'configure']), ('PRESENT', ['configure']), ('PRESENT', [])))
                     if state == 'PARTIAL':
-                        self.assertEqual('finish the interrupted archive; if it does not start, delete its containers and volumes (nothing was '
-                                         'stored in it) and create it again', out['actions'][0]['what'])
+                        self.assertEqual('finish the interrupted archive in Docker context default on port %d; if it does not start, delete its '
+                                         'containers and volumes (nothing was stored in it) and create it again on port %d' % (w.port, w.port),
+                                         out['actions'][0]['what'])
                     if kinds: self.applied(*port)
                     self.noop(*port)
                     self.assertEqual([], w.problems())
@@ -372,11 +382,42 @@ class Apply(unittest.TestCase):
         old = w.port
         w.port = AI.free_port(); self.srv.endpoint = 'http://127.0.0.1:%d' % w.port; (w.fake / 'server-token').unlink(missing_ok=True)
         one, other = (self.preview(*chosen, '--archive-port', p) for p in (old, w.port))
-        self.assertEqual((one['actions'], False), (other['actions'], one['preview_id'] == other['preview_id']))
+        for out, port_now in ((one, old), (other, w.port)):
+            self.assertIn('context second on port %d; ' % old, out['actions'][0]['what'])
+            self.assertTrue(out['actions'][0]['what'].endswith('create it again on port %d' % port_now))
+        self.assertNotEqual(one['preview_id'], other['preview_id'])
         out = self.applied(*chosen, '--archive-port', w.port)
         self.assertEqual(['finish', 'configure', 'install:alpha', 'register', 'enable:alpha'], self.kinds(out))
         self.assertEqual((w.port, []), (w.record()['port'], w.problems()))
         self.assert_captured('alpha')
+
+    def test_an_unfinished_archive_of_another_run(self):
+        w = self.engine(); port = ('--archive-port', w.port)
+        self.applied_phase1(port)
+        w.edit(lambda s: s.update(fail=['compose -p']))
+        self.assertEqual('BLOCKED', self.apply(*port)['status'])
+        first, run = self.preview(*port), w.record()['run']
+        self.assertEqual('BLOCKED', self.apply(*port)['status'])  # another setup leaves another unfinished one
+        self.assertNotEqual(run, w.record()['run'])
+        w.edit(lambda s: s.update(fail=[]))
+        self.assertEqual(first['actions'], self.preview(*port)['actions'])
+        start, record = len(w.calls()), w.record()
+        out = self.setup_command(*port, '--apply', '--exclusive-window', '--preview-id', first['preview_id'])
+        self.assertEqual(('BLOCKED', [], [], record), (out['status'], out['done'], w.writes(start), w.record()))
+        self.assertIn('something changed since the preview', out['stopped'])
+        # Another engine is chosen: nothing at all runs, and the owner is told where the archive is.
+        w.context('second', 'engine-2'); alpha = self.checkout('alpha')
+        waits = self.waits('--project', alpha, '--context', 'second')
+        self.assertEqual('left out: see the reasons', self.row(self.last, 'archive')['action'])
+        for text in ('unfinished archive of this kit is in Docker context default, not in second', 'finish it there', 'archive is PARTIAL'):
+            self.assertIn(text, waits)
+        # Its engine is off: a step of the owner is needed.
+        w.edit(lambda s: s['contexts']['default'].__setitem__(1, None))
+        self.assertIn('archive is PARTIAL', self.waits(*port))
+        self.assertEqual((record, []), (w.record(), w.writes(start)))
+        w.edit(lambda s: s['contexts']['default'].__setitem__(1, 'engine-1'))
+        self.assertEqual(['finish', 'configure'], self.kinds(self.applied(*port)))
+        self.assertEqual([], w.problems())
 
     def test_no_archive_for_a_kit_that_waits(self):
         w = self.engine(); self.applied_phase1(('--archive-port', w.port))
@@ -396,10 +437,10 @@ class Apply(unittest.TestCase):
             s.docker = 'facts of before'
             with patch.object(setup_host.archive_init, 'start', side_effect=error, return_value={'notes': ['n']}):
                 if expected:
-                    with self.assertRaises(expected) as caught: s.do_start({'kind': 'start'})
+                    with self.assertRaises(expected) as caught: s.do_start({'kind': 'start', 'target': {}})
                     self.assertNotIn(OPERATOR, str(caught.exception))
                 else:
-                    s.do_start({'kind': 'start'})
+                    s.do_start({'kind': 'start', 'target': {}})
             self.assertIsNone(s.docker)
         self.assertEqual(['n'], s.archive_notes)
 
@@ -436,6 +477,7 @@ class Apply(unittest.TestCase):
         self.assertEqual(['install:gamma', 'enable:gamma'], self.kinds(self.applied('--project', self.checkout('gamma'))))
         self.assert_captured('alpha', 'beta', 'gamma')
         self.srv.stop_server()
+        self.noop()  # an archive of the owner that is stopped is no step of this command
         delta = self.checkout('delta')
         out = self.preview('--project', delta)
         self.assertEqual([], out['actions'])

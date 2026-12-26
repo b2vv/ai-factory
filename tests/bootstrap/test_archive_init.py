@@ -79,14 +79,18 @@ try:
     if o['do'] == 'probe': look()
     elif o['do'] == 'configure': out['results'].append(m.configure_arguments(home, kit, '/python'))
     elif o['do'] in ('finish', 'start'):
-        out['results'].append(m.finish(home, kit, package) if o['do'] == 'finish' else m.start(home, kit))
+        target = o['target']
+        if target is None:  # the approval of the record that is there now, also where probe would not offer the action
+            try: target = m.approval(json.loads((home / m.FOLDER / m.RECORD).read_text()))
+            except (ValueError, TypeError, KeyError): target = {}
+        out['results'].append(m.finish(home, kit, package, target) if o['do'] == 'finish' else m.start(home, kit, target))
     elif o['do'] == 'create': out['results'].append(m.create(home, kit, package, o['target']))
     else:
         for _ in range(3):
             p = look()
             if not p or not p['do']: break
             out['results'].append(m.create(home, kit, package, p['target']) if p['do'] == 'create' else
-                                  m.finish(home, kit, package) if p['do'] == 'finish' else m.start(home, kit))
+                                  m.finish(home, kit, package, p['target']) if p['do'] == 'finish' else m.start(home, kit, p['target']))
 except m.Blocked as exc:
     out['error'] = str(exc)
 print(json.dumps(out))
@@ -388,6 +392,21 @@ class Create(Case):
             self.assertIn('another setup is working on the archive', str(second['error']))
             self.assertEqual((first.result()['error'], w.problems()), (None, []))
 
+    def test_the_folder_appears_during_the_start(self):
+        """Another setup makes the folder, and locks it, between the look and the mkdir of this one."""
+        code = ("import fcntl, os, pathlib, sys; sys.path.insert(0, sys.argv[1]); import archive_init as m\n"
+                "m.host.on_drive = lambda places: []\n"
+                "real, home = os.mkdir, pathlib.Path(sys.argv[2])\n"
+                "def mkdir(path, mode):\n"
+                " real(path, mode); global other; other = os.open(path / 'lock', os.O_CREAT | os.O_RDWR, 0o600)\n"
+                " fcntl.flock(other, fcntl.LOCK_EX); real(path, mode)\n"
+                "os.mkdir = mkdir\n"
+                "try:\n with m.locked(home): print('entered')\n"
+                "except m.Blocked as e: print(e)\n")
+        w = self.world()
+        r = subprocess.run([sys.executable, '-B', '-c', code, str(REPO / 'tools'), str(w.home)], capture_output=True, text=True)
+        self.assertEqual((r.stdout, r.stderr), ('another setup is working on the archive\n', ''))
+
     def test_errors_of_the_disk(self):
         for do in ('create', 'finish', 'start'):
             with self.subTest(do):
@@ -400,7 +419,7 @@ class Create(Case):
                     (w.folder / 'lock').chmod(0)
                     self.assertIn('a file operation failed (lock): Permission denied', w.run(do)['error'])
                     continue
-                self.assertRegex(w.run(do, target=target, full='server-image.tar')['error'],
+                self.assertRegex(w.run(do, target=target if do == 'create' else None, full='server-image.tar')['error'],
                                  r'a file operation failed \(server-image.tar\): No space left on device')
 
     def test_secrets_stay_in_the_streams(self):
@@ -583,6 +602,34 @@ class Finish(Case):
         w = self.unfinished(); (w.kit / '.ai-factory-state/projects.json').write_text('{'); (w.kit / '.ai-factory-state/projects.json').chmod(0o600)
         self.untouched(w, 'finish', 'the project list cannot be read')
 
+    def test_another_run_than_approved(self):
+        for do, w in (('finish', self.unfinished()), ('start', self.created())):
+            if do == 'start': w.down()
+            (p,) = w.run('probe')['probes']
+            record = w.record()
+            self.assertEqual((p['do'], p['target']), (do, {'run': record['run'], 'context': 'default', 'engine_id': 'engine-1',
+                                                           'recorded_port': w.port, 'port': w.port}))
+            for change in ({'run': '0' * 32}, {'context': 'second'}, {'engine_id': 'engine-2'}, {'recorded_port': 1}):
+                start, volumes = len(w.calls()), w.engine['volumes']
+                self.assertIn('changed since the preview', str(w.run(do, target={**p['target'], **change})['error']), change)
+                self.assertEqual((w.calls(start), volumes == w.engine['volumes'], w.record()), ([], True, record))
+
+    def test_another_context_than_the_record(self):
+        for do, w in (('finish', self.unfinished()), ('start', self.created()), (None, self.created())):
+            if do == 'start': w.down()
+            w.context('second', 'engine-2')
+            (p,), (named,), (other,) = (w.run('probe', context=c)['probes'] for c in (None, 'default', 'second'))
+            self.assertEqual((p['do'], p['refused'], p), (do, None, named))
+            self.assertEqual((other['state'], other['do'], other['target']), (p['state'], None, None))
+            for text in ('is in Docker context default, not in second', '--context default, or no --context', 'by hand'):
+                self.assertIn(text, other['refused'])
+            self.assertEqual(do == 'finish', 'finish it there' in other['refused'])
+        # Removed by hand, as the text says, the unfinished one no longer stands in the way.
+        w = self.unfinished(); w.context('second', 'engine-2')
+        w.down(); w.edit_engine(lambda e: e.update(volumes={})); shutil.rmtree(w.folder)
+        self.assertIsNone(w.run(context='second')['error'])
+        self.assertEqual(('second', 'HEALTHY'), (w.record()['context'], w.record()['state']))
+
     def test_other_objects_are_never_deleted(self):
         other = {'labels': {}, 'files': {'x': {'text': 'x'}}}
         w = self.unfinished(lambda e: e['volumes'].update({'other': other, P + '-old': other}))
@@ -741,6 +788,21 @@ class Engines(Case):
         for line in (w.fake / 'calls').read_text().splitlines():
             argv = json.loads(line)['argv']
             self.assertTrue(argv[0] == '--context' or argv[:2] == ['context', 'ls'], argv)
+
+    def test_the_way_out_for_docker_host(self):
+        w = self.world(); unset, add = 'unset DOCKER_HOST', 'docker context create'
+        local, remote = {'DOCKER_HOST': 'unix:///other.sock'}, {'DOCKER_HOST': 'tcp://192.0.2.1:2375'}
+        for env, wanted, absent in ((local, [add, unset], 'answer;'), (remote, [unset], add)):
+            reason = self.probe(w, 'CONFLICT', '--new-archive', env=env)['reason']
+            for text in wanted: self.assertIn(text, reason)
+            self.assertNotIn(absent, reason)
+        w.context('off', None)
+        for env, expected in ((local, True), (None, False)):
+            reason = self.probe(w, 'CONFLICT', 'make off answer', env=env)['reason']
+            self.assertEqual((expected, expected), (add in reason, unset in reason))
+        w.edit(lambda s: s['contexts'].pop('default'))  # DOCKER_HOST leads to the only engine that runs
+        for env, expected in ((local, True), (None, False)):
+            self.assertEqual(expected, add in self.probe(w, 'WAITING_OWNER', 'no Docker engine answers', env=env)['reason'])
 
     def test_prerequisites(self):
         for plugin, text in (('compose', 'has no Compose'), ('buildx', 'has no buildx')):

@@ -133,6 +133,9 @@ class Setup:
 
     def plan(self):
         s = self.s
+        if s.own_archive and s.own_archive['refused']:
+            self.reasons.append('nothing can run: ' + s.own_archive['refused'])
+            return
         if self.state('python pin') not in ('PRESENT', 'MISSING') or s.interpreter is None:
             self.reasons.append('no action before the Python is settled: ' + self.row('python pin')['reason'])
             return
@@ -293,13 +296,13 @@ class Setup:
             for module in ['archive'] * bool(found['do']) + ['archive configuration'] * connect:
                 self.row(module)['action'] = 'waits for: ' + ', '.join(waits)
             return
-        what = {'finish': 'finish the interrupted archive; if it does not start, delete its containers and volumes (nothing was stored in it) '
-                          'and create it again', 'start': 'start the archive again'}
-        if found['do'] == 'create':
-            what['create'] = '; '.join(['create a new, empty archive in Docker context %(context)s on port %(port)d; this needs the network, and '
-                                        'no backup of it will exist' % found['target'], *found['notes']])
+        what = {'create': 'create a new, empty archive in Docker context %(context)s on port %(port)d; this needs the network, and no backup of it '
+                          'will exist',
+                'finish': 'finish the interrupted archive in Docker context %(context)s on port %(recorded_port)d; if it does not start, delete its '
+                          'containers and volumes (nothing was stored in it) and create it again on port %(port)d',
+                'start': 'start the archive in Docker context %(context)s on port %(port)d again'}
         if found['do']:
-            self.add(found['do'], what[found['do']], ['archive'], target=found['target'])
+            self.add(found['do'], '; '.join([what[found['do']] % found['target'], *found['notes']]), ['archive'], target=found['target'])
         if connect:
             self.add('configure', 'connect this kit to the archive', ['archive configuration'])
 
@@ -424,9 +427,9 @@ class Setup:
             if kind == 'create':
                 out = archive_init.create(self.home, self.root, self.release(), action['target'])
             elif kind == 'finish':
-                out = archive_init.finish(self.home, self.root, self.release(), self.a.archive_port)
+                out = archive_init.finish(self.home, self.root, self.release(), action['target'])
             else:
-                out = archive_init.start(self.home, self.root)
+                out = archive_init.start(self.home, self.root, action['target'])
         except (Stop, ValueError):  # a refusal, with its text
             raise
         except Exception as exc:
@@ -507,7 +510,8 @@ class Setup:
         out, s = [self.text(r) for r in self.reasons], self.s
         named = [e['name'] for e in s.entries() if detect.same_folder(e['root']) in s.captured] + [s.new_name(p) for p in s.new_projects()]
         archive = self.row('archive')
-        if archive['state'] not in GOOD and (self.a.new_archive or (archive['state'] == 'WAITING_OWNER' and (s.captured or self.a.capture))):
+        own = s.own_archive and archive['state'] in ('PARTIAL', 'STOPPED')  # one of the owner that is stopped is not reported here
+        if archive['state'] not in GOOD and (own or self.a.new_archive or (archive['state'] == 'WAITING_OWNER' and (s.captured or self.a.capture))):
             out.append('archive is %s: %s -> %s' % (archive['state'], archive['reason'], archive['action']))
         for row in s.rows:
             asked = row.get('project') in map(self.text, named + self.a.capture) and row['module'] in ('project', 'claude capture')
