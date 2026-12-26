@@ -415,16 +415,21 @@ What `--apply` does:
 
 ### The dashboard that `setup` creates
 
-When the first card is ready, open [the local dashboard](http://127.0.0.1:8732). Setup uses the archive's recorded Docker
-engine or the answering local engine you select with `--context NAME`. The first build needs buildx and network
-access for missing dependencies. Docker builds both the server and the host publisher. A dashboard can run without
-an archive. If Docker needs your attention, other steps can finish and setup exits 3. Use `--no-dashboard` to skip it once.
+When the first card is ready, open [the local dashboard](http://127.0.0.1:8732). The dashboard uses its recorded Docker
+engine. On creation it uses the archive's engine if recorded, otherwise the local engine you select with `--context NAME`.
+The first build needs buildx and network access for missing dependencies. Docker builds the server and the host publisher.
+A dashboard can run without an archive. If Docker needs your attention, other steps can finish and setup exits 3.
+Use `--no-dashboard` to skip the dashboard step.
+Projects added with that flag stay off an existing dashboard. To add a card, choose a unique id, run
+`kit.py project install --root KIT --project PATH --dashboard-id ID --apply` and apply setup again.
+Creating the dashboard anew restores previously disabled cards.
 
 The first setup gives each eligible listed project a card. Later it adds cards for new installs and respects
 `kit.py project install --root KIT --project PATH --no-dashboard --apply` on existing entries. Check the notes for
 skipped roots and the 32-card limit. After a list or release change, preview and apply setup again. Removing the last
-card removes the container. Setup retries missing managed pointers separately. A refused pointer has a retry command
-in the notes. Review the Stop reminder in Codex under `/hooks`. Claude Code and Codex each get one reminder when present.
+card removes the container. Setup uses `project install` to refresh each managed block that lacks its pointer.
+A refused pointer has a retry command in the notes. Review the Stop reminder in Codex under `/hooks`.
+Creation registers one reminder per available host. Refreshes respect `project dashboard --no-reminder --apply`.
 
 The kit keeps `dashboard.json` and `dashboard-projects.json` in `<kit>/.ai-factory-state/`.
 The server mounts the list, feed and available Git metadata read-only. It publishes port 8732 on loopback.
@@ -443,7 +448,9 @@ mv ~/.ai-factory-dashboard ~/.ai-factory-dashboard.saved
 Choose an unused backup name. For the tagged server image, verify the run label and use
 `docker --context NAME image rm factory-dashboard:setup-RUN` with the run id from the record. Keep the feed for recovery.
 Use `--no-dashboard` on subsequent runs to keep it off.
-To recreate it, run setup with the desired context. A recorded archive pins its engine. If the record is lost,
+To recreate it with the saved feed, choose the engine first (a recorded archive pins it), then run
+`mkdir -m 700 ~/.ai-factory-dashboard` and
+`mv ~/.ai-factory-dashboard.saved/feed ~/.ai-factory-dashboard/feed` before running setup. If the record is lost,
 restore it from backup before setup. Without a backup, verify ownership by hand before the removal steps.
 NOT_TESTED: a real Docker engine, WSL2 and amd64.
 

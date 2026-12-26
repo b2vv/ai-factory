@@ -196,7 +196,8 @@ def check_dashboard(root, doc):
     """The generated dashboard projects file must be exactly what the current list generates."""
     now = k.regular(dashboard_path(root))
     if now is not None and now != dashboard_bytes(doc or empty()):
-        raise Blocked('dashboard-projects.json differs from the project list; it was edited outside the kit')
+        raise Blocked('dashboard-projects.json differs from the project list; it was edited outside the kit. '
+                      'Delete the generated file ' + str(dashboard_path(root)) + ' and run setup again')
 
 
 def dashboard_validated(root, data):

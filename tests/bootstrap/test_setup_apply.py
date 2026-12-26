@@ -351,6 +351,31 @@ detect.docker_facts = lambda home, chosen: dict(problem=None, cli='docker', chos
         self.assertEqual(['dashboard'], self.kinds(self.applied()))
         self.noop()
 
+    def test_dashboard_refresh_after_permission_approval(self):
+        self.dashboard_engine()
+        self.applied()
+        self.project('install', '--project', self.checkout('one'), '--no-capture', '--apply')
+        self.applied()
+        settings = self.home / '.claude/settings.json'
+        config = json.loads(settings.read_text())
+        config.setdefault('permissions', {}).setdefault('allow', []).append('Read(./fixture)')
+        settings.write_text(json.dumps(config))
+        self.project('install', '--project', self.checkout('two'), '--no-capture', '--dashboard-id', 'two', '--apply')
+        self.assertEqual(['dashboard'], self.kinds(self.applied()))
+        self.assertEqual(config, json.loads(settings.read_text()))
+        self.noop()
+
+    def test_dashboard_refresh_without_reminder(self):
+        self.dashboard_engine()
+        self.applied()
+        self.project('install', '--project', self.checkout('one'), '--no-capture', '--apply')
+        self.applied()
+        self.project('dashboard', '--no-reminder', '--home', self.home, '--apply')
+        self.project('install', '--project', self.checkout('two'), '--no-capture', '--dashboard-id', 'two', '--apply')
+        self.assertEqual(['dashboard'], self.kinds(self.applied()))
+        self.assertFalse((self.state / P.REMINDER_REG).exists())
+        self.noop()
+
     def test_dashboard_in_one_run_with_archive(self):
         self.dashboard_engine(archive=True)
         world = self.engine()
@@ -391,6 +416,13 @@ detect.docker_facts = lambda home, chosen: dict(problem=None, cli='docker', chos
         self.assertTrue(self.killed(['project install', str(two), '--apply'], 1))
         self.assertEqual(['pointer:two'], self.kinds(self.applied()))
         self.noop()
+        generated = self.state / P.DB.GENERATED
+        saved = generated.read_bytes()
+        generated.write_bytes(b'[]')
+        self.assertIn('Delete', str(self.apply()))
+        generated.unlink()
+        self.applied()
+        self.assertEqual(saved, generated.read_bytes())
         self.project('dashboard', '--remove', '--apply')
         self.assertEqual(['dashboard'], self.kinds(self.applied()))
         self.noop()
@@ -400,8 +432,10 @@ detect.docker_facts = lambda home, chosen: dict(problem=None, cli='docker', chos
         self.assertNotEqual(previous, block.read_text())
         (one / 'CLAUDE.local.md').unlink()
         (one / 'CLAUDE.local.md').symlink_to(block)
-        out = self.applied()
+        out = self.apply()
         self.assertEqual(0, out['exit'])
+        self.assertEqual('NOOP', out['status'])
+        self.assertEqual([], out['done'])
         self.assertIn('project install', ' '.join(out['notes']))
         self.assertIn('pointer:one', self.kinds(self.preview()))
 
@@ -602,7 +636,7 @@ detect.docker_facts = lambda home, chosen: dict(problem=None, cli='docker', chos
         from unittest.mock import patch
         import setup_host
         s = setup_host.Setup.__new__(setup_host.Setup)
-        s.home, s.root, s.archive_notes = self.home, self.kit, []
+        s.home, s.root, s.run_notes = self.home, self.kit, []
         for error, expected in ((AttributeError(OPERATOR), setup_host.Stop), (setup_host.archive_init.Blocked('why'), setup_host.archive_init.Blocked), (None, None)):
             s.docker = 'facts of before'
             with patch.object(setup_host.archive_init, 'start', side_effect=error, return_value={'notes': ['n']}):
@@ -612,7 +646,7 @@ detect.docker_facts = lambda home, chosen: dict(problem=None, cli='docker', chos
                 else:
                     s.do_start({'kind': 'start', 'target': {}})
             self.assertIsNone(s.docker)
-        self.assertEqual(['n'], s.archive_notes)
+        self.assertEqual(['n'], s.run_notes)
 
     def test_new_host_in_two_runs(self):
         before = self.settled_files()
@@ -765,7 +799,7 @@ detect.docker_facts = lambda home, chosen: dict(problem=None, cli='docker', chos
         import setup_host
         from types import SimpleNamespace
         row = {'capture': 'Codex', 'status': 'PROBLEM', 'problem': 'a hook is missing', 'fix': 'the command'}
-        s = SimpleNamespace(table={'notes': []}, archive_notes=[], checked=[row], text=str, reasons=[])
+        s = SimpleNamespace(table={'notes': []}, run_notes=[], checked=[row], text=str, reasons=[])
         self.assertEqual(['Codex capture: a hook is missing -> the command'], setup_host.Setup.report(s)['notes'])
 
     def test_codex_needs_the_claude_capture_of_the_kit(self):
@@ -1274,12 +1308,17 @@ detect.docker_facts = lambda home, chosen: dict(problem=None, cli='docker', chos
     def test_the_preview_id_covers_the_releases(self):
         from unittest.mock import patch
         import setup_host
-        s = setup_host.Setup(BH.SimpleNamespace(home=self.home, kit=self.kit, project=[], capture=[], context=None, new_archive=False, archive_port=None))
+        s = setup_host.Setup(BH.SimpleNamespace(home=self.home, kit=self.kit, project=[], capture=[], context=None,
+                                                 no_dashboard=False, new_archive=False, archive_port=None))
         s.actions, base = [], {'clone': {'commit': 'a', 'content': 'b'}, 'installed': {'release': 'c'}}
         ids = set()
         for change in ({}, {'clone': {'commit': 'x', 'content': 'b'}}, {'clone': {'commit': 'a', 'content': 'x'}}, {'installed': {'release': 'x'}}):
             with patch.object(setup_host, 'identities', return_value={**base, **change}): ids.add(s.identify())
         self.assertEqual(4, len(ids))
+        s.a.no_dashboard = True
+        with patch.object(setup_host, 'identities', return_value=base):
+            ids.add(s.identify())
+        self.assertEqual(5, len(ids))
 
     def test_changed_registered_entries_run_the_install_step(self):
         from unittest.mock import patch

@@ -240,7 +240,10 @@ per project (worker kind `launchd`) stay as they are and serve Claude Code.
 
 ### The dashboard's project list
 
-For the dashboard managed by [setup](managed-kit-connections.md#the-dashboard-that-setup-creates), run setup again after install, remove or move-root so Docker sees the new inputs. New setup installs get an id automatically. Use `project install --no-dashboard` to turn a card off.
+For the dashboard managed by [setup](managed-kit-connections.md#the-dashboard-that-setup-creates), run setup again after install, remove or move-root so Docker sees the new inputs. New setup installs normally get an id automatically.
+With an existing dashboard, a project added during `setup --no-dashboard` stays off.
+Run `kit.py project install --root KIT --project PATH --dashboard-id ID --apply` and apply setup again to add it.
+Use `project install --no-dashboard` to turn a card off. Recreating the dashboard restores disabled cards.
 
 An entry may carry a `dashboard` capability `{id, name, workflow?, updateLabel?, aliases?}`. Every list
 write also writes `<kit>/.ai-factory-state/dashboard-projects.json` (0600): the dashboard's

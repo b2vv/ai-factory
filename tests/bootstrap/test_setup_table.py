@@ -595,6 +595,7 @@ class SetupTableTests(unittest.TestCase):
 
     @unittest.skipIf(os.getuid() == 0, 'root reads every folder')
     def test_unreadable_kit_folder(self):
+        self.dashboard = True
         self.connected(self.port)
         for folder in (self.K, self.S):
             for mode in (0, 0o600):
@@ -911,7 +912,7 @@ class SetupTableTests(unittest.TestCase):
             s = setup_host.Setup.__new__(setup_host.Setup)
             s.s = setup_host.detect.Survey(self.H, self.K, [], None); s.s.unfinished_installs = s.s.enrolments()
             with patch.object(s, 'project', create=True) as project:
-                s.do_install({'folder': folder})
+                s.do_install({'folder': folder, 'target': None})
             project.assert_called_once_with('install', folder, *options)
         # A row whose id is listed is a finished install.
         record((self.ids[0], 'alpha', self.base / 'work/alpha', ('search',)))
@@ -974,7 +975,7 @@ class SetupTableTests(unittest.TestCase):
         self.connected(self.server().server_port)
         self.run_setup()
         self.expect('MISSING', 'dashboard')
-        self.assertIn('build', self.row('dashboard')['reason'])
+        self.assertIn('not created yet', self.row('dashboard')['reason'])
         self.assertIn('alpha', ' '.join(self.out['notes']))
         hook = {'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': '/x/dashboard_reminder.py --host claude'}]}]}}
         for name, data in ((self.S / P.DB.CONFIG, 'null'), (self.S / P.REMINDER_REG, '{}'),

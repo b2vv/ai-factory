@@ -206,14 +206,12 @@ def probe(home, root, package, entries, context=None, docker=None, engine_target
                 private.private_dir(path, path.name)
         if not entries and not record:
             return archive.row('MISSING', 'waiting for the first project')
-        choice = engine_target or record or choose(home, context, docker)
+        choice = record or engine_target or choose(home, context, docker)
         if context and context != choice['context']:
             raise Blocked('the approved engine uses another context')
         if 'endpoint' not in choice:
             choice = dict(choice, endpoint=archive.endpoints(home).get(choice['context']))
         target = {k: choice[k] for k in ENGINE}
-        if record and any(record[k] != target[k] for k in ENGINE):
-            raise Blocked('another engine is recorded for the dashboard. Switch back to the recorded engine and run setup again')
         engine = archive.open_engine(home, target, folder)
         run = record and record['run']
         target.update(run=run, kit=str(root), ids=[cap['id'] for _, cap in entries])
@@ -234,10 +232,10 @@ def probe(home, root, package, entries, context=None, docker=None, engine_target
         ready = record and built(engine, folder, record, source)
         if not ready and not engine.rows(*detect.DOCKER_ASKS['buildx']):
             raise archive.Unavailable('install Docker buildx and run setup again')
-        notes = [] if ready else ['Building the dashboard and publisher requires network access to fetch missing dependencies.']
+        notes = [] if ready else ['Missing dashboard and publisher dependencies require network access.']
         if not record:
-            state = 'MISSING'
-        elif record['state'] == 'STARTED':
+            return archive.row('MISSING', 'dashboard not created yet in ' + target['context'], 'ensure', target, notes)
+        if record['state'] == 'STARTED':
             state = 'PARTIAL'
         elif not container:
             state = 'STOPPED'
@@ -248,7 +246,9 @@ def probe(home, root, package, entries, context=None, docker=None, engine_target
             state = current(details, target, record)
         if state == 'PRESENT':
             return archive.row(state, 'dashboard answers on 127.0.0.1:%d' % PORT)
-        return archive.row(state, 'build or refresh the local dashboard in ' + target['context'], 'ensure', target, notes)
+        reason = {'PARTIAL': 'dashboard setup was interrupted', 'STOPPED': 'dashboard is not serving the expected cards',
+                  'OUTDATED': 'dashboard inputs have changed'}[state]
+        return archive.row(state, reason + ' in ' + target['context'], 'ensure', target, notes)
     except archive.Unavailable as exc:
         return archive.row('WAITING_OWNER', str(exc))
     except (OSError, ValueError, KeyError, TypeError) as exc:

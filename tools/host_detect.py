@@ -354,6 +354,7 @@ class Survey:
         self.waiting = set()       # new projects whose own row waits for the owner
         self.docker = None         # docker facts of an earlier survey in the same run
         self.managed_dashboard, self.cards = None, []
+        self.dashboard_configured = False
         self.notes = []
 
     def add(self, module, state, reason, action=None, project=None):
@@ -1273,17 +1274,29 @@ class Survey:
                                 'record it with `kit.py project dashboard`; no second dashboard is created')
         entries, skipped = planned_cards(self.entries(), installs, configured)
         engine = (self.own_archive or {}).get('target')
-        if engine is None and (recorded or (entries and not configured)):
+        if recorded:
+            engine = None
+        elif engine is None and entries and not configured:
             engine = init.archive.read_record(init.archive.folder_of(self.home))
         found = init.probe(self.home, self.root, CLONE, entries, self.context, docker, engine)
         if found:
+            if configured:
+                try:
+                    config = projects.private_json(self.state / dashboard.CONFIG)
+                    self.dashboard_configured = config == init.configuration(folder, self.root)
+                except (ValueError, OSError):
+                    self.dashboard_configured = False  # probe reports invalid configuration
+            if not recorded and found['do'] == 'ensure':
+                silent = [c['name'] for c in docker['contexts'] if not c['answered']]
+                if silent:
+                    self.notes.append('Docker contexts not searched for a dashboard: ' + ', '.join(silent))
             self.managed_dashboard = found
             self.cards = entries
             self.notes.extend(skipped)
             for path, cap in entries:
                 self.notes.append('dashboard card %s for %s' % (cap['id'], path))
             reason = '; '.join([found['reason'], *found['notes']])
-            action = {'ensure': 'build or refresh the dashboard', 'remove': 'remove the empty dashboard container'}.get(found['do'])
+            action = {'ensure': 'create or refresh the dashboard', 'remove': 'remove the empty dashboard container'}.get(found['do'])
             if found['state'] == 'WAITING_OWNER':
                 action = 'run setup again after the Docker step, or use --no-dashboard'
             if not entries and found['state'] in ('MISSING', 'STOPPED') and not found['do']:

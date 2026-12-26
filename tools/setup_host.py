@@ -118,16 +118,23 @@ class Setup:
         self.docker = s.docker
         self.actions, self.reasons, self.left_out = [], [], []
         try:
-            self.plan()
+            planned = self.plan()
         except Exception as exc:  # an unreadable record: its row says more; the table stays
+            planned = False
             self.actions, self.reasons = [], ['nothing can run: ' + host.why(exc)]
-        if getattr(self.a, 'no_dashboard', False):
+        if self.a.no_dashboard:
+            if any(a['kind'] == 'install' for a in self.actions):
+                self.table['notes'].append('Projects added with --no-dashboard stay off an existing dashboard. To add a card, run '
+                                           'kit.py project install --root KIT --project PATH --dashboard-id ID --apply, then run setup again.')
             s.add('dashboard', 'OFF', '--no-dashboard')
         else:
             installs = [(a['project'], str(a['folder'])) for a in self.actions if a['kind'] == 'install']
             s.guard('dashboard', s.dashboard, s.docker, installs)
             self.table['notes'] = [self.text(n) for n in s.notes]
-            self.dashboard_actions()
+            if planned:
+                self.dashboard_actions()
+            elif s.managed_dashboard:
+                self.row('dashboard')['action'] = 'resolve the setup blockers first'
         for row in s.rows:
             if row['state'] in ('MISSING', 'OUTDATED', 'PARTIAL') and row['module'] in self.left_out:
                 row['action'] = 'left out: see the reasons'
@@ -180,6 +187,7 @@ class Setup:
             self.restore()
         self.archive_actions()
         self.project_actions()
+        return True
 
     def restore(self):
         self.add('restore', 'restore the interrupted project write from its backup', ['project list'])
@@ -358,49 +366,55 @@ class Setup:
         """Approve ids on installs first. Then reconcile the final list and add missing pointers."""
         s = self.s
         found = s.managed_dashboard
-        if not found or self.reasons:
+        if not found:
             return
         row = self.row('dashboard')
-        if found['state'] == 'CONFLICT':
-            row['action'] = 'resolve the conflict and run setup again'
-            return
-        cards = dict(s.cards)
-        configured = detect.exists(s.state / projects.DB.CONFIG)
-        if found['do'] == 'ensure' or configured:
+        missing = self.ready('dashboard' if s.cards else 'python pin') if found['do'] else []
+        creating = found['do'] == 'ensure' and not missing
+        if creating or s.dashboard_configured:
+            cards = dict(s.cards)
             for action in self.actions:
                 if action['kind'] == 'install' and str(action['folder']) in cards:
                     action['target'] = cards[str(action['folder'])]
                     action['what'] += ' with dashboard id ' + action['target']['id']
+        if found['state'] == 'CONFLICT':
+            row['action'] = 'resolve the conflict and run setup again'
+            return
+        if missing:
+            row['action'] = 'waits for: ' + ', '.join(missing)
+            return
         if found['do']:
-            missing = self.ready('dashboard') if s.cards else self.ready('python pin')
-            if missing:
-                row['action'] = 'waits for: ' + ', '.join(missing)
-                return
             target = found['target']
             what = 'remove the dashboard container in ' + target['context']
             if s.cards:
-                what = ('serve http://127.0.0.1:%d in Docker context %s with %d cards (%s); '
-                        'register one Stop reminder in Claude Code and Codex; skip with --no-dashboard' %
-                        (dashboard_init.PORT, target['context'], len(s.cards), ', '.join(target['ids'])))
+                count = '1 card' if len(s.cards) == 1 else '%d cards' % len(s.cards)
+                what = ('serve http://127.0.0.1:%d in Docker context %s with %s (%s)' %
+                        (dashboard_init.PORT, target['context'], count, ', '.join(target['ids'])))
+                if not s.dashboard_configured:
+                    what += '; register one Stop reminder in Claude Code and Codex'
+                    self.table['notes'].append('Creating the dashboard again restores cards turned off earlier.')
+                what += '; skip with --no-dashboard'
                 what = '; '.join([what, *found['notes']])
             self.add('dashboard', what, ['dashboard'], target=target)
         if not s.cards or (found['state'] != 'PRESENT' and found['do'] != 'ensure'):
             return
         installing = {a['folder'] for a in self.actions if a['kind'] == 'install'}
+        restoring = any(a['kind'] == 'restore' for a in self.actions)
         for path, cap in s.cards:
             folder = Path(path)
-            if configured and folder in installing:
+            if s.dashboard_configured and folder in installing:
                 continue  # that install writes the pointer itself
             try:
                 if detect.folder_problem(folder) or detect.interpreter_trust.drive_mount(folder):
                     self.table['notes'].append('dashboard pointer skipped for %s: missing main checkout or drive mount' % path)
                     continue
-                if dashboard_pointer(folder) == cap['id']:
+                if not restoring and dashboard_pointer(folder) == cap['id']:
                     continue
             except (OSError, ValueError):
                 pass  # let the guarded install explain the refusal
             if folder not in self.pointer_attempts:
-                self.add('pointer', 'add the dashboard pointer for ' + cap['id'], [], cap['name'], folder, cap['id'])
+                self.add('pointer', 'refresh the managed block as `project install` does, adding dashboard id ' + cap['id'],
+                         [], cap['name'], folder, cap['id'])
 
     def worker_action(self):
         """Last: one worker for everything the kit captures, when a queue is there or comes with the actions before it."""
@@ -576,7 +590,7 @@ class Setup:
         def apply(command, *options):
             _, out = host.run_child([self.kit, 'project', command, '--root', self.root, *options, '--apply'], self.home, self.env)
             if out.get('status') not in ('APPLIED', 'NOOP'):
-                raise Stop(str(out.get('reason') or out.get('conflicts') or out.get('status')))
+                raise Stop('project %s: %s' % (command, out.get('reason') or out.get('conflicts') or out.get('status')))
 
         def configure(argv):
             data = projects.DB.generated_bytes(entries)
@@ -586,6 +600,9 @@ class Setup:
                     source.write(data)
                     source.flush()
                     apply('dashboard-import', '--from', source.name)
+            wanted = dashboard_init.configuration(self.home / dashboard_init.FOLDER, self.root)
+            if projects.private_json(self.root / kit.STATE / projects.DB.CONFIG) == wanted:
+                return
             registered = detect.exists(self.root / kit.STATE / projects.REMINDER_REG)
             apply('dashboard', *argv, '--home', self.home)
             if not registered and detect.exists(self.root / kit.STATE / projects.REMINDER_REG):
@@ -609,6 +626,7 @@ class Setup:
             cmd = shlex.join(['python3', '-I', str(self.kit), 'project', 'install', '--root', str(self.root),
                               '--project', str(folder), '--apply'])
             self.run_notes.append('dashboard pointer: %s. Retry with %s' % (exc, cmd))
+            return False
 
     def do_enable(self, action):
         self.project('capture', action['folder'], '--enable')
@@ -686,7 +704,7 @@ class Setup:
         self.releases = identities(self.root)
         a = self.a
         facts = {'home': str(self.home), 'kit': str(self.root), 'project': a.project, 'capture': a.capture, 'context': a.context,
-                 'no_dashboard': getattr(a, 'no_dashboard', False), 'new_archive': a.new_archive, 'archive_port': a.archive_port,
+                 'no_dashboard': a.no_dashboard, 'new_archive': a.new_archive, 'archive_port': a.archive_port,
                  'python': kit.interpreter_identity(self.s.interpreter) if self.actions else None,
                  'clone': self.releases['clone'], 'installed': self.releases['installed'],
                  'actions': [{**x, 'folder': str(x['folder'])} for x in self.actions]}
@@ -711,14 +729,15 @@ class Setup:
                 stopped = 'a step that the preview did not list is needed now (%s); run a new preview' % self.text(action['what'])
                 break
             try:
-                getattr(self, 'do_' + action['kind'])(action)
+                completed = getattr(self, 'do_' + action['kind'])(action)
             except (Stop, host.StepError, ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
                 stopped = self.text(str(exc) if isinstance(exc, (Stop, host.StepError)) else host.why(exc))
             self.look()
             if stopped is None:
                 stopped = self.unsettled(action)
             if stopped is None:
-                done.append(self.public(action))
+                if completed is not False:
+                    done.append(self.public(action))
             else:
                 stopped = '%s: %s' % (', '.join(action['modules']) + (' of ' + self.text(action['project']) if action['project'] else ''), stopped)
         new = [r for r in self.reasons if r not in known]
@@ -755,7 +774,7 @@ def render(result):
                   '  ' + r['relation']]
     steps = result['actions'] if 'actions' in result else result['done']
     lines += ['', 'Actions' if 'actions' in result else 'Done']
-    lines += ['  %d. %s%s: %s' % (n, ', '.join(x['modules']), ' [%s]' % x['project'] if 'project' in x else '', x['what'])
+    lines += ['  %d. %s%s: %s' % (n, ', '.join(x['modules']) or 'project', ' [%s]' % x['project'] if 'project' in x else '', x['what'])
               for n, x in enumerate(steps, 1)] or ['  none']
     if result['status'] == 'PREVIEW':
         lines += ['', 'Nothing was changed.'] + (['To run these actions, repeat the command with: --apply --exclusive-window --preview-id '

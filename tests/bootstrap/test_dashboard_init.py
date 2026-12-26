@@ -170,6 +170,7 @@ class Dashboard(unittest.TestCase):
     def test_create_update_noop(self):
         p = self.preview()
         self.assertEqual(p['state'], 'MISSING', p)
+        self.assertIn('not created yet', p['reason'])
         self.assertFalse(self.folder.exists())
         self.assertFalse(self.docker.writes)
         self.apply_plan(p)
@@ -525,16 +526,34 @@ class Dashboard(unittest.TestCase):
             self.apply_plan(plan)
         self.assertFalse(self.docker.writes)
 
+    def test_binary_link_and_directory_race(self):
+        self.apply_plan()
+        binary = self.folder / 'bin/factory-dashboard'
+        binary.symlink_to(binary.rename(self.home / 'publisher'))
+        self.assertEqual('OUTDATED', self.preview()['state'])
+        binary.unlink()
+        self.docker.running = False
+        original = m.archive.write_json
+
+        def change_mode(path, record):
+            original(path, record)
+            (self.folder / 'bin').chmod(0o755)
+
+        with patch.object(m.archive, 'write_json', side_effect=change_mode):
+            with self.assertRaisesRegex(m.Blocked, 'bin'):
+                self.apply_plan()
+
     def test_engine(self):
         approved = dict(context='local', engine_id='engine')
         self.assertEqual(self.preview(engine_target=approved), self.preview())
+        self.assertEqual('CONFLICT', self.preview(engine_target=dict(approved, engine_id='other'))['state'])
         self.apply_plan()
         self.assertEqual(self.preview(context='other')['state'], 'CONFLICT')
-        self.assertEqual(self.preview(engine_target=dict(approved, engine_id='other'))['state'], 'CONFLICT')
+        self.assertEqual(self.preview(engine_target=dict(approved, context='archive', engine_id='other')), self.preview())
         self.docker.engine = 'another'
         changed = dict(approved, engine_id=self.docker.engine)
         self.assertEqual(self.preview(engine_target=changed)['state'], 'CONFLICT')
-        self.assertIn('Switch back', self.preview(engine_target=changed)['reason'])
+        self.assertEqual(self.preview(engine_target=changed), self.preview())
         self.assertIn('Switch back', self.preview()['reason'])
         self.docker.engine = ''
         self.assertEqual(self.preview()['state'], 'WAITING_OWNER')
@@ -753,18 +772,56 @@ class Cards(unittest.TestCase):
             survey.managed_dashboard = m.archive.row('MISSING', 'build', 'ensure', target, ['needs network'])
             with patch.object(m.detect.interpreter_trust, 'drive_mount', return_value='drvfs'):
                 s.dashboard_actions()
-            self.assertIn('drive mount', s.table['notes'][0])
+            self.assertIn('drive mount', ' '.join(s.table['notes']))
             self.assertEqual(cap, install['target'])
             self.assertEqual(['install', 'dashboard'], [a['kind'] for a in s.actions])
             self.assertIn('alpha', s.actions[-1]['what'])
             self.assertIn('needs network', s.actions[-1]['what'])
+            self.assertIn('1 card (alpha)', s.actions[-1]['what'])
+            self.assertIn('Stop reminder', s.actions[-1]['what'])
             with patch.object(s, 'project') as command:
                 s.do_install(install)
                 command.assert_called_once_with('install', folder, '--no-capture', '--dashboard-id', 'alpha', '--dashboard-name', 'Alpha')
             self.assertEqual(target, s.actions[1]['target'])
             s.actions = [install]
-            (survey.state / m.DB.CONFIG).parent.mkdir(parents=True)
-            (survey.state / m.DB.CONFIG).touch()
+            s.reasons.append('instructions left out')
+            s.left_out.append('instructions')
+            install['target'] = None
+            s.dashboard_actions()
+            self.assertEqual(cap, install['target'])
+            self.assertEqual(['install', 'dashboard', 'pointer'], [a['kind'] for a in s.actions])
+            s.actions = [install]
+            install['target'] = None
+            with patch.object(s, 'ready', return_value=['kit']):
+                s.dashboard_actions()
+            self.assertIsNone(install['target'])
+            self.assertEqual([install], s.actions)
+            config = survey.state / m.DB.CONFIG
+            config.parent.mkdir(parents=True)
+            survey.doc = dict(projects=[dict(name='Alpha', root=str(folder), capabilities={})])
+            (home / m.FOLDER).mkdir()
+            (home / m.FOLDER / m.RECORD).touch()
+            wanted = m.configuration(home / m.FOLDER, s.root)
+            for cfg in (dict(wanted, feed='/other'), wanted, None, wanted):
+                if cfg is None:
+                    config.write_bytes(b'{')
+                else:
+                    m.archive.write_json(config, cfg)
+                with patch.object(m, 'probe', return_value=m.archive.row('CONFLICT', 'engine')):
+                    survey.dashboard({})
+                self.assertEqual(cfg == wanted, survey.dashboard_configured)
+                self.assertIn('dashboard off for Alpha', survey.notes)
+                if cfg != wanted:
+                    survey.cards = [(str(folder), cap)]
+                    s.dashboard_actions()
+                    self.assertIsNone(install['target'])
+            survey.cards = [(str(folder), cap)]
+            install['target'] = None
+            survey.managed_dashboard = m.archive.row('OUTDATED', 'refresh', 'ensure', target)
+            with patch.object(s, 'ready', return_value=['kit']):
+                s.dashboard_actions()
+            self.assertEqual(cap, install['target'])
+            self.assertEqual([install], s.actions)
             install['target'] = None
             survey.managed_dashboard = m.archive.row('WAITING_OWNER', 'offline')
             s.dashboard_actions()
@@ -773,14 +830,34 @@ class Cards(unittest.TestCase):
             install['target'] = None
             survey.managed_dashboard = m.archive.row('CONFLICT', 'wrong engine')
             s.dashboard_actions()
-            self.assertIsNone(install['target'])
+            self.assertEqual(cap, install['target'])
+            self.assertNotIn('create', s.row('dashboard')['action'])
             survey.managed_dashboard = m.archive.row('PRESENT', 'ok')
+            install['target'] = None
             s.dashboard_actions()
+            self.assertEqual(cap, install['target'])
             self.assertEqual([install], s.actions)
+            s.actions = []
+            s.restore()
+            with patch.object(setup, 'dashboard_pointer', return_value='alpha'):
+                s.dashboard_actions()
+            self.assertEqual(['restore', 'pointer'], [a['kind'] for a in s.actions])
+            self.assertEqual('alpha', s.actions[1]['target'])
+            s.actions = []
+            s.add('install', 'skipped', [], 'Invalid', home / 'bad,path')
+            s.add('enable', 'capture', [], 'Alpha', folder)
+            with patch.object(setup, 'dashboard_pointer', return_value='alpha'):
+                s.dashboard_actions()
+            self.assertEqual([None, None], [a['target'] for a in s.actions])
+            self.assertEqual(['install', 'enable'], [a['kind'] for a in s.actions])
             s.actions = []
             with patch.object(m.detect.interpreter_trust, 'drive_mount', return_value=None):
                 s.dashboard_actions()
                 self.assertEqual('pointer', s.actions[0]['kind'])
+                self.assertIn('project install', s.actions[0]['what'])
+                with patch.object(setup.detect, 'render', return_value=''):
+                    rendered = setup.render(dict(reasons=[], status='NOOP', done=[s.public(s.actions[0])]))
+                self.assertIn('project [Alpha]', rendered)
                 with patch.object(s, 'project') as command:
                     s.do_pointer(s.actions.pop())
                     command.assert_called_once_with('install', folder)
@@ -788,6 +865,9 @@ class Cards(unittest.TestCase):
                 s.dashboard_actions()
                 self.assertEqual([], s.actions)
                 s.pointer_attempts.clear()
+                with patch.object(setup, 'dashboard_pointer', return_value='wrong'):
+                    s.dashboard_actions()
+                self.assertEqual('pointer', s.actions.pop()['kind'])
                 with patch.object(setup, 'dashboard_pointer', return_value=cap['id']):
                     s.dashboard_actions()
                 self.assertFalse(s.actions)
@@ -810,6 +890,9 @@ class Cards(unittest.TestCase):
                 s.dashboard(facts, [('Beta', '/beta')])
                 self.assertEqual(s.own_archive['target'], probe.call_args.args[-1])
                 self.assertEqual(['alpha', 'beta'], [cap['id'] for _, cap in s.cards])
+                s.dashboard(facts, [('Invalid', '/a,b')])
+                self.assertIn('no dashboard card for Invalid', ' '.join(s.notes))
+                self.assertNotIn('not searched', ' '.join(s.notes))
                 self.assertNotIn('--no-dashboard', s.rows[-1]['action'])
                 probe.return_value = m.archive.row('WAITING_OWNER', 'offline')
                 s.dashboard(facts)
@@ -833,13 +916,30 @@ class Cards(unittest.TestCase):
                 (folder / m.RECORD).touch()
                 s.dashboard(facts)
                 self.assertEqual(2, probe.call_count)
+                self.assertIsNone(probe.call_args.args[-1])
                 s.own_archive = None
                 with patch.object(m.archive, 'read_record', return_value={'context': 'recorded'}) as read:
                     s.dashboard(facts)
+                    self.assertIsNone(probe.call_args.args[-1])
+                    read.assert_not_called()
+                    (folder / m.RECORD).unlink()
+                    (s.state / m.projects.REMINDER_REG).unlink()
+                    s.dashboard(facts)
                     self.assertEqual({'context': 'recorded'}, probe.call_args.args[-1])
                     read.assert_called_once()
+                probe.return_value = m.archive.row('MISSING', 'ready', 'ensure')
+                s.dashboard(dict(contexts=[dict(name='silent', answered=False, dashboards=[]),
+                                          dict(name='awake', answered=True, dashboards=[])]))
+                self.assertIn('silent', s.notes[-2])
+                self.assertNotIn('awake', s.notes[-2])
+                for recorded, step, contexts in ((False, 'ensure', []), (False, None, ['silent']), (True, 'ensure', ['silent'])):
+                    s.notes.clear()
+                    if recorded:
+                        (folder / m.RECORD).touch()
+                    probe.return_value = m.archive.row('MISSING', 'ready', step)
+                    s.dashboard(dict(contexts=[dict(name=n, answered=False, dashboards=[]) for n in contexts]))
+                    self.assertFalse(any('not searched' in note for note in s.notes))
                 (folder / m.RECORD).unlink()
-                (s.state / m.projects.REMINDER_REG).unlink()
                 with patch.object(m.detect, 'port_problem', return_value='in use'):
                     s.dashboard(facts)
                     self.assertEqual('CONFLICT', s.rows[-1]['state'])
@@ -858,6 +958,9 @@ class Cards(unittest.TestCase):
             with patch.object(m, 'choose') as choose, patch.object(m.archive, 'read_record') as read:
                 s.dashboard({})
                 self.assertEqual('PRESENT', s.rows[-1]['state'])
+                (s.state / m.DB.GENERATED).write_bytes(b'edited')
+                with self.assertRaisesRegex(m.projects.Blocked, 'Delete.*dashboard-projects.json.*setup'):
+                    s.dashboard({})
                 self.assertIsNone(s.managed_dashboard)
                 choose.assert_not_called()
                 read.assert_not_called()
@@ -928,9 +1031,18 @@ class Cards(unittest.TestCase):
         survey.add('project list', 'PRESENT', 'present')
         with patch.object(m.detect, 'Survey', return_value=survey), patch.object(survey, 'run', return_value={'notes': []}) as run, \
                 patch.object(survey, 'dashboard') as probe, patch.object(s, 'plan') as plan:
-            plan.side_effect = lambda: s.add('install', 'first', [], 'One', home / 'one')
+            def install():
+                s.add('install', 'first', [], 'One', home / 'one')
+                return True
+
+            plan.return_value = True
             s.look()
             run.assert_called_once_with(defer_dashboard=True)
+            self.assertFalse(s.table['notes'])
+            survey.rows.pop()
+            plan.side_effect = install
+            s.look()
+            self.assertIn('--dashboard-id', ' '.join(s.table['notes']))
             probe.assert_not_called()
             self.assertEqual('OFF', s.state('dashboard'))
             args.no_dashboard = False
@@ -938,11 +1050,80 @@ class Cards(unittest.TestCase):
             s.look()
             probe.assert_called_once_with(None, [('One', str(home / 'one'))])
             survey.add('dashboard', 'MISSING', 'build')
-            survey.cards = [('/a', dict(id='a', name='A'))]
+            survey.cards = [(str(home / 'one'), dict(id='a', name='A'))]
             survey.managed_dashboard = m.archive.row('MISSING', 'ready', 'ensure', dict(ids=['a'], context='local'))
             s.dashboard_actions()
             self.assertIn('kit', s.row('dashboard')['action'])
+            self.assertIsNone(s.actions[0]['target'])
             self.assertEqual(['install'], [a['kind'] for a in s.actions])
+            survey.rows[0]['state'] = 'PRESENT'
+            survey.add('python pin', 'PRESENT', 'ready')
+            plan.side_effect = None
+            plan.return_value = False
+            s.look()
+            self.assertFalse(s.actions)
+            self.assertIn('blockers', s.row('dashboard')['action'])
+            self.assertNotIn('create', s.row('dashboard')['action'])
+
+            def leave_out():
+                s.reasons.append('other module left out')
+                s.left_out.append('instructions')
+                return True
+
+            plan.side_effect = leave_out
+            s.look()
+            self.assertEqual(['dashboard'], [a['kind'] for a in s.actions])
+            self.assertIn('restores cards', ' '.join(s.table['notes']))
+            self.assertIn('--no-dashboard', s.actions[0]['what'])
+            survey.notes.clear()
+            survey.dashboard_configured = True
+            s.look()
+            self.assertNotIn('register', s.actions[0]['what'])
+            self.assertNotIn('restores cards', ' '.join(s.table['notes']))
+            plan.side_effect = ValueError('bad registration')
+            s.look()
+            self.assertEqual([], s.actions)
+            self.assertIn('bad registration', s.reasons[0])
+
+    def test_global_and_partial_stops(self):
+        home = Path('/owner')
+        s = setup.Setup(SimpleNamespace(home=home, kit=home / 'kit'))
+        s.s = m.detect.Survey(home, s.root, [], None)
+        s.s.add('python pin', 'PRESENT', 'ready')
+        s.s.interpreter = '/python'
+        s.actions, s.reasons = [], ['instructions left out']
+        with patch.object(s, 'base_problem', return_value=None), patch.object(setup.host, 'load_run', return_value=None), \
+                patch.object(s, 'phase1_actions') as first, patch.object(s, 'archive_actions'), patch.object(s, 'project_actions'):
+            first.return_value = False
+            self.assertFalse(s.plan())
+            first.return_value = True
+            self.assertTrue(s.plan())
+            s.s.own_archive = dict(refused='unsafe')
+            self.assertFalse(s.plan())
+
+    def test_pointer_refusal_is_only_a_note(self):
+        home = Path('/owner')
+        s = setup.Setup(SimpleNamespace(home=home, kit=home / 'kit', apply=True, exclusive_window=True, preview_id='approved'))
+        s.table, s.actions, s.reasons = {'notes': []}, [], []
+        s.add('pointer', 'refresh', [], 'One', home / 'one', 'one')
+
+        def look():
+            if s.pointer_attempts:
+                s.actions = []
+            return s.actions
+
+        with patch.object(s, 'look', side_effect=look), patch.object(s, 'identify', return_value='approved'), \
+                patch.object(s, 'waiting', return_value=[]), patch.object(s, 'project', side_effect=setup.Stop('refused')):
+            result, code = s.run()
+        self.assertEqual((0, 'NOOP', []), (code, result['status'], result['done']))
+        self.assertIn('refused', ' '.join(result['notes']))
+        s.pointer_attempts.clear()
+        s.add('pointer', 'refresh', [], 'One', home / 'one', 'one')
+        with patch.object(s, 'look', side_effect=look), patch.object(s, 'identify', return_value='approved'), \
+                patch.object(s, 'waiting', return_value=[]), patch.object(s, 'project'), \
+                patch.object(setup, 'dashboard_pointer', return_value='one'):
+            result, code = s.run()
+        self.assertEqual((0, 'APPLIED', ['pointer']), (code, result['status'], [a['kind'] for a in result['done']]))
 
     def test_guarded_import_and_refusal(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -968,14 +1149,23 @@ class Cards(unittest.TestCase):
                 configure(['--binary', 'binary'])
 
             with patch.object(setup.host, 'run_child', run), patch.object(s, 'release'), patch.object(m, 'ensure', ensure):
-                with self.assertRaisesRegex(setup.Stop, 'fixture refusal'):
+                with self.assertRaisesRegex(setup.Stop, 'project dashboard: fixture refusal'):
                     s.do_dashboard(dict(target={}))
                 self.assertEqual(['dashboard-import', 'dashboard'], calls)
                 self.assertFalse(list((home / m.FOLDER).iterdir()))
                 with patch.object(m.kit, 'regular', return_value=m.DB.generated_bytes(s.s.cards)):
-                    with self.assertRaisesRegex(setup.Stop, 'fixture refusal'):
+                    with self.assertRaisesRegex(setup.Stop, 'project dashboard: fixture refusal'):
                         s.do_dashboard(dict(target={}))
                 self.assertEqual(['dashboard-import', 'dashboard', 'dashboard'], calls)
+                with patch.object(m.projects, 'private_json', return_value={'schema': 2}):
+                    with self.assertRaisesRegex(setup.Stop, 'project dashboard: fixture refusal'):
+                        s.do_dashboard(dict(target={}))
+                calls.clear()
+                s.docker = 'stale'
+                with patch.object(m.projects, 'private_json', return_value=m.configuration(home / m.FOLDER, s.root)):
+                    s.do_dashboard(dict(target={}))
+                self.assertIsNone(s.docker)
+                self.assertEqual(['dashboard-import'], calls)
                 with patch.object(setup.host, 'run_child', return_value=(0, dict(status='APPLIED'))), \
                         patch.object(setup.detect, 'exists', return_value=False) as exists:
                     def register(argv, *args):
