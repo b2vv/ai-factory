@@ -57,6 +57,7 @@ d='{d}'; units="$HOME/.config/systemd/user"; unit="$units/ai-factory-capture.ser
 [ "$1" = --user ] && [ -n "$XDG_RUNTIME_DIR" ] || exit 98
 shift
 echo "$@" >> "$d/calls"
+[ "$1" = restart ] && echo "$XDG_RUNTIME_DIR" > "$d/restarted-by"
 [ -e "$d/refuse-$1" ] && exit 1
 case "$1" in
   show) echo Version=255 ;;
@@ -225,13 +226,18 @@ class Process(unittest.TestCase):
         for source in self.ALL: self.put(source)
         self.start(limit=1)
         self.done('claude-beta', 'codex-beta')
-        self.until(lambda: all(self.items(s)[0][1] and self.items(s)[0][3] is None for s in ('claude-alpha', 'codex-alpha')), 'left leased')
-        self.assertEqual(('pending', 1, 'http_503', None), self.items('claude-alpha')[0])
-        self.assertEqual(('pending', 1, 'transport_or_invalid_ack', None), self.items('codex-alpha')[0])
+        for source, reason in (('claude-alpha', 'http_503'), ('codex-alpha', 'transport_or_invalid_ack')):
+            self.until(lambda: self.items(source)[0][::2] == ('pending', reason) and self.items(source)[0][3] is None, 'left leased: ' + source)
         self.archive.how.clear(); (self.private / 'alpha/c.json').unlink()
         for source in ('claude-beta', 'codex-beta'): self.put(source, 't2')
         self.done('claude-beta', 'codex-beta')
         self.finish()
+
+    def test_a_slow_archive_gets_more_time_than_a_hook_gives_it(self):
+        self.archive.how.update({'claude-alpha': 6.0, 'codex-alpha': 3.0})
+        for source in self.archive.how: self.put(source)
+        self.start(limit=20, row=40); self.done(*self.archive.how); self.finish()
+        for source in self.archive.how: self.assertEqual(('done', 1, None, None), self.items(source)[0])
 
     def test_a_row_that_runs_out_of_its_time_or_breaks(self):
         """Not one of the errors that the bridge and the catcher answer themselves."""
@@ -257,10 +263,11 @@ class Process(unittest.TestCase):
             self.put(mine.replace('alpha', 'beta')); self.done(mine.replace('alpha', 'beta'))  # a new project needs no restart
             k.atomic(path, good('alpha'))
         for raw in (b'', b'{'):  # nothing is sent while the endpoint is unknown
-            k.atomic(self.state / 'archive.json', raw); time.sleep(1.5); before = len(self.archive.seen); self.put('codex-alpha', 'e%d' % len(raw))
+            k.atomic(self.state / 'archive.json', raw); self.until(lambda: 'invalid archive configuration' in self.log.read_text(), 'not said'); before = len(self.archive.seen); self.put('codex-alpha', 'e%d' % len(raw))
             time.sleep(1.5); self.assertEqual(before, len(self.archive.seen))
         self.config(); self.done('codex-alpha')
-        self.assertLess(self.finish().count('"part"'), 25)
+        text = self.finish(); self.assertLess(text.count('"part"'), 25)
+        self.assertEqual(1, text.count('"error": "invalid archive configuration", "part": "archive"'))
 
     def test_claude_rows_only_without_workers_per_project(self):
         self.config('launchd'); self.put('claude-alpha'); self.put('codex-alpha')
@@ -530,6 +537,12 @@ class Systemd(Shared, T.Base):
 class Launchd(Shared, T.Base):
     """A LaunchAgent (fake launchctl)."""
     KIND, FAKE, NAME = 'launchd', FAKE_LAUNCHCTL, 'LAUNCHCTL'
+
+    def test_a_worker_that_needs_time_to_end(self):
+        """launchctl answers with an error while the worker finishes its item; the command waits until the label is free."""
+        self.install(); (self.fake / 'refuse-bootout').write_text('')
+        timer = threading.Timer(.25, self.running.unlink); timer.start(); self.addCleanup(timer.join)
+        self.remove(); self.assert_off()
 
     def test_the_plist(self):
         doc = plistlib.loads(A.worker_bytes('launchd', '/k it/$x', '/usr/bin/python3'))

@@ -27,7 +27,7 @@ import projects
 
 FOLDER = '.ai-factory-host'  # in the home: private, outside the kit and every managed folder
 GOOD = ('PRESENT', 'EXTERNAL')
-SETTLED = {'codex': 'WAITING_OWNER'}  # the end of an action that leaves only a step of the owner
+SETTLED = {'codex': 'WAITING_OWNER', 'worker': 'WAITING_OWNER'}  # the end of an action that leaves only a step of the owner
 PHASE1 = {'kit': 'install', 'python pin': 'python', 'instructions': 'seed', 'skills': 'skills', 'routing': 'routing'}
 CLOSE_SESSIONS = ('before --apply, close every running Claude Code and Codex session of this home, the one running setup included: '
                   'a session that writes its settings meanwhile stops the capture registration and its rollback')
@@ -336,6 +336,20 @@ class Setup:
             else:
                 self.add('codex', 'turn Codex capture on with two hooks of the kit in ~/.codex/hooks.json, which run only after you trust them '
                          'in Codex', ['codex capture'], name, folder)
+        self.worker_action()
+
+    def worker_action(self):
+        """Last: one worker for everything the kit captures, when a queue is there or comes with the actions before it."""
+        s = self.s
+        if self.state('capture worker') not in ('MISSING', 'STOPPED', 'PARTIAL', 'OUTDATED'):
+            return
+        coming = any(a['kind'] == 'codex' or a['kind'] == 'enable' and not s.per_project_workers() for a in self.actions)
+        waits = self.ready('capture worker') if s.unserved or coming else ['claude capture']
+        if waits:
+            self.row('capture worker')['action'] = 'waits for: ' + ', '.join(waits)
+            return
+        self.add('worker', 'have one worker of the kit run as a %s; it sends the queued turns when no new turn comes' % (
+            'systemd user service' if projects.A.worker_kind() == 'systemd' else 'LaunchAgent'), ['capture worker'])
 
     def claude_actions(self, due):
         s = self.s
@@ -495,6 +509,13 @@ class Setup:
     def do_codex(self, action):
         self.project('codex', action['folder'], '--enable', '--home', self.home)
 
+    def do_worker(self, action):
+        argv = [self.kit, 'project', 'worker', '--root', self.root, '--install', '--home', self.home, '--apply']
+        session = {n: os.environ[n] for n in ('XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS') if n in os.environ}  # how systemctl finds the user manager
+        _, out = host.run_child(argv, self.home, {**self.env, **session})
+        if out.get('status') not in ('APPLIED', 'NOOP'):
+            raise Stop(str(out.get('reason') or out.get('status')))
+
     def do_register(self, action):
         package = self.release()
         kit.atomic(self.spec, kit.encode({
@@ -515,7 +536,8 @@ class Setup:
         notes = self.table['notes'] + self.archive_notes
         for row in self.checked or []:
             if isinstance(row, dict) and 'capture' in row:  # not a project
-                notes.append('%s capture: %s -> %s' % (row['capture'], row['problem'], row['fix']))
+                notes.append('%s: %s -> %s' % ('capture worker' if row['capture'] == 'worker' else row['capture'] + ' capture',
+                                               row['problem'], row['fix']))
             elif isinstance(row, dict) and row.get('status') in ('NEEDS_REPAIR', 'PROBLEM'):
                 notes.append('project %s: %s; run `kit.py project install` for it%s' % (
                     row['project'], row['status'], ' after this is solved: ' + str(row['problem']) if 'problem' in row else ''))
@@ -533,6 +555,9 @@ class Setup:
         own = s.own_archive and archive['state'] in ('PARTIAL', 'STOPPED')  # one of the owner that is stopped is not reported here
         if archive['state'] not in GOOD and (own or self.a.new_archive or (archive['state'] == 'WAITING_OWNER' and (s.captured or self.a.capture))):
             out.append('archive is %s: %s -> %s' % (archive['state'], archive['reason'], archive['action']))
+        worker = self.row('capture worker')
+        if worker['state'] not in (*GOOD, 'OFF') and (worker['state'] != 'MISSING' or s.captured or self.a.capture):
+            out.append('capture worker is %s: %s -> %s' % (worker['state'], worker['reason'], worker['action']))
         for row in s.rows:
             asked = row.get('project') in map(self.text, named + self.a.capture) and row['module'] in ('project', 'claude capture', 'codex capture')
             if row['module'] == 'codex capture' and (row['state'] == 'OFF' or s.codex_foreign and row.get('project') not in map(

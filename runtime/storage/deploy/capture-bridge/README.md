@@ -9,6 +9,8 @@ credential sanitization before anything reaches the WAL/archive.
 ## Files
 - `capture_bridge.py` — selection + normalization + queued POST + visible status.
 - `capture_queue.py` — private transactional spool, sanitizer and retry leases.
+- `capture_worker.py` — the one supervised worker of a kit, for the Claude Code and Codex queues; installed only by
+  `kit.py project worker` ([docs](../../../../docs/managed-capture.md#the-capture-worker)).
 - `test_capture_queue.py` — synthetic durability/fault/parallel/worker tests.
 - `claude-code-stop-hook.sh` — thin `Stop`-hook wrapper that execs the Python with `-I`.
 - `test_capture_bridge.py` — normalizer/selector contract tests (`python3 -I test_capture_bridge.py`).
@@ -200,8 +202,9 @@ further hooks, logout, process crash or a Mac restart. `worker.launchagent.examp
 is a non-installed template: substitute explicit paths and project environment,
 review it, and obtain deployment authorization. `kit.py project install` with a host archive
 configuration generates and starts an equivalent LaunchAgent for each new project it enrolls,
-under the owner's authority (docs/managed-capture.md); nothing else installs one. One supervisor per route/principal.
-A hard wall deadline exits the worker with the durable lease retained; the
+under the owner's authority (docs/managed-capture.md); with worker kind `none`, `kit.py project worker` installs one
+worker for all projects instead (`capture_worker.py`). Nothing else installs one.
+A hard wall deadline exits this per-project worker with the durable lease retained; the
 supervisor must restart it, after which the lease expires before replay.
 It needs the same private credential file, not a copied secret. Keep the supervisor
 pointing at the managed installation, not a temporary source checkout. macOS user

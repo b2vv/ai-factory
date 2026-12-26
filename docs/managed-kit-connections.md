@@ -97,7 +97,7 @@ trusted Homebrew symlink.
 Run `kit.py python status --root K` to compare the recorded identity without
 executing it. If it reports `interpreter changed` after an interpreter upgrade,
 review a new `python set` plan before embedding or starting the interpreter.
-Capture, handoff, dashboard reminders and archive workers use the approved
+Capture, dashboard reminders, archive workers and the capture worker use the approved
 path by default when a pin exists; an explicit selector must agree with it.
 Existing unpinned registrations retain their legacy selector requirements.
 Ordinary rollback republishes a prior registration only when its recorded
@@ -309,7 +309,8 @@ newer, also when the kit is absent or older (`-B` stops Apple's system Python fr
 the home). It writes nothing and starts nothing except `docker context ls`, `version`,
 `ps -a` and `volume ls` with named output fields (while no archive is recorded also `info`, `network ls`, `compose version`
 and `buildx version`), read-only `git` questions about the clone, a version probe of the
-Python that would be pinned, and `launchctl print` for the worker of a project whose capture is asked for; a context
+Python that would be pinned, `launchctl print` for the worker of a project whose capture is asked for, and questions about the
+capture worker of the kit (`launchctl print`, or `systemctl --user` with `show`, `is-active` and `is-enabled`); a context
 whose endpoint is on another machine is not contacted, and `DOCKER_HOST` is not used. The
 only requests are `/health` and `/v1/whoami` GETs to the endpoint recorded in `archive.json` or in the record of an archive
 this command created; only the latter gets its own operator secret, to prove that the port leads to it.
@@ -344,6 +345,12 @@ Claude Code and Codex session of this home first, the one running setup included
   hooks have run with their present command. Before that the row is WAITING_OWNER: open `/hooks` in Codex and trust the
   two hooks labelled "AI Factory Codex capture". Whether Codex trusts them now is not readable. When `CODEX_HOME` names
   another folder, the row says that Codex reads its hooks there.
+- `capture worker` is the [one worker](managed-capture.md#the-capture-worker) that sends queued turns when no new turn comes. It is
+  wanted when Codex is captured through the kit, or when `archive.json` records worker kind `none` and a captured project has no
+  worker that gave a sign of life in the last three minutes. Otherwise it is OFF, or EXTERNAL when a worker you supervise
+  yourself serves every queue. WAITING_OWNER: systemd does not run (in WSL2 the row names the two lines for `/etc/wsl.conf`) or its user
+  manager does not answer. CONFLICT: a file, unit or label of its name that the kit did not write, or, on Linux, a `--home` that is
+  not the login home of this user. OUTDATED: its Python is no longer the pinned one.
 - Not checked, because it would start a process or needs a record that does not exist: whether the capture workers of
   projects you did not name and the dashboard run, Codex hook trust, a project's managed block, and hooks inside projects that are neither listed nor given with `--project`.
 
@@ -356,7 +363,8 @@ What `--apply` does:
 - Order: roll back an interrupted capture registration; continue an unfinished phase 1 run with its own inputs; restore
   an interrupted project write; the phase 1 steps that are due (kit, Python pin, entry files, skills, routing); create,
   finish or start [the archive](#the-archive-that-setup-creates) and connect the kit to it; install the new projects; register the global Claude Code capture hook; turn capture on for each named project; then
-  [Codex capture](managed-capture.md#codex-capture) for each of them, when this home uses Codex.
+  [Codex capture](managed-capture.md#codex-capture) for each of them, when this home uses Codex; last, the capture worker, when anything
+  that the kit captures needs it, also a project you did not name.
 - No action runs until the Python is settled: the pinned one, `--python`, or the newest found that passes the trust check
   and is 3.13 or newer. Without a pin, when capture, its workers or the reminder already name an interpreter,
   setup pins only that one and only when you give it with `--python`.
@@ -380,7 +388,7 @@ What `--apply` does:
   until the archive answers. An archive that exists already is connected by you with the `kit.py project archive` step that
   the table prints, because it names the operator secret file.
 - When the run ends and something you asked for could not be done (the archive does not answer, the Python is not settled,
-  a project cannot be used), the two Codex hooks have not both run yet, or an archive that this command created stays unfinished or stopped until a step of yours, the
+  a project cannot be used), the two Codex hooks have not both run yet, the capture worker waits for you, or an archive that this command created stays unfinished or stopped until a step of yours, the
   status is INCOMPLETE with the list of what waits and why, exit code 3. Exit code 0 means done or nothing to do, 1 means
   stopped or refused.
 - An unfinished run is continued only with its own release and Python. When the clone moved on meanwhile, setup names the
@@ -397,9 +405,8 @@ What `--apply` does:
 - After a kit command the report names listed projects whose managed block needs `kit.py project install`.
 - Codex capture hooks that the kit did not register are left alone: their rows are EXTERNAL, no project gets the kit's own
   Codex hooks beside them, and nothing waits for that.
-- Not installed by this command yet: the dashboard, Linux workers and a worker for the Codex queue on any system.
-  With worker kind `none` each turn sends one queued item, and so does each Codex event. WSL2, a real drive mount and a
-  real review of the hooks in Codex have not been tried.
+- Not installed by this command yet: the dashboard.
+- NOT_TESTED: the capture worker under a real systemd or launchd, WSL2, a real drive mount and a real review of the hooks in Codex.
 
 ### The archive that `setup` creates
 
@@ -433,7 +440,7 @@ network for the images and the Go modules; Go and Node are not needed on the hos
   the containers, then the networks, then the volumes that carry the label `ai-factory.archive=RUN` (RUN as above), then
   `~/.ai-factory-archive`. Setup never connects a project to an unfinished archive, so its next run can create one elsewhere.
 - A kit update does not change the archive. The whole `setup` command was run on a real Docker engine
-  in a virtual machine on macOS (arm64), without its launchd worker; native Linux, WSL2 and amd64 were not tried yet.
+  in a virtual machine on macOS (arm64), without any worker; native Linux, WSL2 and amd64 were not tried yet.
 
 ## Exact legacy instruction migration in normal update
 

@@ -31,6 +31,7 @@ def load(name, path):
 
 AR = load('setup_apply_archive_base', ROOT / 'tests/projects/test_project_archive.py')
 AI = load('setup_apply_docker_base', ROOT / 'tests/bootstrap/test_archive_init.py')
+CW = load('setup_apply_worker_base', ROOT / 'tests/projects/test_capture_worker.py')
 BH = load('setup_apply_bootstrap_base', ROOT / 'tests/bootstrap/test_bootstrap_host.py')
 P, A, k, git_init = AR.P, AR.A, AR.k, AR.git_init
 OPERATOR = 'synthetic-operator-secret-0123456789'
@@ -80,6 +81,17 @@ class Apply(unittest.TestCase):
         tool = self.clone / 'tools/project_archive.py'; text = tool.read_text()
         self.assertEqual(1, text.count("LAUNCHCTL = '/bin/launchctl'"))
         tool.write_text(text.replace("LAUNCHCTL = '/bin/launchctl'", 'LAUNCHCTL = %r' % str(self.fake / 'launchctl')))
+        self.sd = self.private_dir('systemd'); (self.sd / 'booted').mkdir(); (self.sd / 'linger').mkdir()
+        self.script('systemctl', CW.FAKE_SYSTEMCTL.format(d=self.sd))
+        on_linux = '(sys.platform == "darwin" and not os.path.exists(%r))' % str(self.sd / 'linux')  # self.linux() makes this file
+        for name, changes in (('project_archive', (("'/usr/bin/systemctl'", repr(str(self.fake / 'systemctl'))), ("'/run/systemd/system'", repr(str(self.sd / 'booted'))),
+                                                   ("'/var/lib/systemd/linger'", repr(str(self.sd / 'linger'))), ("if sys.platform == 'darwin' else 'systemd'", 'if %s else "systemd"' % on_linux),
+                                                   ('return pwd.getpwuid(os.getuid()).pw_dir', 'return %r' % str(self.home)))),
+                              ('host_detect', (("if self.config else sys.platform == 'darwin'", 'if self.config else ' + on_linux),)),
+                              ('archive_init', (("    if sys.platform != 'darwin':\n        return out", '    if not %s:\n        return out' % on_linux),))):
+            tool = self.clone / 'tools' / (name + '.py'); text = tool.read_text()
+            for old, new in changes: self.assertEqual(1, text.count(old), old); text = text.replace(old, new)
+            tool.write_text(text)
         tool = self.clone / 'tools/host_detect.py'; text = tool.read_text()
         self.assertEqual(1, text.count("which('codex', path=search_path(self.home))"))  # a Codex of this machine is none of the temporary home
         tool.write_text(text.replace("which('codex', path=search_path(self.home))", "which('codex', path=os.environ['PATH'])"))
@@ -100,6 +112,10 @@ class Apply(unittest.TestCase):
         for secret in secrets: self.assertNotIn(secret, text)
 
     # --- fixture ---
+
+    def linux(self):
+        """From now on the worker and the new archive are set up as on Linux, with the fake systemctl."""
+        (self.sd / 'linux').write_text('')
 
     def private_dir(self, name):
         path = self.base / name; path.mkdir(mode=0o700); return path
@@ -472,7 +488,7 @@ class Apply(unittest.TestCase):
         for text in ('project [alpha] is MISSING', 'claude capture [beta] is MISSING', 'waits for: archive'): self.assertIn(text, waits)
         self.archive()
         out = self.applied(*wanted)
-        self.assertEqual(['install:alpha', 'install:beta', 'register', 'enable:alpha', 'enable:beta'], self.kinds(out))
+        self.assertEqual(['install:alpha', 'install:beta', 'register', 'enable:alpha', 'enable:beta', 'worker'], self.kinds(out))
         self.assert_captured('alpha', 'beta')
         self.assertEqual(0o600, (self.own / 'capture-spec.json').stat().st_mode & 0o777)
         self.assertEqual(0o700, self.own.stat().st_mode & 0o777)
@@ -511,7 +527,7 @@ class Apply(unittest.TestCase):
             self.assertEqual(files, self.settled_files())
         argv = ('--capture', 'one', '--python', sys.executable)
         out = self.preview(*argv, runner=runner)
-        self.assertEqual(['phase1', 'register', 'enable:one'], self.kinds(out))
+        self.assertEqual(['phase1', 'register', 'enable:one', 'worker'], self.kinds(out))
         self.assertIn('replace', out['actions'][0]['what'])
         self.assertIn('may be older', out['releases']['relation'])
         self.applied(*argv, runner=runner)
@@ -541,9 +557,9 @@ class Apply(unittest.TestCase):
         wanted = ('--project', alpha, '--capture', alpha, '--archive-port', w.port, '--python', sys.executable)
         before = self.settled_files()
         out = self.preview(*wanted)
-        steps = ['phase1', 'create', 'configure', 'install:alpha', 'register', 'enable:alpha', 'codex:alpha']
+        steps = ['phase1', 'create', 'configure', 'install:alpha', 'register', 'enable:alpha', 'codex:alpha', 'worker']
         self.assertEqual((before, steps), (self.settled_files(), self.kinds(out)))
-        self.assertIn('only after you trust them', out['actions'][-1]['what'])
+        self.assertIn('only after you trust them', out['actions'][-2]['what']); self.assertIn('LaunchAgent', out['actions'][-1]['what'])
         waits = self.waits(*wanted, done=steps)
         self.assertEqual(1, len(self.last['waiting']), waits)
         for text in ('codex capture [alpha] is WAITING_OWNER', 'not run yet: UserPromptSubmit, Stop', 'open /hooks in Codex', '"AI Factory Codex capture"'):
@@ -564,7 +580,7 @@ class Apply(unittest.TestCase):
         uses = self.home / '.codex/config.toml'; uses.write_text(''); out = self.preview(*wanted); uses.unlink()
         self.assertEqual([], self.kinds(out))  # it waits with the capture it needs
         self.assertIn('waits for: ', self.row(out, 'codex capture', 'alpha')['action']); self.archive()
-        self.assertEqual(['install:alpha', 'register', 'enable:alpha'], self.kinds(self.applied(*wanted)))  # Codex is not used here
+        self.assertEqual(['install:alpha', 'register', 'enable:alpha', 'worker'], self.kinds(self.applied(*wanted)))  # Codex is not used here
         self.assertIn('Codex was not found', self.row(self.preview(*wanted), 'codex capture', 'alpha')['reason']); self.noop(*wanted)
         uses.write_text('')
         self.assertEqual([], self.kinds(self.preview()))  # not asked for
@@ -613,6 +629,12 @@ class Apply(unittest.TestCase):
                                         {'module': 'claude capture', 'project': 'alpha', 'state': state, 'reason': '', 'action': ''}])
             self.assertEqual(missing, s.ready('codex capture', 'alpha'))
 
+    def test_an_owner_step_is_the_end_of_two_actions_only(self):
+        import setup_host
+        s = setup_host.Setup.__new__(setup_host.Setup); s.row = lambda module, project: {'state': 'WAITING_OWNER', 'reason': 'r'}
+        for kind, settled in (('codex', True), ('worker', True), ('enable', False), ('install', False)):
+            self.assertEqual(settled, s.unsettled({'kind': kind, 'modules': ['m'], 'project': None}) is None, kind)
+
     def test_codex_hooks_of_another_origin_stay_alone(self):
         """The owner's host: its table, actions and exit code do not change for hooks that the kit did not register."""
         self.ready(); alpha = self.checkout('alpha'); (self.home / '.codex/config.toml').write_text('')
@@ -625,7 +647,7 @@ class Apply(unittest.TestCase):
                 out = self.preview('--project', alpha)
                 self.assertNotIn('codex:alpha', self.kinds(out))
                 self.assertEqual('EXTERNAL', self.row(out, 'codex capture')['state'])
-                if out['actions']: self.assertEqual(['install:alpha', 'register', 'enable:alpha'], self.kinds(self.applied('--project', alpha)))
+                if out['actions']: self.assertEqual(['install:alpha', 'register', 'enable:alpha', 'worker'], self.kinds(self.applied('--project', alpha)))
                 self.noop('--project', alpha)
                 self.assertEqual('OFF' if 'MAP' in command else 'CONFLICT', self.row(self.preview('--project', alpha), 'codex capture', 'alpha')['state'])
                 self.assertEqual(raw, hooks.read_bytes()); self.assertFalse((self.state / P.CODEX_STATE).exists())
@@ -633,7 +655,7 @@ class Apply(unittest.TestCase):
     def test_kill_at_writes_of_the_codex_step(self):
         self.ready(worker='launchd'); (self.home / '.codex/config.toml').write_text('')
         words = ['project codex', '--apply']; root = self.checkout('alpha'); wanted = ('--project', root)
-        self.waits(*wanted, done=['install:alpha', 'register', 'enable:alpha', 'codex:alpha'])
+        self.waits(*wanted, done=['install:alpha', 'register', 'enable:alpha', 'codex:alpha', 'worker'])
         def off(): self.codex('--all', '--disable', '--apply', '--plan-id', self.codex('--all', '--disable')['plan_id'])
         off(); at = 0
         while True:
@@ -653,6 +675,81 @@ class Apply(unittest.TestCase):
                 off()
         self.assertEqual(('INCOMPLETE', 3), (out['status'], out['exit'])); self.assertGreater(at, 5)
 
+    def unit(self): return self.home / '.config/systemd/user/ai-factory-capture.service'
+
+    def assert_worker_runs(self):
+        self.assertEqual(self.unit().read_bytes(), (self.sd / 'running').read_bytes())
+        self.assertIn('kit/runtime/storage/deploy/capture-bridge/capture_worker.py', self.unit().read_text())
+        self.assertTrue(json.loads((self.state / A.WORKERS).read_text())['started'])
+
+    def test_a_worker_from_an_empty_linux_home(self):
+        """One preview, one apply: only the review in Codex is left. The archive record keeps the kind that an older kit knows."""
+        self.linux(); w, alpha = self.engine(), self.checkout('alpha'); self.script('codex', '#!/bin/sh\nexit 97\n')
+        self.env['XDG_RUNTIME_DIR'] = str(self.sd / 'session')
+        wanted = ('--project', alpha, '--archive-port', w.port, '--python', sys.executable)
+        steps = ['phase1', 'create', 'configure', 'install:alpha', 'register', 'enable:alpha', 'codex:alpha', 'worker']
+        out = self.preview(*wanted); self.assertEqual(steps, self.kinds(out)); self.assertIn('systemd user service', out['actions'][-1]['what'])
+        self.assertFalse(self.unit().exists())
+        self.waits(*wanted, done=steps)
+        self.assertEqual(str(self.sd / 'session'), (self.sd / 'restarted-by').read_text().strip())  # the session of this user reaches systemctl
+        self.assertEqual(['codex capture [alpha] is WAITING_OWNER'], [x.split(':')[0] for x in self.last['waiting']])
+        self.assertEqual('PRESENT', self.row(self.last, 'capture worker')['state']); self.assert_worker_runs()
+        self.assertEqual({'kind': 'none'}, json.loads((self.state / A.CONFIG).read_text())['worker'])
+        self.assertFalse((self.fake / 'calls').exists())  # launchctl
+        self.waits(*wanted); self.codex_ran('Stop', 'UserPromptSubmit'); self.noop(*wanted); self.noop()
+        self.assertEqual(['install:beta', 'enable:beta', 'codex:beta'], self.kinds(self.applied('--project', self.checkout('beta'))))  # it serves every project
+        (self.sd / 'running').unlink(); self.assertEqual(['worker'], self.kinds(self.applied())); self.assert_worker_runs()
+        self.new_release(); self.assertEqual(['phase1'], self.kinds(self.applied()))  # the worker ends itself; systemd starts the new one
+        (self.sd / 'word').write_text('activating'); self.noop()
+
+    def test_linux_hosts_where_the_worker_waits_or_is_not_needed(self):
+        self.linux(); self.ready(); alpha = self.checkout('alpha'); wanted = ('--project', alpha); booted = self.sd / 'booted'; booted.rmdir()
+        text = self.waits(*wanted, done=['install:alpha', 'register', 'enable:alpha'])
+        for part in ('capture worker is WAITING_OWNER', '/etc/wsl.conf', 'wsl --shutdown'): self.assertIn(part, text)
+        self.assertIn('worker kind none', ' '.join(self.last['notes']))
+        booted.mkdir(); (self.sd / 'refuse-show').write_text(''); self.assertIn('user manager does not answer', self.waits(*wanted)); (self.sd / 'refuse-show').unlink()
+        # A worker that the owner supervises keeps the heartbeat of the queue fresh: the table names it and nothing is installed.
+        route = P.load(self.kit)['routes'][self.listed()['alpha']['id']]; endpoint = json.loads((self.state / A.CONFIG).read_text())['endpoint']
+        beats = [Path(route['queue_dir']) / (n + '.worker') for n in A.queue_names([(self.listed()['alpha']['id'], route)], [endpoint])]
+        Path(route['queue_dir']).mkdir(mode=0o700, exist_ok=True)
+        for beat in beats: beat.touch(mode=0o600)
+        self.noop(*wanted); self.noop(); self.assertEqual('EXTERNAL', self.row(self.preview(), 'capture worker')['state'])
+        self.assertEqual([], [n for n in self.preview()['notes'] if 'worker' in n])
+        for beat in beats: os.utime(beat, (1, 1))
+        self.assertEqual(['worker'], self.kinds(self.preview())); (self.sd / 'refuse-restart').write_text('')
+        out = self.apply(*wanted); self.assertEqual(('BLOCKED', 1), (out['status'], out['exit'])); self.assertIn('systemctl --user restart', out['stopped'])
+        (self.sd / 'refuse-restart').unlink(); self.assertEqual(['worker'], self.kinds(self.applied(*wanted))); self.assert_worker_runs()
+        self.unit().write_text('mine'); self.assertIn('capture worker is CONFLICT', self.waits(*wanted)); self.assertEqual('mine', self.unit().read_text())
+        # While the archive does not answer the worker waits with everything else, and a run that names nothing has nothing to report.
+        self.unit().unlink(); self.project('worker', '--remove', '--apply'); self.srv.stop_server(); self.noop()
+        self.assertEqual(('MISSING', 'waits for: archive'), tuple(self.row(self.preview(), 'capture worker')[key] for key in ('state', 'action')))
+        self.assertIn('capture worker is MISSING', self.waits(*wanted))
+
+    def test_a_host_whose_projects_have_their_own_workers(self):
+        """The owner's Mac: Codex hooks that the kit did not register and a LaunchAgent per project. Only the new row is there."""
+        self.ready(worker='launchd'); alpha = self.checkout('alpha'); (self.home / '.codex/config.toml').write_text('')
+        credential, mapping = self.fake / 'c.json', self.fake / 'map.json'; credential.write_text('{}')
+        mapping.write_text(json.dumps({'projects': [{'root': str(self.checkout('mine')), 'project': 'p', 'source_instance': 's', 'credential_file': str(credential)}]}))
+        command = 'AF_CODEX_CATCHER_MAP=%s /x/codex-capture-hook.sh' % mapping
+        (self.home / '.codex/hooks.json').write_text(json.dumps({'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': command}]}]}}))
+        self.assertEqual('OFF', self.row(self.preview('--project', alpha), 'capture worker')['state'])
+        self.assertEqual(['install:alpha', 'register', 'enable:alpha'], self.kinds(self.applied('--project', alpha)))
+        row = self.row(self.preview(), 'capture worker'); self.assertEqual(('OFF', 'none'), (row['state'], row['action'])); self.assertIn('its own worker', row['reason'])
+        self.noop(); self.assertFalse((self.state / A.WORKERS).exists())
+
+    def test_kill_at_writes_of_the_worker_step(self):
+        self.linux(); self.ready(); wanted = ('--project', self.checkout('alpha')); self.applied(*wanted); at = 0
+        while True:
+            self.project('worker', '--remove', '--apply'); self.assertFalse(self.unit().exists()); at += 1
+            if not self.killed(['project worker', '--apply'], at, *wanted): break
+            with self.subTest(write=at):
+                out = self.clear_named(*wanted)
+                self.assertEqual((self.state / P.MARKER).exists(), 'restore' in self.kinds(out), self.kinds(out))
+                self.assertIn(self.kinds(out)[-1:], ([], ['worker']))  # nothing is left after its very last write
+                if self.kinds(out): self.applied(*wanted)
+                self.assertFalse((self.state / P.MARKER).exists()); self.assert_worker_runs(); self.noop(*wanted)
+        self.assert_worker_runs(); self.assertGreater(at, 5)
+
     def test_a_codex_hooks_file_without_hooks_changes_nothing(self):
         path = self.home / '.codex/hooks.json'; path.parent.mkdir(); path.write_text('')
         self.assertEqual(['phase1'], self.kinds(self.applied()))
@@ -660,7 +757,7 @@ class Apply(unittest.TestCase):
         for raw, name in (('', 'alpha'), ('{"hooks": null}', 'beta'), ('{"hooks": []}', 'gamma')):
             with self.subTest(raw=raw):
                 path.write_text(raw); wanted = ('--project', self.checkout(name))
-                steps = ['install:' + name] + (['register'] if name == 'alpha' else []) + ['enable:' + name]
+                steps = ['install:' + name] + (['register'] if name == 'alpha' else []) + ['enable:' + name] + (['worker'] if name == 'alpha' else [])
                 seen = self.preview(*wanted)
                 path.unlink(); without = self.preview(*wanted); path.write_text(raw)
                 self.assertEqual((steps, without['modules']), (self.kinds(seen), seen['modules']))
@@ -697,7 +794,7 @@ class Apply(unittest.TestCase):
         self.assertIn('waits for: capture registration, instructions',  # the project joins; its capture waits
                       self.waits('--project', self.checkout('alpha'), done=['install:alpha']))
         entry.unlink()
-        self.assertEqual(['phase1', 'register', 'enable:alpha'], self.kinds(self.applied('--project', self.home / 'work/alpha')))
+        self.assertEqual(['phase1', 'register', 'enable:alpha', 'worker'], self.kinds(self.applied('--project', self.home / 'work/alpha')))
         self.assert_captured('alpha')
 
     def test_another_instruction_registration_is_left_as_it_is(self):
@@ -877,7 +974,7 @@ class Apply(unittest.TestCase):
         # Beside another project whose capture is turned on, they still get nothing; without its hook a project does.
         plain = self.checkout('plain')
         argv = ('--project', plain, *[x for name in names for x in ('--capture', name)])
-        self.assertEqual(['install:plain', 'register', 'enable:plain'], self.kinds(self.applied(*argv)))
+        self.assertEqual(['install:plain', 'register', 'enable:plain', 'worker'], self.kinds(self.applied(*argv)))
         self.assert_captured('plain')
         (self.home / 'work/shared/.claude/settings.json').unlink()
         self.assertEqual(['enable:shared'], self.kinds(self.applied(*argv)))

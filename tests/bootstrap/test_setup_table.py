@@ -26,11 +26,14 @@ sys.path.insert(0, str(REPO / 'tools'))
 import kit  # noqa: E402
 import projects as P  # noqa: E402
 
+_spec = importlib.util.spec_from_file_location('setup_table_worker_base', REPO / 'tests/projects/test_capture_worker.py')
+CW = importlib.util.module_from_spec(_spec); sys.modules[_spec.name] = CW; _spec.loader.exec_module(CW)
+
 OPERATOR, SECRET = 'operator-value-never-read', 'agent-value-never-printed'
 HEALTH = {'mode': 'both', 'mongo_enabled': True, 'postgres_enabled': True, 'capture_enabled': True,
           'registry_blocked': False, 'mongo_up': True, 'postgres_up': True}
 MODULES = {'kit', 'python pin', 'instructions', 'skills', 'agents', 'routing', 'archive', 'archive configuration',
-           'project list', 'capture registration', 'claude capture', 'codex capture', 'search', 'dashboard'}
+           'project list', 'capture registration', 'claude capture', 'codex capture', 'capture worker', 'search', 'dashboard'}
 
 DOCKER = """#!/bin/sh
 d='{d}'
@@ -56,7 +59,7 @@ esac
 
 # Runs the clone's own command with the host-dependent constants pointed at the fixture.
 DRIVER = """
-import ctypes, json, pathlib, socket, subprocess, sys
+import ctypes, json, pathlib, socket, subprocess, sys, urllib.request  # the last one before the platform is replaced: see test_archive_init.py
 o = json.loads(sys.argv[1])
 if o['platform']: sys.platform = o['platform']
 sys.path.insert(0, o['tools'])
@@ -66,6 +69,10 @@ host_detect.EXTRA_BIN = ()
 host_detect.DOCKER_TIMEOUT = 2
 host_detect.archive.ENDPOINT = 'http://127.0.0.1:%d' % o['port']
 host_detect.DASHBOARD_PORT = o['dashboard_port']
+A = host_detect.archive
+A.LAUNCHCTL, A.SYSTEMCTL = o['launchctl'], o['systemctl']
+A.BOOTED, A.LINGER = o['root'] + '/run/systemd/system', o['root'] + '/var/lib/systemd/linger'
+A.login_home = lambda: o['login']
 if o['mounts'] is not None:  # SIMULATION of Linux: file system types by folder, and no ACL anywhere
     import errno, os, stat
     trust = bootstrap_host.interpreter_trust
@@ -150,6 +157,9 @@ class SetupTableTests(unittest.TestCase):
             d.mkdir()
         self.port, self.dashboard_port, self.bind_errno = free_port(), free_port(), None
         self.docker('default')
+        self.supervisor, self.login = self.base / 'supervisor', self.H; self.supervisor.mkdir()
+        for name, text in (('launchctl', CW.FAKE_LAUNCHCTL), ('systemctl', CW.FAKE_SYSTEMCTL)):
+            (self.supervisor / name).write_text(text.format(d=self.supervisor)); (self.supervisor / name).chmod(0o755)
 
     # --- fixture ---
 
@@ -234,7 +244,8 @@ class SetupTableTests(unittest.TestCase):
         args = ['setup', '--home', str(self.H), '--kit', str(self.K), *argv] + (['--json'] if json_output else [])
         options = {'platform': platform, 'tools': str(self.C / 'tools'), 'root': str(self.root), 'port': self.port, 'argv': args,
                    'dashboard_port': self.dashboard_port, 'bind_errno': self.bind_errno,
-                   'mounts': mounts, 'places': list(map(str, places))}
+                   'mounts': mounts, 'places': list(map(str, places)), 'login': str(self.login),
+                   'launchctl': str(self.supervisor / 'launchctl'), 'systemctl': str(self.supervisor / 'systemctl')}
         r = self.unchanged([sys.executable, '-B', '-c', DRIVER, json.dumps(options)])
         self.assertEqual((r.returncode, r.stderr), (0, ''), r.stdout)
         if not json_output:
@@ -407,6 +418,12 @@ class SetupTableTests(unittest.TestCase):
         self.assertIn('/opt/synthetic/python3', self.expect('WAITING_OWNER', 'python pin'))
         self.assertIn('no project is captured', self.expect('CONFLICT', 'codex capture'))
         self.assertIn('--disable --all', self.row('codex capture')['action'])
+
+    def test_the_interpreter_of_the_capture_worker_is_a_recorded_one(self):
+        self.older_kit(); path = P.A.worker_file('systemd', self.H)
+        self.private(self.S / 'workers.json', {'schema': 1, 'kind': 'systemd', 'file': str(path), 'sha256': '0' * 64, 'python': '/opt/synthetic/python3', 'started': True})
+        self.run_setup()
+        self.assertIn('/opt/synthetic/python3', self.expect('WAITING_OWNER', 'python pin'))
 
     @unittest.skipIf(sys.version_info < (3, 13), 'phase 1 pins Python 3.13 or newer')
     def test_phase1_end_state(self):
@@ -759,6 +776,41 @@ class SetupTableTests(unittest.TestCase):
             with patch.object(host_detect.archive, 'worker_loaded', return_value=loaded) as probe:
                 s.claude_project(entry, None, 'hook')
             self.assertEqual((expected, asked), (s.rows[0]['state'], probe.called))
+
+    def captured(self):
+        """alpha is captured through the kit; only the list says so, which is what the worker row reads."""
+        cfg = self.config(self.server().server_port); self.older_kit(); doc = self.list_projects(cfg, 'alpha'); ident = self.ids[0]
+        files, worker = P.A.plan_files(cfg, self.K, ident, 'alpha', True); credential = Path(files['capture_credential'])
+        doc['projects'][0].update(archive=P.A.new_record(ident, 'alpha', files, worker, True))
+        doc['projects'][0]['capabilities']['capture'] = {'enabled': True, 'channel': 'global'}
+        queue = self.base / 'capture/capture-queue'; queue.mkdir(mode=0o700)
+        doc['routes'][ident] = {'source_instance': 'claude-alpha', 'credential_file': str(credential), 'queue_dir': str(queue), 'status_file': str(self.base / 'capture/s')}
+        self.private(credential, {'principal_id': 'p-%s-capture' % ident, 'epoch': 1, 'secret': SECRET}); self.private(self.S / P.LIST, P.encode(doc).decode())
+        return cfg, queue, ident, doc['routes'][ident]
+
+    def asked(self):
+        calls = self.supervisor / 'calls'
+        found = {c.split()[0] for c in calls.read_text().splitlines()} if calls.exists() else set(); calls.write_text(''); return found
+
+    def test_the_capture_worker(self):
+        """SIMULATED Linux: when the one worker is wanted, and what it waits for. The table only asks the supervisor."""
+        self.linux(); self.expect('OFF', 'capture worker'); self.assertEqual(set(), self.asked())
+        cfg, queue, ident, route = self.captured(); booted = self.root / 'run/systemd/system'
+        self.linux(); self.expect('WAITING_OWNER', 'capture worker'); self.assertIn('/etc/wsl.conf', self.row('capture worker')['action'])
+        self.assertIn('worker kind none', ' '.join(self.out['notes'])); self.assertEqual(set(), self.asked())
+        booted.mkdir(parents=True); self.login = self.base; self.linux(); self.assertIn('login home', self.expect('CONFLICT', 'capture worker')); self.login = self.H
+        (self.supervisor / 'refuse-show').write_text(''); self.linux(); self.assertIn('does not answer', self.expect('WAITING_OWNER', 'capture worker'))
+        (self.supervisor / 'refuse-show').unlink(); self.linux(); self.expect('MISSING', 'capture worker')
+        self.assertIn('kit.py project worker --install', self.row('capture worker')['action']); self.assertIn('enable-linger', ' '.join(self.out['notes']))
+        self.assertEqual({'show', 'is-active'}, self.asked())
+        [name, _] = P.A.queue_names([(ident, route)], [cfg['endpoint']]); beat = queue / (name + '.worker'); beat.write_text(''); beat.chmod(0o600)
+        self.linux(); self.expect('EXTERNAL', 'capture worker'); self.assertEqual(set(), self.asked()); self.assertNotIn('worker', ' '.join(self.out['notes']))
+        os.utime(beat, (1, 1)); self.linux(); self.expect('MISSING', 'capture worker')
+        self.private(self.S / 'workers.json', '{}'); self.linux(); self.assertIn('cannot be used', self.expect('CONFLICT', 'capture worker'))
+        (self.S / 'workers.json').unlink(); self.run_setup(platform='darwin'); self.expect('MISSING', 'capture worker')  # kind none on a Mac: the same worker, as a LaunchAgent
+        for name in ('agents', 'logs'): (self.base / name).mkdir(mode=0o700)
+        cfg['worker'] = {'kind': 'launchd', 'agents_dir': str(self.base / 'agents'), 'log_dir': str(self.base / 'logs'), 'python': sys.executable}
+        self.private(self.S / 'archive.json', cfg); self.run_setup(platform='darwin'); self.assertIn('its own worker', self.expect('OFF', 'capture worker'))
 
     def test_no_pin_but_registrations_with_an_interpreter(self):
         cfg = self.config(self.server().server_port)

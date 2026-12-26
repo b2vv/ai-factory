@@ -183,7 +183,9 @@ operator lifecycle management, as described in the shared queue contract.
 
 ### Worker without further Codex turns
 
-Use the same explicit mapping and additionally `AF_CODEX_WORKER_PROJECT=<UUID>`.
+For projects that the kit captures, `kit.py project worker` installs one worker that also sends the Codex queues
+([docs](../../../../docs/managed-capture.md#the-capture-worker)). It passes the bridge's longer time limits; the limits of a hook
+stay. For an operator's own mapping, use the same explicit mapping and additionally `AF_CODEX_WORKER_PROJECT=<UUID>`.
 Exactly one mapping row must match; no implicit all-project sweep or cwd inference:
 
 ```sh
@@ -196,7 +198,7 @@ sh codex-capture-hook.sh --retry-blocked
 Each worker re-reads mapping/credentials, attempts at most one due event every30seconds
 and uses the same8-second whole-step /2-second network bounds as Claude. It must be
 supervised for restart/login recovery; no supervisor or trust configuration is installed
-by this code. Changing mapping source/endpoint/principal selects another partition:
+by this mode. Changing mapping source/endpoint/principal selects another partition:
 old queued records must be reconciled explicitly, never adopted by a new identity.
 `--retry-blocked` is an explicit remediation action after resolving the failure, not
 permission to restore consent or bypass401/403. Use one supervisor per selected project.

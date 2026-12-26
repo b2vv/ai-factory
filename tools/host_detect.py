@@ -2,9 +2,9 @@
 
 One row per module: state, reason and planned action. Nothing is written, locked or started. The only
 processes are the Docker commands in DOCKER_ASKS and the listings of archive_init.Engine (closed stdin, short timeout,
-local endpoints only), a version probe of the Python that would be pinned and `launchctl print` for the worker of a
-project whose capture is wanted; the only requests are GETs to the archive endpoint recorded in archive.json or in the
-archive's own record. State files are read through the kit's own readers; a reader that fails gives a CONFLICT row and the
+local endpoints only), a version probe of the Python that would be pinned, `launchctl print` for the worker of a
+project whose capture is wanted, and questions to launchctl or `systemctl --user` about the one capture worker of the kit;
+the only requests are GETs to the archive endpoint recorded in archive.json or in the archive's own record. State files are read through the kit's own readers; a reader that fails gives a CONFLICT row and the
 table goes on.
 """
 import sys
@@ -80,6 +80,7 @@ NEEDS = {
     'capture registration': ('instructions', 'project list'),
     'claude capture': ('archive configuration', 'project list', 'capture registration'),
     'codex capture': ('claude capture',),
+    'capture worker': ('archive configuration', 'project list'),
     'search': ('archive configuration', 'project list'),
     'dashboard': ('kit', 'project list'),
 }
@@ -343,6 +344,7 @@ class Survey:
         self.codex = None          # projects.codex_health: the kit's own Codex capture, None when it is off
         self.codex_error = None    # why its record or the Codex hooks file cannot be read
         self.codex_foreign = []    # user-level Codex capture hooks the kit did not register
+        self.unserved = False      # captured turns that no worker sends, or a worker of the kit that needs a hand
         self.settings_problem = None
         self.unwritable = None     # why the capture hook cannot be written into the user's settings, when it is needed
         self.unfinished = None     # id of the outermost unfinished capture registration
@@ -418,6 +420,7 @@ class Survey:
         self.guard('capture registration', self.capture_registration)
         self.guard('claude capture', self.claude_capture)
         self.guard('codex capture', self.codex_capture)
+        self.guard('capture worker', self.capture_worker)
         self.guard('search', self.search)
         self.guard('handoff', self.handoff)
         self.guard('dashboard', self.dashboard, docker)
@@ -438,9 +441,12 @@ class Survey:
         if 'not found; Windows side: ' in facts.get('claude', '') and not facts['claude'].endswith('not found'):
             self.notes.append('Claude Code was found only on the Windows side: its sessions there do not run the hooks of this home, '
                               'so nothing of them is captured')
+        worker = next((r['state'] for r in self.rows if r['module'] == 'capture worker'), None)
         on = any(e['capabilities']['capture']['channel'] == 'global' for e in self.entries())
-        if self.config and self.config['worker'] == {'kind': 'none'} and (on or self.captured):
-            self.notes.append('worker kind none: each turn sends one queued item; ' + projects.SUPERVISE)
+        if self.config and self.config['worker'] == {'kind': 'none'} and (on or self.captured) and worker not in ('PRESENT', 'EXTERNAL'):
+            self.notes.append('worker kind none: until a worker runs, each turn sends one queued item, so a backlog does not shrink by itself')
+        if facts.get('systemd lingering') == 'off' and worker in ('PRESENT', 'MISSING', 'STOPPED', 'PARTIAL', 'OUTDATED'):
+            self.notes.append('systemd lingering is off: the capture worker stops when your last session ends; `loginctl enable-linger` keeps it running')
 
     def restored(self, name):
         """The bytes of a state file after the restore of the interrupted write, so that the preview knows what follows it."""
@@ -617,6 +623,9 @@ class Survey:
         config = projects.private_json(self.state / archive.CONFIG)
         if config is not None and config['worker'].get('python'):
             found.add(config['worker']['python'])
+        worker = projects.private_json(self.state / archive.WORKERS)
+        if worker is not None:
+            found.add(worker['python'])
         codex = projects.private_json(self.state / projects.CODEX_STATE)
         if codex is not None:
             found.update(map(projects.codex_python, codex['hook']['commands'].values()))
@@ -1160,6 +1169,33 @@ class Survey:
             return self.add('codex capture', 'WAITING_OWNER', 'its hooks are registered, but not run yet: ' + ', '.join(self.codex['not_run'])
                             + self.codex_elsewhere(), 'owner step: ' + projects.CODEX_TRUST, name)
         self.add('codex capture', 'PRESENT', 'both hooks have run; whether Codex still trusts them is not readable' + self.codex_elsewhere(), project=name)
+
+    def per_project_workers(self):
+        """Whether each project has a worker of its own for Claude Code. Without archive.json: what setup will record."""
+        return self.config['worker']['kind'] == 'launchd' if self.config else sys.platform == 'darwin'
+
+    def capture_worker(self):
+        """The one worker of the kit: wanted when a capture of the kit has queued turns that nothing else sends."""
+        claude = [] if self.per_project_workers() else [e for e in self.entries() if e['capabilities']['capture']['channel'] == 'global']
+        served = [e for e in claude if self.config and archive.worker_serves(self.config['endpoint'], e['id'], self.doc['routes'][e['id']])]
+        coming = [r for r in self.rows if 'project' in r and r['state'] == 'MISSING' and r['action'] != 'none' and (
+            r['module'] == 'codex capture' or r['module'] == 'claude capture' and not self.per_project_workers())]
+        codex = bool(self.codex and self.codex['projects'])
+        path = archive.worker_file(archive.worker_kind(), self.home)
+        if self.interrupted:  # its restore puts the file and the record back together
+            raw = self.restored(archive.WORKERS)
+            record = None if raw is None else archive.check_worker(projects.strict(raw))
+            raw = self.restored(path)
+        else:
+            record, raw = projects.worker_record(self.root), projects.worker_raw(path)
+        self.unserved = codex or len(served) < len(claude) or record is not None
+        if not self.unserved and not coming:
+            if served:
+                return self.add('capture worker', 'EXTERNAL', 'a worker that this kit did not install sends the queued turns')
+            return self.add('capture worker', 'OFF', 'nothing that this kit captures needs it' + (
+                ': each project has its own worker for Claude Code' if self.per_project_workers() and self.entries() else ''))
+        state, reason, action = projects.worker_state(self.root, self.home, record, raw)
+        self.add('capture worker', state, reason, action)
 
     # --- search, leftover handoff hooks, dashboard ---
 

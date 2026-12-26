@@ -631,7 +631,7 @@ def configure_arguments(home, root, python):
            '--operator-secret-file', str(folder / OPERATOR), '--capture-dir', str(folder / 'capture'), '--search-dir', str(folder / 'search'),
            '--search-routes', str(Path(root) / archive.SEARCH_CLIENT.replace('archive_search.py', 'search-routes.json')), '--apply']
     if sys.platform != 'darwin':
-        return out + ['--worker', 'none']  # until S6
+        return out + ['--worker', 'none']  # no worker per project: `kit.py project worker` installs the one of the kit
     return out + ['--worker', 'launchd', '--agents-dir', str(folder.parent / 'Library/LaunchAgents'), '--log-dir', str(folder / 'logs'),
                   '--python', str(python)]
 

@@ -79,7 +79,8 @@ valid stops delivery with the status error `invalid archive configuration`; it n
   project added with `project install` and removed since, and a turn that a hook queues at the moment
   of the change.
 - After a change, rerun `project install` for each project with archive access (it updates the
-  search route and the worker file) and restart that project's capture worker.
+  search route and the worker file) and restart that project's capture worker. The one worker of the kit
+  (below) reads the endpoint again in every cycle and needs no restart.
 - A release older than this rule posts to port 8780 only. While capture is on and another port is
   recorded, `kit.py rollback` to such a release is refused with `ARCHIVE_ENDPOINT_BLOCKS_ROLLBACK`
   and the ways out. Recovery of an unfinished transaction is never refused for this reason. Only
@@ -139,9 +140,9 @@ command below prints a plan; add `--apply` to write:
 - `kit.py project codex --root <kit> --project <root> --enable` captures Codex for one listed project whose Claude
   capture the kit manages; `--disable` stops it, and `--disable --all` stops it for every project. See
   [Codex capture](#codex-capture).
-- Without a worker (`--worker none`, the default outside macOS) each captured turn sends one queued
-  item, possibly an older one. A backlog left by an outage therefore does not shrink by itself: run
-  `capture_bridge.py --worker` under your own supervisor, with the project's `AF_CAPTURE_*` variables.
+- Without a worker each captured turn sends one queued item, possibly an older one, so a backlog left by an outage does not
+  shrink by itself. With `--worker none` (the default outside macOS) no project gets a worker of its own:
+  `kit.py project worker --install` installs [one for the kit](#the-capture-worker).
 - `kit.py project remove --root <kit> --project <root>` removes the managed block, the entry
   and the mapping row. For kit-managed archive access it first revokes each recorded grant
   (stopping before any change if one fails), stops the worker and deletes the plist, route
@@ -193,12 +194,38 @@ already has and turns the Codex consent on again; no new grant is issued. After 
 - Close every Codex session before you enable capture again after `--disable`: an old session still runs the same command,
   and its events would count as proof for hooks in a new place that you have not reviewed.
 - `--disable` does not delete turns that are already queued: they stay in `capture-queue` beside the capture credential.
-- No worker sends the Codex queue yet: each event sends one queued item. `codex_capture_catcher.py --worker` can run under
-  your own supervisor.
+- Each event sends one queued item; the rest is sent by [the capture worker](#the-capture-worker).
 - While the hooks are registered, `kit.py` refuses with `CODEX_CAPTURE_BLOCKS_THIS_CHANGE` an update, a component choice or
   a rollback that would leave a catcher that does not select by Git root, or none. An older release run with its own
   `kit.py` has no such guard: turn Codex capture off first with `kit.py project codex --disable --all`.
 - NOT_TESTED: a real Codex session and its trust review, and whether Codex accepts an empty group.
+
+### The capture worker
+
+`kit.py project worker --root <kit> --install [--home <home>]` prints a plan; add `--apply` to write. It installs one supervised
+process, [capture_worker.py](../runtime/storage/deploy/capture-bridge/capture_worker.py), that every 30 seconds sends at most one queued turn per
+project and provider: the Codex queues, and the Claude Code queues when `archive.json` records worker kind `none`. The LaunchAgents
+per project (worker kind `launchd`) stay as they are and serve Claude Code.
+
+- It is `~/.config/systemd/user/ai-factory-capture.service` on Linux and `~/Library/LaunchAgents/local.ai-factory.capture-worker.plist` on
+  macOS, recorded in `<kit>/.ai-factory-state/workers.json` (0600, no secret). Its messages are in
+  `journalctl --user -u ai-factory-capture`, or in `<kit>/.ai-factory-state/capture-worker.log` (which the kit does not rotate): no text and no secret.
+- It reads the project list's mappings again in every cycle, so projects come and go without a restart, and it idles when nothing is
+  captured. One project that fails does not stop the others. After a kit update it ends itself and the supervisor starts the new code.
+- The files are written in one guarded write and the supervisor is called after it. After a stop or a refusal anywhere, repeat the same
+  command. A file, unit or label with this name that the kit did not write, or a file changed since, is never touched.
+- `--remove --apply` stops it and deletes its file and record; queued turns stay on disk. For three minutes after that the Claude hooks
+  may still leave the sending to it. Removing the last project does not remove the worker.
+- Linux: systemd must run (in WSL2 `[boot]` and `systemd=true` in `/etc/wsl.conf`, then `wsl --shutdown` in Windows), and only the login home of
+  this user can have the worker. Without `loginctl enable-linger` it stops when your last session ends; the answer says so.
+  An interpreter with a quote, a backslash or `$` in its path is refused.
+- A worker that you supervise yourself may stay: an item is leased for 60 seconds, so two workers do not send the same one, and the archive
+  keeps a repeated one once. `kit.py project worker` is not needed then for the Claude Code queues that it serves.
+- After `kit.py python set` with another interpreter, `project list`, `kit.py update` and `setup` say so; repeat `--install --apply`.
+- While it is installed, `kit.py` refuses with `CAPTURE_WORKER_BLOCKS_THIS_CHANGE` an update, a component choice or a rollback without
+  `capture_worker.py`. An older release run with its own `kit.py` has no such guard: remove the worker first.
+- NOT_TESTED: a real systemd (the unit's quoting, `Type=exec`, the answers of `systemctl --user`, lingering), a real launchd with this
+  label, and WSL2. The tests use recording fakes for both.
 
 ### The dashboard's project list
 
@@ -300,7 +327,8 @@ must refuse unknown edits. Retain queued records and delivery receipts on rollba
 The hook uses the existing bounded private durable queue. A timeout is ambiguous;
 workers retry identical frozen payloads, and a successful hook exit is not evidence
 of delivery. Project-scoped supervisors remain necessary for retry without new user turns
-and for login recovery; `project install` creates one only for kit-managed archive access. Do not put credentials in supervisor arguments
+and for login recovery; `project install` creates one only for kit-managed archive access, and
+`project worker` creates the one of the kit. Do not put credentials in supervisor arguments
 or logs. A new dispatcher does not backfill previously missed conversations.
 
 Verify separately: package signatures, global registration, exact mappings, retired
