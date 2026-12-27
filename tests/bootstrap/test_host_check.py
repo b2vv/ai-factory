@@ -137,7 +137,7 @@ class ArchiveStub(table.FakeArchive):
             self.reply({}, 200 if project in principal else 403)
             return
         self.reply(dict(project=project, derived=True, search_mode='tokenized_simple_nfc_casefold',
-                        hits=[hit for hit in self.server.records if args['q'][0] in hit['Text']], next_cursor=''))
+                        hits=[hit for hit in self.server.records if hit['Project'] == project and args['q'][0] in hit['Text']], next_cursor=''))
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
@@ -161,7 +161,7 @@ class ArchiveStub(table.FakeArchive):
 
 
 class Installed(unittest.TestCase):
-    def test_both_registered_hooks(self):
+    def installed_archive(self):
         import test_setup_apply as apply
         f = apply.Apply()
         self.addCleanup(f.doCleanups)
@@ -177,6 +177,40 @@ class Installed(unittest.TestCase):
             fake.endpoint = 'http://127.0.0.1:%d' % server.server_port
         with patch.object(apply.AR.Archive, 'start_server', start):
             f.ready()
+        return f, server
+
+    def test_two_projects_ignore_nested_checkout(self):
+        import test_setup_apply as apply
+        f, server = self.installed_archive()
+        alpha, beta = f.checkout('alpha'), f.checkout('beta')
+        nested = apply.git_init(alpha / 'vendor' / 'other')
+        args = ('--project', alpha, '--project', beta)
+        f.waits(*args, done=['install:alpha', 'install:beta', 'register', 'enable:alpha', 'enable:beta',
+                             'codex:alpha', 'codex:beta', 'worker'])
+        entries = f.listed()
+        for project in (alpha, beta):
+            out = f.run_json([sys.executable, '-I', '-B', f.clone / 'tools/bootstrap_host.py', 'check',
+                              '--home', f.home, '--kit', f.kit, '--json', '--probe', '--project', project])
+            probes = [r for r in out['modules'] if r['module'] == 'probe' and 'provider' in r]
+            self.assertCountEqual([(r['provider'], r['state']) for r in probes],
+                                  [(check.CLAUDE, 'VERIFIED'), (check.CODEX, 'VERIFIED')], out)
+            self.assertCountEqual([(r['Project'], r['Provider']) for r in server.records[-2:]],
+                                  [(entries[project.name]['id'], p) for p in (check.CLAUDE, check.CODEX)])
+
+        survey = check.detect.Survey(f.home, f.kit, [], None)
+        survey.doc = check.projects.load(f.kit)
+        survey.interrupted = False
+        problem, command = survey.claude_registration()
+        self.assertIsNone(problem)
+        survey.registration['command'] = command
+        for provider in (check.CLAUDE, check.CODEX):
+            check.send(survey, {'root': str(nested)}, provider, 'nested-session', 'nested turn')
+        self.assertEqual(len(server.records), 4)
+        self.assertEqual(f.preview(*args)['actions'], [])
+        f.waits(*args)  # The synthetic events leave Codex trust to the owner.
+
+    def test_both_registered_hooks(self):
+        f, server = self.installed_archive()
         alpha = f.checkout('alpha')
         f.waits('--project', alpha, '--capture', alpha, done=['install:alpha', 'register', 'enable:alpha', 'codex:alpha', 'worker'])
         argv = [sys.executable, '-I', '-B', f.clone / 'tools/bootstrap_host.py', 'check', '--home', f.home, '--kit', f.kit, '--json']

@@ -135,7 +135,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "79d0957a4c2a220566510a4dc59420203079ee2882b1188eee36c58db5abc1d6",
+      "sha256": "57704c89cc5f69141f6d5a5df311a118f69699df4016b4175efdd51755bb89ce",
       "component": "core"
     },
     {
@@ -295,7 +295,12 @@
     },
     {
       "path": "docs/guides/ai-assisted-onboarding.md",
-      "sha256": "6961ea6e315e7857f32895fc6501d8032f9746b53d8ad5167a8f32a8ffbe3984",
+      "sha256": "015f87aae42cb7ac802be9255ee3abe88b7206c918b788b8b17d321ae0c4ef1e",
+      "component": "core"
+    },
+    {
+      "path": "docs/guides/new-machine.md",
+      "sha256": "9ec75647ac1f665cb7bbdf2a507318df25b3175723240b4f64b351e8f7179d72",
       "component": "core"
     },
     {
@@ -4924,6 +4929,11 @@
       "component": "core"
     },
     {
+      "path": "tests/collection/test_new_machine.py",
+      "sha256": "db989086e3dc60e546304f1594e4cb27d8a39f3967beabb215e6927810884c29",
+      "component": "core"
+    },
+    {
       "path": "tests/collection/test_reset_offer.py",
       "sha256": "c5173d487e4dd47c3867b43581c839022e46040a92abffeb98ea8df8e9574b7a",
       "component": "core"
@@ -5075,7 +5085,7 @@
     },
     {
       "path": "tests/bootstrap/test_host_check.py",
-      "sha256": "8524cda917ecfba82e182914f78978b1a67bb18a234ad76390beedade7fb4683",
+      "sha256": "46a20694ce2bb72d14251ff4796a25d0e232bd4e8186dd61edebdc9d0336c599",
       "component": "core"
     },
     {

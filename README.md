@@ -120,7 +120,8 @@ See [runtime helpers](runtime/README.md) for exact entry points and limits.
 
 | Goal | Read this |
 |---|---|
-| Connect an existing project or set up another machine | [AI-assisted onboarding](docs/guides/ai-assisted-onboarding.md), then [managed kit connections](docs/managed-kit-connections.md) |
+| Set up a machine or add a project | [New machine](docs/guides/new-machine.md) |
+| Adapt the workflow to an existing project | [AI-assisted onboarding](docs/guides/ai-assisted-onboarding.md) |
 | Choose the workflow for a task | [Factory entry point](ai-factory/ai-factory-plan.md) and [workflow](ai-factory/workflow.md) |
 | Find a skill | [Canonical skills tree](skills/) and [skill routing map](ai-factory/workflow.md#skill-map) |
 | Understand checks before implementation | [Pre-code readiness](ai-factory/pre-code-checkpoint.md) |
@@ -138,9 +139,11 @@ live upgrades on one host, no live rollback or restore); see its
 [contract](runtime/storage/TAKEOVER-CONTRACT.md). Tests and reviews of a particular
 feature do not certify every component or every consumer project.
 
-Offline kit helpers require Python 3.9+ and a POSIX filesystem; some helpers also
-require Git. macOS is the documented verification environment; Windows is
-unsupported. Storage uses Go, MongoDB and PostgreSQL; optional scanner/container
+The setup command runs on Python 3.9+ and reports missing tools. The installed
+kit needs a trusted Python 3.13+ for capture and dashboard publishing. Use Git and
+a POSIX filesystem. The [new machine guide](docs/guides/new-machine.md) covers
+macOS arm64 and an untested WSL2 route inside Linux. Native Windows is unsupported.
+Storage uses Go, MongoDB and PostgreSQL; optional scanner/container
 work has its own requirements. Factory does not install model access, project
 language toolchains or MCP servers. Native discovery, hook delivery and actual
 model behavior need verification in the intended host.

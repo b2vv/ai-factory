@@ -21,7 +21,7 @@ Skills in this bundle are grouped, with duplicate names across variants. Do not 
 
 ## 2. Prerequisites and private access
 
-Python 3.9+ stdlib; the installer uses `fcntl`, atomic filesystem operations and an advisory lock. macOS is fixture-tested; Linux is a POSIX candidate, not a verified support matrix; Windows is unsupported. Review helpers need Git with HEAD; in an empty directory without an initial commit, this review route is BLOCKED. The project determines product Node/Go/Docker/Playwright versions, not this kit.
+For [machine setup](new-machine.md), use Python 3.13+ at a trusted path. The installer itself needs Python 3.9+ and uses `fcntl`, atomic filesystem operations and an advisory lock. macOS is fixture-tested; Linux is a POSIX candidate, not a verified support matrix; native Windows is unsupported. The WSL2 route is untested. Review helpers need Git with HEAD; in an empty directory without an initial commit, this review route is BLOCKED. The project determines product Node/Go/Docker/Playwright versions, not this kit.
 
 For a private GitHub source, the developer must be added to the repository and use their own already-configured SSH agent or credential manager/approved Git client. The owner supplies a repo URL without embedded credentials and a trusted commit. Do not ask for a PAT/password in chat or copy someone else's `.gitconfig`, `.ssh`, `.npmrc`, `.env`, session stores, auth caches or vault. Without access, acquisition is BLOCKED; the owner resolves access, the agent does not search for tokens. Download/initial source checkout requires separate scope authorization; this guide does not initiate network access or login. Trusted source may be transferred offline with an independently confirmed commit/digest; a checksum from the same unverified archive does not authenticate its author.
 
@@ -92,7 +92,7 @@ Return applied/blocked/not-tested, raw commands/exits/snapshot and review handof
 <a id="empty-project"></a>
 ## 5. Empty project — copy-ready AI prompt
 
-The kit has no `bootstrap` CLI, project generator or automatic stack selection. The repo-bootstrap skill exists as instructions, not as an installed app scaffolder. Define the product goal, language/stack, test runner, delivery target and required constraints before a skeleton. The minimum first-stage result is project instructions, an adapter and one task/acceptance record; do not copy someone else's FSD/MVC/Go architecture. `git init`, initial commit, package-manager install and scaffold execution are separately approved actions, not onboarding side effects. Mark missing HEAD as BLOCKED only for dependent Git-review helpers.
+The [host setup command](new-machine.md) connects existing Git checkouts. You still choose the stack and create the application. The repo-bootstrap skill exists as instructions, not as an installed app scaffolder. Define the product goal, language/stack, test runner, delivery target and required constraints before a skeleton. The minimum first-stage result is project instructions, an adapter and one task/acceptance record; do not copy someone else's FSD/MVC/Go architecture. `git init`, initial commit, package-manager install and scaffold execution are separately approved actions, not onboarding side effects. Mark missing HEAD as BLOCKED only for dependent Git-review helpers.
 
 ```text
 Prepare an AI Factory workflow for the empty <PROJECT_ROOT>.
@@ -113,25 +113,19 @@ separate lifecycle with code review and final evidence, not part of docs bootstr
 <a id="new-machine"></a>
 ## 6. New developer / machine — copy-ready AI prompt
 
-The developer needs their own private-source access, installed Python/Git and the selected AI host. A missing prerequisite means BLOCKED with a concrete next step, not a hidden package download. Start with the same pin the team approved; do not use floating `latest`. Do not transfer the previous developer's home paths. License exclusions/provenance remain in force; access to a private repo does not grant redistribution rights for restricted skills.
+Follow [New machine](new-machine.md) in a terminal. To work with an agent, give it this prompt.
+Use your own access and the team's approved commit. Keep credentials and session files private.
+Check the license before sharing any source.
 
 ```text
-Prepare a plan to move AI Factory to this machine for <DEVELOPER/TEAM>.
-OS/host: <OS + Codex/Claude CLI>; trusted private source/commit: <SOURCE>; dedicated managed
-root: <TARGET>; project: <PROJECT>; evidence: <EVIDENCE>; reviewer: <REFERENCE or UNRESOLVED>.
-First inspect Python/Git/host versions, platform limits and existing ~/.agents/skills,
-~/.claude/skills mappings read-only, without reading credentials. The developer configures auth using their own
-approved client; do not ask for tokens in chat or copy someone else's home/settings/session stores.
-If source is unavailable, acquisition is BLOCKED; do not initiate network/auth without permission.
-After source inspection/commit/hash verification, create a kit plan for the dedicated root and inventory
-the project adapter. Do not install directly into ~/.agents: there is no native host publisher; propose
-selected skill mapping or exact-file fallback, show collisions and backup/restore boundaries.
-After permission, apply only the reviewed plan/diff, check repeat NOOP and retain the transaction.
-Do not change system permissions, hooks/MCP/models or install graph/scanners/marketplace/SaaS.
-Mark Linux NOT_TESTED and Windows UNSUPPORTED for the kit; do not promise parity without separate proof.
-Record per-host detected/configured/discovered/invoked separately. The first task branch in the main repo requires
-a designated writer and no foreign/unknown WIP; no automatic per-task clone/worktree.
-Return evidence + handoff to the existing reviewer; installation ≠ product/runtime/workflow acceptance.
+Read docs/guides/new-machine.md. Confirm the source revision, home, kit and
+project paths with me. Use my approved local checkout. Leave login to me.
+Run the setup preview and explain the actions, conflicts and capture scope.
+Show me the exact apply command. I will close every agent session, apply it
+from a separate terminal and review the hooks myself.
+In a fresh session, repeat the preview and run check. Ask before check --probe
+because it writes permanent records. Report each project's capture and search
+results, dashboard card, remaining owner steps and anything still untested.
 ```
 
 ## 7. Update, backups, rollback and uninstall boundaries
