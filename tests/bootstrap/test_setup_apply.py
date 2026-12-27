@@ -10,6 +10,7 @@ import inspect
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -1063,14 +1064,20 @@ detect.docker_facts = lambda home, chosen: dict(problem=None, cli='docker', chos
         self.assertNotEqual(seeded[-1], snapshot()[-1])
         self.project('remove', '--project', project, '--apply')
 
-        current = k.read_json(self.state / 'instruction-current.json')
-        package = k.read_json(self.state / 'installed.json')['latest']
-        for ident, expected in ((current['id'], seeded), (current['parent'], before), (package, before)):
+        guide = (ROOT / 'docs/guides/new-machine.md').read_text(encoding='utf-8')
+        snippet, = [block for block in re.findall(r'```sh\n(.*?)```', guide, re.S)
+                    if 'instruction-current.json' in block]
+        output = subprocess.check_output(
+            ['/bin/bash', '--noprofile', '--norc', '-c', snippet],
+            env={**self.env, 'KIT': str(self.kit)}, cwd=self.home, text=True, timeout=10)
+        rows = [line.split(': ', 1) for line in output.splitlines()]
+        self.assertEqual(['Capture', 'Instructions', 'Package'], [label for label, _ in rows])
+        for label, ident in rows:
             argv = [sys.executable, '-B', self.clone / 'tools/kit.py', 'rollback', '--root', self.kit, '--transaction', ident]
             plan = self.run_json(argv, 0)
             result = self.run_json([*argv, '--execute', '--exclusive-window', '--plan-id', plan['plan_id']], 0)
             self.assertEqual('ROLLED_BACK', result['status'])
-            self.assertEqual(expected, snapshot())
+            self.assertEqual(seeded if label == 'Capture' else before, snapshot())
         self.assertFalse(k.read_json(self.state / 'installed.json')['files'])
 
     def test_kill_at_writes_of_the_registration(self):

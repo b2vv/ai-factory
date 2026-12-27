@@ -1,9 +1,12 @@
 """Keep the setup guide in sync without running any host actions."""
 import argparse
+import os
 from pathlib import Path
 import re
 import shlex
+import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -17,6 +20,55 @@ class Parsed(Exception):
 
 
 class NewMachine(unittest.TestCase):
+    @unittest.skipUnless(Path('/bin/bash').is_file() and hasattr(os, 'openpty'),
+                         'needs /bin/bash and a pseudo-terminal')
+    def test_paste_prompts(self):
+        guide = (ROOT / GUIDE).read_text(encoding='utf-8')
+        blocks = re.findall(r'```sh\n(.*?)```', guide, re.S)
+        prompts = [i for i, block in enumerate(blocks) if re.search(r'(?m)^\s*read ', block)]
+        self.assertTrue(prompts)
+        # Empty PATH keeps a mistyped command from reaching real tools.
+        prelude = """
+record() { printf '%s\\n' "$@"; }
+git() { record git "$@"; }
+python3() { record python3 "$@"; }
+answer() { record unexpected-command; }
+"""
+        with tempfile.TemporaryDirectory() as home:
+            for index in prompts:
+                block = blocks[index]
+                with self.subTest(block=block):
+                    answers = ['answer ' + name for name in
+                               re.findall(r'(?m)^\s*read .* (\w+)$', block)]
+                    self.assertTrue(answers)
+                    script = prelude + block + '\n'.join(answers) + '\n'
+                    # Some blocks only set the arguments for the next preview.
+                    if 'REVISION' in block:
+                        script += blocks[index + 1]
+                    if 'set --' in block:
+                        script += 'record "$@"\n'
+                    script += 'exit\n'
+                    master, slave = os.openpty()
+                    try:
+                        with subprocess.Popen(
+                            ['/bin/bash', '--noprofile', '--norc', '-i'],
+                            stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            cwd=home, env={'HOME': home, 'PATH': home, 'TERM': 'dumb'},
+                            text=True,
+                        ) as shell:
+                            try:
+                                os.write(master, script.encode())
+                                output, errors = shell.communicate(timeout=5)
+                            finally:
+                                if shell.poll() is None:
+                                    shell.kill()
+                    finally:
+                        os.close(slave)
+                        os.close(master)
+                    self.assertNotIn('unexpected-command', output)
+                    for answer in answers:
+                        self.assertIn(answer, output.splitlines(), errors)
+
     def test_commands(self):
         with patch.object(sys, 'path', [str(ROOT / 'tools'), *sys.path]):
             import bootstrap_host

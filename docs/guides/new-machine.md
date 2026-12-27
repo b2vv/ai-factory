@@ -15,7 +15,8 @@ The setup tool runs on [Python](https://www.python.org/downloads/) 3.9+ and
 names missing tools. For the kit and hooks install Python 3.13+ where the
 [interpreter check](../managed-kit-connections.md#interpreter-approval) accepts it.
 Use a path owned by you or root, including its parent folders, with no group or
-public write access and no access control lists.
+public write access and no access control lists. On macOS the check allows
+admin group writes under standard Homebrew paths.
 
 Start [Docker](https://docs.docker.com/get-started/get-docker/) with
 [Compose](https://docs.docker.com/compose/install/) and
@@ -52,18 +53,21 @@ loginctl enable-linger
 
 ## Get the source
 
-Run each block in the same terminal. A new shell needs the folder settings again.
+Run each block in the same terminal. In a new terminal, start `bash` again
+and restore the folder variables and project arguments before continuing.
 
 Ask for the trusted Git URL and approved commit. Start Bash with `bash`. Enter the URL,
 then the commit, each on its own line. Keep the source clone clean.
 
 ```sh
-FACTORY_HOME="$HOME"
-SOURCE="$FACTORY_HOME/factory-source"
-KIT="$FACTORY_HOME/ai-factory-kit"
-read -rp "Source URL: " SOURCE_URL
-read -rp "Approved commit: " REVISION
-git clone "$SOURCE_URL" "$SOURCE"
+{
+  FACTORY_HOME="$HOME"
+  SOURCE="$FACTORY_HOME/factory-source"
+  KIT="$FACTORY_HOME/ai-factory-kit"
+  read -rp "Source URL: " SOURCE_URL
+  read -rp "Approved commit: " REVISION
+  git clone "$SOURCE_URL" "$SOURCE"
+}
 ```
 
 Check out that revision and compare the printed commit with the approved one.
@@ -77,9 +81,11 @@ Clone your project with Git using your own access. Choose its main Git checkout 
 path. Use a separate, new folder for the kit. Keep these variables in this shell.
 
 ```sh
-read -rp "Main checkout: " PROJECT
-git -C "$PROJECT" rev-parse --show-toplevel HEAD
-set -- --home "$FACTORY_HOME" --kit "$KIT" --project "$PROJECT"
+{
+  read -rp "Main checkout: " PROJECT
+  git -C "$PROJECT" rev-parse --show-toplevel HEAD
+  set -- --home "$FACTORY_HOME" --kit "$KIT" --project "$PROJECT"
+}
 ```
 
 ## Preview and install
@@ -104,8 +110,10 @@ helping you. Keep other writers out until setup ends. In your separate terminal,
 run the next block and paste just the preview id when it waits for input.
 
 ```sh
-read -rp "Preview id: " PREVIEW
-python3 -B "$SOURCE/tools/bootstrap_host.py" setup "$@" --apply --exclusive-window --preview-id "$PREVIEW"
+{
+  read -rp "Preview id: " PREVIEW
+  python3 -B "$SOURCE/tools/bootstrap_host.py" setup "$@" --apply --exclusive-window --preview-id "$PREVIEW"
+}
 ```
 
 Exit 0 means done or nothing to do. Exit 1 means refused or stopped. Exit 3
@@ -159,23 +167,29 @@ search the project for `synthetic` to find the test turn. Follow the
 For two checkouts, enter the second path and set these arguments before preview.
 
 ```sh
-read -rp "Second checkout: " SECOND
-set -- --home "$FACTORY_HOME" --kit "$KIT" --project "$PROJECT" --project "$SECOND"
+{
+  read -rp "Second checkout: " SECOND
+  set -- --home "$FACTORY_HOME" --kit "$KIT" --project "$PROJECT" --project "$SECOND"
+}
 ```
 
 To add one later, enter just its main checkout path. Setup remembers the
 archive port and Docker context.
 
 ```sh
-read -rp "Main checkout: " PROJECT
-set -- --home "$FACTORY_HOME" --kit "$KIT" --project "$PROJECT"
+{
+  read -rp "Main checkout: " PROJECT
+  set -- --home "$FACTORY_HOME" --kit "$KIT" --project "$PROJECT"
+}
 ```
 
 To turn on capture for a listed project with archive access, enter its name or path.
 
 ```sh
-read -rp "Listed project: " LISTED
-set -- --home "$FACTORY_HOME" --kit "$KIT" --capture "$LISTED"
+{
+  read -rp "Listed project: " LISTED
+  set -- --home "$FACTORY_HOME" --kit "$KIT" --capture "$LISTED"
+}
 ```
 
 Repeat preview, apply and verification after each change. Naming a project
@@ -193,6 +207,7 @@ after setting `ENGINE` to the chosen name.
 | Python refused or missing | Install 3.13+ at a trusted path. Pass its absolute path with `--python`. |
 | No Docker engine answers | Install or start Docker and preview again. |
 | Several engines answer | Choose one local engine with `--context`. |
+| Docker context not searched | Start that engine and preview again. If you know it holds no archive of yours, you can add `--new-archive`. |
 | New archive port busy | Free the port or choose a free one with `--archive-port` (1024–65535). |
 | Possible archive in another context | Inspect it first. To reuse it, connect it using the printed archive configuration step. Use `--new-archive` only to deliberately start a separate empty one on another engine. |
 | Your own entry files | Back them up and move them aside or use the [reviewed migration](../managed-kit-connections.md#exact-legacy-instruction-migration-in-normal-update). |
@@ -222,8 +237,8 @@ There is no single uninstall command. Close the agents and check the queues
 before removing access. Keep the archive running through project removal.
 
 1. [Remove the dashboard](../managed-kit-connections.md#the-dashboard-that-setup-creates).
-   Use the Docker context from Host in the preview for NAME, the kit path for KIT
-   and `run` from `~/.ai-factory-dashboard/dashboard-init.json` for RUN.
+   Use `context` and `run` from `~/.ai-factory-dashboard/dashboard-init.json`
+   for NAME and RUN. Use the kit path for KIT.
    Removing the container and network keeps the saved feed.
 2. [Remove each project](../managed-capture.md#adding-or-removing-a-project-the-kits-project-list).
    **This revokes managed grants and deletes their local credentials.** Review the
@@ -248,43 +263,49 @@ before removing access. Keep the archive running through project removal.
    capture rollback. Full undo after an update is unproven.
 
    For this fresh install, keep the source, export and receipts. Keep agents
-   and other writers closed. Read the three transaction ids in undo order.
+   and other writers closed. Read the transaction ids in undo order.
 
-   ```sh
-   python3 -B - "$KIT" <<'PY'
-   import json, sys
-   from pathlib import Path
-   state = Path(sys.argv[1]) / ".ai-factory-state"
-   current = json.loads((state / "instruction-current.json").read_text())
-   print("Capture:", current["id"])
-   print("Instructions:", current["parent"])
-   print("Package:", json.loads((state / "installed.json").read_text())["latest"])
-   PY
-   ```
+```sh
+python3 -B - "$KIT" <<'PY'
+import json, sys
+from pathlib import Path
+state = Path(sys.argv[1]) / ".ai-factory-state"
+current = json.loads((state / "instruction-current.json").read_text())
+print("Capture:", current["id"])
+print("Instructions:", current["parent"])
+print("Package:", json.loads((state / "installed.json").read_text())["latest"])
+PY
+```
 
-   The first two receipts are in `$KIT/.ai-factory-state/instruction-updates/`,
-   the last in `$KIT/.ai-factory-state/receipts/`, each named `ID.json`.
-   Use these outer ids only. Each handles its own child transactions.
-   Preview **one id at a time**. The [capture plan](../managed-capture.md#first-registration-after-the-instructions-are-registered)
-   omits `~/.claude/settings.json` even though it restores that file.
+If Instructions says `None`, Capture holds the instructions id. Use only
+Capture and Package. Look up Capture and Instructions in `$KIT/.ai-factory-state/instruction-updates/`,
+and Package in `$KIT/.ai-factory-state/receipts/`, each named `ID.json`.
+Use these outer ids only. Each handles its own child transactions.
+Preview **one id at a time**. The [capture plan](../managed-capture.md#first-registration-after-the-instructions-are-registered)
+omits `~/.claude/settings.json` even though it restores that file.
 
-   ```sh
-   read -rp "Transaction id: " ID
-   python3 -B "$SOURCE/tools/kit.py" rollback --root "$KIT" --transaction "$ID"
-   ```
+```sh
+{
+  read -rp "Transaction id: " ID
+  python3 -B "$SOURCE/tools/kit.py" rollback --root "$KIT" --transaction "$ID"
+}
+```
 
-   If PLANNED matches, paste its `plan_id` below. Wait for ROLLED_BACK before
-   previewing the next id. Stop on refusal. Listed capture projects, changed
-   settings or instructions, missing backups and out-of-order ids can block undo.
+If PLANNED matches, paste its `plan_id` below. Wait for ROLLED_BACK before
+previewing the next id. Stop on refusal. Listed capture projects, changed
+settings or instructions, missing backups and out-of-order ids can block undo.
 
-   ```sh
-   read -rp "Plan id: " PLAN
-   python3 -B "$SOURCE/tools/kit.py" rollback --root "$KIT" --transaction "$ID" --execute --exclusive-window --plan-id "$PLAN"
-   ```
+```sh
+{
+  read -rp "Plan id: " PLAN
+  python3 -B "$SOURCE/tools/kit.py" rollback --root "$KIT" --transaction "$ID" --execute --exclusive-window --plan-id "$PLAN"
+}
+```
 
-   This restores the global hook settings and entry files and removes managed
-   package files. Review dangling links in `~/.agents/skills`, `~/.claude/skills`,
-   `~/.ai-factory-host` and the kit folder with its state by hand.
+This restores the global hook settings and entry files and removes managed
+package files. Review dangling links in `~/.agents/skills`, `~/.claude/skills`,
+`~/.ai-factory-host` and the kit folder with its state by hand.
+
 5. Stop the archive to keep its data. **Permanent deletion loses all conversations.**
    Setup cannot create another archive in this kit folder afterwards.
    There is no archive erase command. Only as a separate last step, use the
@@ -292,8 +313,9 @@ before removing access. Keep the archive running through project removal.
 
 ## Tried and untried
 
-An agent followed this guide with one project, added another later and followed
-undo up to permanent deletion. It used an empty home on macOS arm64, Docker in
+An agent followed an earlier draft with one project, added another later and
+worked out the rollback order. A fixture test checks that order. The agent
+used an empty home on macOS arm64, Docker in
 a virtual machine and a stand-in for launchd. It tried stopping and restarting
 the archive. It skipped agent sessions, Codex trust, volume copying, restore,
 permanent deletion, Update later, two projects at once and `--capture` for a

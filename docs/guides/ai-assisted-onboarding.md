@@ -9,7 +9,7 @@ This is a practical guide to the [single onboarding protocol](../../ai-factory/o
 |---|---|---|
 | Trusted source | Complete release/checkout in an agreed separate root | Verify commit/provenance, source and manifest; `verify_release.py`. Do not modify an immutable release in place |
 | Managed package | For example `~/.local/share/ai-factory-kit`, canonical absolute path | `tools/kit.py` plan/install/update/rollback. State/backups/receipts in `.ai-factory-state`. This is not host discovery |
-| Shared host store | `~/.agents/skills`; workflow/rules may have separate pointers in `~/.agents` | A convention of the current collection, not a managed installer target. Exact immutable package paths also work for file fallback. No separate host publisher exists |
+| Shared host store | `~/.agents/skills`; workflow/rules may have separate pointers in `~/.agents` | [New machine](new-machine.md) shows how `setup` links shared skills here. Exact immutable package paths also work for file fallback. |
 | Claude Code | Personal `~/.claude/skills/<name>/SKILL.md`, project `.claude/skills/<name>/SKILL.md` | Selected mapping after collision/provenance review, not copying all synced variants. Do not automatically replace existing symlink topology |
 | Codex | Selected shared skills and local `AGENTS.md`/adapter | Verify actual discovery by the installed CLI; the presence of `.agents/skills` alone does not certify invocation. Without native discovery, use exact-file fallback |
 | Project adapter | Existing project-owned document + pointers from entry files | Templates suggest content; `preflight.py` only reads the manifest. A scoped manual/AI edit is needed, not auto-bootstrap |
@@ -79,8 +79,8 @@ Start read-only: source/provenance/scripts, AGENTS/CLAUDE, local skills, tasks/A
 HEAD/index/dirty ownership and actual host versions/discovery. Do not read secrets/session logs.
 Verify the release; create a kit plan (do not invent --dry-run), manifest/preflight and minimal adapter diff.
 Show exact targets, selected components/skill mappings, side effects, conflicts, backups,
-checks and rollback. Preserve existing global skills/symlinks. There is no native publisher here:
-selected host mapping only as a separate reviewed diff; exact-file fallback is acceptable.
+checks and rollback. Preserve existing global skills/symlinks. For shared links use setup
+as described in New machine. Review host mapping separately; exact-file fallback is acceptable.
 After explicit permission, apply only the agreed package plan/adapter delta; do not install/run runtime tools,
 graph DB, hooks/MCP/models/permissions, dependencies or product tests.
 Task branch in the main repo only with an agreed writer and WIP; foreign/unknown WIP → STOP,
