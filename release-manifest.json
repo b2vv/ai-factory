@@ -4930,7 +4930,7 @@
     },
     {
       "path": "tests/collection/test_new_machine.py",
-      "sha256": "5b0271abf85884fbff65898e654ecc881dd0a0edd69733d0fe2c33a32f152ed0",
+      "sha256": "f8f2caf0c9499ae5ed7bdce04ece81e589c5ba73685bf23848112b0d5cfcc4c4",
       "component": "core"
     },
     {

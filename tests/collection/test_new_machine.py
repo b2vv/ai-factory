@@ -66,8 +66,9 @@ answer() { record unexpected-command; }
                     try:
                         os.set_blocking(master, False)
                         reader.start()
+                        # Line editing on Linux loses text typed ahead of a prompt; a person answers after it.
                         with subprocess.Popen(
-                            ['/bin/bash', '--noprofile', '--norc', '-i'],
+                            ['/bin/bash', '--noprofile', '--norc', '--noediting', '-i'],
                             stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             cwd=home, env={'HOME': home, 'PATH': home, 'TERM': 'dumb'},
                             text=True,
