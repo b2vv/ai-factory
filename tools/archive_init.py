@@ -98,12 +98,18 @@ class Engine:
         if not self.cli:
             raise Unavailable('no docker command found: install Docker, then run setup again')
 
-    def run(self, *args, data=None, limit=QUICK):
+    def run(self, *args, data=None, limit=QUICK, reader=None, writer=None):
         """The finished process, or None when it did not finish in time."""
         more = {}
         if self.folder.is_dir():  # every action; a preview may not have this folder and never builds
             more['BUILDX_CONFIG'] = str(self.folder / 'buildx')  # so that no builder of the user is the current one
-        return detect.run_docker(self.cli, self.home, args, self.context, data, limit, more)
+        return detect.run_docker(self.cli, self.home, args, self.context, data, limit, more, reader=reader, writer=writer)
+
+    def stream(self, *args, reader=None, writer=None):
+        """Transfer a tar directly through an open file descriptor. Never quote stream diagnostics."""
+        result = self.run(*args, reader=reader, writer=writer, limit=FETCH)
+        if result is None or result.returncode:
+            raise Blocked('docker %s %s' % (args[0], ending(result)))
 
     def do(self, *args, data=None, limit=QUICK, quote=True):
         r = self.run(*args, data=data, limit=limit)
@@ -195,6 +201,17 @@ def folder_of(home):
     return Path(os.path.realpath(home)) / FOLDER
 
 
+RESUME_RESTORE = 'archive restore is unfinished; repeat bootstrap_host.py restore with the same set'
+RESTORING = ('FILLING', 'FILLED')
+
+
+def available_record(folder):
+    record = read_record(folder)
+    if record and record['state'] in RESTORING:
+        raise Blocked(RESUME_RESTORE)
+    return record
+
+
 def read_record(folder):
     """The checked record, or None when there is none. An unreadable one raises."""
     try:
@@ -205,7 +222,10 @@ def read_record(folder):
         if detect.exists(folder / RECORD):
             raise Blocked(RECORD + ' exists but holds no record')
         return None
-    if (not isinstance(doc, dict) or set(doc) != KEYS or doc['schema'] != 1 or doc['state'] not in ('STARTED', 'HEALTHY')
+    if (not isinstance(doc, dict) or doc.get('schema') != 1
+            or doc.get('state') not in ('STARTED', 'HEALTHY') + RESTORING
+            or set(doc) != (KEYS | {'restore'} if doc['state'] in RESTORING else KEYS)
+            or ('restore' in doc and (not isinstance(doc['restore'], str) or not re.fullmatch('[0-9a-f]{32}', doc['restore'])))
             or not re.fullmatch('[0-9a-f]{32}', str(doc['run'])) or type(doc['port']) is not int
             or doc['arch'] not in ('arm64', 'amd64') or not isinstance(doc['images'], dict)
             or {k: type(v) for k, v in doc['images'].items()} != {'postgres': str, 'mongo': str, 'server': dict}
@@ -263,7 +283,7 @@ def approval(record, port=None):
 
 
 def expect(folder, root, state, target=None):
-    record = read_record(folder)
+    record = available_record(folder)
     if record is None or record['state'] != state or (target is not None and approval(record, target.get('port')) != target):
         raise Blocked('the archive changed since the preview: run setup again')
     if detect.same_folder(record['kit']) != detect.same_folder(root):
@@ -448,6 +468,27 @@ def helper(engine, record, volume, mount):
         drop(engine, record, 'container', named('seed'))
 
 
+def remove_seed(engine, record):
+    name = named('seed')
+    found = engine.listed('container').get(name)
+    if found:
+        if found[0] != record['run']:
+            raise foreign(engine, 'container', name, found[1])
+        engine.do('rm', found[2])
+
+
+@contextmanager
+def seed(engine, record, volume, mount):
+    """One unstarted container for docker cp during backup or restore."""
+    remove_seed(engine, record)
+    try:
+        engine.do('create', '--name', named('seed'), '--label', '%s=%s' % (LABEL, record['run']), '--network', 'none', '--pull', 'never',
+                  '-v', '%s:%s' % (named(volume), mount), record['images']['server']['tag'])
+        yield named('seed')
+    finally:
+        remove_seed(engine, record)
+
+
 def foreign(engine, kind, name, project=''):
     """`project` is its Compose project: with ours, another name does not help (see only_ours)."""
     return Blocked('%s %s exists in context %s and was not created by this run; it is left as it is. Setup goes on only without it: when '
@@ -491,7 +532,7 @@ def create(home, root, package, target):
     """A new archive on the engine of the preview: `target` is `probe(...)['target']`, `package` the exported release."""
     with locked(home) as folder:
         problem = without_record(folder)
-        if problem or read_record(folder) is not None:
+        if problem or available_record(folder) is not None:
             raise Blocked(problem or 'the archive changed since the preview: run setup again')
         return build(home, folder, root, Path(package), target)
 
@@ -544,7 +585,7 @@ def healthy(folder, record):
         'stop the archive: docker --context %s compose -p %s -f %s down' % (record['context'], PREFIX, folder / COMPOSE),
         'its data stays in the Docker volumes %s' % ', '.join(map(named, VOLUMES)),
         'its operator secret and record are in ' + str(folder),
-        'no backup of this archive exists; none is scheduled']}
+        'run bootstrap_host.py backup to save the archive; no automatic backup is scheduled']}
 
 
 def finish(home, root, package, target):
@@ -616,26 +657,37 @@ def start(home, root, target):
     """Start a finished archive again. Creates no volume, writes no secret and never initialises."""
     with locked(home) as folder:
         record = expect(folder, root, 'HEALTHY', target)
-        archive.private_file(folder / OPERATOR, 'the operator secret file of the archive')
-        archive.private_file(folder / COMPOSE, 'the Compose file of the archive')
-        engine = open_engine(home, record)
-        here = engine.listed('volume')
-        restore = 'a volume restored from a backup must be created with --label %s=%s' % (LABEL, record['run'])
-        for volume in map(named, VOLUMES):
-            if volume not in here:
-                raise Blocked('data volume %s of the archive is missing; it is never created empty. Restore it: %s' % (volume, restore))
-            if here[volume][0] != record['run']:
-                raise Blocked('volume %s does not carry the label of this archive; the archive is not started with it: %s' % (volume, restore))
-        tag = record['images']['server']['tag']
+        return start_locked(home, folder, record)
+
+
+def check_volumes(engine, record):
+    here = engine.listed('volume')
+    restore = 'a volume restored from a backup must be created with --label %s=%s' % (LABEL, record['run'])
+    for volume in map(named, VOLUMES):
+        if volume not in here:
+            raise Blocked('data volume %s of the archive is missing; it is never created empty. Restore it: %s' % (volume, restore))
+        if here[volume][0] != record['run']:
+            raise Blocked('volume %s does not carry the label of this archive; the archive is not started with it: %s' % (volume, restore))
+
+
+def start_locked(home, folder, record):
+    if record['state'] not in ('HEALTHY', 'FILLED'):
+        raise Blocked('finish bootstrap_host.py restore before starting the archive')
+    archive.private_file(folder / OPERATOR, 'the operator secret file of the archive')
+    archive.private_file(folder / COMPOSE, 'the Compose file of the archive')
+    engine = open_engine(home, record)
+    check_volumes(engine, record)
+    tag = record['images']['server']['tag']
+    if not server_image(engine, tag, record['release'], record['arch']):
+        archive.private_file(folder / SERVER_TAR, 'the saved server image of the archive')
+        with (folder / SERVER_TAR).open('rb') as image:
+            engine.stream('load', reader=image)
         if not server_image(engine, tag, record['release'], record['arch']):
-            archive.private_file(folder / SERVER_TAR, 'the saved server image of the archive')
-            engine.do('load', data=(folder / SERVER_TAR).read_bytes(), limit=FETCH)
-            if not server_image(engine, tag, record['release'], record['arch']):
-                raise Blocked('the saved server image does not hold ' + tag)
-        for db in ('postgres', 'mongo'):
-            database_image(engine, record['images'][db], record['arch'])
-        bring_up(engine, folder, record)
-        return {'status': 'HEALTHY', 'notes': []}
+            raise Blocked('the saved server image does not hold ' + tag)
+    for db in ('postgres', 'mongo'):
+        database_image(engine, record['images'][db], record['arch'])
+    bring_up(engine, folder, record)
+    return {'status': 'HEALTHY', 'notes': []}
 
 
 def configure_arguments(home, root, python):
@@ -675,8 +727,10 @@ def probe(home, root, evidence=(), context=None, new=False, port=None, docker=No
     exists without a record of this command, so the archive is not ours to judge."""
     folder = folder_of(home)
     try:
-        config = projects.private_json(Path(root) / kit.STATE / archive.CONFIG)
         record = read_record(folder)
+        if record and record['state'] in RESTORING:
+            return dict(row('CONFLICT', RESUME_RESTORE), refused=RESUME_RESTORE)
+        config = projects.private_json(Path(root) / kit.STATE / archive.CONFIG)
         if record is None:
             return None if config is not None else fresh(home, folder, list(evidence), context, new, port or urllib.parse.urlsplit(
                 archive.ENDPOINT).port, docker or detect.docker_facts(home, context))

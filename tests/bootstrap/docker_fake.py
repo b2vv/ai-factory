@@ -174,6 +174,12 @@ def ask(state, e, args, line):
         if not image:
             raise Failed('Error: No such image: ' + args[4])
         return '%s\t%s\t%s' % (image['arch'], image['id'], json.dumps(image['labels'] or None))
+    if args == ['system', 'df', '-v']:
+        return state.get('df', '\n'.join('%s 1 1.2MB' % n for n in e['volumes']))
+    if args[:3] == ['container', 'inspect', '--format']:
+        c = e['containers'][named(e['containers'], args[4])]
+        return '%s\t%s\t%s\t%s\t%s' % (c['state'], c.get('started', 'old'), c.get('exit', 0),
+                                         json.dumps(c.get('oom', False)), json.dumps([{'Name': v} for v, _ in c['mounts']]))
     return None
 
 
@@ -210,6 +216,19 @@ def act(folder, state, name, args, data):
         if users:
             raise Failed('Error response from daemon: %s is in use' % args[2])
         del e[args[0] + 's'][name]
+    elif verb == 'stop':
+        assert args[1:3] == ['--time', '180']
+        key = named(e['containers'], args[3])
+        c = e['containers'][key]
+        kill(c)
+        c.update(state='exited', status='Exited', exit=state.get('exit', 1 if key.endswith('-factory') else 0), oom=state.get('oom', False))
+    elif verb == 'start':
+        for ident_value in args[1:]:
+            e['containers'][named(e['containers'], ident_value)].update(state='running', started=ident('t'))
+    elif verb == 'rm' and len(args) == 2:
+        key = named(e['containers'], args[1])
+        assert e['containers'][key]['state'] == 'created'
+        del e['containers'][key]
     elif args[:2] == ['rm', '-f']:
         kill(e['containers'].pop(named(e['containers'], args[2])))
     elif verb == 'create':
@@ -223,11 +242,35 @@ def act(folder, state, name, args, data):
         volume = {p: v for v, p in e['containers'][container]['mounts']}[path]
         with tarfile.open(fileobj=io.BytesIO(data)) as tar:
             for m in tar.getmembers():
-                e['volumes'][volume]['files'][m.name] = {'owner': [m.uid, m.gid], 'mode': m.mode, 'text': tar.extractfile(m).read().decode()}
+                item = {'owner': [m.uid, m.gid], 'mode': m.mode}
+                if m.isdir():
+                    e['volumes'][volume]['root'] = item
+                    continue
+                raw = tar.extractfile(m).read()
+                try:
+                    item['text'] = raw.decode()
+                except UnicodeDecodeError:
+                    item['hex'] = raw.hex()
+                e['volumes'][volume]['files'][m.name] = item
     elif verb == 'cp' and args[2] == '-':
         container, _, path = args[1].partition(':')
         place, _, file = path.rpartition('/')
         volume = {p: v for v, p in e['containers'][container]['mounts']}[place]
+        if file == '.':
+            out = io.BytesIO()
+            with tarfile.open(fileobj=out, mode='w') as tar:
+                root = tarfile.TarInfo('.')
+                root.type = tarfile.DIRTYPE
+                root.uid, root.gid, root.mode = 999, 999, 0o700
+                tar.addfile(root)
+                for key, item in e['volumes'][volume]['files'].items():
+                    raw = bytes.fromhex(item['hex']) if 'hex' in item else item['text'].encode()
+                    raw *= item.get('copies', 1)
+                    entry = tarfile.TarInfo(key)
+                    entry.size, entry.mode = len(raw), item.get('mode', 0o600)
+                    entry.uid, entry.gid = item.get('owner', [0, 0])
+                    tar.addfile(entry, io.BytesIO(raw))
+            return out.getvalue()
         if file not in e['volumes'][volume]['files']:
             raise Failed('Error response from daemon: Could not find the file %s in container %s' % (path, container))
         out = io.BytesIO()
@@ -320,6 +363,11 @@ def main(folder, args):
         engine = state['contexts'][context][1]
         if engine is None:
             raise Failed('Cannot connect to the Docker daemon')
+        if state.get('ran') and state['ran'][0] in line:
+            state['engines'][engine]['containers'][state['ran'][1]]['started'] = 'during-copy'
+            save(folder, state)
+        if state.get('interrupt') and state['interrupt'][0] in line:
+            os.kill(os.getppid(), state['interrupt'][1])
         fail = next((f for f in state['fail'] if f in line), None)
         out = ask(state, state['engines'][engine], args, line)
         if fail:

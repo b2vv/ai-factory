@@ -323,8 +323,8 @@ class Setup:
             for module in ['archive'] * bool(found['do']) + ['archive configuration'] * connect:
                 self.row(module)['action'] = 'waits for: ' + ', '.join(waits)
             return
-        what = {'create': 'create a new, empty archive in Docker context %(context)s on port %(port)d; this needs the network, and no backup of it '
-                          'will exist',
+        what = {'create': 'create a new, empty archive in Docker context %(context)s on port %(port)d; this needs the network; '
+                          'run bootstrap_host.py backup afterwards',
                 'finish': 'finish the interrupted archive in Docker context %(context)s on port %(recorded_port)d; if it does not start, delete its '
                           'containers and volumes (nothing was stored in it) and create it again on port %(port)d',
                 'start': 'start the archive in Docker context %(context)s on port %(port)d again'}

@@ -195,15 +195,17 @@ def local_endpoint(endpoint):
     return u.scheme in ('unix', 'npipe') or (u.scheme in ('tcp', 'http') and u.hostname in ('127.0.0.1', '::1', 'localhost'))
 
 
-def run_docker(cli, home, args, context=None, data=None, limit=None, more=None):
+def run_docker(cli, home, args, context=None, data=None, limit=None, more=None, *, reader=None, writer=None):
     """The finished process, or None when it did not end in time. The engine is always the one of the named context:
     DOCKER_HOST and DOCKER_CONTEXT are not passed on."""
     env = {'PATH': search_path(home), 'HOME': str(home), 'LC_ALL': 'C', 'DOCKER_CLI_HINTS': 'false', **(more or {})}
     env.update({k: os.environ[k] for k in ('DOCKER_CONFIG',) if k in os.environ})
     source = {'stdin': subprocess.DEVNULL} if data is None else {'input': data}
+    if reader is not None:
+        source = {'stdin': reader}
     try:
         return subprocess.run([cli] + (['--context', context] if context else []) + list(map(str, args)), env=env, cwd='/',
-                              capture_output=True, timeout=limit or DOCKER_TIMEOUT, **source)
+                              stdout=writer or subprocess.PIPE, stderr=subprocess.PIPE, timeout=limit or DOCKER_TIMEOUT, **source)
     except subprocess.TimeoutExpired:
         return None
 
@@ -794,7 +796,7 @@ class Survey:
         action = {'create': 'create it', 'finish': 'finish it, or delete it and create it again', 'start': 'start it'}.get(found['do'])
         if found['refused']:
             action = 'left out: see the reasons'
-        if found['state'] == 'CONFLICT' and config is None:
+        elif found['state'] == 'CONFLICT' and config is None:
             action = 'if this is your archive, record it with `kit.py project archive`; otherwise look at the reason'
         self.add('archive', found['state'], '; '.join([found['reason'], *found['notes']]), action)
 
@@ -1287,7 +1289,10 @@ class Survey:
         if recorded:
             engine = None
         elif engine is None and entries and not configured:
-            engine = init.archive.read_record(init.archive.folder_of(self.home))
+            try:
+                engine = init.archive.available_record(init.archive.folder_of(self.home))
+            except (ValueError, OSError) as exc:
+                return self.add('dashboard', 'CONFLICT', why(exc))
         found = init.probe(self.home, self.root, CLONE, entries, self.context, docker, engine)
         if found:
             if configured:

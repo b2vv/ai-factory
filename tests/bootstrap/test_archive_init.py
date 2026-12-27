@@ -284,7 +284,7 @@ class Create(Case):
         self.assertEqual([p['state'] for p in out['probes']], ['MISSING', 'PRESENT'])
         self.assertEqual(w.problems(), [])
         self.assertEqual(w.writes(), ['pull', 'pull', 'buildx build', 'save'] + ['volume create'] * 6 + ['create', 'cp', 'rm'] * 3 + ['run', 'compose'])
-        self.assertIn('no backup of this archive exists; none is scheduled', out['results'][0]['notes'])
+        self.assertIn('run bootstrap_host.py backup to save the archive; no automatic backup is scheduled', out['results'][0]['notes'])
         self.assertEqual([oct((w.folder / n).stat().st_mode & 0o777) for n in sorted(FILES)],
                          ['0o700' if n in ('buildx', 'capture', 'search', 'logs') else '0o600' for n in sorted(FILES)])
         self.assertEqual(w.folder.stat().st_mode & 0o777, 0o700)

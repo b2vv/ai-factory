@@ -462,14 +462,14 @@ detect.docker_facts = lambda home, chosen: dict(problem=None, cli='docker', chos
         self.assertEqual((before, False, []), (self.settled_files(), self.kit.exists(), w.writes()))
         steps = ['phase1', 'create', 'configure', 'install:alpha', 'register', 'enable:alpha'] + self.kit_worker()
         self.assertEqual(steps, self.kinds(out))
-        for text in ('in Docker context default on port %d' % w.port, 'needs the network', 'no backup of it will exist'):
+        for text in ('in Docker context default on port %d' % w.port, 'needs the network', 'run bootstrap_host.py backup'):
             self.assertIn(text, out['actions'][1]['what'])
         self.assertEqual('after the actions listed before it', self.row(out, 'project', 'alpha')['action'])
         self.assertNotIn('waits for: archive', self.row(out, 'claude capture', 'alpha')['action'])
         out = self.applied(*wanted, runner=runner)
         self.assertEqual(steps, self.kinds(out))
         self.assertEqual((['PRESENT', 'PRESENT'], []), ([self.row(out, m)['state'] for m in ('archive', 'archive configuration')], w.problems()))
-        for text in ('compose -p ai-factory-storage -f ~/.ai-factory-archive/compose.json down', 'no backup of this archive exists', 'ai-factory-storage-pgdata'):
+        for text in ('compose -p ai-factory-storage -f ~/.ai-factory-archive/compose.json down', 'run bootstrap_host.py backup', 'ai-factory-storage-pgdata'):
             self.assertIn(text, ' '.join(out['notes']))
         self.assert_captured('alpha')
         config = k.read_json(self.state / 'archive.json')

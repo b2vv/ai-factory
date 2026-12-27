@@ -72,6 +72,7 @@
     "tools/host_check.py",
     "tools/setup_host.py",
     "tools/archive_init.py",
+    "tools/archive_backup.py",
     "tools/dashboard_init.py",
     "runtime/storage/deploy/oci/",
     "tests/bootstrap/"
