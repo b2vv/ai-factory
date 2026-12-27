@@ -300,7 +300,7 @@
     },
     {
       "path": "docs/guides/new-machine.md",
-      "sha256": "9ec75647ac1f665cb7bbdf2a507318df25b3175723240b4f64b351e8f7179d72",
+      "sha256": "c951978b9661b754295617ee73d8ec3f220c53f2014050e21b82fd2e4d05af6d",
       "component": "core"
     },
     {
@@ -321,7 +321,7 @@
     {
       "path": "docs/managed-kit-connections.md",
       "component": "core",
-      "sha256": "a34d6e7a629f931bbcf616b4520eaa1c4446f6f3c960cf88d7a7926b05164f79"
+      "sha256": "37aa26e3a10dd9d69cd2d26b1c1ae7d70bcdba692003dc016a728e80cdca0cbb"
     },
     {
       "path": "docs/migration-0.4.md",
@@ -4930,7 +4930,7 @@
     },
     {
       "path": "tests/collection/test_new_machine.py",
-      "sha256": "db989086e3dc60e546304f1594e4cb27d8a39f3967beabb215e6927810884c29",
+      "sha256": "762c1600f9c99a0017c32341fb3afb717c8f1a455ada561dc04b72b29130c5fd",
       "component": "core"
     },
     {
@@ -5090,7 +5090,7 @@
     },
     {
       "path": "tests/bootstrap/test_setup_apply.py",
-      "sha256": "e916bc4e486049991750c6acd8f05618d7bfa279522d341faea3c35bc8ffa501",
+      "sha256": "1be5e7407416ed69258f278247193dad3d71618d0c6128ee976ab51e2764d935",
       "component": "core"
     },
     {

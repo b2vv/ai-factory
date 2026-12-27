@@ -97,6 +97,7 @@ Read the reason and action in every row. Expect MISSING for new parts and
 PRESENT for installed ones. Check the release, project, Docker context, ports
 and numbered actions. Look for the kit, archive, project, capture, worker and
 dashboard. Resolve any CONFLICT or WAITING_OWNER that blocks them.
+Ignore the optional agents row unless you received a private agents folder.
 
 Close **all Claude Code and Codex sessions** in this home, including the one
 helping you. Keep other writers out until setup ends. In your separate terminal,
@@ -111,7 +112,12 @@ Exit 0 means done or nothing to do. Exit 1 means refused or stopped. Exit 3
 means part of the work still waits. Read the last lines, even when the command
 created files.
 
-If you use Codex, open `/hooks`. Review and trust both **AI Factory Codex capture**
+In the project, check `git status --ignored`. Review the new `.gitignore` rules
+and `work/` files for commit. Keep `AGENTS.local.md`, `CLAUDE.local.md` and
+`.scratch/` local.
+
+If you use Codex, start `codex` in the project and type `/hooks`.
+Review and trust both **AI Factory Codex capture**
 hooks (UserPromptSubmit and Stop) and review the dashboard Stop reminder.
 Start a fresh session of each installed agent in the project. Send a
 short, non-sensitive prompt and let the turn finish. When Codex is installed, both capture hooks must run
@@ -126,6 +132,9 @@ Check the managed instructions, archive access, queues and worker.
 python3 -B "$SOURCE/tools/bootstrap_host.py" check --home "$FACTORY_HOME" --kit "$KIT"
 ```
 
+CONFIGURED means set up, OPTIONAL can be skipped. Both checks exit 0 when
+ready, 1 on a problem or 3 for WAITING, even with VERIFIED probes.
+
 **The probe writes permanent records.** It can also send an older queued turn.
 It leaves a queue receipt and Claude adds a line to the project status file.
 Run it once for each project you want to test.
@@ -139,9 +148,10 @@ right project. A probe cannot prove Codex trust. See the
 [probe results](../managed-kit-connections.md#send-a-synthetic-record).
 
 Open the [dashboard](http://127.0.0.1:8732). Look for your project's card.
+Until you publish, all six stages say Невідомо (unknown).
 In a fresh agent session ask it to show the local instructions, the shared kit
 path, the archive search route and the dashboard publishing command. Ask it to
-find the test turn using project search. Follow the
+search the project for `synthetic` to find the test turn. Follow the
 [dashboard rules](../dashboard-status.md) to publish task progress.
 
 ## Several projects
@@ -153,7 +163,8 @@ read -rp "Second checkout: " SECOND
 set -- --home "$FACTORY_HOME" --kit "$KIT" --project "$PROJECT" --project "$SECOND"
 ```
 
-To add one later, enter just its main checkout path.
+To add one later, enter just its main checkout path. Setup remembers the
+archive port and Docker context.
 
 ```sh
 read -rp "Main checkout: " PROJECT
@@ -203,15 +214,22 @@ update leaves archive data in place. Keep the old clone and
 Setup makes **no archive backup**. Stop the three containers and copy the
 [six volumes, private archive folder and three images](../managed-kit-connections.md#the-archive-that-setup-creates).
 Keep the [dashboard record and feed](../managed-kit-connections.md#the-dashboard-that-setup-creates) too.
+Use private backup storage outside the kit. No volume copy command has been
+tested yet. After copying, repeat the
+setup preview and apply the start action. Check the archive before undo.
 
 There is no single uninstall command. Close the agents and check the queues
 before removing access. Keep the archive running through project removal.
 
 1. [Remove the dashboard](../managed-kit-connections.md#the-dashboard-that-setup-creates).
+   Use the Docker context from Host in the preview for NAME, the kit path for KIT
+   and `run` from `~/.ai-factory-dashboard/dashboard-init.json` for RUN.
    Removing the container and network keeps the saved feed.
 2. [Remove each project](../managed-capture.md#adding-or-removing-a-project-the-kits-project-list).
    **This revokes managed grants and deletes their local credentials.** Review the
    plan below for each checkout. Repeat it with `--apply` to remove that project.
+   Ignore the dashboard restart line after step 1. `work/`, `.gitignore` and
+   `.scratch/` stay.
 
    ```sh
    python3 -I -B "$KIT/tools/kit.py" project remove --root "$KIT" --project "$PROJECT"
@@ -224,15 +242,60 @@ before removing access. Keep the archive running through project removal.
    python3 -I -B "$KIT/tools/kit.py" project worker --root "$KIT" --remove
    ```
 
-   Queued turns stay on disk. Undo the [global capture registration](../managed-capture.md#first-registration-after-the-instructions-are-registered)
-   while its receipt and export are available. Use [package rollback](ai-assisted-onboarding.md#7-update-backups-rollback-and-uninstall-boundaries)
-   for managed files. Review remaining links, entry files and host records by hand.
-4. Stop the archive to keep its data. **Permanent deletion loses all conversations.**
+   Queued turns stay on disk.
+4. **Stop here if you updated the kit.** Updates add instruction receipts.
+   In a test the latest update rolled back. The changed export then blocked
+   capture rollback. Full undo after an update is unproven.
+
+   For this fresh install, keep the source, export and receipts. Keep agents
+   and other writers closed. Read the three transaction ids in undo order.
+
+   ```sh
+   python3 -B - "$KIT" <<'PY'
+   import json, sys
+   from pathlib import Path
+   state = Path(sys.argv[1]) / ".ai-factory-state"
+   current = json.loads((state / "instruction-current.json").read_text())
+   print("Capture:", current["id"])
+   print("Instructions:", current["parent"])
+   print("Package:", json.loads((state / "installed.json").read_text())["latest"])
+   PY
+   ```
+
+   The first two receipts are in `$KIT/.ai-factory-state/instruction-updates/`,
+   the last in `$KIT/.ai-factory-state/receipts/`, each named `ID.json`.
+   Use these outer ids only. Each handles its own child transactions.
+   Preview **one id at a time**. The [capture plan](../managed-capture.md#first-registration-after-the-instructions-are-registered)
+   omits `~/.claude/settings.json` even though it restores that file.
+
+   ```sh
+   read -rp "Transaction id: " ID
+   python3 -B "$SOURCE/tools/kit.py" rollback --root "$KIT" --transaction "$ID"
+   ```
+
+   If PLANNED matches, paste its `plan_id` below. Wait for ROLLED_BACK before
+   previewing the next id. Stop on refusal. Listed capture projects, changed
+   settings or instructions, missing backups and out-of-order ids can block undo.
+
+   ```sh
+   read -rp "Plan id: " PLAN
+   python3 -B "$SOURCE/tools/kit.py" rollback --root "$KIT" --transaction "$ID" --execute --exclusive-window --plan-id "$PLAN"
+   ```
+
+   This restores the global hook settings and entry files and removes managed
+   package files. Review dangling links in `~/.agents/skills`, `~/.claude/skills`,
+   `~/.ai-factory-host` and the kit folder with its state by hand.
+5. Stop the archive to keep its data. **Permanent deletion loses all conversations.**
+   Setup cannot create another archive in this kit folder afterwards.
    There is no archive erase command. Only as a separate last step, use the
    [manual removal instructions](../managed-kit-connections.md#the-archive-that-setup-creates).
 
 ## Tried and untried
 
-The rehearsal used an empty home on macOS arm64, Docker in a virtual machine
-and a stand-in for launchd. Still untried are the real launchd worker from
-setup, systemd, WSL2, native Linux, amd64 and trusting hooks in Codex.
+An agent followed this guide with one project, added another later and followed
+undo up to permanent deletion. It used an empty home on macOS arm64, Docker in
+a virtual machine and a stand-in for launchd. It tried stopping and restarting
+the archive. It skipped agent sessions, Codex trust, volume copying, restore,
+permanent deletion, Update later, two projects at once and `--capture` for a
+listed project. Real launchd from setup, systemd, WSL2, native Linux and amd64
+are still untried.

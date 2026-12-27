@@ -1042,6 +1042,37 @@ detect.docker_facts = lambda home, chosen: dict(problem=None, cli='docker', chos
         self.assertEqual(['kit', 'python pin', 'skills'], out['done'][0]['modules'])
         self.assert_captured('alpha')
 
+    def test_new_machine_rollback(self):
+        """Undo first setup using only current outer receipts."""
+        import setup_host
+        entries = [self.home / name for name in (
+            '.agents/AGENTS.md', '.claude/CLAUDE.md', '.codex/AGENTS.md', '.claude/settings.json')]
+        def snapshot():
+            return [p.read_bytes() if p.exists() else None for p in entries]
+
+        before = snapshot()
+        self.applied()
+        seeded = snapshot()
+        self.assertNotEqual(before, seeded)
+        project = self.checkout('alpha')
+        self.project('install', '--project', project, '--no-capture', '--apply')
+        setup = setup_host.Setup(BH.SimpleNamespace(home=self.home, kit=self.kit))
+        setup.s = BH.SimpleNamespace(interpreter=k.read_pin(self.kit)['path'])
+        with unittest.mock.patch.object(setup, 'release', return_value=self.own / 'release'):
+            setup.do_register({})
+        self.assertNotEqual(seeded[-1], snapshot()[-1])
+        self.project('remove', '--project', project, '--apply')
+
+        current = k.read_json(self.state / 'instruction-current.json')
+        package = k.read_json(self.state / 'installed.json')['latest']
+        for ident, expected in ((current['id'], seeded), (current['parent'], before), (package, before)):
+            argv = [sys.executable, '-B', self.clone / 'tools/kit.py', 'rollback', '--root', self.kit, '--transaction', ident]
+            plan = self.run_json(argv, 0)
+            result = self.run_json([*argv, '--execute', '--exclusive-window', '--plan-id', plan['plan_id']], 0)
+            self.assertEqual('ROLLED_BACK', result['status'])
+            self.assertEqual(expected, snapshot())
+        self.assertFalse(k.read_json(self.state / 'installed.json')['files'])
+
     def test_kill_at_writes_of_the_registration(self):
         """Every stop is finished by the same command; then the registration is taken back for the next one."""
         self.ready()

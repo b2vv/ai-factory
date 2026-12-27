@@ -553,10 +553,14 @@ network for the images and the Go modules; Go and Node are not needed on the hos
 - **No backup of it exists and none is scheduled.** A complete copy is, with the three containers stopped, the six volumes, the folder
   and the three images. A volume restored from a copy must be created with the label
   `ai-factory.archive=RUN`, where RUN is the `run` value in `archive-init.json`; `start` refuses it otherwise.
-- There is no command that removes it. By hand, and only when you want to lose every captured conversation in it: remove the
-  projects with `kit.py project remove`, stop the archive, delete the six volumes with `docker volume rm`, then `~/.ai-factory-archive` and
-  `<kit>/.ai-factory-state/archive.json`. The kit keeps backups of its own project writes, so `setup` still sees traces of an
-  archive afterwards and does not create another one for the same kit folder.
+- **Permanent deletion loses every captured conversation.** Remove projects first and stop the archive as above.
+  Read `context`, `run` and `images.server.tag` from `~/.ai-factory-archive/archive-init.json`.
+  Use that context for NAME. Check the six volume names in `compose.json` against the run label above.
+  Use `docker --context NAME volume rm VOLUME` for each matching volume, state last.
+  If the server image is no longer shared, check its id against `images.server.id` and use
+  `docker --context NAME image rm TAG` with the recorded tag. Keep shared database images.
+  Finally delete `~/.ai-factory-archive` and `<kit>/.ai-factory-state/archive.json`.
+  Project backups still point to the archive. Setup will refuse a new archive in that kit folder.
 - An unfinished archive (PARTIAL) that you do not want to finish where it is can be removed by hand too. In its Docker context, remove
   the containers, then the networks, then the volumes that carry the label `ai-factory.archive=RUN` (RUN as above), then
   `~/.ai-factory-archive`. Setup never connects a project to an unfinished archive, so its next run can create one elsewhere.

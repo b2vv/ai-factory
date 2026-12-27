@@ -20,6 +20,7 @@ class NewMachine(unittest.TestCase):
     def test_commands(self):
         with patch.object(sys, 'path', [str(ROOT / 'tools'), *sys.path]):
             import bootstrap_host
+            import kit
             import projects
 
         parse = argparse.ArgumentParser.parse_args
@@ -49,13 +50,16 @@ class NewMachine(unittest.TestCase):
                         with self.subTest(command=line), self.assertRaises(Parsed):
                             if script == 'bootstrap_host.py':
                                 bootstrap_host.main(args)
-                            else:
-                                self.assertEqual(args[0], 'project')
+                            elif args[0] == 'project':
                                 projects.main(args[1:])
+                            else:
+                                with patch.object(sys, 'argv', [script, *args]):
+                                    kit.main()
                         seen.add((script, args[0]))
         self.assertIn(('bootstrap_host.py', 'setup'), seen)
         self.assertIn(('bootstrap_host.py', 'check'), seen)
         self.assertIn(('kit.py', 'project'), seen)
+        self.assertIn(('kit.py', 'rollback'), seen)
 
     def test_links(self):
         text = (ROOT / GUIDE).read_text(encoding='utf-8')
