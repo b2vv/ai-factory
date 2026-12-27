@@ -207,8 +207,9 @@ def folder_of(home):
 
 
 RESUME_RESTORE = ('archive restore is unfinished; repeat bootstrap_host.py restore. While filling, use any set of this run. '
-                  'Once filled, use the same set. To start over, first remove all archive containers, networks and volumes '
-                  'as described in “Before a restore” in docs/managed-kit-connections.md')
+                  'Once filled, use the same set. If the engine is lost, choose a new one with --context NAME. '
+                  'Restore starts over if the old engine is unreachable or holds no objects of this run. '
+                  'Before removing anything, see “Before a restore” in docs/managed-kit-connections.md')
 RESTORE_LABEL = 'ai-factory.restore'
 RESTORING = ('FILLING', 'FILLED')
 
@@ -691,14 +692,18 @@ def start(home, root, target):
         return start_locked(home, folder, record)
 
 
+class VolumeProblem(Blocked):
+    pass
+
+
 def check_volumes(engine, record):
     here = engine.listed('volume')
     restore = 'run bootstrap_host.py restore. See “Before a restore” in docs/managed-kit-connections.md'
     for volume in map(named, VOLUMES):
         if volume not in here:
-            raise Blocked('data volume %s of the archive is missing; it is never created empty. %s' % (volume, restore))
+            raise VolumeProblem('data volume %s of the archive is missing; it is never created empty. %s' % (volume, restore))
         if here[volume][0] != record['run']:
-            raise Blocked('volume %s does not carry the label of this archive; the archive is not started with it. %s' % (volume, restore))
+            raise VolumeProblem('volume %s does not carry the label of this archive; the archive is not started with it. %s' % (volume, restore))
 
 
 def start_locked(home, folder, record):
@@ -803,6 +808,10 @@ def recorded(home, folder, root, record, config, port):
             check_volumes(engine, record)
     except Blocked as exc:
         out.update(reason='%s; %s' % (out['reason'], exc), do=None, target=None)
+        if isinstance(exc, VolumeProblem):
+            out['action'] = 'run bootstrap_host.py restore'
+        elif out['state'] == 'STOPPED':
+            out['action'] = 'check the recorded Docker engine'
     return out
 
 

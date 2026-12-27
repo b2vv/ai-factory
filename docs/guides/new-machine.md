@@ -236,29 +236,22 @@ python3 -B "$SOURCE/tools/bootstrap_host.py" backup --home "$FACTORY_HOME" --kit
 python3 -B "$SOURCE/tools/bootstrap_host.py" backup --home "$FACTORY_HOME" --kit "$KIT" --to "$DEST" --apply --preview-id "$PREVIEW" --exclusive-window
 ```
 
-Backup stops the archive while copying. Turns wait in local queues. Each project
-refuses new turns at 1,000 items or 32 MiB. Check the copy and restart results
-separately. If restart failed, use setup to start the archive.
-The set holds unencrypted conversations and secrets. It includes the six volumes,
-private files and server image. Keep separate copies of the kit, projects,
-queues and dashboard. Schedule and protect your own copies.
+The archive is off during the copy and starts again by itself. The set holds secrets and
+every conversation in plain text. Keep it in private storage. See
+[Back up the archive](../managed-kit-connections.md#back-up-the-archive) for what is in it and what to do after a failure.
 
 Read [Before a restore](../managed-kit-connections.md#before-a-restore)
 before removing anything. Preview restore even when the old archive still exists.
 
-Restore loses later conversations. Projects and grants added later are missing.
-Grants revoked later work again. Check access before resuming work.
+Everything recorded after the backup is lost, and access you revoked since then works again.
 
 ```sh
 python3 -B "$SOURCE/tools/bootstrap_host.py" restore --home "$FACTORY_HOME" --kit "$KIT" --from "$SET"
 python3 -B "$SOURCE/tools/bootstrap_host.py" restore --home "$FACTORY_HOME" --kit "$KIT" --from "$SET" --apply --preview-id "$PREVIEW" --exclusive-window
 ```
 
-Use the same kit path, port and CPU architecture. Add `--context NAME` to both
-restore commands to choose a local engine. Leave room for all six volumes.
-Docker VM space may be unknown. The database images may need a network pull
-by digest. Set up the dashboard again after changing engines.
-Backup and restore on a real engine are **NOT_TESTED**.
+If a restore stops, preview it again and apply it. The [same section](../managed-kit-connections.md#before-a-restore)
+says what a restore needs, how to choose another engine and what was tried.
 
 There is no single uninstall command. Close the agents and check the queues
 before removing access. Keep the archive running through project removal.

@@ -67,7 +67,8 @@ m.WAIT = 0
 m.port_problem = lambda port: None
 def health(folder, port):
     state = json.loads((folder.parents[1] / 'fake/state.json').read_text())
-    services = state['engines']['engine-1']['containers']
+    record = json.loads((folder / m.RECORD).read_text())
+    services = state['engines'][record['engine_id']]['containers']
     if any(services.get(m.named(service), {}).get('state') != 'running' for service in m.SERVICES):
         return 'silent', 'archive is stopped'
 m.answer = health
@@ -236,6 +237,13 @@ class Backup(unittest.TestCase):
             path.chmod(0o600)
             self.cli(code=1)
         path.write_text(json.dumps(record))
+        compose = w.folder / 'compose.json'
+        original_model = compose.read_text()
+        model = json.loads(original_model)
+        model['services']['factory']['ports'].append('127.0.0.1:9999:8777')
+        compose.write_text(json.dumps(model))
+        self.assertIn('compose.json', self.cli(code=1)['reason'])
+        compose.write_text(original_model)
         w.edit_engine(lambda e: e['volumes'].pop(next(iter(e['volumes']))))
         self.apply(plan, code=1)
         w.write(original)
@@ -415,6 +423,45 @@ class Restore(unittest.TestCase):
         del self.source
         self.cli()
 
+    def test_lost_engine_while_filling(self):
+        w = self.w
+        self.prepare()
+        shutil.rmtree(w.folder)
+        w.edit(lambda s: s.update(kill_after='volume create'))
+        self.apply(self.cli(), code=-signal.SIGKILL)
+        first = w.record()['restore']
+        w.context('default', 'engine-2')
+        plan = self.cli()
+        self.assertIn('start over', ' '.join(plan['notes']))
+        start = len(w.calls())
+        self.apply(plan, code=-signal.SIGKILL)
+        self.assertNotEqual(first, w.record()['restore'])
+        self.assertTrue(w.record()['copy_credentials'])
+        self.assertEqual(w.record()['engine_id'], 'engine-2')
+        self.assertNotIn('volume rm', w.writes(start))
+        w.context('second', 'engine-3')
+        w.edit(lambda s: s['contexts'].pop('default'))
+        self.assertEqual(self.cli()['target']['context'], 'second')
+
+    def test_switch_after_fill(self):
+        w = self.w
+        self.prepare()
+        w.edit(lambda s: s.update(kill_after='compose -p'))
+        self.apply(self.cli(), code=-signal.SIGKILL)
+        w.context('second', 'engine-2')
+        start = len(w.calls())
+        for kind in ('volumes', 'containers', 'networks'):
+            self.assertIn(kind, self.cli('--context', 'second', code=1)['reason'])
+            w.edit_engine(lambda e: e[kind].clear())
+        plan = self.cli('--context', 'second')
+        self.assertIn('start over', ' '.join(plan['notes']))
+        self.assertFalse(w.writes(start))
+        w.edit(lambda s: s.update(kill_after=None))
+        self.cli('--context', 'second', '--apply', '--preview-id', plan['preview_id'], '--exclusive-window')
+        self.assertEqual(w.record()['state'], 'HEALTHY')
+        self.assertEqual(w.record()['engine_id'], 'engine-2')
+        self.assertNotIn('volume rm', w.writes(start))
+
     def test_change_set(self):
         w = self.w
         other = Path(self.apply(self.cli())['path'])
@@ -453,7 +500,7 @@ class Restore(unittest.TestCase):
         plan = self.cli()
         reason = self.cli('--apply', '--preview-id', plan['preview_id'], '--exclusive-window', 'interrupt', code=1)['reason']
         self.assertIn('interrupted', reason)
-        self.assertIn('archive is off', reason)
+        self.assertIn('restore is not finished', reason)
         self.assertIn('preview', reason)
         self.assertIn('restore', reason)
         self.assertNotIn('setup', reason)
@@ -462,6 +509,7 @@ class Restore(unittest.TestCase):
     def test_round_trip(self):
         self.prepare()
         plan = self.cli()
+        self.assertIn('--id OLD_ID', ' '.join(plan['notes']))
         self.assertEqual(self.apply(plan)['status'], 'APPLIED')
         self.assertEqual(self.w.record()['state'], 'HEALTHY')
         self.assertEqual(self.w.secrets(), self.saved_secrets)
@@ -495,7 +543,7 @@ class Restore(unittest.TestCase):
         self.prepare()
         w.edit(lambda s: s.update(fail=['cp -a - ']))
         reason = self.apply(self.cli(), code=1)['reason']
-        self.assertIn('archive is off', reason)
+        self.assertIn('restore is not finished', reason)
         self.assertIn('preview', reason)
         self.assertIn('restore', reason)
         self.assertNotIn('setup', reason)

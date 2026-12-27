@@ -23,6 +23,7 @@ import uuid
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tools'))
+import archive_init  # noqa: E402
 import kit  # noqa: E402
 import projects as P  # noqa: E402
 
@@ -337,6 +338,11 @@ class SetupTableTests(unittest.TestCase):
         self.assertIn('interrupted', self.expect('PARTIAL', 'archive'))
         self.assertIn('create it again', self.row('archive')['action'])
         self.own_archive(self.port)
+        self.run_setup()
+        self.assertIn('missing', self.expect('STOPPED', 'archive'))
+        self.assertIn('bootstrap_host.py restore', self.row('archive')['action'])
+        (self.fake / 'default.volumes').write_text(''.join(
+            f"{archive_init.named(part)}\t\t{'1' * 32}\n" for part in archive_init.VOLUMES))
         self.run_setup()
         self.expect('STOPPED', 'archive'); self.assertEqual('start it', self.row('archive')['action'])
         self.own_archive(self.port, engine_id='another')

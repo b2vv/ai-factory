@@ -798,7 +798,7 @@ class Survey:
         if found['state'] == 'PRESENT' and config is not None:
             return self.check_grants('PRESENT', archive.Server(config, timeout=HTTP_TIMEOUT), [found['reason']])
         self.archive_state = found['state']
-        action = {'create': 'create it', 'finish': 'finish it, or delete it and create it again', 'start': 'start it'}.get(found['do'])
+        action = found.get('action') or {'create': 'create it', 'finish': 'finish it, or delete it and create it again', 'start': 'start it'}.get(found['do'])
         if found['refused']:
             action = 'left out: see the reasons'
         elif found['state'] == 'CONFLICT' and config is None:

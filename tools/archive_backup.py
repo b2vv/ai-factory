@@ -147,6 +147,8 @@ def preview(home, root, target):
         raise Blocked('the archive belongs to another kit; use --kit with the original folder')
     dest = destination(target, folder, root)
     files = list(sources(folder))
+    if not compatible(folder / init.COMPOSE, record):
+        raise Blocked('compose.json disagrees with the archive record; check it before backup')
     engine = init.open_engine(home, record)
     init.check_volumes(engine, record)
     check_images(engine, record)
@@ -380,7 +382,9 @@ def run(a):
 
 RESTORE_WARNING = (
     'The archive will lose turns after the backup. Later projects and grants will be missing. '
-    'Their queued turns become blocked. Reconnect the projects, then use --retry-blocked. Revoked grants work again: '
+    'Their queued turns become blocked. Before project remove, save the ID and name with kit.py project list. '
+    'Reconnect with kit.py project install --id OLD_ID. Add --name OLD_NAME if it differs from the folder name. '
+    'Then use --retry-blocked. Revoked grants work again: '
     'review access before resuming capture. Free space in the Docker VM may be unknown. '
     'Set up the dashboard again if it was on another engine.')
 BEFORE = 'See “Before a restore” in docs/managed-kit-connections.md.'
@@ -535,10 +539,12 @@ def check_folder(folder, root, source, record, files, notes):
 def restore_engine(home, context, current, record, notes):
     endpoints = init.endpoints(home)
     pending = current and current['state'] in init.RESTORING
-    if pending:
-        if context and current['context'] != context:
-            raise Blocked(init.RESUME_RESTORE)
-        context = current['context']
+    if pending and not context:
+        previous = current['context']
+        if previous in endpoints and init.detect.local_endpoint(endpoints[previous]):
+            facts = init.Engine(home, previous).info()
+            if facts and facts['id'] == current['engine_id']:
+                context = previous
     if not context:
         answers = {}
         for name, endpoint in endpoints.items():
@@ -559,8 +565,6 @@ def restore_engine(home, context, current, record, notes):
     if arch != record['arch']:
         raise Blocked('choose an engine of the backup architecture: ' + record['arch'])
     target = dict(context=context, endpoint=endpoints[context], engine_id=info['id'])
-    if pending and any(current[k] != v for k, v in target.items()):
-        raise Blocked('return to the engine of the unfinished restore')
     if current and current['engine_id'] != info['id']:
         for name, endpoint in endpoints.items():
             if not init.detect.local_endpoint(endpoint):
@@ -568,8 +572,9 @@ def restore_engine(home, context, current, record, notes):
             other = init.Engine(home, name)
             facts = other.info()
             if facts and facts['id'] == current['engine_id']:
-                if any(label == current['run'] for label, _, _ in other.listed('volume').values()):
-                    raise Blocked('the recorded engine still holds volumes of this run. ' + BEFORE)
+                for kind in ('volume', 'container', 'network'):
+                    if any(label == current['run'] for label, _, _ in other.listed(kind).values()):
+                        raise Blocked('the recorded engine still holds %ss of this run. ' % kind + BEFORE)
                 break
         notes.append('Set up the dashboard again on the new engine.')
     server = record['images']['server']
@@ -629,7 +634,14 @@ def restore_preview(home, root, source, context):
     current = check_folder(folder, root, source, saved, manifest['files'], notes)
     engine, target = restore_engine(home, context, current, saved, notes)
     pending = current and current['state'] in init.RESTORING
-    record = current if pending else dict(saved, **target)
+    if pending and current['engine_id'] == target['engine_id']:
+        record = dict(current, **target)
+    else:
+        record = dict(saved, **target)
+        if pending:
+            notes.append('The engine changed. The restore will start over on %s. Nothing will be deleted.' % target['context'])
+            if current.get('copy_credentials'):
+                record['copy_credentials'] = True
     owned = check_objects(engine, record)
     if record['state'] == 'FILLED':
         if not owned:
@@ -758,7 +770,7 @@ def restore(a):
                 raise
             reason = 'Restore interrupted' if isinstance(exc, KeyboardInterrupt) else host.why(exc)
             reason = reason.split('. Switch back to the recorded engine')[0].removesuffix(', then run setup again')
-            raise Blocked(reason + '. The archive is off. Preview the same restore command again, '
+            raise Blocked(reason + '. The restore is not finished. Preview the same restore command again, '
                           'then apply it with the new preview ID to continue.') from None
         result.update(status='APPLIED')
         return result

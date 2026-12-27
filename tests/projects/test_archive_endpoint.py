@@ -380,6 +380,21 @@ class PortChange(T.Base):
         out = self.ok('list')
         self.assertEqual('NOT_READ', out['undelivered_elsewhere']['status']); self.assertEqual(1, len(out['projects']))
 
+    def test_reinstall_with_old_id_retries_the_blocked_turn(self):
+        entry = P.find(P.load(self.kit), ident=self.ident)
+        q = self.keyed(DEFAULT)
+        self.assertEqual('blocked', q.finish(q.claim(), {'http_status': 403}))
+        self.ok('remove', '--project', entry['root'], '--apply')
+        self.ok('install', '--project', entry['root'], '--id', entry['id'], '--name', entry['name'],
+                '--capture-credential', self.route['credential_file'], '--source-instance', self.route['source_instance'],
+                '--capture-queue', self.route['queue_dir'], '--apply')
+        doc = P.load(self.kit)
+        self.ident = P.find(doc, root=Path(entry['root']))['id']
+        self.route = doc['routes'][self.ident]
+        reopened = self.keyed(DEFAULT, 'later')
+        self.assertEqual(1, reopened.retry_blocked())
+        self.assertEqual(0, q.status()['blocked'])
+
     def test_rows_of_a_removed_project_still_count(self):
         self.keyed(DEFAULT)
         for e in P.load(self.kit)['projects']: self.ok('remove', '--project', e['root'], '--apply')
