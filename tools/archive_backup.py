@@ -11,6 +11,7 @@ import shutil
 import signal
 import shlex
 import stat
+import tarfile
 
 import archive_init as init
 import bootstrap_host as host
@@ -190,6 +191,33 @@ def copy_file(source, path):
         return {'size': out.tell(), 'sha256': digest.hexdigest()}
 
 
+MARKERS = {
+    'state': {'control.meta'},
+    'pgdata': {'PG_VERSION'},
+    'mongodata': {'WiredTiger'},
+    'server-config': {'config.json', 'operator.json'},
+    'postgres-setup': {'app.pw'},
+    'mongo-setup': {'app.pw'},
+}
+
+
+def check_tar(volume, path):
+    missing = MARKERS[volume].copy()
+    try:
+        with tarfile.open(path, 'r:') as tar:
+            for member in tar:
+                if member.isfile():
+                    missing.discard(member.name.removeprefix('./'))
+            # tarfile accepts EOF or a bad header after a valid entry. Require both end blocks.
+            tar.fileobj.seek(tar.offset)
+            if tar.fileobj.read(1024) != bytes(1024):
+                raise Blocked('incomplete tar for ' + volume)
+    except tarfile.TarError:
+        raise Blocked('damaged tar for ' + volume) from None
+    if missing:
+        raise Blocked('missing file in tar for %s: %s' % (volume, ', '.join(sorted(missing))))
+
+
 def copy_volume(engine, record, volume, path):
     with init.seed(engine, record, volume, '/data:ro') as name:
         read, write = os.pipe()
@@ -201,6 +229,7 @@ def copy_volume(engine, record, volume, path):
                 finally:
                     writer.close()
                     metadata = task.result()
+            check_tar(volume, path)
             return metadata
 
 
@@ -268,6 +297,8 @@ def apply(home, root, target, result, engine, record, states):
     running = [ident for ident, state, _ in states.values() if state == 'running']
     previous = {sig: signal.signal(sig, interrupted) for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
     result.update(status='BLOCKED', backup='failed', restart='not needed')
+    # A terminal interrupt must leave docker stop and the restart's fresh engine calls free to finish.
+    token = init.detect.isolate_docker.set(True)
     try:
         try:
             path = save(engine, record, states, target, check)
@@ -285,6 +316,7 @@ def apply(home, root, target, result, engine, record, states):
                 except (ValueError, OSError) as exc:
                     result.update(status='BLOCKED', restart='failed', restart_reason=host.why(exc) + '; run bootstrap_host.py setup')
     finally:
+        init.detect.isolate_docker.reset(token)
         for sig, handler in previous.items():
             signal.signal(sig, handler)
     if signals:

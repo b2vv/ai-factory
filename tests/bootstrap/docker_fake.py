@@ -273,12 +273,16 @@ def act(folder, state, name, args, data):
                 root.uid, root.gid, root.mode = 999, 999, 0o700
                 tar.addfile(root)
                 for key, item in e['volumes'][volume]['files'].items():
+                    if key == state.get('omit_marker'):
+                        continue
                     raw = bytes.fromhex(item['hex']) if 'hex' in item else item['text'].encode()
                     raw *= item.get('copies', 1)
                     entry = tarfile.TarInfo(key)
                     entry.size, entry.mode = len(raw), item.get('mode', 0o600)
                     entry.uid, entry.gid = item.get('owner', [0, 0])
                     tar.addfile(entry, io.BytesIO(raw))
+                if state.get('cut_tar'):
+                    return out.getvalue()  # All entries, before close writes the end blocks.
             return out.getvalue()
         if file not in e['volumes'][volume]['files']:
             raise Failed('Error response from daemon: Could not find the file %s in container %s' % (path, container))
@@ -335,6 +339,9 @@ def up(folder, state, name, project, model):
             'networks': [model['networks'][n]['name'] for n in s['networks']],
             'mounts': [mount(e, model['volumes'][v.split(':')[0]]['name'] + ':' + v.split(':', 1)[1]) for v in s['volumes']],
             'state': 'running', 'status': 'Up 1 second (healthy)' if service != 'factory' else 'Up 1 second'}
+        if service in ('postgres', 'mongo'):
+            marker = 'PG_VERSION' if service == 'postgres' else 'WiredTiger'
+            e['volumes'][c['mounts'][0][0]]['files'].setdefault(marker, {'text': 'version'})
         if service in state['sick']:
             c['state'], c['status'] = state['sick'][service]
             sick = True
@@ -377,12 +384,16 @@ def main(folder, args):
             save(folder, state)
         if state.get('interrupt') and state['interrupt'][0] in line:
             os.kill(os.getppid(), state['interrupt'][1])
+        if state.get('interrupt_group') and args[0] == 'stop':
+            os.killpg(os.getppid(), signal.SIGINT)
         fail = next((f for f in state['fail'] if f in line), None)
         out = ask(state, state['engines'][engine], args, line)
         if fail:
             raise Failed('made to fail')
         if out is None:
             out = act(folder, state, engine, args, data)
+            if state.get('interrupt_group') and args[0] == 'stop':
+                state['stop_finished'] = True
             save(folder, state)
             if state.get('kill_after') and state['kill_after'] in line:
                 os.kill(os.getppid(), signal.SIGKILL)

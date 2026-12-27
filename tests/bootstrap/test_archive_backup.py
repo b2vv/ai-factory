@@ -92,7 +92,7 @@ class Backup(unittest.TestCase):
         script = CLI.replace('lambda port: None', "lambda port: 'port occupied'") if busy else CLI
         r = subprocess.run([sys.executable, '-B', '-c', script, str(fixture.REPO / 'tools'), verb, '--home', str(w.home),
                             '--kit', str(w.kit), flag, str(path), '--json', *args, *(['full'] if full else [])],
-                           capture_output=True, text=True,
+                           capture_output=True, text=True, start_new_session=True,
                            env={'PATH': str(w.base / 'bin'), 'HOME': str(w.home)}, timeout=120)
         if code == -signal.SIGKILL:
             self.assertEqual(r.returncode, code, r.stderr)
@@ -177,6 +177,29 @@ class Backup(unittest.TestCase):
                 self.assertEqual(list(self.dest.iterdir()), [])
                 self.assertEqual(w.problems(), [])
                 plan = self.cli()
+
+    def assert_failed_and_restarted(self, result):
+        self.assertEqual((result['backup'], result['restart']), ('failed', 'started'))
+        for service in self.ids:
+            self.assertEqual(self.w.engine['containers'][fixture.P + '-' + service]['state'], 'running')
+        self.assertFalse(list(self.dest.iterdir()))
+
+    def test_terminal_interrupt_waits_for_stop(self):
+        self.w.edit(lambda s: s.update(interrupt_group=True))
+        result = self.apply(self.cli(), code=1)
+        self.assertTrue(self.w.read().get('stop_finished'))
+        self.assertEqual(result['reason'], 'interrupted by SIGINT')
+        self.assert_failed_and_restarted(result)
+
+    def test_incomplete_volume(self):
+        for changes in (dict(omit_marker='operator.json'), dict(cut_tar=True, omit_marker=None)):
+            with self.subTest(changes=changes):
+                self.w.edit(lambda s: s.update(changes))
+                result = self.apply(self.cli(), code=1)
+                self.assert_failed_and_restarted(result)
+                self.assertIn('tar', result['reason'])
+                if changes.get('omit_marker'):
+                    self.assertIn(changes['omit_marker'], result['reason'])
 
     def test_restart_failure_keeps_set(self):
         w = self.w

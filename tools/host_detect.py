@@ -11,6 +11,7 @@ import sys
 
 sys.dont_write_bytecode = True
 
+from contextvars import ContextVar
 import errno
 import json
 import os
@@ -195,6 +196,9 @@ def local_endpoint(endpoint):
     return u.scheme in ('unix', 'npipe') or (u.scheme in ('tcp', 'http') and u.hostname in ('127.0.0.1', '::1', 'localhost'))
 
 
+isolate_docker = ContextVar('isolate_docker', default=False)
+
+
 def run_docker(cli, home, args, context=None, data=None, limit=None, more=None, *, reader=None, writer=None):
     """The finished process, or None when it did not end in time. The engine is always the one of the named context:
     DOCKER_HOST and DOCKER_CONTEXT are not passed on."""
@@ -205,7 +209,8 @@ def run_docker(cli, home, args, context=None, data=None, limit=None, more=None, 
         source = {'stdin': reader}
     try:
         return subprocess.run([cli] + (['--context', context] if context else []) + list(map(str, args)), env=env, cwd='/',
-                              stdout=writer or subprocess.PIPE, stderr=subprocess.PIPE, timeout=limit or DOCKER_TIMEOUT, **source)
+                              stdout=writer or subprocess.PIPE, stderr=subprocess.PIPE, timeout=limit or DOCKER_TIMEOUT,
+                              start_new_session=isolate_docker.get(), **source)
     except subprocess.TimeoutExpired:
         return None
 

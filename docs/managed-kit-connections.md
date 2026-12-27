@@ -587,6 +587,11 @@ The set holds unencrypted conversations and secrets. It includes the six volumes
 private files and server image. Keep separate copies of the kit, projects,
 queues and dashboard. Schedule and protect your own copies.
 
+Backup checks each volume’s tar index and end blocks. It requires `control.meta` in
+state, `PG_VERSION` in pgdata, `WiredTiger` in mongodata, `config.json` and
+`operator.json` in server-config, and `app.pw` in each database setup volume.
+These checks confirm file presence. They do not verify database integrity.
+
 For a restarting or unhealthy container, run `docker --context NAME stop CONTAINER`
 first. A stopped archive stays stopped. Check `clean_stop` in `set.json`.
 If the stop was not observed, the databases may need crash recovery.

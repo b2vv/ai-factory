@@ -103,7 +103,12 @@ class Engine:
         more = {}
         if self.folder.is_dir():  # every action; a preview may not have this folder and never builds
             more['BUILDX_CONFIG'] = str(self.folder / 'buildx')  # so that no builder of the user is the current one
-        return detect.run_docker(self.cli, self.home, args, self.context, data, limit, more, reader=reader, writer=writer)
+        streams = {}
+        if reader is not None:
+            streams['reader'] = reader
+        if writer is not None:
+            streams['writer'] = writer
+        return detect.run_docker(self.cli, self.home, args, self.context, data, limit, more, **streams)
 
     def stream(self, *args, reader=None, writer=None):
         """Transfer a tar directly through an open file descriptor. Never quote stream diagnostics."""
@@ -210,7 +215,7 @@ RESTORING = ('FILLING', 'FILLED')
 
 def available_record(folder):
     record = read_record(folder)
-    if record and record['state'] in RESTORING:
+    if record and record.get('state') in RESTORING:
         raise Blocked(RESUME_RESTORE)
     return record
 
