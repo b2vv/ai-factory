@@ -1215,6 +1215,14 @@ def main(argv=None):
     p.add_argument('--apply', action='store_true')
     p.add_argument('--preview-id')
     p.add_argument('--exclusive-window', action='store_true')
+    p = sub.add_parser('check', help='check the installed kit and its projects')
+    p.add_argument('--home', required=True)
+    p.add_argument('--kit', required=True)
+    p.add_argument('--context')
+    p.add_argument('--json', action='store_true')
+    p.add_argument('--project', help='one listed project name or path for --probe')
+    p.add_argument('--probe', action='store_true', help='send permanent synthetic records. An older queued turn may be sent. '
+                   'Claude adds a status line. The probe leaves queue receipts.')
     p = sub.add_parser('setup', help='what is present and missing; with --apply installs what has an installer')
     p.add_argument('--home', required=True)
     p.add_argument('--kit', required=True)
@@ -1233,6 +1241,9 @@ def main(argv=None):
     p.add_argument('--exclusive-window', action='store_true')
     a = parser.parse_args(argv)
     try:
+        if a.command == 'check':
+            import host_check
+            return host_check.run(a)
         return setup(a) if a.command == 'setup' else phase1(a)
     except (ValueError, OSError, KeyError) as exc:
         return emit({'status': 'BLOCKED', 'reasons': [str(exc)]}, 1)

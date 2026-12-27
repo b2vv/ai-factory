@@ -69,6 +69,7 @@
     "tools/bootstrap_host.py",
     "tools/bootstrap_steps.py",
     "tools/host_detect.py",
+    "tools/host_check.py",
     "tools/setup_host.py",
     "tools/archive_init.py",
     "tools/dashboard_init.py",

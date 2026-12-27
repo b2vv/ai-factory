@@ -316,7 +316,7 @@
     {
       "path": "docs/managed-kit-connections.md",
       "component": "core",
-      "sha256": "e64d672965b56dc151ef26e1477bf7ebe150d685ef78a962322beecfea8422ca"
+      "sha256": "84932be9f5026b26750b81683d2aa027a5e414a19276165358117cd05e2371ac"
     },
     {
       "path": "docs/migration-0.4.md",
@@ -4625,7 +4625,7 @@
     },
     {
       "path": "tests/modules.json",
-      "sha256": "b49324c5bd95df728927956b8767365015cdb16e8c4b50d8342aa84a6946f589",
+      "sha256": "dc3fbfc773b98e3e697205d16b5847248b0ac621366c18f52ec20b752c24b00c",
       "component": "core"
     },
     {
@@ -4800,7 +4800,7 @@
     },
     {
       "path": "tools/project_archive.py",
-      "sha256": "cbc61fe839bff8a7f76ea1a9088c78d8375880c144bfd623b53df2ef12d84cb8",
+      "sha256": "27e56b01ebc8a6333529bcab8e6f7c218215802516b322fb55387761c1866864",
       "component": "core"
     },
     {
@@ -5025,7 +5025,7 @@
     },
     {
       "path": "tools/bootstrap_host.py",
-      "sha256": "8c4503e0cc5508e54c644fa5aa6b38c2a723c31de504ddde1c2900a4f489799d",
+      "sha256": "3f690585e85967d4ec14b6e3cb564c7e275d247a26a95c9253a210e732e0c65b",
       "component": "core"
     },
     {
@@ -5045,7 +5045,12 @@
     },
     {
       "path": "tools/host_detect.py",
-      "sha256": "744aa1819f0cc3849ef39cf1cc523960d88d7d76540acb49423c203b80c66d02",
+      "sha256": "37caf462b0c90edcd6cb6aa5523b191c4d6734b3f17bc3b331bbf82c0f66da9d",
+      "component": "core"
+    },
+    {
+      "path": "tools/host_check.py",
+      "sha256": "0f699a5f66b315e68a70544e1c18f053e7cc0198b480d9c4fecf6a8a2686ddd6",
       "component": "core"
     },
     {
@@ -5066,6 +5071,11 @@
     {
       "path": "tests/bootstrap/test_setup_table.py",
       "sha256": "ebcab70ce2e54e4b782b24002333378330b92778a634552f4bf211cf72ba9643",
+      "component": "core"
+    },
+    {
+      "path": "tests/bootstrap/test_host_check.py",
+      "sha256": "5790181912cde99f7abdcec193cbae502528be2c4a0b198ed69a16edda2a52f2",
       "component": "core"
     },
     {

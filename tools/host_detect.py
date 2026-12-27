@@ -356,6 +356,10 @@ class Survey:
         self.managed_dashboard, self.cards = None, []
         self.dashboard_configured = False
         self.notes = []
+        self.waits = []
+        self.hook_matches = False
+        self.archive_fault = False
+        self.dashboard_optional = False
 
     def add(self, module, state, reason, action=None, project=None):
         row = {'module': module, 'state': state, 'reason': self.text(reason), 'action': self.text(action or ACTIONS[state])}
@@ -442,14 +446,16 @@ class Survey:
         if left:
             self.notes.append('temporary files of an interrupted write, to check and remove by hand: ' + names(left))
         if 'not found; Windows side: ' in facts.get('claude', '') and not facts['claude'].endswith('not found'):
-            self.notes.append('Claude Code was found only on the Windows side: its sessions there do not run the hooks of this home, '
+            self.waits.append('Claude Code was found only on the Windows side: its sessions there do not run the hooks of this home, '
                               'so nothing of them is captured')
         worker = next((r['state'] for r in self.rows if r['module'] == 'capture worker'), None)
         on = any(e['capabilities']['capture']['channel'] == 'global' for e in self.entries())
         if self.config and self.config['worker'] == {'kind': 'none'} and (on or self.captured) and worker not in ('PRESENT', 'EXTERNAL'):
-            self.notes.append('worker kind none: until a worker runs, each turn sends one queued item, so a backlog does not shrink by itself')
+            self.waits.append('worker kind none: until a worker runs, each turn sends one queued item, so a backlog does not shrink by itself')
         if facts.get('systemd lingering') == 'off' and worker in ('PRESENT', 'MISSING', 'STOPPED', 'PARTIAL', 'OUTDATED'):
-            self.notes.append('systemd lingering is off: the capture worker stops when your last session ends; `loginctl enable-linger` keeps it running')
+            self.waits.append('systemd lingering is off: the capture worker stops when your last session ends; `loginctl enable-linger` keeps it running')
+
+        self.notes.extend(self.waits)
 
     def restored(self, name):
         """The bytes of a state file after the restore of the interrupted write, so that the preview knows what follows it."""
@@ -815,6 +821,7 @@ class Survey:
         notes += [db + ' is down' for db in ('mongo', 'postgres') if report[db + '_enabled'] and not report[db + '_up']]
         if not report['capture_enabled']:
             notes.append('capture is disabled in the server')
+        self.archive_fault = len(notes) > 1
         self.check_grants('EXTERNAL', server, notes)
 
     def check_grants(self, state, server, notes):
@@ -961,6 +968,8 @@ class Survey:
             return 'the capture registration has no record', None
         if not self.interrupted:  # the restore puts the mapping back with the list
             projects.check_mapping(self.root, projects.capture_context(self.root), self.doc)
+        self.hook_matches = (paths['managed_root'] == self.root and paths['home'] == self.home
+                             and paths['python'] == self.interpreter and record['command'] == connector.command(paths))
         return None, record['command']
 
     def capture_registration(self):
@@ -1267,7 +1276,8 @@ class Survey:
                 self.managed_dashboard = init.archive.row('CONFLICT', self.doc_error)
             return self.add('dashboard', 'CONFLICT', 'the project list cannot be read')
         configured = exists(self.state / dashboard.CONFIG)
-        if not recorded and not configured:
+        self.dashboard_optional = not recorded and not configured
+        if self.dashboard_optional:
             traces = self.dashboard_traces(docker)
             if traces:
                 return self.add('dashboard', 'CONFLICT', 'the kit has no dashboard configuration, but found: ' + names(traces),

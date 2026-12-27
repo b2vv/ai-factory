@@ -301,6 +301,67 @@ capture and never leaves its file except as the loopback operator header.
 - An unchanged second run reports overall NOOP (the export step still runs and reports DONE; agents is SKIPPED without `--agents`); it rewrites the run record, and earlier finished runs move to its history (last 10), except a run known to have changed nothing (an interrupted and resumed run counts as changed; a record from an earlier version is always kept). A failed step is retried by the next preview and apply. The record keeps the step, the time and the reason of the last stop (one bounded line; it can name paths of your home, so it stays in this 0600 file and in your terminal), and the `setup` table shows them in the `kit` row and in the row of the module that failed, until the run is finished; a retry moves them to that attempt in the record (last 10 attempts). A step that was killed has no reason: the table says it stopped without a result. When a run was interrupted, the kit and instruction children classify their own state (clean, pending, receipt without marker, rolled back, committed, ambiguous): for a transaction the active child admits, the next apply of the same unfinished run rolls it back through the child's own guarded rollback and repeats the step; it records the rolled-back or committed transaction id when the child result or the classification identifies it (a stop right after an existing kit's rollback can leave no recorded id). Temporary files the active child reports block with those paths named; an ambiguous state, or a state the active child does not admit, blocks without necessarily naming a path. Once instructions are registered, kit updates go through the instruction child. An update interrupted after it started delegating but before the inner kit marker was written (no new kit receipt, or one receipt with no progress, installed and pending records unchanged and every planned file still at its old state) is rolled back by the instruction child, which keeps the kit receipt as history; a capture delegation other than a first registration, or any other state there, still blocks. A registered update that would change files is refused before any write when the kit already holds the maximum number of receipts (4096), so that its own receipt always fits. The receipt of an interrupted update is kept, so an update interrupted at the last free slot rolls back but its retry is then refused as full.
 - `--agents` must be outside the clone and hold exactly `gate-reviewer.md`, `spec-author.md`, `log-reader.md` and `SHA256SUMS`.
 
+## Check an installed home (`check`)
+
+Run this from the clone or package you want to compare with the installed kit.
+
+```sh
+python3 -B tools/bootstrap_host.py check --home /absolute/home --kit /absolute/kit
+```
+
+Use `--json` for structured output. Use `--context NAME` to select an engine.
+With another `--home`, launchctl and systemd still report the login user's services.
+
+The default check reads the setup table and plans repairs for managed project blocks.
+It writes no files and sends no turns. It reads archive health and checks grants.
+For up to ten search projects it checks each pair in both directions.
+For larger lists it checks each project against the next one, wrapping at the end.
+Each cross-project search grant should get HTTP 403. HTTP 200 means another
+project has access. Other replies leave the check open.
+
+Each row keeps its setup reason and action. OUTDATED means the installation differs
+from this clone. CONFIGURED means the settings passed. EXTERNAL means the service
+works outside the kit and the kit has not checked its hooks. OFF means disabled.
+Agents awaiting owner action and a dashboard without a record or configuration
+are optional. A warning about a leftover dashboard still matters before installation.
+
+Queue counts cover the recorded archive endpoint. An item blocked from delivery
+needs attention. So does a pending item older than ten minutes without a recent
+worker signal, or an hour with one. After sleep a signal may be stale.
+Check again in a minute. A manual Codex worker leaves no signal.
+A busy queue needs another look. The next hook or worker can recover a crash journal.
+
+### Send a synthetic record
+
+```sh
+python3 -B tools/bootstrap_host.py check --home /absolute/home --kit /absolute/kit --probe --project NAME
+```
+
+Choose one listed project by name or checkout path. **The records stay in the archive for good.**
+Each eligible hook can send an older queued turn and increase its attempt count.
+The probe leaves a receipt in the queue. Claude also adds a line to the project's status file.
+The command removes its temporary transcript. Codex still needs owner trust.
+A synthetic hook call cannot confirm it.
+
+The probe needs an answering archive, a valid search route and the kit's global Claude hook.
+It runs each eligible hook once. It waits up to three minutes per live queue for the specific receipt,
+then up to three minutes for search. Both records share a random marker.
+Every other listed search grant must be refused for the selected project.
+
+| Result | Meaning |
+| --- | --- |
+| VERIFIED | Search found the marker in the expected project, provider and session. |
+| DELIVERED | The archive acknowledged the turn. Search could not finish in time. |
+| NOT_FOUND | A complete search missed the acknowledged turn and the search time ran out. |
+| QUEUED | Delivery is pending. Check the count ahead of this turn and the worker. |
+| NOT_PROBED | The provider is off, external or missing a prerequisite. |
+| FAILED | A hook, queue or search request failed. |
+
+Exit 1 means a problem or refusal. This includes a queued probe without a live worker
+and a run with no eligible provider. Exit 3 means only waiting steps remain.
+Exit 0 means every required check passed. Review external and optional rows in the summary.
+Run `setup` to preview repairs or use the action in the affected row.
+
 ## What is present, what is missing, and installing it (`setup`)
 
 `python3 -B tools/bootstrap_host.py setup --home /absolute/home --kit /absolute/kit [--project PATH ...] [--capture PROJECT ...] [--python PATH] [--context NAME] [--archive-port N] [--new-archive] [--no-dashboard] [--json]`

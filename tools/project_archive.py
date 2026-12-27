@@ -132,18 +132,55 @@ def load_config(kit, private_json):
     return None if cfg is None else check_config(kit, cfg)
 
 
-def queue_names(routes, endpoints):
-    """{queue file name: endpoint} for these (project id, route) pairs: the identity both capture hooks hash
-    (capture_bridge.py run, codex_capture_catcher.py queue_for). Of a credential file only the principal id is used."""
+def queue_names(routes, endpoints, *, details=False):
+    """Queue file names for the recorded routes and endpoints, using only the principal id from a credential.
+    Values are endpoints by default, or (endpoint, project id, provider) with details.
+    Match capture_bridge.run and codex_capture_catcher.queue_for.
+    """
     names = {}
     for ident, route in routes:
-        try: principal = json.loads(kit_tools.regular(Path(route['credential_file'])))['principal_id']
-        except (OSError, ValueError, KeyError, TypeError): continue  # its queues stay unidentified
+        try:
+            principal = json.loads(kit_tools.regular(Path(route['credential_file'])))['principal_id']
+        except (OSError, ValueError, KeyError, TypeError):
+            continue  # Its queues stay unidentified.
         for endpoint in endpoints:
             scope = {'endpoint': endpoint, 'project': ident, 'source': route['source_instance'], 'principal': f'agent:{principal}'}
-            for full in (scope, {'provider': 'codex-hook-v2', **scope}):
-                names[hashlib.sha256(json.dumps(full, sort_keys=True).encode()).hexdigest() + '.sqlite3'] = endpoint
+            for provider, full in zip(CAPTURE_PROVIDERS, (scope, {'provider': 'codex-hook-v2', **scope})):
+                name = hashlib.sha256(json.dumps(full, sort_keys=True).encode()).hexdigest() + '.sqlite3'
+                names[name] = (endpoint, ident, provider) if details else endpoint
     return names
+
+
+def queue_snapshot(path, receipt=None):
+    """Read only counts, pending age and optionally one receipt. Never recover a journal here."""
+    if not os.path.lexists(path):
+        return 0, 0, None, None
+    if path.is_symlink() or not path.is_file() or path.parent.is_symlink():
+        raise Blocked('unsafe queue')
+    if any(os.path.lexists(str(path) + suffix) for suffix in ('-wal', '-shm')):
+        raise Blocked('unexpected queue journal mode')
+    for attempt in range(2):
+        try:
+            db = sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=0.1)
+            try:
+                db.execute('BEGIN')
+                pending, blocked, oldest = db.execute(
+                    "SELECT count(*), coalesce(sum(state='blocked'),0), min(case when state='pending' then created end) "
+                    "FROM items WHERE state!='done'").fetchone()
+                item = None
+                if receipt:
+                    item = db.execute("SELECT state, (SELECT count(*) FROM items WHERE state='pending' AND "
+                                      "(created,id)<(q.created,q.id)) FROM items q WHERE id=?", (receipt,)).fetchone()
+                return pending - blocked, blocked, None if oldest is None else max(0, int(time.time() - oldest)), item
+            finally:
+                db.close()
+        except sqlite3.OperationalError as exc:
+            if 'readonly' in str(exc) and Path(str(path) + '-journal').exists():
+                raise Blocked('the next hook or worker recovers it') from None
+            if 'locked' not in str(exc) and 'busy' not in str(exc):
+                raise
+            if attempt:
+                raise Blocked('busy, look again') from None
 
 
 def undelivered(directories, names):
@@ -255,10 +292,13 @@ class Server:
         if code != 200: raise Blocked(f'revoking {principal} failed (HTTP {code}); it may still be live')
         return True
 
-    def whoami(self, ident, op, principal, epoch, secret):
+    def whoami_status(self, ident, op, principal, epoch, secret):
         code, _ = self.request('GET', '/v1/whoami?' + urllib.parse.urlencode({'project': ident, 'op': op}),
                                headers={'X-Principal-Id': principal, 'X-Grant-Epoch': str(epoch), 'X-Secret': secret})
-        return code == 200
+        return code
+
+    def whoami(self, ident, op, principal, epoch, secret):
+        return self.whoami_status(ident, op, principal, epoch, secret) == 200
 
 
 # --- files ----------------------------------------------------------------------------------
