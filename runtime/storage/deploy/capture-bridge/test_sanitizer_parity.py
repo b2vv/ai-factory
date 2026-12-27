@@ -17,8 +17,13 @@ from capture_queue import contains_credential
 class Parity(unittest.TestCase):
     @unittest.skipUnless(shutil.which('go'),'Go toolchain unavailable')
     def test_go_source_corpus(self):
-        source=Path(__file__).resolve().parents[2]/'internal/capture/sanitize.go'
-        if not source.exists():self.skipTest('server source not in installed component')
+        tests = Path(__file__).resolve().parents[4] / 'tests'
+        if not (tests / 'storage_source.py').is_file() and not (tests.parent / '.git').exists():
+            self.skipTest('server source not in installed component')
+        sys.path.insert(0, str(tests))
+        from storage_source import SERVER, storage_package
+        storage = storage_package() / SERVER
+        source = storage / 'internal/capture/sanitize.go'
         patterns=re.findall(r'regexp.MustCompile\(`([^`]+)`\)',source.read_text())
         self.assertEqual(len(patterns),7)
         corpus=['safe message','toKen: value','paſſword: value','token\v: value','apİ_key: value','apı_key: value','ſecret: value',

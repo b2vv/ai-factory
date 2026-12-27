@@ -36,7 +36,7 @@ PART = 12  # tests per part; the parts of one file take every n-th test
 # Per-binary hang guard, not a speed budget. The storage api package is fsync-bound
 # (durable WAL/ledger writes): ~100s alone on macOS, where Go's Sync is F_FULLFSYNC,
 # and longer under a parallel ./... run, so 120s killed passing tests.
-GO_TIMEOUT = {'runtime/storage': '600s'}
+GO_TIMEOUT = {'storage': '600s'}
 CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 
 
@@ -213,7 +213,7 @@ def version(text):
 
 def go_child(job):
     """The hermetic Go unit suite of a module, offline. The Go binary is AI_FACTORY_GO if set, else `go` on PATH.
-    Storage integration and e2e suites (real PG/Mongo) are not run here; see runtime/storage/deploy/test."""
+    Storage integration and e2e suites (real PG/Mongo) are not run here; see deploy/test in the server module."""
     module, notes = Path(job['path']), []
     go = shutil.which(os.environ.get('AI_FACTORY_GO') or 'go')
     if not go:
@@ -235,7 +235,7 @@ def go_child(job):
         # The test-only build has the real HTML/CSS and a stub app.js.
         tags = ['-tags', 'nobundle']
         notes.append('bundle content check not run: ui/dist/app.js absent (npm ci && npm run build)')
-    timeout = GO_TIMEOUT.get(job['name'], '120s')
+    timeout = GO_TIMEOUT.get(module.name, '120s')
 
     def events(*args):
         r = subprocess.Popen([go, 'test', '-json', '-count=1', f'-timeout={timeout}', *tags, *args, './...'], env=env,

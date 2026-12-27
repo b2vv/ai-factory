@@ -3,7 +3,9 @@ stays default-off, and the storage contract no longer states the resolved alpha 
 import json, unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from storage_source import SERVER, storage_package
 RETIRED = {
     'owner_exception': 'Explicit owner authorization on 2026-10-31 for main publication and alpha tag with disclosed limitations',
     'patch': 'Documented Codex event subset and synthetic real-DB decision-search/reopen proof; automatic recording OFF, '
@@ -13,7 +15,7 @@ RETIRED = {
 
 class StorageAcceptance(unittest.TestCase):
     def block(self):
-        manifest = json.loads((ROOT / 'release-manifest.json').read_text())
+        manifest = json.loads((storage_package() / 'release-manifest.json').read_text())
         self.assertNotIn('alpha_acceptance', manifest, 'the alpha block is retired into the new block')
         self.assertIn('storage_acceptance', manifest)
         return manifest['storage_acceptance']
@@ -46,11 +48,11 @@ class StorageAcceptance(unittest.TestCase):
             # A recorded review must not leave a stale pending claim behind (2026-12-06).
             self.assertFalse(any('T44' in limit and 'pending' in limit for limit in b['known_limits']))
             self.assertTrue(any('T44' in limit and 'review recorded' in limit for limit in b['known_limits']))
-        manifest = json.loads((ROOT / 'release-manifest.json').read_text())
+        manifest = json.loads((storage_package() / 'release-manifest.json').read_text())
         self.assertIn('enabled by T44', manifest['components']['storage']['activation'])
 
     def test_component_entry_agrees_with_the_block(self):
-        manifest = json.loads((ROOT / 'release-manifest.json').read_text())
+        manifest = json.loads((storage_package() / 'release-manifest.json').read_text())
         activation = manifest['components']['storage']['activation']
         self.assertIn('Default-off beta', activation)
         for stale in ('alpha', 'NOT_IMPLEMENTED', 'BLOCKED', 'excluded'):
@@ -62,7 +64,7 @@ class StorageAcceptance(unittest.TestCase):
             self.assertEqual(retired[key], value)
 
     def test_contract_is_the_beta_contract(self):
-        text = (ROOT / 'runtime/storage/TAKEOVER-CONTRACT.md').read_text()
+        text = (storage_package() / SERVER / 'TAKEOVER-CONTRACT.md').read_text()
         self.assertTrue(text.startswith('# Storage beta contract'))
         flat = ' '.join(text.split())
         for stale in ('Automatic DrainOnce reclaim is absent', 'Automatic DrainOnce reclaim wiring remains OFF',

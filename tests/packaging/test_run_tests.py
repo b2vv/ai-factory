@@ -32,7 +32,7 @@ class ModuleMap(unittest.TestCase):
         if not (source / 'packages').is_dir():  # an exported core has no package folders
             for module in self.modules.values():
                 for entries in module['paths'], module['suites']:
-                    entries[:] = [e for e in entries if not e.startswith('packages/')]
+                    entries[:] = [e for e in entries if not rt.split_suite(e)[1].startswith('packages/')]
         tracked = rt.names(rt.git(source, 'ls-files', '-z')) if (source / '.git').exists() else set()
         self.paths = listed | {p for p in tracked if (source / p).is_file()}
 
@@ -53,7 +53,11 @@ class ModuleMap(unittest.TestCase):
             files = self.suites_of(rt.owner(self.modules, path))
             whole = [k for k in files if k[1] == path and files[k] is None]
             self.assertTrue(whole, f'{path} is not a suite of its module')
-        for suite in ('go:runtime/storage', 'go:runtime/web-to-md', 'go:runtime/dashboard', 'node:runtime/dashboard'):
+        if any(p.startswith('packages/') for p in self.modules['storage']['paths']):
+            server, = [rt.split_suite(s)[1] for s in self.modules['storage']['suites'] if s.startswith('go:')]
+            self.assertIn(Path(server).name, rt.GO_TIMEOUT)
+            self.assertEqual(rt.owner(self.modules, server + '/go.mod'), 'storage')
+        for suite in ('go:runtime/web-to-md', 'go:runtime/dashboard', 'node:runtime/dashboard'):
             self.assertIn(suite, self.modules[rt.owner(self.modules, suite.split(':')[1] + '/x')]['suites'])
 
     def test_every_named_suite_exists(self):
@@ -82,6 +86,7 @@ class ModuleMap(unittest.TestCase):
                 'tests/projects/test_check_run.py': ('checks', 'installer', 'projects', 'connect', 'capture', 'skills', 'docs'),
                 'tests/install/test_packages.py': ('installer', 'release'),
                 'tests/bootstrap/test_bootstrap_packages.py': ('bootstrap', 'installer'),
+                'tests/packages/test_storage.py': ('storage', 'installer', 'release', 'bootstrap'),
                 'tests/packages/test_scanners.py': ('scanners', 'checks', 'release', 'installer', 'bootstrap')}.items():
             for name in both:
                 with self.subTest(path=path, module=name):

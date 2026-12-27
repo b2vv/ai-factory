@@ -399,6 +399,8 @@ class Restore(unittest.TestCase):
         self.saved_secrets = w.secrets()
         self.source = Path(self.apply(self.cli())['path'])
         w.edit_engine(lambda e: e.update(containers={}, networks={}, volumes={}, images={}))
+        # A backup from the old core carries its own image and release identity.
+        shutil.rmtree(w.package)
 
     def test_other_engine_and_template(self):
         w = self.w

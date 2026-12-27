@@ -1,6 +1,6 @@
 """Archive access on `project install/remove` (T15 P6) against a real local factory server.
 
-The server is built from runtime/storage/cmd/factory and runs without databases on a random
+The server is built from the server module and runs without databases on a random
 loopback port with a synthetic operator token; launchctl is a recording fake. Skipped without Go.
 """
 import argparse
@@ -24,6 +24,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tests'))
+from storage_source import SERVER, storage_package
 from native_trust import native_trust, spoil_link, trust_link  # noqa: E402
 
 
@@ -55,7 +56,7 @@ esac
 def factory_binary():
     if 'path' not in BUILD:
         out = Path(tempfile.mkdtemp(prefix='factory-bin-')) / 'factory'
-        r = subprocess.run([GO, 'build', '-o', str(out), './cmd/factory'], cwd=ROOT / 'runtime/storage',
+        r = subprocess.run([GO, 'build', '-o', str(out), './cmd/factory'], cwd=storage_package() / SERVER,
                            capture_output=True, text=True, timeout=600)
         if r.returncode != 0: raise RuntimeError('go build failed: ' + r.stderr[-2000:])
         BUILD['path'] = out
@@ -410,7 +411,7 @@ class Consent(unittest.TestCase):
             srv.consent('p1')
 
     def test_provider_name_matches_the_server(self):
-        go = (Path(__file__).resolve().parents[2] / 'runtime/storage/internal/capture/codex_event.go').read_text()
+        go = (storage_package() / SERVER / 'internal/capture/codex_event.go').read_text()
         self.assertIn('CodexSnapshotProvider = "codex-hook-v2"', go)
 
 

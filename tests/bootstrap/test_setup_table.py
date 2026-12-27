@@ -145,6 +145,9 @@ class SetupTableTests(unittest.TestCase):
                 'release-manifest.json', 'checksums.sha256']:
             (cls.C / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(REPO / name, cls.C / name)
+        sys.path.insert(0, str(REPO / 'tests'))
+        from storage_source import copy_storage
+        copy_storage(cls.C)
         for argv in (['init', '-q'], ['add', '-A']):
             subprocess.run(['git', *argv], cwd=cls.C, check=True, stdin=subprocess.DEVNULL,
                            env={'PATH': os.environ['PATH'], 'HOME': str(cls.shared), 'GIT_CONFIG_NOSYSTEM': '1'})
@@ -179,7 +182,7 @@ class SetupTableTests(unittest.TestCase):
     def older_kit(self):
         """An installed kit of another release with four components."""
         package = self.base / 'package'
-        files = {'hello.txt': 'core', P.A.SEARCH_CLIENT: 'search-client', 'skills/a/SKILL.md': 'skills', 'storage.txt': 'storage'}
+        files = {'hello.txt': 'core', P.A.SEARCH_CLIENT: 'search-client', 'skills/a/SKILL.md': 'skills', 'review.txt': 'review'}
         for name in files:
             (package / name).parent.mkdir(parents=True, exist_ok=True); (package / name).write_text('older ' + name)
         digest = lambda n: kit.digest((package / n).read_bytes())
@@ -452,7 +455,7 @@ class SetupTableTests(unittest.TestCase):
             self.assertEqual('PRESENT', self.state(name), self.row(name))
         self.assertEqual('OUTDATED', self.state('kit'))
         self.assertIn('components not installed: capture-bridge', self.row('kit')['reason'])
-        self.assertNotRegex(self.row('kit')['reason'], 'differ|storage|dashboard')
+        self.assertNotRegex(self.row('kit')['reason'], 'differ|review|dashboard')
         (self.H / '.claude/CLAUDE.md').write_text('edited')
         self.run_setup()
         self.assertEqual('CONFLICT', self.state('instructions'))

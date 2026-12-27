@@ -20,7 +20,9 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[2]
 FAKE = Path(__file__).resolve().parent / 'docker_fake.py'
-OCI = 'runtime/storage/deploy/oci'
+sys.path.insert(0, str(REPO / 'tests'))
+from storage_source import SERVER, storage_package
+OCI = SERVER / 'deploy/oci'
 P = 'ai-factory-storage'
 VOLUMES = {P + '-' + v for v in ('state', 'pgdata', 'mongodata', 'postgres-setup', 'mongo-setup', 'server-config')}
 CONTAINERS = {P + '-' + s for s in ('postgres', 'mongo', 'factory')}
@@ -120,8 +122,8 @@ class World:
         for d in (self.home, self.kit / '.ai-factory-state', self.fake, self.package / OCI, self.base / 'bin'):
             d.mkdir(parents=True)
         for name in ('manifest.json', 'Dockerfile'):
-            shutil.copy2(REPO / OCI / name, self.package / OCI / name)
-        (self.package / 'release-manifest.json').write_text('{}')
+            shutil.copy2(storage_package() / OCI / name, self.package / OCI / name)
+        (self.package / 'release-manifest.json').write_text('{"version":"0.9.0"}')
         self.install(self.base / 'bin/docker')
 
     def install(self, docker):
@@ -288,7 +290,7 @@ class Create(Case):
         self.assertEqual([oct((w.folder / n).stat().st_mode & 0o777) for n in sorted(FILES)],
                          ['0o700' if n in ('buildx', 'capture', 'search', 'logs') else '0o600' for n in sorted(FILES)])
         self.assertEqual(w.folder.stat().st_mode & 0o777, 0o700)
-        record, pinned = w.record(), json.loads((REPO / OCI / 'manifest.json').read_text())['runtime_images']
+        record, pinned = w.record(), json.loads((storage_package() / OCI / 'manifest.json').read_text())['runtime_images']
         self.assertEqual(record['images']['postgres'], 'postgres@' + pinned['postgres']['linux_arm64_digest'])
         self.assertEqual(record['images']['mongo'], 'mongo@' + pinned['mongo']['linux_arm64_digest'])
         self.assertEqual(record['release'], hashlib.sha256((w.package / 'release-manifest.json').read_bytes()).hexdigest())
@@ -698,6 +700,7 @@ class Healthy(Case):
 
     def test_stopped_is_started_by_setup(self):
         w = self.created(); run = w.record()['run']; w.down()
+        shutil.rmtree(w.package)  # an older archive needs only its recorded release and saved image
         out = w.run()
         self.assertEqual(([p['state'] for p in out['probes']], w.record()['run'] == run, w.problems()), (['STOPPED', 'PRESENT'], True, []))
 

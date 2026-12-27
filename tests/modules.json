@@ -55,6 +55,7 @@
     "tests/bootstrap/test_bootstrap_host.py::BootstrapHostTests.test_extra_component_is_kept",
     "tests/bootstrap/test_bootstrap_host.py::BootstrapHostTests.test_stop_after_first_payload_file",
     "tests/collection/test_agents_owner_rules.py",
+    "tests/packages/test_storage.py",
     "tests/packages/test_scanners.py::Migration",
     "tests/projects/test_archive_endpoint.py",
     "tests/projects/test_first_capture.py::SetupOrder",
@@ -74,11 +75,11 @@
     "tools/archive_init.py",
     "tools/archive_backup.py",
     "tools/dashboard_init.py",
-    "runtime/storage/deploy/oci/",
     "tests/bootstrap/"
    ],
    "suites": [
     "tests/bootstrap/",
+    "tests/packages/test_storage.py",
     "tests/packages/test_scanners.py::Migration"
    ]
   },
@@ -192,17 +193,25 @@
   "storage": {
    "about": "the conversation archive server",
    "paths": [
-    "runtime/storage/"
+    "packages/storage/",
+    "tests/storage_source.py",
+    "tests/packages/test_storage.py"
    ],
    "suites": [
-    "go:runtime/storage",
-    "runtime/storage/operator/",
-    "runtime/storage/deploy/archive/",
+    "go:packages/storage/runtime/storage",
+    "packages/storage/runtime/storage/operator/",
+    "packages/storage/runtime/storage/deploy/archive/",
     "runtime/storage/deploy/capture-bridge/test_sanitizer_parity.py",
     "runtime/storage/deploy/codex-capture/test_codex_queue.py::Identity",
     "tests/projects/test_project_archive.py::Archive",
     "tests/projects/test_project_archive.py::Consent",
-    "tests/collection/test_storage_acceptance.py"
+    "tests/collection/test_storage_acceptance.py",
+    "tests/packages/test_storage.py",
+    "tests/bootstrap/test_archive_init.py",
+    "tests/bootstrap/test_setup_apply.py::Apply.test_archive_build_from_package",
+    "tests/bootstrap/test_setup_apply.py::Apply.test_archive_preview_needs_checkout",
+    "tests/bootstrap/test_setup_apply.py::Apply.test_new_host_with_a_new_archive_in_one_run",
+    "tests/bootstrap/test_archive_backup.py::Restore.test_other_engine_and_template"
    ]
   },
   "dashboard": {
@@ -309,7 +318,7 @@
    "about": "the security scanner, a package with its own release",
    "paths": [
     "packages/scanners/",
-    "tests/packages/"
+    "tests/packages/test_scanners.py"
    ],
    "suites": [
     "packages/scanners/tests/scanners/",
@@ -387,6 +396,7 @@
     "tests/collection/test_storage_acceptance.py",
     "tests/install/test_components.py",
     "tests/install/test_packages.py",
+    "tests/packages/test_storage.py",
     "tests/projects/test_clean_machine.py",
     "tests/bootstrap/test_bootstrap_host.py::BootstrapHostTests.test_extra_file_in_source_blocked",
     "tests/packages/test_scanners.py::WholeTree"

@@ -10,7 +10,6 @@ ROOT = Path(__file__).resolve().parents[2]
 SKILL = ROOT / 'skills/plan/plan-critique/SKILL.md'
 TAIL = b'## Clean critic input\n'
 TAIL_SHA256 = 'a1375689cfb0758451825da4309de06542f40e2c6157a81da3b1030344367c50'
-HISTORICAL_FILES = {'runtime/storage/SESSION-SUMMARIES.md'}
 STALE_COUNT = re.compile(
     rb'\b(?:four|4)[\s-]+(?:(?:independent(?:[\s-]+parallel)?|pre-code[\s-]+planning|'
     rb'separate[\s-]+clean-context)[\s-]+)?lens(?:es)?\b',
@@ -68,7 +67,7 @@ class B2ReleaseA(unittest.TestCase):
         stale = []
         for name in paths:
             path = ROOT / name
-            if name in HISTORICAL_FILES or not path.is_file() or path.is_symlink():
+            if not path.is_file() or path.is_symlink():
                 continue
             body = path.read_bytes()
             if path == SKILL:

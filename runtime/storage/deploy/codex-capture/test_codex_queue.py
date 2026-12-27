@@ -25,8 +25,13 @@ class Identity(unittest.TestCase):
         a=c.freeze_event(event('one',role='UserPromptSubmit'));b=c.freeze_event(event('two',role='UserPromptSubmit'))
         self.assertEqual(a[0],b[0]);self.assertNotEqual(a[1],b[1])
     def test_go_actual_adapter_identity_parity(self):
-        storage=pathlib.Path(c.__file__).resolve().parents[2]
-        if not shutil.which('go') or not (storage/'go.mod').exists():self.skipTest('Go/server source absent')
+        tests = pathlib.Path(__file__).resolve().parents[4] / 'tests'
+        if not (tests / 'storage_source.py').is_file() and not (tests.parent / '.git').exists():
+            self.skipTest('server source not in installed component')
+        sys.path.insert(0, str(tests))
+        from storage_source import SERVER, storage_package
+        storage = storage_package() / SERVER
+        if not shutil.which('go'): self.skipTest('Go toolchain unavailable')
         corpus=[event(t,a,r) for t in ['plain','é <>& \u2028','password: CANARY','toKen: CANARY','token\v: plain','ſecret: plain']
                 for a in [False,True] for r in ['Stop','UserPromptSubmit']]
         code='''package main

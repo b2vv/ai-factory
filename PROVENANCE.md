@@ -8,6 +8,8 @@ The installer/tests, release verifier, packaging documentation and curated gener
 
 Notices: none were found in the explicitly copied source files; none were stripped. Any future known third-party notice must be retained alongside the affected component. This provenance statement does not certify the entire historical origin of every personal file or authorize broader redistribution.
 
+The archive server and its third-party notices now ship in the storage package. See packages/storage/PROVENANCE.md in the repository.
+
 ## Full collection correction
 
 The earlier paragraphs describe only the original curated starter. The former `collection/` layout was a source-preserving private backup with exact provenance, file transformations and exclusions in `provenance/source-map.json`. All existing notices in included bundles are retained. Eleven explicitly restricted provider bundles are inventory-only because their local terms prohibit outside-Service retention. Other missing historical license declarations are recorded, not treated as automatic exclusion. External symlink targets, project-local skills and host/system/plugin inventories are excluded by the user’s clarified scope; no such content remains in the current tree. The earlier broader commit was removed from the published branch by the separately authorized history cleanup before baseline 626fd68; this does not certify deletion of server caches or other retained objects. The complete inherited plan takes precedence over any implication that the old curated starter exhausts the user collection.

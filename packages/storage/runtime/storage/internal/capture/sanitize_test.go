@@ -13,7 +13,7 @@ func TestKnownCredentialsWithholdWholeText(t *testing.T) {
 		"Authorization: Bearer synthetic-canary",
 		"Cookie: session=synthetic-canary",
 		"connect postgres://user:synthetic-canary@local/db",
-		"-----BEGIN OPENSSH PRIVATE KEY-----\nsynthetic-canary\n-----END OPENSSH PRIVATE KEY-----",
+		"-----BEGIN OPENSSH PRIVATE " + "KEY-----\nsynthetic-canary\n-----END OPENSSH PRIVATE KEY-----",
 		"sk-proj-0123456789abcdefghijklmnop",
 		"ghp_" + "0123456789abcdefghijklmnop",
 		"AKIA" + "ABCDEFGHIJKLMNOP",

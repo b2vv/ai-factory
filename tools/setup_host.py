@@ -61,12 +61,22 @@ def commit_of(manifest):
     return found.split()[-1] if found else None  # the last commit of the list brought these bytes in
 
 
+STORAGE = Path('packages/storage')
+
+
 def identities(root):
     """The clone, the installed release, and whether the clone's history holds the installed release."""
     manifest = (detect.CLONE / 'release-manifest.json').read_bytes()
     listed = json.loads(manifest)
-    content = [(name, host.sha256_file(detect.CLONE / name)) for name in sorted(
-        {f['path'] for f in listed['files']} | {'release-manifest.json', 'checksums.sha256'})]
+
+    def content_of(folder, manifest):
+        names = {str(kit.relative(f['path'])) for f in manifest['files']} | {'release-manifest.json', 'checksums.sha256'}
+        return [(str(folder / name), host.sha256_file(detect.CLONE / folder / name)) for name in sorted(names)]
+
+    content = content_of(Path(), listed)
+    package = detect.CLONE / STORAGE / 'release-manifest.json'
+    if package.is_file():
+        content.extend(content_of(STORAGE, kit.read_json(package)))
     checkout = os.path.lexists(detect.CLONE / '.git')
     clone = {'version': listed['version'], 'commit': (git('rev-parse', 'HEAD') if checkout else None) or 'unknown',
              'release': hashlib.sha256(manifest).hexdigest(), 'content': hashlib.sha256(json.dumps(content).encode()).hexdigest()}
@@ -185,6 +195,11 @@ class Setup:
             return
         if restore and run is not None:
             self.restore()
+        if s.own_archive and s.own_archive['do'] in ('create', 'finish') and not (
+                detect.CLONE / STORAGE / 'release-manifest.json').is_file():
+            self.reasons.append('the storage package is missing: run setup from a checkout of the repository')
+            self.actions = []
+            return
         self.archive_actions()
         self.project_actions()
         return True
@@ -531,10 +546,17 @@ class Setup:
     def do_archive(self, action):
         kind = action['kind']
         try:
-            if kind == 'create':
-                out = archive_init.create(self.home, self.root, self.release(), action['target'])
-            elif kind == 'finish':
-                out = archive_init.finish(self.home, self.root, self.release(), action['target'])
+            if kind in ('create', 'finish'):
+                self.private_base()
+                # An interrupted build may leave its export. Older setups ignore .kit-*.
+                for folder in self.base.glob('.kit-storage-*'):
+                    if stat.S_ISDIR(folder.lstat().st_mode):
+                        shutil.rmtree(folder)
+                with tempfile.TemporaryDirectory(dir=self.base, prefix='.kit-storage-') as tmp:
+                    package = Path(tmp) / 'package'
+                    export_release.export(detect.CLONE, package, 'storage')
+                    build = archive_init.create if kind == 'create' else archive_init.finish
+                    out = build(self.home, self.root, package, action['target'])
             else:
                 out = archive_init.start(self.home, self.root, action['target'])
         except (Stop, ValueError):  # a refusal, with its text

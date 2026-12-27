@@ -294,7 +294,7 @@ class Server:
 
     def consent(self, ident, providers=CAPTURE_PROVIDERS):
         # Every capture provider the kit wires: Claude Code hooks and the Codex v2 hook snapshots
-        # (runtime/storage internal/capture CodexSnapshotProvider). Consent is per provider.
+        # (server internal/capture CodexSnapshotProvider). Consent is per provider.
         for provider in providers:
             code, _ = self.operator('/v1/consent', {'Project': ident, 'Provider': provider,
                                                     'Capability': 'capture', 'Enabled': True})

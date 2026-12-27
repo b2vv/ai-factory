@@ -18,7 +18,7 @@ import uuid
 
 STATE = '.ai-factory-state'
 MAX = 2_000_000
-RETIRED = ('scanners',)  # components that became a package of the same name with its own root
+RETIRED = ('scanners', 'storage')  # components that became a package of the same name with its own root
 REMOVED = ('session-guard', 'session-guard-docker')  # components deleted from the kit: the native handoff
 HANDOFF_DIRS = ('runtime/session-size/', 'runtime/session-size-docker/', 'runtime/legacy/session-size/')
 

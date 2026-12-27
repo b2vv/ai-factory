@@ -49,7 +49,8 @@ SERVICES = ('postgres', 'mongo', 'factory')
 VOLUMES = ('state', 'pgdata', 'mongodata', 'postgres-setup', 'mongo-setup', 'server-config')  # state: created first, deleted last
 HELPERS = ('seed', 'init')  # containers that live for one step
 INITDB = '/docker-entrypoint-initdb.d'
-IMAGES = 'runtime/storage/deploy/oci/manifest.json'
+SERVER = Path('runtime', 'storage')
+IMAGES = SERVER / 'deploy/oci/manifest.json'
 MACHINES = {'aarch64': 'arm64', 'arm64': 'arm64', 'x86_64': 'amd64', 'amd64': 'amd64'}
 FLAGS = ('mongo_enabled', 'mongo_up', 'postgres_enabled', 'postgres_up', 'capture_enabled', 'registry_blocked')
 KEYS = {'schema', 'run', 'state', 'kit', 'context', 'endpoint', 'engine_id', 'port', 'arch', 'images', 'release', 'started', 'healthy'}
@@ -391,7 +392,7 @@ def images(engine, package, arch):
     for ref in out.values():
         database_image(engine, ref, arch)
     release = hashlib.sha256((package / 'release-manifest.json').read_bytes()).hexdigest()
-    tag, source = '%s:%s-%s' % (PREFIX, release[:12], arch), package / 'runtime/storage'
+    tag, source = '%s:%s-%s' % (PREFIX, release[:12], arch), package / SERVER
     if not server_image(engine, tag, release, arch):
         if not os.path.lexists(folder_of(engine.home) / 'buildx'):
             os.mkdir(folder_of(engine.home) / 'buildx', 0o700)

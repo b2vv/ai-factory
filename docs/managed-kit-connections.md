@@ -531,6 +531,11 @@ NOT_TESTED: native Linux, WSL2, amd64 and the review of the reminder in Codex.
 
 ### The archive that `setup` creates
 
+Run setup from a repository checkout for `create` or `finish`. Setup exports `packages/storage` to a private
+temporary directory and builds from its `runtime/storage` folder. The image tag and archive record follow the
+storage manifest, so changing only the core keeps the server image. Starting a stopped archive and restoring
+a backup use the saved image and record. Keep the checkout for future builds.
+
 When the archive is MISSING, the preview lists `create`: a new, empty archive (the archive server, PostgreSQL and MongoDB) on a
 Docker engine of this machine, then `configure`, which writes `archive.json`. It needs Docker with Compose and buildx, and the
 network for the images and the Go modules; Go and Node are not needed on the host.

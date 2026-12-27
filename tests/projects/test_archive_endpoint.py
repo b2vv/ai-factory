@@ -18,7 +18,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
-DEPLOY = 'runtime/storage/deploy'
+DEPLOY = Path('runtime', 'storage', 'deploy')
 IDENT = '11111111-1111-4111-8111-111111111111'
 DEFAULT = 'http://127.0.0.1:8780'
 INVALID = {

@@ -129,6 +129,9 @@ class BootstrapHostTests(unittest.TestCase):
         self._build_clone()
 
     def _build_clone(self):
+        sys.path.insert(0, str(REPO / 'tests'))
+        from storage_source import copy_storage
+        copy_storage(self.C)
         manifest = json.loads((SRC / 'release-manifest.json').read_text())
         names = {e['path'] for e in manifest['files']} | {'release-manifest.json', 'checksums.sha256'}
 

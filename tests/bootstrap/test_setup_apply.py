@@ -453,6 +453,38 @@ detect.docker_facts = lambda home, chosen: dict(problem=None, cli='docker', chos
         self.dashboard = False
         self.noop()
 
+    def test_archive_build_from_package(self):
+        from storage_source import FOLDER, SERVER
+        w = self.engine()
+        args = ('--archive-port', w.port)
+        package = self.clone / FOLDER
+        manifest = package / 'release-manifest.json'
+        release = hashlib.sha256(manifest.read_bytes()).hexdigest()
+        self.own.mkdir(mode=0o700, exist_ok=True)
+        abandoned = self.own / '.kit-storage-interrupted'
+        abandoned.mkdir(mode=0o700)
+        (abandoned / 'partial').touch()
+        self.applied(*args)
+        self.assertEqual([], list(self.own.glob('.kit-storage-*')))
+        build, = [argv for name, argv in w.calls() if name == 'buildx build']
+        self.assertIn('.kit-storage-', build[-1])
+        self.assertFalse(Path(build[-1]).exists())
+        self.assertTrue(build[-1].endswith(str(SERVER)))
+        self.assertEqual(w.record()['release'], release)
+        self.assertNotEqual(release, hashlib.sha256((self.clone / 'release-manifest.json').read_bytes()).hexdigest())
+        self.assertEqual(w.record()['images']['server']['tag'], build[build.index('-t') + 1])
+        self.assertIn(release[:12], build[build.index('-t') + 1])
+        self.assertIn(release, build[build.index('--label') + 1])
+
+    def test_archive_preview_needs_checkout(self):
+        from storage_source import FOLDER
+        w = self.engine()
+        shutil.rmtree(self.clone / FOLDER)
+        out = self.preview('--archive-port', w.port)
+        self.assertEqual([], out['actions'])
+        self.assertIn('checkout', ' '.join(out['reasons']))
+        self.assertEqual([], w.writes())
+
     def test_new_host_with_a_new_archive_in_one_run(self):
         w, alpha = self.engine(), self.checkout('alpha')
         runner = OLD_PYTHON or sys.executable
@@ -483,6 +515,9 @@ detect.docker_facts = lambda home, chosen: dict(problem=None, cli='docker', chos
         start = len(w.calls())
         self.noop(*wanted, runner=runner)
         self.assertEqual([], w.writes(start))
+        # Start still uses the recorded image from an older release without its source.
+        from storage_source import FOLDER
+        shutil.rmtree(self.clone / FOLDER)
         # The archive is stopped: the same command starts it, then goes on.
         w.down()
         beta = self.checkout('beta')

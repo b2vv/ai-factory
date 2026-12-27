@@ -123,11 +123,20 @@ class Packages(unittest.TestCase):
         # tests/packages holds the contract tests of the packages; the map only names their suites.
         allowed = {'tests/modules.json', 'tests/packages/test_scanners.py'}
         source = Path(os.environ.get('AI_FACTORY_SOURCE') or ROOT)
+        if 'storage' in e.package_names(source):
+            allowed.update({'tools/setup_host.py', 'tests/storage_source.py', 'tests/packages/test_storage.py'})
         real = '|'.join(e.package_names(source))
         if not real:
             self.skipTest('no package folders in this tree')
         # As one path or as its parts, and the places the files had before.
-        named = re.compile(rf"""packages['"]?\s*[/,]\s*['"]?(?:{real})\b|\b(?:runtime|tests)/(?:{real})\b""")
+        old = 'runtime/' + 'storage/'
+        clients = old + r"""deploy/(?:capture-bridge|codex-capture|search-client)(?=/|[\s'"`]|$)"""
+        named = re.compile(rf"""packages['"]?\s*[/,]\s*['"]?(?:{real})\b|\b(?!{clients})(?:runtime|tests)/(?:{real})\b""")
+        if 'storage' in e.package_names(source):
+            for suffix in ('cmd', 'deploy/oci', 'deploy/search-client-old'):
+                self.assertTrue(named.search(old + suffix), suffix)
+            for name in ('capture-bridge', 'codex-capture', 'search-client'):
+                self.assertFalse(named.search(old + 'deploy/' + name + '/file'), name)
         listed = [f['path'] for f in json.loads((ROOT / 'release-manifest.json').read_text())['files']]
         found = {n for n in listed if n.startswith(('tools/', 'tests/')) and named.search((ROOT / n).read_text(errors='replace'))}
         self.assertEqual(found, allowed)

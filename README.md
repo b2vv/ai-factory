@@ -23,11 +23,12 @@ the task you approved remain in charge.
 | Keep several projects on one toolkit | A managed kit, shared global skill discovery, project-local connection files and guarded update/rollback tools |
 
 The core workflow is useful without the archive, Docker or a graph server. Scanners,
-archive storage and capture hooks are optional components with
-separate setup and verification.
+archive storage and capture hooks each have their own setup and verification.
+The archive server ships separately in `packages/storage`. The kit includes the
+optional capture and search clients.
 
 For an already provisioned local archive, the optional
-[persistent restart policy](runtime/storage/deploy/archive/README.md) documents
+persistent restart policy (`packages/storage/runtime/storage/deploy/archive/README.md` in the repository) documents
 automatic recovery after Docker restarts without changing storage or port exposure.
 
 ## How a task moves through Factory
@@ -101,13 +102,13 @@ These solve different problems:
 - **Handoff file:** the [handoff skill](skills/ship/handoff/SKILL.md) writes the stop point
   and what the files do not show to `.scratch/handoff/`, which Git ignores. It does not
   launch a new model session.
-- **Conversation archive:** the [storage service](runtime/storage/TAKEOVER-CONTRACT.md)
+- **Conversation archive:** the storage service (`packages/storage/runtime/storage/TAKEOVER-CONTRACT.md` in the repository)
   stores original records in MongoDB. PostgreSQL supplies a derived search index;
   it is not the authority for archived conversation text. Capture and search use
   separate project-scoped access. The optional
   [search client](runtime/storage/deploy/search-client/README.md) handles bounded
   cursor traversal; an empty page is not necessarily the end of results.
-- **Session excerpts:** the [summary worker](runtime/storage/SESSION-SUMMARIES.md)
+- **Session excerpts:** the summary worker (`packages/storage/runtime/storage/SESSION-SUMMARIES.md` in the repository)
   can create derived records in MongoDB and index them for search. Its default
   scheduling is 30 minutes from the first uncovered message or 15 minutes of idle
   time, whichever occurs first. It selects local excerpts, not LLM-written semantic
@@ -136,7 +137,7 @@ See [runtime helpers](runtime/README.md) for exact entry points and limits.
 Factory is experimental. The optional storage archive is a default-off beta, with its
 independent review recorded and known limits (tests on synthetic databases only; two rehearsed
 live upgrades on one host, no live rollback or restore); see its
-[contract](runtime/storage/TAKEOVER-CONTRACT.md). Tests and reviews of a particular
+contract (`packages/storage/runtime/storage/TAKEOVER-CONTRACT.md` in the repository). Tests and reviews of a particular
 feature do not certify every component or every consumer project.
 
 The setup command runs on Python 3.9+ and reports missing tools. The installed
