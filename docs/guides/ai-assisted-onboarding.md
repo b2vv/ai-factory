@@ -79,8 +79,9 @@ Start read-only: source/provenance/scripts, AGENTS/CLAUDE, local skills, tasks/A
 HEAD/index/dirty ownership and actual host versions/discovery. Do not read secrets/session logs.
 Verify the release; create a kit plan (do not invent --dry-run), manifest/preflight and minimal adapter diff.
 Show exact targets, selected components/skill mappings, side effects, conflicts, backups,
-checks and rollback. Preserve existing global skills/symlinks. For shared links use setup
-as described in New machine. Review host mapping separately; exact-file fallback is acceptable.
+checks and rollback. Preserve existing global skills/symlinks. For shared links, use `setup`
+(New machine) only if the owner also wants it to install the archive, hooks and worker.
+Review host mapping separately; exact-file fallback is acceptable.
 After explicit permission, apply only the agreed package plan/adapter delta; do not install/run runtime tools,
 graph DB, hooks/MCP/models/permissions, dependencies or product tests.
 Task branch in the main repo only with an agreed writer and WIP; foreign/unknown WIP → STOP,

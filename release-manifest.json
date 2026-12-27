@@ -295,7 +295,7 @@
     },
     {
       "path": "docs/guides/ai-assisted-onboarding.md",
-      "sha256": "d90e530ef87425c003d66a5f0d711ccbef29dc2f4a2570bab7f25fa93c57d6ed",
+      "sha256": "c1dd3f375a3fb1c91b87d4bb90a4c1ca6c3114f89d9fe46ddaef26dc6f8e5c2b",
       "component": "core"
     },
     {
@@ -4930,7 +4930,7 @@
     },
     {
       "path": "tests/collection/test_new_machine.py",
-      "sha256": "43a9e4d28493aea79d4579427ad33757054a951c25ef9a02c029626b942ad8d2",
+      "sha256": "5b0271abf85884fbff65898e654ecc881dd0a0edd69733d0fe2c33a32f152ed0",
       "component": "core"
     },
     {

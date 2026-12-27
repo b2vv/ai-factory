@@ -3,16 +3,29 @@ import argparse
 import os
 from pathlib import Path
 import re
+import select
 import shlex
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
 from test_c14_channels import LINK, ROOT, links
 
 GUIDE = Path('docs/guides/new-machine.md')
+
+
+def drain_echo(master):
+    """Keep terminal echo from blocking the shell during a paste."""
+    try:
+        while select.select([master], [], [])[0]:
+            if not os.read(master, 4096):
+                break
+    except OSError:
+        # Closing the slave can signal end of input with EIO.
+        pass
 
 
 class Parsed(Exception):
@@ -49,7 +62,10 @@ answer() { record unexpected-command; }
                         script += 'record "$@"\n'
                     script += 'exit\n'
                     master, slave = os.openpty()
+                    reader = threading.Thread(target=drain_echo, args=(master,), daemon=True)
                     try:
+                        os.set_blocking(master, False)
+                        reader.start()
                         with subprocess.Popen(
                             ['/bin/bash', '--noprofile', '--norc', '-i'],
                             stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -57,13 +73,17 @@ answer() { record unexpected-command; }
                             text=True,
                         ) as shell:
                             try:
-                                os.write(master, script.encode())
+                                paste = script.encode()
+                                self.assertEqual(os.write(master, paste), len(paste), 'Incomplete paste')
                                 output, errors = shell.communicate(timeout=5)
+                            except subprocess.TimeoutExpired:
+                                self.fail('Bash stalled while processing the pasted block for 5 seconds')
                             finally:
                                 if shell.poll() is None:
                                     shell.kill()
                     finally:
                         os.close(slave)
+                        reader.join(timeout=1)
                         os.close(master)
                     self.assertNotIn('unexpected-command', output)
                     for answer in answers:
