@@ -311,7 +311,7 @@ class Server:
     def revoke(self, principal, may_be_absent=False):
         """True when a grant was revoked; False when `may_be_absent` and the server never had one."""
         code, d = self.operator('/v1/grants/revoke', {'principal_id': principal})
-        if may_be_absent and code == 400 and 'no such grant' in str(d.get('error', '')): return False
+        if may_be_absent and code == 400 and d.get('error') == 'registry: no such grant': return False
         if code != 200: raise Blocked(f'revoking {principal} failed (HTTP {code}); it may still be live')
         return True
 

@@ -24,6 +24,33 @@ m.detect.EXTRA_BIN = ()
 m.host.on_drive = lambda places: []
 import json, pathlib
 import archive_backup as backup
+if 'publish' in sys.argv:
+    sys.argv.remove('publish')
+    def publish(stage, target):
+        import os, signal, stat
+        assert stage.is_file() and stage.name.startswith('.kit-')
+        assert stat.S_IMODE(stage.stat().st_mode) == 0o600
+        assert not target.exists()
+        m.kit.rename_exclusive_original(stage, target)
+        os.kill(os.getpid(), signal.SIGKILL)
+    m.kit.rename_exclusive_original = m.kit.rename_exclusive
+    m.kit.rename_exclusive = publish
+if 'race' in sys.argv:
+    sys.argv.remove('race')
+    real = m.remove_seed
+    def race(engine, record, **kwargs):
+        path = engine.folder.parents[1] / 'fake/state.json'
+        state = json.loads(path.read_text())
+        objects = state['engines']['engine-1']
+        if record['state'] == 'FILLING' and m.named('seed') in objects['containers']:
+            del objects['containers'][m.named('seed')]['labels'][m.LABEL]
+        elif record['state'] == 'FILLING':
+            next(iter(objects['volumes'].values()))['labels'].clear()
+        else:
+            objects['containers'][m.named('seed')]['labels'].clear()
+        path.write_text(json.dumps(state))
+        real(engine, record, **kwargs)
+    m.remove_seed = race
 if 'full' in sys.argv:
     sys.argv.remove('full')
     def fail(source, path):
@@ -83,6 +110,11 @@ class Backup(unittest.TestCase):
         w = self.w
         (w.folder / 'search/key').write_bytes(b'private')
         (w.folder / 'search/key').chmod(0o600)
+        queue = w.folder / 'capture/capture-queue'
+        queue.mkdir(mode=0o700)
+        (queue / 'turn').touch(mode=0o600)
+        (w.folder / 'capture/a.status.jsonl').touch(mode=0o600)
+        (w.folder / 'search/.kit-private').touch(mode=0o600)
         binary = {'hex': 'ff0001', 'owner': [8, 9], 'mode': 0o640, 'copies': 1000000}
         w.edit_engine(lambda e: e['volumes'][fixture.P + '-state']['files'].update(binary=binary))
         plan = self.cli()
@@ -92,6 +124,8 @@ class Backup(unittest.TestCase):
         result = self.apply(plan)
         folder = Path(result['path'])
         manifest = json.loads((folder / 'set.json').read_text())
+        for part in ('capture/capture-queue', 'capture/a.status.jsonl', 'search/.kit-private'):
+            self.assertFalse((folder / part).exists(), part)
         self.assertEqual(manifest['clean_stop'], 'observed')
         self.assertEqual(result['restart'], 'started')
         self.assertEqual((folder / 'search/key').read_bytes(), b'private')
@@ -235,6 +269,52 @@ class Backup(unittest.TestCase):
         self.assertIn('volume', self.apply(plan, code=1)['reason'])
         self.assertFalse(any(cmd == 'stop' for cmd, _ in w.calls()))
 
+    def test_interrupted_seed(self):
+        w = self.w
+        name = fixture.P + '-seed'
+        w.edit(lambda s: s.update(kill_after='create --name'))
+        self.apply(self.cli(), code=-signal.SIGKILL)
+        w.edit(lambda s: s.update(kill_after=None))
+        original = w.read()
+        for changes in (dict(state='exited'), dict(labels={}),
+                        dict(labels={'ai-factory.archive': w.record()['run'], 'ai-factory.restore': 'other'}),
+                        dict(labels={'ai-factory.archive': w.record()['run'], 'com.docker.compose.project': 'other'})):
+            w.edit_engine(lambda e: e['containers'][name].update(changes))
+            self.cli(code=1)
+            self.assertIn(name, w.engine['containers'])
+            w.write(original)
+        plan = self.cli()
+        self.assertIn(name, ' '.join(plan['notes']))
+        self.cli('--apply', '--preview-id', plan['preview_id'], '--exclusive-window', 'race', code=1)
+        self.assertIn(name, w.engine['containers'])
+        w.write(original)
+        self.apply(plan)
+        self.assertNotIn(name, w.engine['containers'])
+
+    def test_missing_volume(self):
+        w = self.w
+        w.edit_engine(lambda e: e['volumes'].pop(fixture.P + '-state'))
+        driver = fixture.DRIVER.replace('count = 0', "m.answer = lambda folder, port: ('silent', 'offline')\ncount = 0")
+        with patch.object(fixture, 'DRIVER', driver):
+            probe = w.run('probe')['probes'][0]
+        self.assertIsNone(probe['do'])
+        self.assertIn('bootstrap_host.py restore', probe['reason'])
+
+    def test_restarting(self):
+        name = fixture.P + '-mongo'
+        self.w.edit_engine(lambda e: e['containers'][name].update(state='restarting'))
+        command = 'docker --context default stop ' + name
+        self.assertIn(command, self.cli(code=1)['reason'])
+        self.w.edit_engine(lambda e: e['containers'][name].update(state='running', status='Up (unhealthy)'))
+        self.assertIn(command, ' '.join(self.cli()['notes']))
+
+    def test_restart_before_copy(self):
+        w = self.w
+        w.edit(lambda s: s.update(ran=['stop --time 180 ' + self.ids['postgres'], fixture.P + '-factory']))
+        result = self.apply(self.cli(), code=1)
+        self.assertIn('running again', result['reason'])
+        self.assertFalse(any(cmd == 'cp' for cmd, _ in w.calls()[len(self.before):]))
+
     def test_one_stopped(self):
         self.w.edit_engine(lambda e: e['containers'][fixture.P + '-mongo'].update(state='exited', exit=137))
         result = self.apply(self.cli())
@@ -259,6 +339,53 @@ class Restore(unittest.TestCase):
         self.source = Path(self.apply(self.cli())['path'])
         w.edit_engine(lambda e: e.update(containers={}, networks={}, volumes={}, images={}))
 
+    def test_other_engine_and_template(self):
+        w = self.w
+        compose = w.folder / 'compose.json'
+        model = json.loads(compose.read_text())
+        model['services']['mongo']['healthcheck']['retries'] += 1
+        compose.write_text(json.dumps(model))
+        tag = w.record()['images']['server']['tag']
+        image = w.engine['images'][tag]
+        image['id'] = 'sha256:' + 'a' * 64
+        self.prepare()
+        w.edit_engine(lambda e: e['images'].update({tag: image}))
+        ports = model['services']['factory'].pop('ports')
+        compose.write_text(json.dumps(model))
+        self.assertIn('compose.json', self.cli(code=1)['reason'])
+        model['services']['factory']['ports'] = ports
+        model['services']['mongo']['healthcheck']['retries'] += 1
+        compose.write_text(json.dumps(model))
+        self.apply(self.cli())
+        self.assertEqual(json.loads(compose.read_text()), model)
+        self.assertEqual(w.record()['images']['server']['id'], image['id'])
+        del self.source
+        self.cli()
+
+    def test_change_set(self):
+        w = self.w
+        other = Path(self.apply(self.cli())['path'])
+        self.prepare()
+        w.edit(lambda s: s.update(kill_after='cp -a - '))
+        self.apply(self.cli(), code=-signal.SIGKILL)
+        self.source = other
+        w.edit(lambda s: s.update(kill_after='compose -p'))
+        self.apply(self.cli(), code=-signal.SIGKILL)
+        self.assertEqual(w.record()['state'], 'FILLED')
+        w.edit(lambda s: s.update(kill_after=None))
+        self.source = next(p for p in self.dest.iterdir() if p != other)
+        start = len(w.calls())
+        self.assertIn('same set', self.cli(code=1)['reason'])
+        w.edit_engine(lambda e: e['volumes'].clear())
+        self.cli(code=1)
+        w.edit_engine(lambda e: e['containers'].clear())
+        self.cli(code=1)
+        self.assertFalse(w.writes(start))
+        w.edit_engine(lambda e: e['networks'].clear())
+        self.apply(self.cli())
+        self.assertEqual(w.record()['state'], 'HEALTHY')
+        self.assertNotIn('volume rm', w.writes(start))
+
     def test_round_trip(self):
         self.prepare()
         plan = self.cli()
@@ -277,6 +404,12 @@ class Restore(unittest.TestCase):
                 self.apply(self.cli(), code=-signal.SIGKILL)
                 w.edit(lambda s: s.update(kill_after=None))
                 self.assertEqual(w.record()['state'], expected)
+                if command == 'create --name':
+                    before = w.read()
+                    plan = self.cli()
+                    self.cli('--apply', '--preview-id', plan['preview_id'], '--exclusive-window', 'race', code=1)
+                    self.assertIn(fixture.P + '-seed', w.engine['containers'])
+                    w.write(before)
                 self.assertIn('restore', w.run('probe')['probes'][0]['reason'])
         start = len(w.calls())
         self.apply(self.cli())
@@ -300,9 +433,10 @@ class Restore(unittest.TestCase):
             id='visitor', labels={}, state='exited', mounts=[[name, '/other']], networks=[])))
         self.assertIn('uses', self.cli(code=1)['reason'])
         w.write(original)
-        manifest = self.source / 'set.json'
-        manifest.write_bytes(manifest.read_bytes() + b' ')
-        self.assertIn('restore', self.cli(code=1)['reason'])
+        plan = self.cli()
+        self.assertIn('Discard', ' '.join(plan['notes']))
+        self.cli('--apply', '--preview-id', plan['preview_id'], '--exclusive-window', 'race', code=1)
+        self.assertIn(name, w.engine['volumes'])
         self.assertFalse(any(command == 'volume rm' for command, _ in w.calls()))
 
     def test_absent_folder(self):
@@ -315,7 +449,13 @@ class Restore(unittest.TestCase):
         self.assertFalse(w.folder.exists())
         self.apply(dict(plan, preview_id='stale'), code=1)
         self.assertFalse(w.folder.exists())
-        self.apply(plan)
+        w.folder.mkdir(mode=0o700)
+        (w.folder / '.kit-unfinished').write_bytes(b'partial')
+        self.assertIn('copy project credentials', ' '.join(self.cli()['notes']))
+        self.cli('--apply', '--preview-id', plan['preview_id'], '--exclusive-window', 'publish', code=-signal.SIGKILL)
+        self.assertEqual((w.folder / 'operator.json').stat().st_nlink, 1)
+        self.apply(self.cli())
+        self.assertFalse(list(w.folder.glob('.kit-*')))
         self.assertEqual((w.folder / 'search/key').read_bytes(), b'private')
         self.assertEqual(w.problems(), [])
 
@@ -376,7 +516,7 @@ class Restore(unittest.TestCase):
         path.write_text(json.dumps(record))
         operator = w.folder / 'operator.json'
         original = operator.read_bytes()
-        operator.write_text(json.dumps(dict(secret='different')))
+        operator.write_text(json.dumps(dict(id='operator', secret='different')))
         self.cli(code=1)
         operator.write_bytes(original)
         plan = self.cli()
@@ -405,3 +545,7 @@ class Restore(unittest.TestCase):
         self.apply(plan, code=1)
         self.apply(self.cli())
         self.assertFalse(path.exists())
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -388,6 +388,16 @@ class Consent(unittest.TestCase):
         srv.operator = operator
         return srv, sent
 
+    def test_only_exact_missing_grant_is_absent(self):
+        server, _ = self.server([])
+        missing = {'error': 'registry: no such grant'}
+        with patch.object(server, 'operator', return_value=(400, missing)):
+            self.assertFalse(server.revoke('p', may_be_absent=True))
+        for reply in [(403, missing), (400, {'error': 'unexpected: no such grant'}), (500, {'error': 'internal'})]:
+            with self.subTest(reply=reply), patch.object(server, 'operator', return_value=reply):
+                with self.assertRaises(A.Blocked):
+                    server.revoke('p', may_be_absent=True)
+
     def test_consent_covers_claude_and_codex(self):
         srv, sent = self.server([200, 200])
         srv.consent('p1')
@@ -479,6 +489,19 @@ class WorkerBatch(T.Base):
         else:
             self.fail('unexpected launchctl action')
         return result()
+
+    def test_remove_after_restore(self):
+        entry = P.load(self.kit)['projects'][0]
+        args = ('remove', '--id', entry['id'], '--apply')
+        missing = {'error': 'registry: no such grant'}
+        with patch.object(A.Server, 'health'), patch.object(A, 'bootout', return_value=True), patch.object(A.Server, 'operator') as op:
+            op.return_value = 403, missing
+            self.assertIn('HTTP 403', self.blocked(*args)['reason'])
+            op.return_value = 400, missing
+            result = self.ok(*args)['archive']
+        self.assertEqual([], result['revoke'])
+        self.assertEqual(sorted(entry['archive']['principals'].values()), result['already_absent'])
+        self.assertNotIn(entry, P.load(self.kit)['projects'])
 
     def prepare(self):
         return self.W.prepare(self.kit, self.progress, str(self.new), self.query)

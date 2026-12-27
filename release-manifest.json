@@ -321,7 +321,7 @@
     {
       "path": "docs/managed-kit-connections.md",
       "component": "core",
-      "sha256": "c1093d65e30e74a33e38d80bac5072b511ac37138f887412d47ad0341d70573d"
+      "sha256": "0afa0c247291cee0fbadbe0f352c806fc4683fbb121d13f235dc2926af2981de"
     },
     {
       "path": "docs/migration-0.4.md",
@@ -4695,7 +4695,7 @@
     },
     {
       "path": "tests/projects/test_project_archive.py",
-      "sha256": "0faedadd56b9ed9f7e08262a49104223303c7ce5c0194acc7684a89706cf2512",
+      "sha256": "ecc69542b073b069c2933826e9fa5c02656629c6c12a0462ee386a1ed80d3245",
       "component": "core"
     },
     {
@@ -4805,7 +4805,7 @@
     },
     {
       "path": "tools/project_archive.py",
-      "sha256": "94dfe077ce019f1b53038e3d8be3ffb5fa162737771deb8edc675bbda28eecbe",
+      "sha256": "2c573532ce02b59768e62bc79ab656f2a7db8018ad7ff7489738ceef5fa16f18",
       "component": "core"
     },
     {
@@ -4815,7 +4815,7 @@
     },
     {
       "path": "tools/projects.py",
-      "sha256": "24c529c878c668266895777ed6c57da592e37e5d87f08390ccd1251107d95796",
+      "sha256": "100dadca7d5774755d2b66f6f4307eef570ce74d001becb2906d38e7a72968fb",
       "component": "core"
     },
     {
@@ -5065,12 +5065,12 @@
     },
     {
       "path": "tools/archive_init.py",
-      "sha256": "091a067f5fca42414fecbf2ea7d6602b42443e9ad7257a1bbab7ba17d6695329",
+      "sha256": "0210fad607d352f32b0ce8864674aa615079d5063dfb9e33ed13706f5be10215",
       "component": "core"
     },
     {
       "path": "tools/archive_backup.py",
-      "sha256": "990fb398413860a3ad96d17fbe73e2101a6ebbf8197392fb273fa2d9f122fa95",
+      "sha256": "be2c3d5277ead072761e4e57ec71b2899a4fd25be28a855da257faaab33284eb",
       "component": "core"
     },
     {
@@ -5100,17 +5100,17 @@
     },
     {
       "path": "tests/bootstrap/docker_fake.py",
-      "sha256": "a7494610ced34972d8a6ef81203925a7f9f31b37c23ee67b28be2a408ba9e417",
+      "sha256": "22961bd9b869cf60da4405558d42118b7e5ef35081e96d650ec47c38ee0c1ebe",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/test_archive_init.py",
-      "sha256": "e0d1fc1747b3815f22e0c17b168893758fc6ad89e75611e097a68e6d83b9e99f",
+      "sha256": "af7ec92a2a57b590b50e99b16931cd6f905249eda704323ceff43edb8d7332f5",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/test_archive_backup.py",
-      "sha256": "64118759c249d8fca5320536124f21a764b033f5261ed34795f58cb8088a7e91",
+      "sha256": "9d117c8e4e682c9e381e0d3d7713b3a57107e567ca220d94adbfa1473af9484c",
       "component": "core"
     },
     {

@@ -587,7 +587,8 @@ The set holds unencrypted conversations and secrets. It includes the six volumes
 private files and server image. Keep separate copies of the kit, projects,
 queues and dashboard. Schedule and protect your own copies.
 
-A stopped archive stays stopped. Check `clean_stop` in `set.json`.
+For a restarting or unhealthy container, run `docker --context NAME stop CONTAINER`
+first. A stopped archive stays stopped. Check `clean_stop` in `set.json`.
 If the stop was not observed, the databases may need crash recovery.
 After a forced kill, check any `.partial` directory separately and use setup
 to restart the archive. Each backup is a full copy. Retain and encrypt it yourself.
@@ -624,9 +625,12 @@ Backup and restore on a real engine are **NOT_TESTED**.
 3. Preview again. Restore keeps existing credentials. Check any missing ones.
    A missing folder is rebuilt from the set. In an existing folder, check
    the listed missing project credentials and reconnect those projects.
-   After interruption use the same set and a new preview. Restore can discard
-   partial copies with matching run and restore labels while filling. Once filled it
-   only starts the archive and waits for health.
+   After interruption, preview again. While filling, you can choose another
+   set from the same run. Restore discards only unfinished volumes with both
+   the run and restore labels. Once filled, the same set only starts the archive
+   and checks health. To start over with any set from this run, first check
+   your copy and remove all archive containers, networks and volumes as in
+   step 2. Restore never deletes a filled volume.
 4. Review access, including grants revoked since the copy. Reconnect later
    projects with `kit.py project install --root KIT --project PATH`, review the
    plan and repeat with `--apply`. For stale local grants, follow

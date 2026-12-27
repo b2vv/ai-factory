@@ -1015,12 +1015,14 @@ def remove(root, args):
         if rec:
             server = A.Server(cfg)
             server.health()
-            revoked = []
+            revoked, absent = [], []
             for principal in sorted(rec['principals'].values()) + possible:
-                try: present = server.revoke(principal, may_be_absent=principal in possible)
+                try: present = server.revoke(principal, may_be_absent=True)
                 except ValueError as exc:
                     raise Blocked(f'{exc}; nothing else changed' + (f"; already revoked: {', '.join(revoked)}" if revoked else '')) from exc
                 if present: revoked.append(principal)
+                else: absent.append(principal)
+            if absent: out['archive']['already_absent'] = absent
             out['archive'].pop('revoke_if_present', None); out['archive']['revoke'] = sorted(revoked)
             stranded = 'revoked but not deleted credential files: ' + ', '.join(credentials)
             if rec['worker'] and not A.bootout(rec['worker']):

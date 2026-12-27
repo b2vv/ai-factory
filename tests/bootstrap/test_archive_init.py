@@ -683,7 +683,10 @@ class Healthy(Case):
                 else:
                     self.assertIn(text, out['error'])
                     if 'volume' in name:
-                        self.assertIn('must be created with --label ai-factory.archive=' + w.record()['run'], out['error'])
+                        self.assertIn('bootstrap_host.py restore', out['error'])
+                        probe = w.run('probe')['probes'][0]
+                        self.assertIn('bootstrap_host.py restore', probe['reason'])
+                        self.assertIsNone(probe['do'])
                 self.harmless(w, start)
                 self.assertTrue(volumes == w.engine['volumes'])
                 self.assertTrue(secret == ((w.folder / 'operator.json').read_bytes() if secret else None))

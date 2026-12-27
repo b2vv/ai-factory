@@ -180,7 +180,12 @@ def ask(state, e, args, line):
         return state.get('df', '\n'.join('%s 1 1.2MB' % n for n in e['volumes']))
     if args[:3] == ['container', 'inspect', '--format']:
         c = e['containers'][named(e['containers'], args[4])]
-        return '%s\t%s\t%s\t%s\t%s' % (c['state'], c.get('started', 'old'), c.get('exit', 0),
+        if args[3] == '{{.State.Status}}':
+            return c['state']
+        status = c['state']
+        if '.State.Health' in args[3] and '(unhealthy)' in c.get('status', ''):
+            status += ':unhealthy'
+        return '%s\t%s\t%s\t%s\t%s' % (status, c.get('started', 'old'), c.get('exit', 0),
                                          json.dumps(c.get('oom', False)), json.dumps([{'Name': v} for v, _ in c['mounts']]))
     return None
 

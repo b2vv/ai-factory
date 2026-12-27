@@ -9,8 +9,8 @@ import re
 import secrets
 import shutil
 import signal
+import shlex
 import stat
-import tempfile
 
 import archive_init as init
 import bootstrap_host as host
@@ -19,7 +19,8 @@ Blocked = init.Blocked
 RESERVE = 256 * 1024 * 1024
 WARNING = ('The archive is off during backup. New turns wait in local queues that refuse new turns above 1,000 items or '
            '32 MiB per project. The set contains secrets and every conversation unencrypted.')
-INSPECT = '{{.State.Status}}\t{{.State.StartedAt}}\t{{.State.ExitCode}}\t{{.State.OOMKilled}}\t{{json .Mounts}}'
+INSPECT = ('{{.State.Status}}{{if .State.Health}}:{{.State.Health.Status}}{{end}}'
+           '\t{{.State.StartedAt}}\t{{.State.ExitCode}}\t{{.State.OOMKilled}}\t{{json .Mounts}}')
 
 
 def destination(path, folder, root):
@@ -34,6 +35,12 @@ def destination(path, folder, root):
     return path
 
 
+def transient(part):
+    return (any(p.startswith('.kit-') for p in part.parts)
+            or part.parts[:2] == ('capture', 'capture-queue')
+            or part.parent == Path('capture') and part.name.endswith('.status.jsonl'))
+
+
 def sources(folder):
     for name in (init.RECORD, init.OPERATOR, init.COMPOSE, init.SERVER_TAR):
         init.archive.private_file(folder / name, name)
@@ -42,7 +49,7 @@ def sources(folder):
         directory = folder / name
         init.archive.private_dir(directory, name)
         for path in sorted(directory.rglob('*')):
-            if any(p.startswith('.kit-') for p in path.relative_to(directory).parts):
+            if transient(path.relative_to(folder)):
                 continue
             if path.is_dir():
                 init.archive.private_dir(path, name)
@@ -67,31 +74,41 @@ def sizes(engine):
     return sizes, None if sizes.keys() == volumes else 'docker system df -v did not give every volume size'
 
 
-def containers(engine, record):
+def containers(engine, record, notes=None):
     """Map each service to its id, state and last start, including exited containers."""
     init.only_ours(engine, record['run'])
     here = engine.listed('container')
     ours = set(map(init.named, init.SERVICES))
     volumes = set(map(init.named, init.VOLUMES))
     states = {}
+    seed = None
     for name, (label, project, ident) in here.items():
         if name == init.named('seed'):
-            raise Blocked('seed container already exists; inspect it before backup')
+            init.backup_seed(engine, record, here[name])
+            if notes is None:
+                raise Blocked('seed appeared during backup')
+            seed = ident
+            notes.append('Remove the unstarted backup container %s (%s).' % (name, ident))
+            continue
         if name in ours and label != record['run']:
             raise init.foreign(engine, 'container', name, project)
         rows = engine.rows('container', 'inspect', '--format', INSPECT, ident)
         if not rows or len(rows) != 1 or len(rows[0]) != 5:
             raise Blocked('cannot check containers using the archive; repeat the preview')
         state, started, code, oom, mounts = rows[0]
+        state, _, health = state.partition(':')
         if name in ours:
+            command = shlex.join(['docker', '--context', engine.context, 'stop', name])
             if state not in ('running', 'exited', 'created'):
-                raise Blocked('wait for a stable state of ' + name)
+                raise Blocked('stop the unstable container first: ' + command)
+            if notes is not None and state == 'running' and health == 'unhealthy':
+                notes.append('To stop the unhealthy container before backup, run ' + command)
             states[name] = (ident, state, started)
         elif state not in ('exited', 'created') and any(m.get('Name') in volumes for m in json.loads(mounts) or []):
             raise Blocked('stop the other container using an archive volume before backup')
         elif label == record['run']:
             raise Blocked('unexpected archive container; check its name before backup')
-    return states
+    return states, seed
 
 
 def check_images(engine, record):
@@ -100,7 +117,7 @@ def check_images(engine, record):
         if (engine.image(images[db]) or ('',))[0] != arch:
             raise Blocked('missing or wrong architecture: docker pull --platform linux/%s %s' % (arch, images[db]))
     tag = images['server']['tag']
-    if init.server_image(engine, tag, record['release'], arch) != images['server']['id']:
+    if init.server_image(engine, tag, record['release'], arch) is None:
         raise Blocked('missing or wrong server image; run docker load -i ' + str(engine.folder / init.SERVER_TAR))
 
 
@@ -119,24 +136,24 @@ def preview(home, root, target):
     engine = init.open_engine(home, record)
     init.check_volumes(engine, record)
     check_images(engine, record)
-    states = containers(engine, record)
+    notes = [WARNING]
+    states, seed = containers(engine, record, notes)
     volumes, unknown = sizes(engine)
     folder_bytes = sum(p.stat().st_size for p in files if p.is_file())
     need = RESERVE if unknown else sum(volumes.values()) + folder_bytes + RESERVE
     free = shutil.disk_usage(dest).free
     if free < need:
         raise Blocked('free at least %d bytes in the destination; only %d available' % (need, free))
-    notes = [WARNING]
     if unknown:
         notes.append('Volume size unknown: %s. Only the reserve is required.' % unknown)
     if any(dest.glob('ai-factory-archive-*.partial')):
         notes.append('An older .partial directory exists; check it separately.')
     if not any(s[1] == 'running' for s in states.values()):
         notes.append('The archive is stopped and will stay stopped.')
-    approval = host.preview_id(['backup', str(home), str(root), record, str(dest), init.detect.same_folder(dest), states])
+    approval = host.preview_id(['backup', str(home), str(root), record, str(dest), init.detect.same_folder(dest), states, seed])
     report = dict(status='PREVIEW', preview_id=approval, target=str(dest), volumes=volumes, folder_bytes=folder_bytes,
                   reserve=RESERVE, required=need, free=free, notes=notes)
-    return report, engine, record, states
+    return report, engine, record, states, seed
 
 
 def stop(engine, states, check):
@@ -148,7 +165,7 @@ def stop(engine, states, check):
         ident = states[name][0]
         engine.do('stop', '--time', '180', ident, limit=240, quote=False)
         rows = engine.rows('container', 'inspect', '--format', INSPECT, ident)
-        if (not rows or len(rows) != 1 or len(rows[0]) != 5 or rows[0][0] != 'exited'
+        if (not rows or len(rows) != 1 or len(rows[0]) != 5 or rows[0][0].partition(':')[0] != 'exited'
                 or rows[0][2] == '137' or rows[0][3] != 'false'):
             raise Blocked('could not confirm a graceful stop of ' + name)
 
@@ -197,7 +214,7 @@ def save(engine, record, states, dest, check):
     try:
         stop(engine, states, check)
         check()
-        stopped = containers(engine, record)
+        stopped, _ = containers(engine, record)
         expected = {name: (ident, 'exited' if state == 'running' else state, started)
                     for name, (ident, state, started) in states.items()}
         if stopped != expected:
@@ -209,7 +226,7 @@ def save(engine, record, states, dest, check):
             name = 'volumes/' + volume + '.tar'
             files[name] = copy_volume(engine, record, volume, partial / name)
         init.check_volumes(engine, record)
-        if containers(engine, record) != stopped:
+        if containers(engine, record)[0] != stopped:
             raise Blocked('the archive ran or changed during backup; repeat in an exclusive window')
         for directory in ('capture', 'search'):
             (partial / directory).mkdir(mode=0o700)
@@ -283,9 +300,11 @@ def backup(a):
         raise Blocked('--apply requires --preview-id and --exclusive-window')
     init.archive.private_dir(init.folder_of(home), 'the archive created by setup')
     with init.locked(home):
-        result, engine, record, states = preview(home, root, a.to)
+        result, engine, record, states, seed = preview(home, root, a.to)
         if a.preview_id != result['preview_id']:
             raise Blocked('something changed since the preview; run a new preview')
+        if seed:
+            init.remove_seed(engine, record, expected=seed)
         return apply(home, root, Path(a.to), result, engine, record, states)
 
 
@@ -324,6 +343,21 @@ def checksum(path):
     return digest.hexdigest()
 
 
+def compatible(path, record):
+    """Compare the archive bindings that survive Compose template changes."""
+    model = init.projects.private_json(path)
+    try:
+        services = model['services']
+        images = record['images']
+        return (model['name'] == init.PREFIX and isinstance(services, dict) and set(services) == set(init.SERVICES)
+                and all(services[db]['image'] == images[db] for db in ('postgres', 'mongo'))
+                and services['factory']['image'] == images['server']['tag']
+                and services['factory']['ports'] == ['127.0.0.1:%d:8777' % record['port']]
+                and model['volumes'] == {v: {'external': True, 'name': init.named(v)} for v in init.VOLUMES})
+    except (TypeError, KeyError):
+        return False
+
+
 def verify_set(source):
     """Walk actual entries without following links. Never open a path supplied by the manifest."""
     init.archive.private_dir(source, 'backup set')
@@ -348,7 +382,7 @@ def verify_set(source):
         for name in dirs + names:
             path = Path(directory) / name
             part = str(path.relative_to(source))
-            if name.startswith('.kit-'):
+            if transient(path.relative_to(source)):
                 raise Blocked('unexpected temporary entry in backup')
             if name in dirs:
                 init.archive.private_dir(path, 'backup directory')
@@ -371,7 +405,7 @@ def verify_set(source):
     record = init.read_record(source)
     if (not record or record['state'] != 'HEALTHY' or not 1024 <= record['port'] <= 65535
             or any(doc[k] != record[k] for k in ('run', 'arch', 'release', 'images'))
-            or init.projects.private_json(source / init.COMPOSE) != init.compose_model(record)):
+            or not compatible(source / init.COMPOSE, record)):
         raise Blocked('the archive record, Compose file and set.json disagree')
     operator = init.projects.private_json(source / init.OPERATOR)
     if (not isinstance(operator, dict) or operator.get('id') != 'operator'
@@ -391,7 +425,11 @@ def raise_walk_error(exc):
     raise exc
 
 
-def check_folder(folder, root, source, record, digest, files, notes):
+def empty_folder(folder):
+    return all(p.name == 'lock' or p.name.startswith('.kit-') for p in folder.iterdir())
+
+
+def check_folder(folder, root, source, record, files, notes):
     if not root.is_dir() or init.detect.same_folder(record['kit']) != init.detect.same_folder(root):
         raise Blocked('use --kit with the original kit folder of the set')
     config = init.projects.private_json(root / init.kit.STATE / init.archive.CONFIG)
@@ -409,8 +447,6 @@ def check_folder(folder, root, source, record, digest, files, notes):
             raise Blocked('an unfinished setup already has this archive folder')
         if init.detect.same_folder(current['kit']) != init.detect.same_folder(root) or current['run'] != record['run']:
             raise Blocked('the archive record belongs to another kit or run')
-        if current['state'] in init.RESTORING and current.get('set_sha256') != digest:
-            raise Blocked(init.RESUME_RESTORE)
     for name in ('capture', 'search', 'logs', 'buildx'):
         if os.path.lexists(folder / name):
             init.archive.private_dir(folder / name, name)
@@ -426,9 +462,9 @@ def check_folder(folder, root, source, record, digest, files, notes):
             if (not isinstance(existing, dict) or existing.get('id') != 'operator'
                     or existing.get('secret') != init.projects.private_json(source / name)['secret']):
                 raise Blocked('operator.json has another secret')
-        if name == init.COMPOSE and init.projects.private_json(path) != init.compose_model(record):
+        if name == init.COMPOSE and not compatible(path, record):
             raise Blocked('the existing compose.json differs from the set')
-    copy_credentials = not any(path.name != 'lock' for path in folder.iterdir()) or (current and current.get('copy_credentials'))
+    copy_credentials = empty_folder(folder) or (current and current.get('copy_credentials'))
     if copy_credentials:
         notes.append('Create the archive folder and copy project credentials from the set.')
     for name in sorted(files):
@@ -483,7 +519,7 @@ def restore_engine(home, context, current, record, notes):
         notes.append('Set up the dashboard again on the new engine.')
     server = record['images']['server']
     image = engine.image(server['tag'], require_answer=True)
-    if image and (image[1] != server['id'] or image[0] != arch or image[2].get(init.SOURCE) != record['release']):
+    if image and (image[0] != arch or image[2].get(init.SOURCE) != record['release']):
         raise Blocked('another image already uses the saved server tag')
     return engine, target
 
@@ -507,8 +543,6 @@ def owned_volumes(engine, record):
 def check_objects(engine, record):
     filling, filled = (record['state'] == state for state in init.RESTORING)
     owned = owned_volumes(engine, record)
-    if filled and owned != set(map(init.named, init.VOLUMES)):
-        raise Blocked('a filled volume is missing; check the engine before resuming')
     names = set(map(init.named, init.VOLUMES))
     for kind in ('container', 'network', 'volume'):
         for name, (run, project, ident) in engine.listed(kind).items():
@@ -517,12 +551,12 @@ def check_objects(engine, record):
             if filling and name == init.named('seed') and kind == 'container' and run == record['run'] and not project:
                 if engine.listed(kind, init.RESTORE_LABEL).get(name) == (record['restore'], '', ident):
                     continue
-            if filled and run == record['run'] and project == init.PREFIX:
+            if filled and owned and run == record['run'] and project == init.PREFIX:
                 if kind == 'network' and name in map(init.named, tuple(init.compose_model(record)['networks'])):
                     continue
                 if kind == 'container' and name in map(init.named, init.SERVICES):
                     continue
-            if (kind, name) in init.objects() or project == init.PREFIX:
+            if (kind, name) in init.objects() or project == init.PREFIX or (filled and not owned and run == record['run']):
                 raise Blocked('%s %s already exists. %s' % (kind, name, BEFORE))
             if kind == 'container':
                 rows = engine.rows('container', 'inspect', '--format', INSPECT, ident)
@@ -539,13 +573,23 @@ def restore_preview(home, root, source, context):
     notes = [RESTORE_WARNING, 'Clean stop: ' + manifest['clean_stop']]
     if host.inside_same(source, folder) or host.inside_same(folder, source):
         raise Blocked('keep the backup set outside the archive')
-    current = check_folder(folder, root, source, saved, digest, manifest['files'], notes)
+    current = check_folder(folder, root, source, saved, manifest['files'], notes)
     engine, target = restore_engine(home, context, current, saved, notes)
     pending = current and current['state'] in init.RESTORING
-    if pending and any(saved[k] != current[k] for k in ('port', 'arch', 'images', 'release')):
-        raise Blocked(init.RESUME_RESTORE)
     record = current if pending else dict(saved, **target)
     owned = check_objects(engine, record)
+    if record['state'] == 'FILLED':
+        if not owned:
+            notes.append('All archive objects are gone. Restore from the beginning.')
+            record = dict(saved, **target)
+        elif (len(owned) != len(init.VOLUMES) or current.get('set_sha256') != digest
+              or any(saved[k] != current[k] for k in ('port', 'arch', 'images', 'release'))):
+            raise Blocked(init.RESUME_RESTORE)
+    elif record['state'] == 'FILLING' and record.get('set_sha256') != digest:
+        notes.append('Use another set of this run and restart the unfinished copy.')
+        record = dict(saved, **target, state='FILLING', restore=current['restore'], set_sha256=digest)
+        if current.get('copy_credentials'):
+            record['copy_credentials'] = True
     filled = record['state'] == 'FILLED'
     if not filled or init.named('factory') not in engine.listed('container'):
         problem = init.port_problem(saved['port'])
@@ -575,11 +619,10 @@ def add_missing(source, folder, absent):
             target.mkdir(mode=0o700)
         elif name != Path(init.RECORD):
             # Publish only complete files. A kill during copying leaves a private staging file.
-            with tempfile.TemporaryDirectory(dir=folder, prefix='.kit-') as tmp:
-                stage = Path(tmp) / 'copy'
-                copy_file(path.open('rb'), stage)
-                os.link(stage, target)
-                sync(target.parent)
+            stage = folder / ('.kit-' + secrets.token_hex(16))
+            copy_file(path.open('rb'), stage)
+            init.kit.rename_exclusive(stage, target)
+            sync(target.parent)
 
 
 def prepare_images(engine, source, record):
@@ -631,22 +674,28 @@ def restore(a):
         if restore_preview(home, root, source, a.context)[0]['preview_id'] != a.preview_id:
             raise Blocked('something changed since the preview; run a new preview')
     with init.locked(home) as folder:
+        init.sweep(folder)
         result, engine, record, digest, owned = restore_preview(home, root, source, a.context)
         if a.preview_id != result['preview_id']:
             raise Blocked('something changed since the preview; run a new preview')
         if record['state'] != 'FILLED':
-            absent = record.get('copy_credentials') or not any(path.name != 'lock' for path in folder.iterdir())
+            absent = record.get('copy_credentials') or empty_folder(folder)
             prepare_images(engine, source, record)
             if record['state'] != 'FILLING':
                 record.update(state='FILLING', restore=secrets.token_hex(16), set_sha256=digest)
                 if absent:
                     record['copy_credentials'] = True
-                init.write_json(folder / init.RECORD, record)
+            init.write_json(folder / init.RECORD, record)
             add_missing(source, folder, absent)
             fill(engine, source, record, owned)
         init.start_locked(home, folder, record)
         record.pop('copy_credentials', None)
         del record['restore'], record['set_sha256']
+        server = record['images']['server']
+        server['id'] = init.server_image(engine, server['tag'], record['release'], record['arch'])
+        if not server['id']:
+            raise Blocked('cannot confirm the restored server image')
+        init.sweep(folder)
         init.healthy(folder, record)
         result.update(status='APPLIED')
         return result

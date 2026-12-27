@@ -201,7 +201,9 @@ def folder_of(home):
     return Path(os.path.realpath(home)) / FOLDER
 
 
-RESUME_RESTORE = 'archive restore is unfinished; repeat bootstrap_host.py restore with the same set'
+RESUME_RESTORE = ('archive restore is unfinished; repeat bootstrap_host.py restore. While filling, use any set of this run. '
+                  'Once filled, use the same set. To start over, first remove all archive containers, networks and volumes '
+                  'as described in “Before a restore” in docs/managed-kit-connections.md')
 RESTORE_LABEL = 'ai-factory.restore'
 RESTORING = ('FILLING', 'FILLED')
 
@@ -475,16 +477,27 @@ def helper(engine, record, volume, mount):
         drop(engine, record, 'container', named('seed'))
 
 
-def remove_seed(engine, record):
+def backup_seed(engine, record, found):
+    name = named('seed')
+    if (found[0] != record['run'] or found[1] or engine.listed('container', RESTORE_LABEL).get(name) != ('', '', found[2])):
+        raise foreign(engine, 'container', name, found[1])
+    rows = engine.rows('container', 'inspect', '--format', '{{.State.Status}}', found[2])
+    if not rows or len(rows) != 1 or rows[0][0] != 'created':
+        raise Blocked('seed container was started or cannot be checked')
+
+
+def remove_seed(engine, record, expected=None):
     name = named('seed')
     found = engine.listed('container').get(name)
     if found:
-        if found[0] != record['run'] or found[1]:
+        if found[0] != record['run'] or found[1] or (expected and expected != found[2]):
             raise foreign(engine, 'container', name, found[1])
         if 'restore' in record:
             pending = engine.listed('container', RESTORE_LABEL).get(name)
             if record['state'] != 'FILLING' or pending != (record['restore'], '', found[2]):
                 raise Blocked('seed belongs to another action; repeat the restore preview')
+        else:
+            backup_seed(engine, record, found)
         engine.do('rm', found[2])
 
 
@@ -586,7 +599,7 @@ def build(home, folder, root, package, target):
 
 
 def sweep(folder):
-    """Remove the temporary files of an interrupted write. Called only while no finished archive is recorded."""
+    """Remove the temporary files of an interrupted write. Called under the archive lock."""
     for stray in folder.glob('.kit-*'):
         os.unlink(stray)
 
@@ -675,12 +688,12 @@ def start(home, root, target):
 
 def check_volumes(engine, record):
     here = engine.listed('volume')
-    restore = 'a volume restored from a backup must be created with --label %s=%s' % (LABEL, record['run'])
+    restore = 'run bootstrap_host.py restore. See “Before a restore” in docs/managed-kit-connections.md'
     for volume in map(named, VOLUMES):
         if volume not in here:
-            raise Blocked('data volume %s of the archive is missing; it is never created empty. Restore it: %s' % (volume, restore))
+            raise Blocked('data volume %s of the archive is missing; it is never created empty. %s' % (volume, restore))
         if here[volume][0] != record['run']:
-            raise Blocked('volume %s does not carry the label of this archive; the archive is not started with it: %s' % (volume, restore))
+            raise Blocked('volume %s does not carry the label of this archive; the archive is not started with it. %s' % (volume, restore))
 
 
 def start_locked(home, folder, record):
@@ -780,7 +793,9 @@ def recorded(home, folder, root, record, config, port):
             return row('CONFLICT', problem[1])
         out = row('STOPPED', problem[1], 'start', approval(record))
     try:
-        open_engine(home, record)
+        engine = open_engine(home, record)
+        if out.get('do') == 'start':
+            check_volumes(engine, record)
     except Blocked as exc:
         out.update(reason='%s; %s' % (out['reason'], exc), do=None, target=None)
     return out
