@@ -319,13 +319,19 @@ For larger lists it checks each project against the next one, wrapping at the en
 Each cross-project search grant should get HTTP 403. HTTP 200 means another
 project has access. Other replies leave the check open.
 
-Each row keeps its setup reason and action. OUTDATED means the installation differs
-from this clone. CONFIGURED means the settings passed. EXTERNAL means the service
+Running the check from a newer clone can show OUTDATED because the installed files differ.
+The text starts with the counts, then shows problems and waiting steps with their next actions.
+It groups matching project results. JSON keeps each row. If the archive is unreachable, comparisons
+that need it wait. A damaged project settings file affects that project alone.
+
+CONFIGURED means the settings passed. EXTERNAL means the service
 works outside the kit and the kit has not checked its hooks. OFF means disabled.
 Agents awaiting owner action and a dashboard without a record or configuration
 are optional. A warning about a leftover dashboard still matters before installation.
 
-Queue counts cover the recorded archive endpoint. An item blocked from delivery
+Queue counts cover the recorded archive endpoint for every enabled capture route, including
+manually enrolled projects. Other queues appear as one count. A queue that fails the hook’s
+ownership, permissions or link checks is a problem. An item blocked from delivery
 needs attention. So does a pending item older than ten minutes without a recent
 worker signal, or an hour with one. After sleep a signal may be stale.
 Check again in a minute. A manual Codex worker leaves no signal.
@@ -344,8 +350,14 @@ The command removes its temporary transcript. Codex still needs owner trust.
 A synthetic hook call cannot confirm it.
 
 The probe needs an answering archive, a valid search route and the kit's global Claude hook.
-It runs each eligible hook once. It waits up to three minutes per live queue for the specific receipt,
+The hook command must match its registration and use a trusted interpreter. A Python pin is optional.
+The search client uses the interpreter in the Claude registration.
+The probe runs each eligible hook once. It waits up to three minutes per live queue for the specific receipt,
 then up to three minutes for search. Both records share a random marker.
+A slow page retries from the same cursor. If traversal times out before a complete pass,
+the acknowledged record stays DELIVERED. A cursor cycle fails the search.
+The summary counts verified records. JSON reports VERIFIED when every eligible provider
+passed and no problem or waiting step remains.
 Every other listed search grant must be refused for the selected project.
 
 | Result | Meaning |

@@ -969,7 +969,7 @@ class Survey:
         if not self.interrupted:  # the restore puts the mapping back with the list
             projects.check_mapping(self.root, projects.capture_context(self.root), self.doc)
         self.hook_matches = (paths['managed_root'] == self.root and paths['home'] == self.home
-                             and paths['python'] == self.interpreter and record['command'] == connector.command(paths))
+                             and record['command'] == connector.command(paths))
         return None, record['command']
 
     def capture_registration(self):

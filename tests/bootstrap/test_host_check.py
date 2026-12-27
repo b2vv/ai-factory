@@ -1,5 +1,6 @@
 """Host check fixtures. Keep the setup table's private home and fake supervisors."""
 import contextlib
+import functools
 import io
 import http.server
 import threading
@@ -35,6 +36,7 @@ class Host(unittest.TestCase):
         fixture = self.fixture = table.SetupTableTests()
         self.addCleanup(fixture.doCleanups)
         fixture.setUp()
+        fixture.dashboard = True
 
     def __getattr__(self, key):
         if 'fixture' not in self.__dict__:
@@ -135,7 +137,7 @@ class ArchiveStub(table.FakeArchive):
             self.reply({}, 200 if project in principal else 403)
             return
         self.reply(dict(project=project, derived=True, search_mode='tokenized_simple_nfc_casefold',
-                        hits=self.server.records, next_cursor=''))
+                        hits=[hit for hit in self.server.records if args['q'][0] in hit['Text']], next_cursor=''))
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
@@ -176,7 +178,7 @@ class Installed(unittest.TestCase):
         with patch.object(apply.AR.Archive, 'start_server', start):
             f.ready()
         alpha = f.checkout('alpha')
-        f.waits('--project', alpha, '--capture', 'alpha', done=['install:alpha', 'register', 'enable:alpha', 'codex:alpha', 'worker'])
+        f.waits('--project', alpha, '--capture', alpha, done=['install:alpha', 'register', 'enable:alpha', 'codex:alpha', 'worker'])
         argv = [sys.executable, '-I', '-B', f.clone / 'tools/bootstrap_host.py', 'check', '--home', f.home, '--kit', f.kit, '--json']
         before = f.settled_files()
         plain = f.run_json(argv)
@@ -193,6 +195,10 @@ class Installed(unittest.TestCase):
         conflict = f.run_json([*argv, '--probe', '--project', alpha])
         self.assertTrue(any(r['module']=='claude capture' and r['verdict']=='PROBLEM' for r in conflict['modules']), conflict)
         self.assertEqual(server.records, [])
+        settings.write_text('{')
+        malformed = f.run_json(argv)
+        self.assertTrue(any(r['module'] == 'claude capture' and r.get('project') == 'alpha' and r['verdict'] == 'PROBLEM'
+                            for r in malformed['modules']), malformed)
         if previous is None:
             settings.unlink()
         else:
@@ -200,6 +206,7 @@ class Installed(unittest.TestCase):
         f.env.update(AF_CODEX_ENDPOINT='invalid', AF_CODEX_STATUS_FILE=str(f.home / 'unexpected'),
                      AF_CAPTURE_QUEUE_DIR=str(f.home/'other'), AF_CODEX_QUEUE_DIR=str(f.home/'other'))
         status = {p:p.read_bytes() for p in f.state.glob('codex-hooks*')}
+        (f.state / 'host.json').unlink()
         out = f.run_json([*argv, '--probe', '--project', alpha])
         rows = [r for r in out['modules'] if r['module']=='probe' and 'provider' in r]
         self.assertEqual(len(rows), 2, out)
@@ -213,6 +220,47 @@ class Installed(unittest.TestCase):
         self.assertFalse((f.home/'other').exists())
         self.assertNotIn('aifactorycheck', ''.join(f.outputs))
         self.assertNotIn('X-Secret', ''.join(f.outputs))
+        self.assertIn('2 of 2', out['summary'])
+        self.probe_with_backlog(f, server, out)
+
+    def probe_with_backlog(self, f, server, out):
+        survey = check.detect.Survey(f.home, f.kit, [], None)
+        survey.doc = check.projects.load(f.kit)
+        survey.config = json.loads((f.state / A.CONFIG).read_bytes())
+        entry = survey.doc['projects'][0]
+        ident = entry['id']
+        survey.rows = [r for r in out['modules'] if r['module'] != 'probe']
+        survey.interrupted = False
+        survey.archive_state = 'EXTERNAL'
+        survey.grants = {ident: []}
+        problem, command = survey.claude_registration()
+        self.assertIsNone(problem)
+        survey.registration['command'] = command
+        route = survey.doc['routes'][ident]
+        bridge = A.load_bridge()
+        headers, principal = bridge.credentials(route['credential_file'], '')
+        scope = dict(endpoint=survey.config['endpoint'], project=ident, source=route['source_instance'], principal=principal)
+        queue = bridge.Queue(route['queue_dir'], scope)
+        self.addCleanup(queue.close)
+        older = dict(sessionId='earlier', uuid='older', message=dict(content=[dict(type='text', text='older')]))
+        key, body = A.queue_rules().canonical_body([older])
+        queue.enqueue(key, body, 1)
+        bridge.touch_heartbeat(queue)
+        clock = Clock()
+
+        def tick(seconds):
+            clock.value += seconds
+            result = bridge.drain(queue, survey.config['endpoint'], ident, route['source_instance'], headers)
+            self.assertTrue(result['delivered'], result)
+
+        deliver = functools.partial(check.delivery, clock=clock)
+        with patch.object(clock, 'sleep', side_effect=tick), patch.object(check, 'delivery', deliver):
+            results = check.probe(survey, entry)
+        # A live worker makes the hook enqueue only. One tick drains each record.
+        self.assertEqual(clock.value, 2)
+        self.assertEqual(server.records[2]['SessionID'], 'earlier')
+        self.assertEqual([r['state'] for r in results], ['VERIFIED', 'VERIFIED'], results)
+        self.assertEqual(check.report(results, [])['status'], 'VERIFIED')
 
 
 class Clock:
@@ -233,8 +281,10 @@ class Checks(unittest.TestCase):
         self.root = Path(self.tmp.name).resolve()
         self.s = check.detect.Survey(self.root, self.root, [], None)
         self.e = dict(name='sample', root=str(self.root), id='example', archive=dict(alias='sample', worker=None),
-                      capabilities={'capture': {'channel': 'global'}})
-        self.s.doc = {'projects': [self.e]}
+                      capabilities={'capture': {'channel': 'global', 'enabled': True}})
+        self.s.doc = {'projects': [self.e], 'routes': {self.e['id']: {'source_instance':'sample'}}}
+        self.e['archive']['principals'] = {'capture':'fixture'}
+        self.e['archive']['files'] = {'capture_credential':str(self.root/'fixture')}
         self.s.interpreter = sys.executable
         self.path = self.root / 'queue.sqlite3'
 
@@ -255,6 +305,7 @@ class Checks(unittest.TestCase):
                 self.assertEqual(check.run(SimpleNamespace(json=True)), code)
 
     def queue(self):
+        self.path.touch(mode=0o600)
         db = sqlite3.connect(self.path)
         self.addCleanup(db.close)
         db.execute('create table items(id text primary key, state text, created real)')
@@ -336,13 +387,19 @@ class Checks(unittest.TestCase):
                 check.send(self.s, self.e, check.CLAUDE, 'sid', 'marker')
             self.assertFalse(paths[0].exists())
 
+    def test_hangup(self):
+        self.signal_cleanup(signal.SIGHUP)
+
     def test_sigterm(self):
+        self.signal_cleanup(signal.SIGTERM)
+
+    def signal_cleanup(self, sig):
         def kill(*args):
-            os.kill(os.getpid(), signal.SIGTERM)
+            os.kill(os.getpid(), sig)
         self.s.registration['command'] = 'python -I -B hook --mapping map'
         with patch.object(check, 'invoke', side_effect=kill), patch.object(tempfile, 'tempdir', str(self.root)):
             with patch.object(check, 'check', side_effect=lambda _: check.send(self.s, self.e, check.CLAUDE, 's', 'x')):
-                with self.assertRaisesRegex(SystemExit, '143'):
+                with self.assertRaisesRegex(SystemExit, str(128 + sig)):
                     check.run(None)
         self.assertEqual(list(self.root.iterdir()), [])
 
@@ -370,10 +427,13 @@ class Checks(unittest.TestCase):
         s.archive_state = 'EXTERNAL'
         s.grants = {self.e['id']: []}
         s.hook_matches = True
+        s.registration['command'] = shlex.join([sys.executable, '-I', '-B', 'hook'])
+        (s.root / A.SEARCH_CLIENT).parent.mkdir(parents=True)
+        (s.root / A.SEARCH_CLIENT).touch()
         rec = self.e['archive']
         rec.update(principals=dict(search='fixture'), files=dict(search_secret='unprinted', search_epoch='unprinted'))
         self.path.write_bytes(A.routes_with(None, rec['alias'], A.search_route(s.config, self.e['id'], rec)))
-        for module in ('archive configuration', 'search', 'capture registration', 'python pin'):
+        for module in ('archive configuration', 'search', 'capture registration'):
             s.add(module, 'PRESENT', 'ok')
         s.add('claude capture', 'PRESENT', 'ok', project=self.e['name'])
         s.add('codex capture', 'WAITING_OWNER', 'trust', project=self.e['name'])
@@ -387,6 +447,8 @@ class Checks(unittest.TestCase):
                 with patch.object(s, attr, bad):
                     self.assertTrue(all(r['state'] == 'NOT_PROBED' for r in check.probe(s, self.e)[:2]), attr)
             for row in s.rows[:-1]:
+                if row['module'] == 'search':
+                    continue  # The selected route is checked independently of other projects.
                 with patch.dict(row, state='CONFLICT'):
                     check.probe(s, self.e)
             check.probe(s, None)
@@ -430,6 +492,13 @@ class Checks(unittest.TestCase):
             words = shlex.split(command)
             self.assertEqual(argv, words[:2] + words[3:])
             self.assertNotIn('AF_CODEX_STATUS_FILE', str(argv))
+            with patch.object(check.detect.interpreter_trust, 'trusted_interpreter', side_effect=ValueError()):
+                with self.assertRaises(check.InterpreterError):
+                    check.send(self.s, self.e, check.CODEX, 'sid', 'test')
+            with patch.object(check.detect.kit, 'approved_interpreter', side_effect=ValueError('pin changed')):
+                with self.assertRaises(check.InterpreterError):
+                    check.send(self.s, self.e, check.CODEX, 'sid', 'test')
+            hook.assert_called_once()
             record['hook']['commands']['UserPromptSubmit'] += ' extra'
             with self.assertRaises(ValueError):
                 check.send(self.s, self.e, check.CODEX, 'sid', 'test')
@@ -451,14 +520,17 @@ class Checks(unittest.TestCase):
         e['archive']['worker'] = 'job'
         old = claude/'other.sqlite3'
         old.touch()
+        (claude/'second.sqlite3').touch()
         with patch.object(A, 'worker_loaded') as loaded, patch.object(check, 'alive', return_value=False) as live:
             loaded.return_value = False
             with patch.object(A, 'queue_snapshot', return_value=(0, 0, None, None)):
                 rows = list(check.queues(s))
-                self.assertEqual([r['module'] for r in rows], ['project worker', 'queue', 'queue', 'other queue'])
+                self.assertEqual([r['module'] for r in rows], ['project worker', 'queue', 'queue', 'other queues'])
+                self.assertEqual(rows[-1]['count'], 2)
+                self.assertNotIn('external', check.report(rows, [])['summary'])
                 self.assertEqual(rows[0]['verdict'], 'PROBLEM')
                 self.assertIn('start', rows[0]['reason'].lower())
-                self.assertIn('none', rows[1]['reason'])
+                self.assertIn('no recent sign', rows[1]['reason'])
                 self.assertIn('unknown', rows[2]['reason'])
                 self.assertNotIn('stale', rows[1]['reason'])
                 Path(str(check.queue_path(s, e, check.CLAUDE))+'.worker').touch()
@@ -487,13 +559,17 @@ class Checks(unittest.TestCase):
                     dict(status='PROBLEM', capture='Codex')]
         s.waits = ['owner action']
         s.add('kit', 'OUTDATED', 'private-identity')
+        s.add('project', 'PRESENT', 'listed; its managed block is not compared here', project='second')
+        s.add('claude capture', 'PRESENT', 'registered; whether the worker runs is not checked', project='second')
         with patch.object(s, 'run', return_value=dict(notes=['notice'])), patch.object(check.projects, 'check_projects', return_value=examples) as managed, patch.object(check, 'queues', return_value=[]) as queues:
             self.assertEqual(check.inspect_host(s), ['notice'])
-            self.assertEqual([r['verdict'] for r in s.rows], ['PROBLEM', 'WAITING', 'CONFIGURED', 'PROBLEM', 'PROBLEM', 'PROBLEM'])
+            self.assertNotIn('not compared here', str(s.rows))
+            self.assertNotIn('whether the worker runs', str(s.rows))
+            self.assertEqual([r['verdict'] for r in s.rows], ['PROBLEM', 'CONFIGURED', 'CONFIGURED', 'WAITING', 'CONFIGURED', 'PROBLEM', 'PROBLEM', 'PROBLEM'])
             self.assertNotIn('private-identity', str(s.rows))
             self.assertIn('clone', s.rows[0]['reason'])
             self.assertNotIn('clone', s.rows[1]['reason'])
-            self.assertEqual(s.rows[3]['action'], 'repair')
+            self.assertEqual(s.rows[5]['action'], 'repair')
             self.assertEqual(s.rows[-1]['module'], 'claude capture')
             queues.assert_called_once()
             managed.reset_mock()
@@ -541,7 +617,7 @@ class Checks(unittest.TestCase):
         real = sqlite3.connect
         with patch.object(A.sqlite3, 'connect', side_effect=[sqlite3.OperationalError('database is locked'), real(self.path)]):
             self.assertEqual(A.queue_snapshot(self.path)[:2], (2, 1))
-        Path(str(self.path)+'-journal').touch()
+        Path(str(self.path)+'-journal').touch(mode=0o600)
         with patch.object(A.sqlite3, 'connect', side_effect=sqlite3.OperationalError('readonly database')):
             with self.assertRaisesRegex(A.Blocked, 'worker'):
                 A.queue_snapshot(self.path)
@@ -561,6 +637,210 @@ class Checks(unittest.TestCase):
         for changes in [{}, dict(project='other'), dict(status='error'), dict(next_cursor=''), dict(status='exhausted')]:
             with patch.object(check, 'invoke', return_value=json.dumps(dict(base, **changes))), self.assertRaises(ValueError):
                 check.search(self.s, self.e, 'q', 's', {check.CLAUDE:{}}, Clock())
+
+    def test_slow_pages_and_cycles(self):
+        def page(cursor, stop='time_limit'):
+            return json.dumps(dict(status='incomplete', project=self.e['id'], hits=[], next_cursor=cursor, stop_reason=stop))
+
+        for first in ([], [page('a', 'page_limit')]):
+            clock = Clock()
+            row = dict(state='DELIVERED', verdict='WAITING')
+            cursor = 'a' if first else ''
+            pages = first + [page(cursor, 'byte_limit')] + [page(cursor)] * 89
+            with patch.object(check, 'invoke', side_effect=pages) as call, contextlib.redirect_stderr(io.StringIO()):
+                check.search(self.s, self.e, 'q', 's', {check.CLAUDE:row}, clock)
+            self.assertEqual(clock.value, 180)
+            self.assertEqual(call.call_count, len(pages))
+            self.assertEqual(row, dict(state='DELIVERED', verdict='WAITING'))
+            self.assertEqual(call.call_args.args[0][-1], cursor)
+        with patch.object(check, 'invoke', side_effect=[page('', 'byte_limit'), page('b', 'cursor_cycle')]), self.assertRaises(ValueError):
+            check.search(self.s, self.e, 'q', 's', {check.CLAUDE:{}}, Clock())
+        for pages in [[page('a'), page('b'), page('a')], [page('', 'cursor_cycle')]]:
+            with patch.object(check, 'invoke', side_effect=pages), self.assertRaises(ValueError):
+                check.search(self.s, self.e, 'q', 's', {check.CLAUDE:{}}, Clock())
+
+    def test_registered_python_without_pin(self):
+        self.prepare_probe()
+        s = self.s
+        s.interpreter = None
+        s.add('python pin', 'WAITING_OWNER', 'no pin')
+        # Another project's damaged search route does not block this one.
+        s.rows[1]['state'] = 'CONFLICT'
+        with patch.object(check, 'send', side_effect=ValueError()) as send:
+            check.probe(s, self.e)
+            self.assertEqual(send.call_count, 2)
+            self.assertEqual(s.interpreter, sys.executable)
+            send.reset_mock()
+            with patch.object(check.detect.interpreter_trust, 'trusted_interpreter', side_effect=ValueError('private')):
+                self.assertIn('interpreter', check.probe(s, self.e)[0]['reason'])
+            send.assert_not_called()
+            with patch.object(check.detect.kit, 'approved_interpreter', side_effect=ValueError('pin changed')):
+                self.assertIn('interpreter', check.probe(s, self.e)[0]['reason'])
+            for attr, value, reason in [('config', None, 'archive configuration'), ('grants', {}, 'grants'),
+                                        ('archive_fault', True, 'the archive'), ('hook_matches', False, 'capture registration')]:
+                with patch.object(s, attr, value):
+                    self.assertIn(reason, check.probe(s, self.e)[0]['reason'])
+            with patch.dict(s.rows[3], state='CONFLICT'):
+                self.assertIn('project capture', check.probe(s, self.e)[0]['reason'])
+            (s.root / A.SEARCH_CLIENT).unlink()
+            self.assertIn('search route', check.probe(s, self.e)[0]['reason'])
+            (s.root / A.SEARCH_CLIENT).touch()
+            self.path.write_text('{')
+            self.assertIn('search route', check.probe(s, self.e)[0]['reason'])
+            send.assert_not_called()
+
+    def test_hand_enrolled_private_queue(self):
+        self.e.pop('archive')
+        self.s.config = dict(endpoint='http://127.0.0.1:8780')
+        credential = self.root / 'manual.json'
+        credential.write_text(json.dumps(dict(principal_id='manual')))
+        self.s.doc['routes'][self.e['id']].update(queue_dir=str(self.root), credential_file=str(credential))
+        with patch.dict(self.e['capabilities']['capture'], enabled=False):
+            self.assertEqual(list(check.queues(self.s)), [])
+        with patch.dict(self.s.doc, routes={}):
+            self.assertEqual(list(check.queues(self.s)), [])
+        self.path = check.queue_path(self.s, self.e, check.CLAUDE)
+        with self.queue() as db:
+            db.execute("update items set state='done'")
+        db.close()
+        with patch.object(A, 'worker_sign', return_value=True), patch.object(A, 'worker_serves', return_value=True) as serving:
+            row, = check.queues(self.s)
+            self.assertEqual((row['verdict'], row['worker']), ('CONFIGURED', 'live'))
+            serving.assert_called_once()
+            for mode in (0o644, 0o400):
+                self.path.chmod(mode)
+                self.assertEqual(next(check.queues(self.s))['verdict'], 'PROBLEM')
+            self.path.chmod(0o600)
+            journal = Path(str(self.path) + '-journal')
+            journal.touch()
+            journal.chmod(0o644)
+            self.assertEqual(next(check.queues(self.s))['verdict'], 'PROBLEM')
+            journal.unlink()
+            wal = Path(str(self.path) + '-wal')
+            wal.touch(mode=0o600)
+            self.assertEqual(next(check.queues(self.s))['verdict'], 'PROBLEM')
+            wal.unlink()
+            alias = self.root / 'alias'
+            alias.symlink_to(self.root)
+            child = self.root / 'child'
+            child.mkdir(mode=0o700)
+            canonical = child / self.path.name
+            canonical.write_bytes(self.path.read_bytes())
+            canonical.chmod(0o600)
+            with self.assertRaises(ValueError):
+                A.queue_snapshot(alias / 'child' / self.path.name)
+            self.root.chmod(0o755)
+            self.assertEqual(next(check.queues(self.s))['verdict'], 'PROBLEM')
+            self.root.chmod(0o700)
+            original = self.path.rename(self.root / 'original')
+            self.path.symlink_to(original)
+            self.assertEqual(next(check.queues(self.s))['verdict'], 'PROBLEM')
+            self.path.unlink()
+            os.link(original, self.path)
+            self.assertEqual(next(check.queues(self.s))['verdict'], 'PROBLEM')
+
+    def test_project_errors_are_local(self):
+        s = self.s
+        s.interrupted = False
+        s.doc_error = None
+        s.registration.update(command='registered', foreign=[])
+        second = self.root / 'second'
+        second.mkdir()
+        s.doc['projects'].append(dict(self.e, name='second', id='second', root=str(second)))
+        s.doc['routes']['second'] = {'source_instance':'second'}
+        settings = self.root / '.claude/settings.json'
+        settings.parent.mkdir()
+        settings.write_text('{')
+        with patch.object(s, 'run', return_value=dict(notes=[])), patch.object(check.projects, 'check_projects', return_value=[]):
+            check.inspect_host(s)
+        self.assertEqual([(r['project'], r['verdict']) for r in s.rows], [('sample', 'PROBLEM')])
+        self.assertIn('settings', s.rows[0]['reason'])
+        with patch.object(check, 'prerequisite', return_value=None), patch.object(check, 'send', side_effect=ValueError()) as send:
+            s.add('claude capture', 'PRESENT', 'registered', project='second')
+            check.probe(s, s.doc['projects'][1])
+            self.assertEqual(send.call_args.args[1]['name'], 'second')
+            s.rows.pop()
+        with patch.object(s, 'run', return_value=dict(notes=[])), patch.object(check.projects, 'check_projects', return_value=[]):
+            check.inspect_host(s)
+            self.assertEqual(len(s.rows), 1)
+            s.rows.clear()
+            with patch.dict(s.registration, command=None):
+                check.inspect_host(s)
+                self.assertEqual(s.rows, [])
+        with patch.object(s, 'run', return_value=dict(notes=[])), patch.object(check.projects, 'check_projects', return_value=[]), \
+             patch.object(check.detect, 'project_hooks', side_effect=[PermissionError(), []]):
+            check.inspect_host(s)
+        self.assertEqual([(r['project'], r['verdict']) for r in s.rows], [('sample', 'PROBLEM')])
+        s.config = dict(endpoint='http://127.0.0.1:8780')
+        with patch.object(s, 'codex_own', return_value=True), patch.object(check, 'queue_path', side_effect=[OSError(), self.path, self.path, self.path]), patch.object(check, 'alive', return_value=False):
+            rows = list(check.queues(s))
+            self.assertEqual(rows[0]['verdict'], 'PROBLEM')
+            self.assertEqual(rows[-1]['project'], 'second')
+
+    def test_archive_outage_during_comparison(self):
+        s = self.s
+        s.interrupted = False
+        s.doc_error = None
+        s.archive_state = 'STOPPED'
+        with patch.object(s, 'run', return_value=dict(notes=[])), patch.object(check.projects, 'load', return_value=s.doc), \
+             patch.object(check.projects, 'install', side_effect=A.ArchiveUnavailable('offline')), \
+             patch.object(check.projects, 'codex_health'), patch.object(check.projects, 'worker_health', return_value=None):
+            check.inspect_host(s)
+        self.assertEqual(s.rows[0]['verdict'], 'WAITING')
+        self.assertIn('archive does not answer', s.rows[0]['reason'])
+        with patch.object(A.urllib.request, 'build_opener') as opener:
+            opener.return_value.open.side_effect = OSError()
+            with self.assertRaises(A.ArchiveUnavailable):
+                A.Server(dict(endpoint='http://127.0.0.1:8780', operator_secret_file='unused')).health()
+        with patch.object(check.projects, 'load', return_value=s.doc), \
+             patch.object(check.projects, 'install', side_effect=A.Blocked('local conflict')), \
+             patch.object(check.projects, 'codex_health', return_value=None), patch.object(check.projects, 'worker_health', return_value=None):
+            self.assertEqual(check.projects.check_projects(s.root, report_unavailable=True)[0]['status'], 'PROBLEM')
+
+    def test_plain_summary_and_groups(self):
+        rows = [dict(module='probe', provider=p, verdict='VERIFIED', reason='found') for p in A.CAPTURE_PROVIDERS]
+        doc = check.report(rows, [])
+        self.assertEqual(doc['status'], 'VERIFIED')
+        self.assertIn('2 of 2', doc['summary'])
+        self.assertEqual(len(doc['modules']), 2)
+        with patch.object(check, 'check', return_value=doc), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(check.run(SimpleNamespace(json=True)), 0)
+        rows.extend(dict(module='project', project=n, verdict='CONFIGURED', reason='same', action='none') for n in ('one', 'two'))
+        rows.extend([dict(module='worker', verdict='WAITING', reason='wait', action='start'),
+                     dict(module='kit', verdict='PROBLEM', reason='broken', action='repair')])
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            check.print_report(check.report(rows, []))
+        lines = output.getvalue().splitlines()
+        self.assertIn('1 problem, 1 step waits for you', lines[0])
+        self.assertIn('PROBLEM', lines[1])
+        self.assertLess(lines.index('  Next: repair'), lines.index('  Next: start'))
+        self.assertIn('one, two', output.getvalue())
+        self.assertNotIn('none', output.getvalue())
+        for row in rows[-2:]:
+            row['action'] = 'none'
+        with contextlib.redirect_stdout(io.StringIO()) as fallback:
+            check.print_report(check.report(rows, []))
+        self.assertNotIn('Next: none', fallback.getvalue())
+        self.assertEqual(check.report(rows, [])['status'], 'PROBLEM')
+        self.assertEqual(check.report(rows[:-1], [])['status'], 'WAITING')
+        rows.pop()
+        rows.pop()
+        rows[1].update(verdict='OFF')
+        self.assertIn('1 of 1', check.report(rows, [])['summary'])
+
+    def test_safe_error(self):
+        args = SimpleNamespace(home=self.root, kit=self.root/'kit', json=True)
+        for exc in [ValueError('x'*900), ValueError(str(self.root/'example')), RuntimeError('unprinted'), KeyError('unprinted'), ValueError('secret=unprinted')]:
+            with patch.object(check, 'check', side_effect=exc), contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(check.run(args), 1)
+            summary = json.loads(out.getvalue())['summary']
+            self.assertIn(type(exc).__name__, summary)
+            self.assertIn('setup', summary)
+            self.assertLess(len(summary), 750)
+            self.assertNotIn('unprinted', summary)
+            self.assertNotIn(str(self.root), summary)
+            if 'example' in str(exc):
+                self.assertIn('~/example', summary)
 
     def test_owner_notes(self):
         s = self.s
@@ -621,7 +901,7 @@ class Checks(unittest.TestCase):
             for key in [None, *paths]:
                 with patch.dict(paths, {key:'other'} if key else {}):
                     s.claude_registration()
-                    self.assertEqual(s.hook_matches, key is None)
+                    self.assertEqual(s.hook_matches, key in (None, 'python'))
             connector.current = lambda _:dict(command='other')
             s.claude_registration()
             self.assertFalse(s.hook_matches)

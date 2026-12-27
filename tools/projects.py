@@ -2272,7 +2272,7 @@ def move_root(root, args):
     return {**out, 'status': 'APPLIED', 'op': op} | ({'restored_first': restored} if restored else {})
 
 
-def check_projects(root):
+def check_projects(root, *, report_unavailable=False):
     """After a kit update: the install plan of every listed project, read-only (S6/A6).
 
     Returns None without a project list. Last rows appear when Codex capture or the capture worker need attention. Each row is OK, NEEDS_REPAIR (what install would change, and the
@@ -2292,6 +2292,10 @@ def check_projects(root):
         try:
             out = install(root, parser().parse_args(['install', '--root', str(root), '--project', e['root']]))
         except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+            if report_unavailable and isinstance(exc, A.ArchiveUnavailable):
+                rows.append({**row, 'status': 'WAITING', 'problem': 'not compared: the archive does not answer',
+                             'fix': 'restore the archive and run check again'})
+                continue
             rows.append({**row, 'status': 'PROBLEM', 'problem': str(exc) if isinstance(exc, ValueError) else type(exc).__name__,
                          'fix': 'resolve the problem, then: ' + fix})
             continue

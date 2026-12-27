@@ -1,4 +1,5 @@
 """Read the setup table and optionally follow two synthetic turns to archive search."""
+from collections import defaultdict
 import hashlib
 import json
 import os
@@ -33,8 +34,25 @@ def verdict(row, survey):
 
 def report(rows, notes):
     counts = [r['verdict'] for r in rows]
+    probes = [r for r in rows if r.get('module') == 'probe' and r.get('provider')]
+    eligible = [r for r in probes if r['verdict'] not in ('OFF', 'EXTERNAL')]
+    found = sum(r['verdict'] == 'VERIFIED' for r in eligible)
     overall = next((v for v in ('PROBLEM', 'WAITING') if v in counts), 'CONFIGURED')
-    summary = f"{overall}. {counts.count('PROBLEM')} problems, {counts.count('WAITING')} waiting, {counts.count('EXTERNAL')} external."
+    if overall == 'CONFIGURED' and eligible and found == len(eligible):
+        overall = 'VERIFIED'
+    parts = []
+    for kind, singular, plural in (
+        ('PROBLEM', 'problem', 'problems'),
+        ('WAITING', 'step waits for you', 'steps wait for you'),
+        ('EXTERNAL', 'external module', 'external modules'),
+    ):
+        number = counts.count(kind)
+        if number:
+            parts.append(f'{number} {singular if number == 1 else plural}')
+    summary = ', '.join(parts) + '.' if parts else 'Everything checked works.'
+    if eligible:
+        noun = 'record' if len(eligible) == 1 else 'records'
+        summary += f' Found {found} of {len(eligible)} test {noun}.'
     return {'status': overall, 'summary': summary, 'modules': rows, 'notes': notes}
 
 
@@ -51,7 +69,7 @@ def isolation(s, target):
                 if s.grants.get(source['id']) != []:
                     raise ValueError('unconfirmed grant')
                 code = server.whoami_status(dest['id'], 'search', rec['principals']['search'], *archive.read_search(rec))
-            except (ValueError, KeyError, OSError, TypeError):
+            except (ValueError, KeyError, OSError, TypeError, IndexError):
                 code = None
             label = s.text(source['name'] + ' to ' + dest['name'])
             if code == 200:
@@ -70,28 +88,32 @@ def queue_path(s, e, provider):
 
 
 def alive(s, e, provider):
-    return archive.worker_sign(s.state) or (provider == CLAUDE and archive.worker_serves(
-        s.config['endpoint'], e['id'], s.doc['routes'][e['id']]))
+    if 'archive' in e and archive.worker_sign(s.state):
+        return True
+    return provider == CLAUDE and archive.worker_serves(
+        s.config['endpoint'], e['id'], s.doc['routes'][e['id']])
 
 
 def queues(s):
     known = set()
     for e in s.entries():
-        if e['capabilities']['capture']['channel'] != 'global' or 'archive' not in e:
+        if not e['capabilities']['capture']['enabled'] or e['id'] not in s.doc.get('routes', {}):
             continue
-        if e['archive']['worker']:
+        if e.get('archive', {}).get('worker'):
             try:
                 loaded = archive.worker_loaded(e['archive']['worker'])
-            except (OSError, subprocess.SubprocessError):
+            except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
                 loaded = False
             yield dict(module='project worker', project=s.text(e['name']), verdict='CONFIGURED' if loaded else 'PROBLEM',
                        reason='The project worker is loaded.' if loaded else 'Check the project worker and start it.')
         for provider in archive.CAPTURE_PROVIDERS:
+            if provider == CODEX and 'capture' not in e.get('archive', {}).get('principals', {}):
+                continue
             row = dict(module='queue', project=s.text(e['name']), provider=provider)
             try:
                 path = queue_path(s, e, provider)
                 known.add(path)
-                if provider == CODEX and not s.codex_own(e['name']) and not path.exists():
+                if provider == CODEX and not s.codex_own(e['name']) and not os.path.lexists(path):
                     continue
                 pending, blocked, age, _ = archive.queue_snapshot(path)
                 live = alive(s, e, provider)
@@ -105,14 +127,13 @@ def queues(s):
                            reason=f'{pending} pending, {blocked} blocked. Oldest pending in seconds: {age if age is not None else "none"}. Worker: {worker}.')
             except archive.Blocked as exc:
                 yield dict(row, verdict='WAITING', reason=s.text(exc))
-            except (sqlite3.Error, OSError, ValueError, StopIteration):
+            except (sqlite3.Error, OSError, ValueError, StopIteration, KeyError, TypeError):
                 yield dict(row, verdict='PROBLEM', reason='Cannot read this queue.')
-    for folder in sorted({p.parent for p in known}):
-        if folder.is_symlink():
-            continue
-        for path in folder.glob('*.sqlite3'):
-            if path not in known:
-                yield dict(module='other queue', verdict='EXTERNAL', reason='Another endpoint or unknown route. Excluded from counts.')
+    other = sum(path not in known for folder in {p.parent for p in known} if not folder.is_symlink()
+                for path in folder.glob('*.sqlite3'))
+    if other:
+        yield dict(module='other queues', verdict='OFF', count=other,
+                   reason=f'{other} queues for other endpoints or unknown routes excluded.')
 
 
 def inspect_host(s):
@@ -125,14 +146,30 @@ def inspect_host(s):
         s.add('host', 'WAITING_OWNER', note)
         s.rows[-1]['verdict'] = 'WAITING'
     if not s.locked and not s.interrupted and not s.doc_error:
-        for item in projects.check_projects(s.root) or []:
+        for r in s.rows:
+            if r['module'] == 'project':
+                r['reason'] = r['reason'].replace('; its managed block is not compared here', '')
+            if r['module'] == 'claude capture':
+                r['reason'] = r['reason'].replace('; whether the worker runs is not checked', '')
+        for item in projects.check_projects(s.root, report_unavailable=True) or []:
             if 'project' in item:
                 reason = item.get('problem') or ', '.join(change['action'] for change in item.get('changes', [])) or item['status']
                 s.add('managed blocks', item['status'], reason, item.get('fix', 'none'), item['project'])
-                s.rows[-1]['verdict'] = 'CONFIGURED' if item['status'] == 'OK' else 'PROBLEM'
+                s.rows[-1]['verdict'] = {'OK': 'CONFIGURED', 'WAITING': 'WAITING'}.get(item['status'], 'PROBLEM')
+        failed = {r.get('project') for r in s.rows if r['module'] == 'claude capture' and r['verdict'] == 'PROBLEM'}
         for e in s.entries():
-            if e['capabilities']['capture']['channel'] == 'global' and s.registration['command'] and (
-                    s.registration['foreign'] or detect.project_hooks(e['root'], *detect.CLAUDE_HOOKS)):
+            if e['capabilities']['capture']['channel'] != 'global' or not s.registration['command']:
+                continue
+            if s.text(e['name']) in failed:
+                continue
+            try:
+                local = detect.project_hooks(e['root'], *detect.CLAUDE_HOOKS)
+                duplicate = s.registration['foreign'] or local
+            except (ValueError, OSError, TypeError, KeyError, IndexError) as exc:
+                s.add('claude capture', 'CONFLICT', detect.host.why(exc), 'review .claude/settings.json', e['name'])
+                s.rows[-1]['verdict'] = 'PROBLEM'
+                continue
+            if duplicate:
                 s.add('claude capture', 'CONFLICT', 'Two hooks capture each turn.', 'remove one hook', e['name'])
                 s.rows[-1]['verdict'] = 'PROBLEM'
         if s.config and not s.config_error:
@@ -144,7 +181,7 @@ def inspect_host(s):
                 for field in ('reason', 'action'):
                     if field in row:
                         row[field] = row[field].replace(principal, '<principal>')
-    return result['notes']
+    return [note for note in result['notes'] if note not in s.waits]
 
 
 def invoke(argv, event, home, timeout):
@@ -156,13 +193,27 @@ def invoke(argv, event, home, timeout):
     return child.stdout
 
 
+class RegistrationError(ValueError):
+    pass
+
+
+class InterpreterError(ValueError):
+    pass
+
+
 def send(s, e, provider, session, message):
     event = dict(session_id=session, cwd=e['root'])
     turn = secrets.token_hex(16)
     if provider == CODEX:
         registered = projects.codex_record(s.root)['hook']['commands']['UserPromptSubmit']
-        if registered != projects.codex_command(s.root, s.home, s.interpreter):
-            raise ValueError('Codex registration changed')
+        if not projects.codex_by_kit(s.root, s.home, registered):
+            raise RegistrationError
+        try:
+            python = projects.codex_python(registered)
+            detect.interpreter_trust.trusted_interpreter(python)
+            detect.kit.approved_interpreter(s.root, python)
+        except (ValueError, OSError) as exc:
+            raise InterpreterError from exc
         command = shlex.split(registered)
         # Keep the mapping, omit the run log that setup uses as evidence of owner trust.
         argv = command[:2] + command[3:]
@@ -221,7 +272,8 @@ def search(s, e, marker, session, pending, clock=time):
             page = json.loads(invoke(command + ['--cursor', cursor], {}, s.home, max(0.01, min(20, deadline - clock.monotonic()))))
         except subprocess.TimeoutExpired:
             break
-        if page['status'] not in ('exhausted', 'incomplete') or page['project'] != e['id']:
+        if (page['status'] not in ('exhausted', 'incomplete') or page['project'] != e['id']
+                or page.get('stop_reason') == 'cursor_cycle'):
             raise ValueError('search refused')
         for hit in page['hits']:
             if hit['Project'] != e['id']:
@@ -230,6 +282,10 @@ def search(s, e, marker, session, pending, clock=time):
                 row = pending.pop(hit['Provider'], None)
                 if row is not None:
                     row.update(state='VERIFIED', verdict='VERIFIED', reason='Found the synthetic record.')
+        if (page['status'] == 'incomplete' and page.get('stop_reason') in ('time_limit', 'byte_limit')
+                and page['next_cursor'] == cursor):
+            clock.sleep(min(2, max(0, deadline - clock.monotonic())))
+            continue
         cursor = page['next_cursor']
         if cursor:
             if cursor in seen or page['status'] != 'incomplete':
@@ -247,6 +303,37 @@ def search(s, e, marker, session, pending, clock=time):
             row.update(state='NOT_FOUND', verdict='PROBLEM', reason='A complete search missed the acknowledged turn.')
 
 
+def prerequisite(s, e, states, name):
+    if s.archive_fault or s.archive_state == 'STOPPED':
+        return 'Check the archive.'
+    if not s.config or s.config_error or states.get(('archive configuration', None)) != 'PRESENT':
+        return 'Check archive configuration.'
+    if 'archive' not in e or s.grants.get(e['id']) != []:
+        return 'Check project grants.'
+    if s.archive_state not in ('PRESENT', 'EXTERNAL'):
+        return 'Check the archive.'
+    if s.locked or s.interrupted or states.get(('capture registration', None)) != 'PRESENT' or not s.hook_matches:
+        return 'Check capture registration.'
+    if states.get(('claude capture', name)) != 'PRESENT':
+        return 'Check project capture.'
+    try:
+        rec = e['archive']
+        routes = archive.routes_doc(detect.kit.regular(Path(s.config['search_routes'])))['projects']
+        if not (s.root / archive.SEARCH_CLIENT).is_file():
+            return 'Check the search route.'
+        if routes.get(rec['alias']) != archive.search_route(s.config, e['id'], rec):
+            return 'Check the search route.'
+    except (ValueError, KeyError, TypeError, OSError):
+        return 'Check the search route.'
+    try:
+        interpreter = shlex.split(s.registration['command'])[0]
+        detect.interpreter_trust.trusted_interpreter(interpreter)
+        s.interpreter = detect.kit.approved_interpreter(s.root, interpreter)
+    except (ValueError, OSError, IndexError, TypeError):
+        return 'Check the registered interpreter.'
+    return None
+
+
 def probe(s, e):
     marker = 'aifactorycheck' + secrets.token_hex(16)
     session = 'ai-factory-check-' + secrets.token_hex(16)
@@ -254,39 +341,35 @@ def probe(s, e):
     rows, pending = [], {}
     name = s.text(e['name']) if e else None
     states = {(r['module'], r.get('project')): r.get('state') for r in s.rows}
-    ready = (e and not s.locked and not s.interrupted and s.config and not s.archive_fault
-             and s.archive_state in ('PRESENT', 'EXTERNAL') and s.grants.get(e['id']) == []
-             and states.get(('archive configuration', None)) == 'PRESENT'
-             and states.get(('search', None)) == 'PRESENT' and states.get(('python pin', None)) == 'PRESENT'
-             and states.get(('capture registration', None)) == 'PRESENT'
-             and states.get(('claude capture', name)) == 'PRESENT')
-    if ready:
-        rec = e['archive']
-        routes = archive.routes_doc(detect.kit.regular(Path(s.config['search_routes'])))['projects']
-        ready = (routes.get(rec['alias']) == archive.search_route(s.config, e['id'], rec)
-                 and s.hook_matches)
+    problem = prerequisite(s, e, states, name) if e else None
     for provider, module in zip(archive.CAPTURE_PROVIDERS, ('claude capture', 'codex capture')):
         state = states.get((module, name))
         row = dict(module='probe', provider=provider, state='NOT_PROBED', verdict='PROBLEM')
         rows.append(row)
         if not e:
             row.update(reason='Choose one listed project.')
-        elif state in ('OFF', 'EXTERNAL'):
+            continue
+        if state in ('OFF', 'EXTERNAL'):
             row.update(verdict=state, reason='This hook is off or outside the kit.')
-        elif not ready or state not in ('PRESENT', 'WAITING_OWNER'):
-            row.update(reason='Check the archive, grants, search route and hook registration first.')
-        else:
-            try:
-                key = send(s, e, provider, session, message)
-                result, reason = delivery(s, e, provider, key)
-                row.update(state=result, reason=reason)
-                if result == 'DELIVERED':
-                    row.update(verdict='WAITING')
-                    pending[provider] = row
-                elif result == 'QUEUED' and alive(s, e, provider):
-                    row.update(verdict='WAITING')
-            except (ValueError, OSError, KeyError, sqlite3.Error, subprocess.SubprocessError, StopIteration):
-                row.update(state='FAILED', reason='Hook or queue check failed.')
+            continue
+        if problem or state not in ('PRESENT', 'WAITING_OWNER'):
+            row.update(reason=problem or 'Check project capture.')
+            continue
+        try:
+            key = send(s, e, provider, session, message)
+            result, reason = delivery(s, e, provider, key)
+            row.update(state=result, reason=reason)
+            if result == 'DELIVERED':
+                row.update(verdict='WAITING')
+                pending[provider] = row
+            elif result == 'QUEUED' and alive(s, e, provider):
+                row.update(verdict='WAITING')
+        except RegistrationError:
+            row.update(reason='Check capture registration.')
+        except InterpreterError:
+            row.update(reason='Check the registered interpreter.')
+        except (ValueError, OSError, KeyError, TypeError, IndexError, sqlite3.Error, subprocess.SubprocessError, StopIteration):
+            row.update(state='FAILED', reason='Hook or queue check failed.')
     if pending:
         try:
             search(s, e, marker, session, pending)
@@ -324,25 +407,58 @@ def check(a):
     return report(s.rows, notes)
 
 
-def terminate(*_):
-    raise SystemExit(143)
+def terminate(signum, _frame):
+    raise SystemExit(128 + signum)
+
+
+def print_report(out):
+    print(out['summary'])
+    groups = defaultdict(lambda: defaultdict(list))
+    for row in sorted(out['modules'], key=lambda r: {'PROBLEM': 0, 'WAITING': 1}.get(r['verdict'], 2)):
+        verdict = row['verdict']
+        label = ' '.join(row[k] for k in ('module', 'provider') if k in row)
+        action = row.get('action', 'none')
+        if verdict in ('PROBLEM', 'WAITING'):
+            label = ' '.join(filter(None, [label, row.get('project')]))
+            print(f"{verdict}  {label}")
+            print('  ' + row.get('reason', verdict))
+            if action.lower() == 'none':
+                action = {'queue': 'Review the queue and its worker.', 'isolation': 'Check project grants.',
+                          'probe': 'Check capture and search for this project.'}.get(row.get('module'), 'Run setup to review repairs.')
+            print('  Next: ' + action)
+        else:
+            key = label, row.get('reason', ''), action
+            if 'project' in row:
+                groups[verdict][key].append(row['project'])
+            else:
+                groups[verdict][key] = []
+    for verdict, items in groups.items():
+        print(verdict)
+        for (label, reason, action), names in items.items():
+            if names:
+                label += ' [' + ', '.join(names) + ']'
+            print('  ' + ' — '.join(filter(None, (label, reason, action if action != 'none' else ''))))
+    for note in out['notes']:
+        print(note)
 
 
 def run(a):
-    previous = signal.signal(signal.SIGTERM, terminate)
+    previous = {sig: signal.signal(sig, terminate) for sig in (signal.SIGTERM, signal.SIGHUP)}
     try:
         out = check(a)
-    except Exception:
-        out = dict(status='PROBLEM', summary='Cannot complete the check. Review setup.', modules=[], notes=[])
+    except Exception as exc:
+        detail = detect.host.why(exc)
+        if detect.PRIVATE_WORD.search(detail) or any(word in detail.lower() for word in ('password', 'authorization', 'bearer', 'principal', 'api_key')):
+            detail = 'private details omitted'
+        reason = detect.Text(Path(a.home), Path(a.kit))(detail)
+        out = dict(status='PROBLEM', summary=f'Check stopped ({type(exc).__name__}): {reason}. Review the setup table.',
+                   modules=[], notes=[])
     finally:
-        signal.signal(signal.SIGTERM, previous)
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
     if a.json:
         print(json.dumps(out, ensure_ascii=True))
     else:
-        print(out['summary'])
-        for note in out['notes']:
-            print(note)
-        for r in out['modules']:
-            print(' '.join(r[k] for k in ('module', 'project', 'provider', 'state', 'verdict', 'reason', 'action') if k in r))
+        print_report(out)
     return {'PROBLEM': 1, 'WAITING': 3}.get(out['status'], 0)
 

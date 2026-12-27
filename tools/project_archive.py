@@ -7,6 +7,7 @@ search-only), writes their credential files 0600, adds a search route alias, a s
 and a launchd worker. Secrets are generated in memory, sent only to the loopback archive and
 written only to the 0600 credential files; nothing here prints them.
 """
+from functools import lru_cache
 import hashlib
 import importlib.util
 import json
@@ -151,14 +152,36 @@ def queue_names(routes, endpoints, *, details=False):
     return names
 
 
+class ArchiveUnavailable(Blocked):
+    """The project install plan could not reach the server."""
+
+
+@lru_cache(maxsize=1)
+def queue_rules():
+    source = Path(__file__).resolve().parents[1] / Path(BRIDGE).with_name('capture_queue.py')
+    spec = importlib.util.spec_from_file_location('_check_queue', source)
+    queue = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(queue)
+    return queue
+
+
 def queue_snapshot(path, receipt=None):
     """Read only counts, pending age and optionally one receipt. Never recover a journal here."""
     if not os.path.lexists(path):
         return 0, 0, None, None
-    if path.is_symlink() or not path.is_file() or path.parent.is_symlink():
-        raise Blocked('unsafe queue')
+    if path.parent.resolve() != path.parent:
+        raise ValueError('noncanonical queue path')
+    queue = queue_rules()
+    queue.private_path(path.parent, directory=True)
+    queue.private_path(path)
+    journal = Path(str(path) + '-journal')
+    if os.path.lexists(journal):
+        try:
+            queue.private_path(journal)
+        except FileNotFoundError:
+            pass  # The writer finished between checks.
     if any(os.path.lexists(str(path) + suffix) for suffix in ('-wal', '-shm')):
-        raise Blocked('unexpected queue journal mode')
+        raise ValueError('unexpected queue journal mode')
     for attempt in range(2):
         try:
             db = sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=0.1)
@@ -252,7 +275,7 @@ class Server:
             except ValueError: detail = {}
             return e.code, detail if isinstance(detail, dict) else {}
         except (urllib.error.URLError, OSError) as e:
-            raise Blocked(f'archive server is not reachable at {self.endpoint} ({type(e).__name__})') from None
+            raise ArchiveUnavailable(f'archive server is not reachable at {self.endpoint} ({type(e).__name__})') from None
 
     def operator(self, path, body):
         return self.request('POST', path, body, {'X-Operator-Secret': self._operator()})
