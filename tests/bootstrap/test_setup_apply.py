@@ -480,9 +480,13 @@ detect.docker_facts = lambda home, chosen: dict(problem=None, cli='docker', chos
         from storage_source import FOLDER
         w = self.engine()
         shutil.rmtree(self.clone / FOLDER)
-        out = self.preview('--archive-port', w.port)
-        self.assertEqual([], out['actions'])
+        wanted = ('--archive-port', w.port, '--project', self.checkout('alpha'))
+        out = self.preview(*wanted)
+        self.assertEqual(['phase1'], self.kinds(out))
+        self.assertIn('checkout', self.row(out, 'archive')['action'])
+        self.assertIn('archive', self.row(out, 'project', 'alpha')['action'])
         self.assertIn('checkout', ' '.join(out['reasons']))
+        self.assertIn('checkout', self.waits(*wanted, done=['phase1']))
         self.assertEqual([], w.writes())
 
     def test_new_host_with_a_new_archive_in_one_run(self):

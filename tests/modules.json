@@ -208,6 +208,8 @@
     "tests/collection/test_storage_acceptance.py",
     "tests/packages/test_storage.py",
     "tests/bootstrap/test_archive_init.py",
+    "tests/bootstrap/test_setup_table.py::SetupTableTests.test_a_new_archive_that_is_possible_or_waits",
+    "tests/bootstrap/test_bootstrap_host.py::BootstrapHostTests.test_preview_writes_nothing",
     "tests/bootstrap/test_setup_apply.py::Apply.test_archive_build_from_package",
     "tests/bootstrap/test_setup_apply.py::Apply.test_archive_preview_needs_checkout",
     "tests/bootstrap/test_setup_apply.py::Apply.test_new_host_with_a_new_archive_in_one_run",

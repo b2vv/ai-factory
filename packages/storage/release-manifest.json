@@ -275,7 +275,7 @@
     {
       "path": "runtime/storage/deploy/archive/README.md",
       "component": "storage",
-      "sha256": "171284ea8d75b4b22c495359f66316e97a95a9440902cabf7e9139db980e1366"
+      "sha256": "3ce82f3fc17298d6189951a0310450cda15f95b4c6e3742c8bff3c41ab7169d2"
     },
     {
       "path": "runtime/storage/deploy/archive/restart.compose.json",
@@ -295,7 +295,7 @@
     {
       "path": "runtime/storage/deploy/dev/README.md",
       "component": "storage",
-      "sha256": "9d2cd324c7751307fc02e1bfcabd445a22eb9d0d6fc0c5e1cf222c9c055eaf1b"
+      "sha256": "b0b9c42719b468aee66fbe7981b4584f980573e98da80f405a5fa7a343848490"
     },
     {
       "path": "runtime/storage/deploy/dev/compose.yaml",

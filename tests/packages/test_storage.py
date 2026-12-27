@@ -37,17 +37,33 @@ class Storage(unittest.TestCase):
             home = Path(tmp).resolve()
             command = setup.Setup(SimpleNamespace(home=home, kit=home / 'kit'))
             for kind in ('create', 'finish', 'start'):
-                command.s = SimpleNamespace(own_archive={'do': kind, 'refused': None}, interpreter=sys.executable,
-                                            unwritable=None, unfinished=None)
-                command.actions, command.reasons = [], []
+                archive = {'do': kind, 'refused': None, 'target': {'context': 'default', 'port': 8777}, 'notes': []}
+                command.s = SimpleNamespace(own_archive=archive, interpreter=sys.executable, unwritable=None, unfinished='pending',
+                                            rows=[{'module': 'archive', 'state': 'PARTIAL', 'action': kind}])
+                command.actions, command.reasons, command.left_out = [], [], []
                 with patch.object(command, 'state', return_value='PRESENT'), patch.object(command, 'phase1_actions', return_value=True), \
-                        patch.object(command, 'archive_actions') as archive, patch.object(command, 'project_actions'):
-                    self.assertEqual(bool(command.plan()), kind == 'start')
+                        patch.object(command, 'project_actions'):
+                    self.assertTrue(command.plan())
                 if kind == 'start':
-                    archive.assert_called_once()
+                    self.assertEqual(['rollback', 'start'], [a['kind'] for a in command.actions])
                 else:
-                    self.assertEqual([], command.actions)
+                    self.assertEqual(['rollback'], [a['kind'] for a in command.actions])
+                    self.assertIn('checkout', command.row('archive')['action'])
                     self.assertIn('checkout', ' '.join(command.reasons))
+
+    def test_busy_archive_keeps_the_active_export(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            command = setup.Setup(SimpleNamespace(home=home, kit=home / 'kit'))
+            command.private_base()
+            active = command.base / '.kit-storage-active' / 'package'
+            active.mkdir(parents=True)
+            manifest = active / 'release-manifest.json'
+            manifest.write_bytes(b'active')
+            with setup.archive_init.locked(home):
+                with self.assertRaisesRegex(ValueError, 'another setup is working on the archive'):
+                    command.do_archive({'kind': 'create', 'target': {}})
+                self.assertEqual(manifest.read_bytes(), b'active')
 
     def test_failed_export_is_cleaned_and_finish_retries(self):
         storage_package()

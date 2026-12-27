@@ -68,7 +68,7 @@ class Packages(unittest.TestCase):
             'release hash mismatch': lambda: (self.folder / 'README.md').write_text('changed'),
             'missing payload': lambda: (self.folder / 'README.md').unlink(),
             'symlink refused': lambda: (self.folder / 'link').symlink_to(self.shared),
-            'undeclared package file$': lambda: ((self.folder / '.git').mkdir(), (self.folder / '.git/x').write_text('x')),
+            r'undeclared package file: \.git/x': lambda: ((self.folder / '.git').mkdir(), (self.folder / '.git/x').write_text('x')),
             'required component differ': lambda: self.package({'other': {'required': True}}),
             'invalid required components': lambda: self.package({'sample': {'required': True}, 'b': {'required': True}}),
             'missing checksums|missing payload': lambda: (self.folder / 'checksums.sha256').unlink(),
@@ -77,6 +77,17 @@ class Packages(unittest.TestCase):
             with self.subTest(message):
                 self.doCleanups(); self.setUp()
                 damage(); self.refused(message)
+
+    def test_undeclared_files_show_only_three_relative_names(self):
+        for folder, scope in ((self.root, 'repository'), (self.folder, 'package')):
+            with self.subTest(scope=scope):
+                extras = [folder / name for name in ('d', 'c', 'b', 'a')]
+                for path in extras:
+                    path.touch()
+                with self.assertRaisesRegex(ValueError, f'^undeclared {scope} file: a, b, c$'):
+                    e.collect(self.root)
+                for path in extras:
+                    path.unlink()
 
     def test_shared_file_must_match_the_recorded_hash_and_have_one_source(self):
         (self.folder / 'tools').mkdir()
@@ -89,7 +100,7 @@ class Packages(unittest.TestCase):
 
     def test_undeclared_files_beside_packages_and_core_rows_of_packages(self):
         stray = self.root / 'packages/notes.md'; stray.write_text('x')
-        with self.assertRaisesRegex(ValueError, 'undeclared repository file'):
+        with self.assertRaisesRegex(ValueError, 'undeclared repository file: packages/notes.md'):
             e.collect(self.root)
         self.inventory(self.root, {'core': {}}, ['hello.txt', e.ARCHIVE, e.SHARED, 'packages/notes.md'])
         with self.assertRaisesRegex(ValueError, 'core release lists a package file'):
@@ -124,17 +135,23 @@ class Packages(unittest.TestCase):
         allowed = {'tests/modules.json', 'tests/packages/test_scanners.py'}
         source = Path(os.environ.get('AI_FACTORY_SOURCE') or ROOT)
         if 'storage' in e.package_names(source):
-            allowed.update({'tools/setup_host.py', 'tests/storage_source.py', 'tests/packages/test_storage.py'})
+            # archive_init resolves the server inside the package passed by setup_host.
+            allowed.update({'tools/archive_init.py', 'tools/setup_host.py', 'tests/storage_source.py', 'tests/packages/test_storage.py'})
         real = '|'.join(e.package_names(source))
         if not real:
             self.skipTest('no package folders in this tree')
         # As one path or as its parts, and the places the files had before.
         old = 'runtime/' + 'storage/'
-        clients = old + r"""deploy/(?:capture-bridge|codex-capture|search-client)(?=/|[\s'"`]|$)"""
-        named = re.compile(rf"""packages['"]?\s*[/,]\s*['"]?(?:{real})\b|\b(?!{clients})(?:runtime|tests)/(?:{real})\b""")
+        separator = r"""['"]?\s*[/,]\s*['"]?"""
+        end = r"""(?=/|[\s'"`]|$)"""
+        clients = rf"""{old}deploy(?:(?!/)|/(?:capture-bridge|codex-capture|search-client)){end}"""
+        named = re.compile(rf"""packages{separator}(?:{real})\b|\b(?!{clients})(?:runtime|tests){separator}(?:{real})\b""")
         if 'storage' in e.package_names(source):
             for suffix in ('cmd', 'deploy/oci', 'deploy/search-client-old'):
                 self.assertTrue(named.search(old + suffix), suffix)
+            self.assertTrue(named.search("Path('runtime', 'NAME', 'cmd')".replace("NAME", "storage")))
+            self.assertFalse(named.search(old + 'deploy'))
+            self.assertTrue(named.search(old + 'deploy/other'))
             for name in ('capture-bridge', 'codex-capture', 'search-client'):
                 self.assertFalse(named.search(old + 'deploy/' + name + '/file'), name)
         listed = [f['path'] for f in json.loads((ROOT / 'release-manifest.json').read_text())['files']]

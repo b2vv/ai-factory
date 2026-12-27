@@ -61,7 +61,8 @@ for rollback; reverting the files alone does not change running container policy
   Never restart the whole Docker daemon while other projects depend on it just
   to prove this setting.
 
-Run the offline contract fixtures (no Docker, credentials or live data):
+Run the offline contract fixtures from the package root (`packages/storage` in the repository).
+They need no Docker, credentials or live data.
 
 ```sh
 python3 -B -m unittest discover -s runtime/storage/deploy/archive -p 'test_*.py' -v

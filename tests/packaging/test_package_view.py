@@ -59,7 +59,7 @@ class PackageView(unittest.TestCase):
         subprocess.run(git + ['init', '-q'], check=True, env=env)
         (repo / 'work/notes.md').parent.mkdir(exist_ok=True); (repo / 'work/notes.md').write_text('undeclared')
         subprocess.run(git + ['add', '-A'], check=True, env=env)
-        self.assertEqual('undeclared repository file', pv.export_check(repo))
+        self.assertEqual('undeclared repository file: work/notes.md', pv.export_check(repo))
 
 if __name__ == '__main__':
     unittest.main()

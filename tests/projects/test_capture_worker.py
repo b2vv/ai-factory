@@ -23,7 +23,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
-DEPLOY = Path('runtime', 'storage', 'deploy')
+DEPLOY = Path('runtime/storage/deploy')
 sys.path.insert(0, str(ROOT / 'tests'))
 from native_trust import native_trust, trust_link  # noqa: E402
 

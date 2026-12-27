@@ -37,6 +37,15 @@ def tree_files(root, git=False):
             actual.add(str(p.relative_to(root)))
     return actual
 
+def check_files(actual, expected, scope):
+    if expected - actual:
+        raise ValueError(f'missing {scope} file')
+    names = sorted(actual - expected)[:3]
+    if names:
+        detail = ', '.join(ascii(name)[1:-1] for name in names)
+        raise ValueError(f'undeclared {scope} file: {detail}')
+
+
 def validated(payload):
     # Reuse unchanged strict installer validator on only the declared distribution.
     with tempfile.TemporaryDirectory(prefix='factory-export-check-') as tmp:
@@ -57,7 +66,7 @@ def collect_package(root, name):
         kit.relative(path)
         payload[path] = kit.regular((root if path == SHARED else folder) / path)
         if payload[path] is None: raise ValueError('missing payload')
-    if tree_files(folder) != set(payload) - {SHARED}: raise ValueError('undeclared package file')
+    check_files(tree_files(folder), set(payload) - {SHARED}, 'package')
     return validated(payload)
 
 def package_names(root):
@@ -85,7 +94,7 @@ def inventory(root):
     # Only a package whose own inventory validates is left out; the core release does not distribute it.
     packaged = {f'{PACKAGES}/{name}/{path}' for name in package_names(root)
                 for path in collect_package(root, name) if path != SHARED}
-    if tree_files(root, git=True) != expected | set(entries) | packaged: raise ValueError('undeclared repository file')
+    check_files(tree_files(root, git=True), expected | set(entries) | packaged, 'repository')
     payload = {}
     for name in sorted(expected):
         kit.relative(name)

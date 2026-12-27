@@ -42,7 +42,7 @@ export FACTORY_OPERATOR_TOKEN=/path/to/operator.json
 export FACTORY_HOST_PORT=8777
 ```
 
-All commands below are run from the repository root and reference this compose file by path.
+Run the commands below from the package root (`packages/storage` in the repository).
 
 ## Build the image (from source, before init)
 

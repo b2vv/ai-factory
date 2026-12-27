@@ -208,6 +208,10 @@ class BootstrapHostTests(unittest.TestCase):
         return out
 
     def test_preview_writes_nothing(self):
+        from storage_source import FOLDER, SOURCE
+        manifest = FOLDER / 'release-manifest.json'
+        if (SOURCE / manifest).is_file():
+            self.assertEqual((self.C / manifest).read_bytes(), (SOURCE / manifest).read_bytes())
         before_h = self.snapshot(self.H)
         before_k = self.snapshot(self.K)
         before_c = self.snapshot(self.C)

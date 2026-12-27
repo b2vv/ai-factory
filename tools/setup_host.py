@@ -195,11 +195,6 @@ class Setup:
             return
         if restore and run is not None:
             self.restore()
-        if s.own_archive and s.own_archive['do'] in ('create', 'finish') and not (
-                detect.CLONE / STORAGE / 'release-manifest.json').is_file():
-            self.reasons.append('the storage package is missing: run setup from a checkout of the repository')
-            self.actions = []
-            return
         self.archive_actions()
         self.project_actions()
         return True
@@ -334,6 +329,10 @@ class Setup:
         connect = self.state('archive configuration') == 'MISSING' or (  # or the restore listed before takes archive.json back
             any(a['kind'] == 'restore' for a in self.actions) and self.s.restored(projects.A.CONFIG) is None)
         waits = self.ready('archive')
+        if found['do'] in ('create', 'finish') and not (detect.CLONE / STORAGE / 'release-manifest.json').is_file():
+            reason = 'the storage package is missing: run setup from a checkout of the repository'
+            self.reasons.append(reason)
+            waits.append(reason)
         if waits:
             for module in ['archive'] * bool(found['do']) + ['archive configuration'] * connect:
                 self.row(module)['action'] = 'waits for: ' + ', '.join(waits)
@@ -549,9 +548,10 @@ class Setup:
             if kind in ('create', 'finish'):
                 self.private_base()
                 # An interrupted build may leave its export. Older setups ignore .kit-*.
-                for folder in self.base.glob('.kit-storage-*'):
-                    if stat.S_ISDIR(folder.lstat().st_mode):
-                        shutil.rmtree(folder)
+                with archive_init.locked(self.home):
+                    for folder in self.base.glob('.kit-storage-*'):
+                        if stat.S_ISDIR(folder.lstat().st_mode):
+                            shutil.rmtree(folder)
                 with tempfile.TemporaryDirectory(dir=self.base, prefix='.kit-storage-') as tmp:
                     package = Path(tmp) / 'package'
                     export_release.export(detect.CLONE, package, 'storage')
