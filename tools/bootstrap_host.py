@@ -1223,6 +1223,15 @@ def main(argv=None):
     p.add_argument('--apply', action='store_true')
     p.add_argument('--preview-id')
     p.add_argument('--exclusive-window', action='store_true')
+    p = sub.add_parser('restore', help='restore an archive backup from setup')
+    p.add_argument('--home', required=True)
+    p.add_argument('--kit', required=True)
+    p.add_argument('--from', dest='source', required=True)
+    p.add_argument('--context')
+    p.add_argument('--json', action='store_true')
+    p.add_argument('--apply', action='store_true')
+    p.add_argument('--preview-id')
+    p.add_argument('--exclusive-window', action='store_true')
     p = sub.add_parser('check', help='check the installed kit and its projects')
     p.add_argument('--home', required=True)
     p.add_argument('--kit', required=True)
@@ -1249,7 +1258,7 @@ def main(argv=None):
     p.add_argument('--exclusive-window', action='store_true')
     a = parser.parse_args(argv)
     try:
-        if a.command == 'backup':
+        if a.command in ('backup', 'restore'):
             import archive_backup
             return archive_backup.run(a)
         if a.command == 'check':

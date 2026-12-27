@@ -1,4 +1,4 @@
-"""Offline backup of the local archive created by bootstrap_host.py setup."""
+"""Offline backup and restore of the local archive created by bootstrap_host.py setup."""
 from concurrent.futures import ThreadPoolExecutor
 import datetime
 import hashlib
@@ -6,9 +6,11 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import signal
 import stat
+import tempfile
 
 import archive_init as init
 import bootstrap_host as host
@@ -73,7 +75,9 @@ def containers(engine, record):
     volumes = set(map(init.named, init.VOLUMES))
     states = {}
     for name, (label, project, ident) in here.items():
-        if name in ours | {init.named('seed')} and label != record['run']:
+        if name == init.named('seed'):
+            raise Blocked('seed container already exists; inspect it before backup')
+        if name in ours and label != record['run']:
             raise init.foreign(engine, 'container', name, project)
         rows = engine.rows('container', 'inspect', '--format', INSPECT, ident)
         if not rows or len(rows) != 1 or len(rows[0]) != 5:
@@ -85,7 +89,7 @@ def containers(engine, record):
             states[name] = (ident, state, started)
         elif state not in ('exited', 'created') and any(m.get('Name') in volumes for m in json.loads(mounts) or []):
             raise Blocked('stop the other container using an archive volume before backup')
-        elif label == record['run'] and name != init.named('seed'):
+        elif label == record['run']:
             raise Blocked('unexpected archive container; check its name before backup')
     return states
 
@@ -176,7 +180,7 @@ def copy_volume(engine, record, volume, path):
             with os.fdopen(write, 'wb') as writer:
                 task = pool.submit(copy_file, os.fdopen(read, 'rb'), path)
                 try:
-                    engine.stream('cp', name + ':/data/.', '-', writer=writer)
+                    engine.stream('cp', '-a', name + ':/data/.', '-', writer=writer)
                 finally:
                     writer.close()
                     metadata = task.result()
@@ -287,7 +291,7 @@ def backup(a):
 
 def run(a):
     try:
-        result = backup(a)
+        result = restore(a) if a.command == 'restore' else backup(a)
     except (ValueError, OSError) as exc:
         result = dict(status='BLOCKED', reason=host.why(exc))
     code = int(result['status'] == 'BLOCKED')
@@ -301,3 +305,348 @@ def run(a):
         if key in result:
             print('%s: %s' % (key, result[key]))
     return code
+
+
+RESTORE_WARNING = (
+    'The archive will lose turns after the backup. Later projects and grants will be missing. '
+    'Their queued turns become blocked. Reconnect the projects, then use --retry-blocked. Revoked grants work again: '
+    'review access before resuming capture. Free space in the Docker VM may be unknown. '
+    'Set up the dashboard again if it was on another engine.')
+BEFORE = 'See “Before a restore” in docs/managed-kit-connections.md.'
+CORE = (init.RECORD, init.COMPOSE, init.OPERATOR, init.SERVER_TAR)
+
+
+def checksum(path):
+    digest = hashlib.sha256()
+    with path.open('rb') as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def verify_set(source):
+    """Walk actual entries without following links. Never open a path supplied by the manifest."""
+    init.archive.private_dir(source, 'backup set')
+    manifest = source / 'set.json'
+    init.archive.private_file(manifest, 'set.json')
+    digest = checksum(manifest)
+    doc = init.projects.private_json(manifest)
+    if (not isinstance(doc, dict) or set(doc) != {'schema', 'time', 'clean_stop', 'files', 'run', 'arch', 'release', 'images'}
+            or type(doc['schema']) is not int or doc['schema'] != 1
+            or not isinstance(doc['files'], dict) or not isinstance(doc['time'], str)
+            or doc['clean_stop'] not in ('observed', 'not observed')):
+        raise Blocked('invalid set.json')
+    try:
+        datetime.datetime.strptime(doc['time'], '%Y-%m-%dT%H:%M:%SZ')
+    except ValueError:
+        raise Blocked('invalid backup time') from None
+    files = doc['files']
+    required = set(CORE) | {'volumes/' + v + '.tar' for v in init.VOLUMES}
+    directories = {'volumes', 'capture', 'search'}
+    seen = set()
+    for directory, dirs, names in os.walk(source, onerror=raise_walk_error):
+        for name in dirs + names:
+            path = Path(directory) / name
+            part = str(path.relative_to(source))
+            if name.startswith('.kit-'):
+                raise Blocked('unexpected temporary entry in backup')
+            if name in dirs:
+                init.archive.private_dir(path, 'backup directory')
+                if part not in directories and not part.startswith(('capture/', 'search/')):
+                    raise Blocked('unexpected directory in backup')
+                continue
+            if part == 'set.json':
+                continue
+            init.archive.private_file(path, 'backup file')
+            meta = files.get(part)
+            if (path.stat().st_nlink != 1 or part not in required and not part.startswith(('capture/', 'search/'))
+                    or not isinstance(meta, dict) or set(meta) != {'size', 'sha256'}
+                    or type(meta['size']) is not int or meta['size'] != path.stat().st_size or meta['sha256'] != checksum(path)):
+                raise Blocked('unexpected, linked or damaged file in backup')
+            seen.add(part)
+    if seen != files.keys() or not required <= seen or manifest.stat().st_nlink != 1:
+        raise Blocked('missing, extra or linked file in backup')
+    for name in directories:
+        init.archive.private_dir(source / name, name)
+    record = init.read_record(source)
+    if (not record or record['state'] != 'HEALTHY' or not 1024 <= record['port'] <= 65535
+            or any(doc[k] != record[k] for k in ('run', 'arch', 'release', 'images'))
+            or init.projects.private_json(source / init.COMPOSE) != init.compose_model(record)):
+        raise Blocked('the archive record, Compose file and set.json disagree')
+    operator = init.projects.private_json(source / init.OPERATOR)
+    if (not isinstance(operator, dict) or operator.get('id') != 'operator'
+            or not isinstance(operator.get('secret'), str) or not operator['secret']):
+        raise Blocked('invalid operator file in backup')
+    images = record['images']
+    tag = '%s:%s-%s' % (init.PREFIX, record['release'][:12], record['arch'])
+    if (not re.fullmatch('[0-9a-f]{64}', record['release']) or images['server']['tag'] != tag
+            or any(not re.fullmatch(db + '@sha256:[0-9a-f]{64}', images[db]) for db in ('postgres', 'mongo'))):
+        raise Blocked('backup images are not pinned by this archive')
+    if checksum(manifest) != digest:
+        raise Blocked('set.json changed during verification')
+    return record, digest, doc
+
+
+def raise_walk_error(exc):
+    raise exc
+
+
+def check_folder(folder, root, source, record, digest, files, notes):
+    if not root.is_dir() or init.detect.same_folder(record['kit']) != init.detect.same_folder(root):
+        raise Blocked('use --kit with the original kit folder of the set')
+    config = init.projects.private_json(root / init.kit.STATE / init.archive.CONFIG)
+    if config is not None and init.archive.check_endpoint(config) != 'http://127.0.0.1:%d' % record['port']:
+        raise Blocked('archive.json names another port; check the kit and backup')
+    if not os.path.lexists(folder):
+        notes.append('Create the archive folder and copy project credentials from the set.')
+        return None
+    init.archive.private_dir(folder, 'archive folder')
+    current = init.read_record(folder)
+    if current:
+        if (folder / init.RECORD).stat().st_nlink != 1:
+            raise Blocked('linked archive record')
+        if current['state'] not in ('HEALTHY', *init.RESTORING):
+            raise Blocked('an unfinished setup already has this archive folder')
+        if init.detect.same_folder(current['kit']) != init.detect.same_folder(root) or current['run'] != record['run']:
+            raise Blocked('the archive record belongs to another kit or run')
+        if current['state'] in init.RESTORING and current.get('set_sha256') != digest:
+            raise Blocked(init.RESUME_RESTORE)
+    for name in ('capture', 'search', 'logs', 'buildx'):
+        if os.path.lexists(folder / name):
+            init.archive.private_dir(folder / name, name)
+    for name in (init.OPERATOR, init.COMPOSE, init.SERVER_TAR, 'lock'):
+        path = folder / name
+        if not os.path.lexists(path):
+            continue
+        init.archive.private_file(path, name)
+        if path.stat().st_nlink != 1:
+            raise Blocked('linked file in the archive folder')
+        if name == init.OPERATOR:
+            existing = init.projects.private_json(path)
+            if (not isinstance(existing, dict) or existing.get('id') != 'operator'
+                    or existing.get('secret') != init.projects.private_json(source / name)['secret']):
+                raise Blocked('operator.json has another secret')
+        if name == init.COMPOSE and init.projects.private_json(path) != init.compose_model(record):
+            raise Blocked('the existing compose.json differs from the set')
+    copy_credentials = not any(path.name != 'lock' for path in folder.iterdir()) or (current and current.get('copy_credentials'))
+    if copy_credentials:
+        notes.append('Create the archive folder and copy project credentials from the set.')
+    for name in sorted(files):
+        if name.startswith(('capture/', 'search/')):
+            path = init.kit.absolute(folder / name)
+            if os.path.lexists(path):
+                init.archive.private_file(path, 'project credential')
+            elif not copy_credentials:
+                notes.append('Missing credential, left absent: ' + name)
+    return current
+
+
+def restore_engine(home, context, current, record, notes):
+    endpoints = init.endpoints(home)
+    pending = current and current['state'] in init.RESTORING
+    if pending:
+        if context and current['context'] != context:
+            raise Blocked(init.RESUME_RESTORE)
+        context = current['context']
+    if not context:
+        answers = {}
+        for name, endpoint in endpoints.items():
+            if init.detect.local_endpoint(endpoint):
+                info = init.Engine(home, name).info()
+                if info:
+                    answers.setdefault(info['id'], name)
+        if len(answers) != 1:
+            raise Blocked('choose one answering local Docker engine with --context NAME')
+        context = next(iter(answers.values()))
+    if context not in endpoints or not init.detect.local_endpoint(endpoints[context]):
+        raise Blocked('choose a local Docker context')
+    engine = init.Engine(home, context)
+    info = engine.info()
+    if not info:
+        raise Blocked('start Docker in the chosen context')
+    arch = init.engine_requirements(engine, info, notes, ('Compose',))
+    if arch != record['arch']:
+        raise Blocked('choose an engine of the backup architecture: ' + record['arch'])
+    target = dict(context=context, endpoint=endpoints[context], engine_id=info['id'])
+    if pending and any(current[k] != v for k, v in target.items()):
+        raise Blocked('return to the engine of the unfinished restore')
+    if current and current['engine_id'] != info['id']:
+        for name, endpoint in endpoints.items():
+            if not init.detect.local_endpoint(endpoint):
+                continue
+            other = init.Engine(home, name)
+            facts = other.info()
+            if facts and facts['id'] == current['engine_id']:
+                if any(label == current['run'] for label, _, _ in other.listed('volume').values()):
+                    raise Blocked('the recorded engine still holds volumes of this run. ' + BEFORE)
+                break
+        notes.append('Set up the dashboard again on the new engine.')
+    server = record['images']['server']
+    image = engine.image(server['tag'], require_answer=True)
+    if image and (image[1] != server['id'] or image[0] != arch or image[2].get(init.SOURCE) != record['release']):
+        raise Blocked('another image already uses the saved server tag')
+    return engine, target
+
+
+def owned_volumes(engine, record):
+    """The two labels must be on the same named volume. Missing labels never prove ownership."""
+    volumes = engine.listed('volume')
+    ids = engine.listed('volume', init.RESTORE_LABEL)
+    owned = set()
+    for name in map(init.named, init.VOLUMES):
+        if name not in volumes:
+            continue
+        run, project, _ = volumes[name]
+        if (record['state'] not in init.RESTORING or run != record['run'] or project
+                or ids.get(name, ('',))[0] != record['restore']):
+            raise Blocked('volume %s already exists. %s' % (name, BEFORE))
+        owned.add(name)
+    return owned
+
+
+def check_objects(engine, record):
+    filling, filled = (record['state'] == state for state in init.RESTORING)
+    owned = owned_volumes(engine, record)
+    if filled and owned != set(map(init.named, init.VOLUMES)):
+        raise Blocked('a filled volume is missing; check the engine before resuming')
+    names = set(map(init.named, init.VOLUMES))
+    for kind in ('container', 'network', 'volume'):
+        for name, (run, project, ident) in engine.listed(kind).items():
+            if kind == 'volume' and name in owned:
+                continue
+            if filling and name == init.named('seed') and kind == 'container' and run == record['run'] and not project:
+                if engine.listed(kind, init.RESTORE_LABEL).get(name) == (record['restore'], '', ident):
+                    continue
+            if filled and run == record['run'] and project == init.PREFIX:
+                if kind == 'network' and name in map(init.named, tuple(init.compose_model(record)['networks'])):
+                    continue
+                if kind == 'container' and name in map(init.named, init.SERVICES):
+                    continue
+            if (kind, name) in init.objects() or project == init.PREFIX:
+                raise Blocked('%s %s already exists. %s' % (kind, name, BEFORE))
+            if kind == 'container':
+                rows = engine.rows('container', 'inspect', '--format', INSPECT, ident)
+                if not rows or len(rows) != 1 or len(rows[0]) != 5:
+                    raise Blocked('cannot check archive volume users')
+                if any(m.get('Name') in names for m in json.loads(rows[0][-1]) or []):
+                    raise Blocked('a container still uses an archive volume. ' + BEFORE)
+    return sorted(owned)
+
+
+def restore_preview(home, root, source, context):
+    saved, digest, manifest = verify_set(source)
+    folder = init.folder_of(home)
+    notes = [RESTORE_WARNING, 'Clean stop: ' + manifest['clean_stop']]
+    if host.inside_same(source, folder) or host.inside_same(folder, source):
+        raise Blocked('keep the backup set outside the archive')
+    current = check_folder(folder, root, source, saved, digest, manifest['files'], notes)
+    engine, target = restore_engine(home, context, current, saved, notes)
+    pending = current and current['state'] in init.RESTORING
+    if pending and any(saved[k] != current[k] for k in ('port', 'arch', 'images', 'release')):
+        raise Blocked(init.RESUME_RESTORE)
+    record = current if pending else dict(saved, **target)
+    owned = check_objects(engine, record)
+    filled = record['state'] == 'FILLED'
+    if not filled or init.named('factory') not in engine.listed('container'):
+        problem = init.port_problem(saved['port'])
+        if problem:
+            raise Blocked(problem)
+    if filled:
+        notes.append('All volumes are filled. Only start and check health.')
+    elif owned:
+        notes.append('Discard and refill only these unfinished volumes: ' + ', '.join(owned))
+    approval = host.preview_id(['restore', str(home), str(root), str(source), saved['run'], digest, current, target, owned, notes])
+    result = dict(status='PREVIEW', preview_id=approval, target=target, notes=notes)
+    return result, engine, record, digest, owned
+
+
+def add_missing(source, folder, absent):
+    for name in ('capture', 'search', 'logs', 'buildx'):
+        (folder / name).mkdir(mode=0o700, exist_ok=True)
+        init.archive.private_dir(folder / name, name)
+    for path in sources(source):
+        name = path.relative_to(source)
+        if name.parts[0] in ('capture', 'search') and not absent:
+            continue
+        target = init.kit.absolute(folder / name)
+        if os.path.lexists(target):
+            continue
+        if path.is_dir():
+            target.mkdir(mode=0o700)
+        elif name != Path(init.RECORD):
+            # Publish only complete files. A kill during copying leaves a private staging file.
+            with tempfile.TemporaryDirectory(dir=folder, prefix='.kit-') as tmp:
+                stage = Path(tmp) / 'copy'
+                copy_file(path.open('rb'), stage)
+                os.link(stage, target)
+                sync(target.parent)
+
+
+def prepare_images(engine, source, record):
+    server = record['images']['server']
+    if not engine.image(server['tag'], require_answer=True):
+        with (source / init.SERVER_TAR).open('rb') as stream:
+            engine.stream('load', reader=stream)
+    for db in ('postgres', 'mongo'):
+        init.database_image(engine, record['images'][db], record['arch'])
+    check_images(engine, record)
+
+
+def fill(engine, source, record, owned):
+    if record['state'] != 'FILLING':
+        raise Blocked('only an unfinished copy can be repeated')
+    if owned != check_objects(engine, record):
+        raise Blocked('Docker objects changed since the preview')
+    init.remove_seed(engine, record)
+    for name in owned:
+        if name not in owned_volumes(engine, record):
+            raise Blocked('an unfinished volume changed; repeat the preview')
+        engine.do('volume', 'rm', name, quote=False)
+    for volume in init.VOLUMES:
+        name = init.named(volume)
+        if name in engine.listed('volume'):
+            raise Blocked('volume %s appeared; repeat the preview' % name)
+        engine.do('volume', 'create', '--label', init.LABEL + '=' + record['run'],
+                  '--label', init.RESTORE_LABEL + '=' + record['restore'], name)
+        if name not in owned_volumes(engine, record):
+            raise Blocked('new volume lacks the restore labels')
+        with init.seed(engine, record, volume, '/data') as seed:
+            with (source / 'volumes' / (volume + '.tar')).open('rb') as stream:
+                engine.stream('cp', '-a', '-', seed + ':/data', reader=stream)
+    init.check_volumes(engine, record)
+    if len(owned_volumes(engine, record)) != len(init.VOLUMES):
+        raise Blocked('a volume changed during the restore')
+    record['state'] = 'FILLED'
+    init.write_json(engine.folder / init.RECORD, record)
+
+
+def restore(a):
+    home, root, source = map(init.kit.absolute, (a.home, a.kit, a.source))
+    if not a.apply:
+        return restore_preview(home, root, source, a.context)[0]
+    if not a.preview_id or not a.exclusive_window:
+        raise Blocked('--apply requires --preview-id and --exclusive-window')
+    if not os.path.lexists(init.folder_of(home)):
+        # A stale approval must not even create the absent archive folder.
+        if restore_preview(home, root, source, a.context)[0]['preview_id'] != a.preview_id:
+            raise Blocked('something changed since the preview; run a new preview')
+    with init.locked(home) as folder:
+        result, engine, record, digest, owned = restore_preview(home, root, source, a.context)
+        if a.preview_id != result['preview_id']:
+            raise Blocked('something changed since the preview; run a new preview')
+        if record['state'] != 'FILLED':
+            absent = record.get('copy_credentials') or not any(path.name != 'lock' for path in folder.iterdir())
+            prepare_images(engine, source, record)
+            if record['state'] != 'FILLING':
+                record.update(state='FILLING', restore=secrets.token_hex(16), set_sha256=digest)
+                if absent:
+                    record['copy_credentials'] = True
+                init.write_json(folder / init.RECORD, record)
+            add_missing(source, folder, absent)
+            fill(engine, source, record, owned)
+        init.start_locked(home, folder, record)
+        record.pop('copy_credentials', None)
+        del record['restore'], record['set_sha256']
+        init.healthy(folder, record)
+        result.update(status='APPLIED')
+        return result

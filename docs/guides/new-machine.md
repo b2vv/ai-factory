@@ -226,12 +226,39 @@ update leaves archive data in place. Keep the old clone and
 
 ## Backup and undo
 
-Setup makes **no archive backup**. Stop the three containers and copy the
-[six volumes, private archive folder and three images](../managed-kit-connections.md#the-archive-that-setup-creates).
-Keep the [dashboard record and feed](../managed-kit-connections.md#the-dashboard-that-setup-creates) too.
-Use private backup storage outside the kit. No volume copy command has been
-tested yet. After copying, repeat the
-setup preview and apply the start action. Check the archive before undo.
+Use a private directory (0700) outside Git, the kit and the archive for DEST.
+Use the complete directory printed by backup for SET. Use absolute paths.
+Close agents and pause workers for the whole operation. Run one preview at a time.
+Read it, then repeat that command with its own preview ID.
+
+```sh
+python3 -B "$SOURCE/tools/bootstrap_host.py" backup --home "$FACTORY_HOME" --kit "$KIT" --to "$DEST"
+python3 -B "$SOURCE/tools/bootstrap_host.py" backup --home "$FACTORY_HOME" --kit "$KIT" --to "$DEST" --apply --preview-id "$PREVIEW" --exclusive-window
+```
+
+Backup stops the archive while copying. Turns wait in local queues. Each project
+refuses new turns at 1,000 items or 32 MiB. Check the copy and restart results
+separately. If restart failed, use setup to start the archive.
+The set holds unencrypted conversations and secrets. It includes the six volumes,
+private files and server image. Keep separate copies of the kit, projects,
+queues and dashboard. Schedule and protect your own copies.
+
+Read [Before a restore](../managed-kit-connections.md#before-a-restore)
+before removing anything. Preview restore even when the old archive still exists.
+
+Restore loses later conversations. Projects and grants added later are missing.
+Grants revoked later work again. Check access before resuming work.
+
+```sh
+python3 -B "$SOURCE/tools/bootstrap_host.py" restore --home "$FACTORY_HOME" --kit "$KIT" --from "$SET"
+python3 -B "$SOURCE/tools/bootstrap_host.py" restore --home "$FACTORY_HOME" --kit "$KIT" --from "$SET" --apply --preview-id "$PREVIEW" --exclusive-window
+```
+
+Use the same kit path, port and CPU architecture. Add `--context NAME` to both
+restore commands to choose a local engine. Leave room for all six volumes.
+Docker VM space may be unknown. The database images may need a network pull
+by digest. Set up the dashboard again after changing engines.
+Backup and restore on a real engine are **NOT_TESTED**.
 
 There is no single uninstall command. Close the agents and check the queues
 before removing access. Keep the archive running through project removal.

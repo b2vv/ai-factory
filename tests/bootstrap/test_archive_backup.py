@@ -4,6 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 import signal
+import shutil
 import stat
 import subprocess
 import sys
@@ -31,6 +32,7 @@ if 'full' in sys.argv:
             raise OSError(28, 'disk full')
     backup.copy_file = fail
 m.WAIT = 0
+m.port_problem = lambda port: None
 def health(folder, port):
     state = json.loads((folder.parents[1] / 'fake/state.json').read_text())
     services = state['engines']['engine-1']['containers']
@@ -56,15 +58,21 @@ class Backup(unittest.TestCase):
         self.dest.mkdir(mode=0o700)
         self.before = w.calls()
 
-    def cli(self, *args, code=0, full=False):
+    def cli(self, *args, code=0, full=False, busy=False):
         w = self.w
-        r = subprocess.run([sys.executable, '-B', '-c', CLI, str(fixture.REPO / 'tools'), 'backup', '--home', str(w.home),
-                            '--kit', str(w.kit), '--to', str(self.dest), '--json', *args, *(['full'] if full else [])],
+        restoring = hasattr(self, 'source')
+        verb, flag, path = ('restore', '--from', self.source) if restoring else ('backup', '--to', self.dest)
+        script = CLI.replace('lambda port: None', "lambda port: 'port occupied'") if busy else CLI
+        r = subprocess.run([sys.executable, '-B', '-c', script, str(fixture.REPO / 'tools'), verb, '--home', str(w.home),
+                            '--kit', str(w.kit), flag, str(path), '--json', *args, *(['full'] if full else [])],
                            capture_output=True, text=True,
                            env={'PATH': str(w.base / 'bin'), 'HOME': str(w.home)}, timeout=120)
+        if code == -signal.SIGKILL:
+            self.assertEqual(r.returncode, code, r.stderr)
+            return
         self.assertEqual((r.returncode, r.stderr), (code, ''), r.stdout)
         output = r.stdout + r.stderr + (w.fake / 'calls').read_text()
-        for secret in w.secrets():
+        for secret in (self.saved_secrets if restoring else w.secrets()):
             self.assertNotIn(secret, output)
         return json.loads(r.stdout)
 
@@ -125,7 +133,7 @@ class Backup(unittest.TestCase):
         self.assertEqual(result['restart'], 'started')
         self.assertFalse(list(self.dest.iterdir()))
         plan = self.cli()
-        for changes in ({'ran': [' cp ', fixture.P + '-mongo']}, {'exit': 137}, {'oom': True}, {'fail': ['cp ' + fixture.P + '-seed:']},
+        for changes in ({'ran': [' cp ', fixture.P + '-mongo']}, {'exit': 137}, {'oom': True}, {'fail': ['cp -a ' + fixture.P + '-seed:']},
                         {'fail': ['stop --time']}, {'interrupt': [' cp ', signal.SIGTERM]},
                         {'interrupt': [' stop ', signal.SIGHUP]}, {'interrupt': [' create ', signal.SIGINT]}):
             with self.subTest(changes=changes):
@@ -207,9 +215,11 @@ class Backup(unittest.TestCase):
         w.edit_engine(lambda e: e['images'][tag]['labels'].clear())
         self.apply(plan, code=1)
         w.write(original)
-        w.edit_engine(lambda e: e['containers'].update({fixture.P + '-seed': dict(e['containers'][fixture.P + '-mongo'], labels={})}))
-        self.apply(plan, code=1)
-        w.write(original)
+        for labels in ({}, {'ai-factory.archive': record['run']}):
+            w.edit_engine(lambda e: e['containers'].update({
+                fixture.P + '-seed': dict(e['containers'][fixture.P + '-mongo'], labels=labels)}))
+            self.apply(plan, code=1)
+            w.write(original)
         for ref in list(w.engine['images']):
             w.edit_engine(lambda e: e['images'][ref].update(arch='wrong'))
             self.apply(plan, code=1)
@@ -238,3 +248,160 @@ class Backup(unittest.TestCase):
         self.assertEqual(self.w.engine['containers'], {})
         self.assertEqual(result['restart'], 'not needed')
 
+
+
+class Restore(unittest.TestCase):
+    setUp, cli, apply = Backup.setUp, Backup.cli, Backup.apply
+
+    def prepare(self):
+        w = self.w
+        self.saved_secrets = w.secrets()
+        self.source = Path(self.apply(self.cli())['path'])
+        w.edit_engine(lambda e: e.update(containers={}, networks={}, volumes={}, images={}))
+
+    def test_round_trip(self):
+        self.prepare()
+        plan = self.cli()
+        self.assertEqual(self.apply(plan)['status'], 'APPLIED')
+        self.assertEqual(self.w.record()['state'], 'HEALTHY')
+        self.assertEqual(self.w.secrets(), self.saved_secrets)
+        self.assertEqual(self.cli(code=1)['status'], 'BLOCKED')
+
+    def test_retry(self):
+        w = self.w
+        self.prepare()
+        for command, expected in [('volume create', 'FILLING'), ('create --name', 'FILLING'), ('cp -a - ', 'FILLING'),
+                                  ('compose -p', 'FILLED')]:
+            with self.subTest(command=command):
+                w.edit(lambda s: s.update(kill_after=command))
+                self.apply(self.cli(), code=-signal.SIGKILL)
+                w.edit(lambda s: s.update(kill_after=None))
+                self.assertEqual(w.record()['state'], expected)
+                self.assertIn('restore', w.run('probe')['probes'][0]['reason'])
+        start = len(w.calls())
+        self.apply(self.cli())
+        self.assertEqual(w.record()['state'], 'HEALTHY')
+        self.assertFalse(set(w.writes(start)) & {'rm', 'volume rm', 'volume create', 'cp'})
+        self.assertEqual(w.secrets(), self.saved_secrets)
+
+    def test_protect(self):
+        w = self.w
+        self.prepare()
+        w.edit(lambda s: s.update(fail=['cp -a - ']))
+        self.apply(self.cli(), code=1)
+        w.edit(lambda s: s.update(fail=[]))
+        original = w.read()
+        name = next(iter(w.engine['volumes']))
+        for key in ('ai-factory.archive', 'ai-factory.restore'):
+            w.edit_engine(lambda e: e['volumes'][name]['labels'].pop(key))
+            self.assertIn('volume', self.cli(code=1)['reason'])
+            w.write(original)
+        w.edit_engine(lambda e: e['containers'].update(visitor=dict(
+            id='visitor', labels={}, state='exited', mounts=[[name, '/other']], networks=[])))
+        self.assertIn('uses', self.cli(code=1)['reason'])
+        w.write(original)
+        manifest = self.source / 'set.json'
+        manifest.write_bytes(manifest.read_bytes() + b' ')
+        self.assertIn('restore', self.cli(code=1)['reason'])
+        self.assertFalse(any(command == 'volume rm' for command, _ in w.calls()))
+
+    def test_absent_folder(self):
+        w = self.w
+        (w.folder / 'search/key').write_bytes(b'private')
+        (w.folder / 'search/key').chmod(0o600)
+        self.prepare()
+        shutil.rmtree(w.folder)
+        plan = self.cli()
+        self.assertFalse(w.folder.exists())
+        self.apply(dict(plan, preview_id='stale'), code=1)
+        self.assertFalse(w.folder.exists())
+        self.apply(plan)
+        self.assertEqual((w.folder / 'search/key').read_bytes(), b'private')
+        self.assertEqual(w.problems(), [])
+
+    def test_bad_set(self):
+        self.prepare()
+        folder = self.source
+        start = len(self.w.calls())
+        for path in (folder / 'extra', folder / 'volumes/extra'):
+            path.touch(mode=0o600)
+            self.cli(code=1)
+            path.unlink()
+        tar = folder / 'volumes/state.tar'
+        saved = tar.read_bytes()
+        tar.write_bytes(b'!' + saved[1:])
+        self.assertIn('damaged', self.cli(code=1)['reason'])
+        tar.write_bytes(saved)
+        path = folder / 'operator.json'
+        saved = path.read_bytes()
+        path.unlink()
+        self.cli(code=1)
+        path.symlink_to(self.w.folder / 'operator.json')
+        self.cli(code=1)
+        path.unlink()
+        path.write_bytes(saved[::-1])
+        path.chmod(0o600)
+        self.cli(code=1)
+        self.assertEqual(len(self.w.calls()), start)
+
+    def test_conflicts(self):
+        w = self.w
+        live = w.read()
+        self.prepare()
+        empty = w.read()
+        start = len(w.calls())
+        self.assertIn('port', self.cli(code=1, busy=True)['reason'])
+        self.cli('--context', 'absent', code=1)
+        w.edit_engine(lambda e: e['info'].__setitem__(1, 'x86_64'))
+        self.assertIn('architecture', self.cli(code=1)['reason'])
+        w.write(empty)
+        w.edit_engine(lambda e: e['info'].__setitem__(3, '24.0'))
+        self.assertIn('25', self.cli(code=1)['reason'])
+        w.write(empty)
+        w.edit(lambda s: s.update(no_plugin=['compose']))
+        self.assertIn('Compose', self.cli(code=1)['reason'])
+        w.write(empty)
+        self.cli('--apply', code=1)
+        config = w.kit / '.ai-factory-state/archive.json'
+        config.write_text(json.dumps(dict(schema=1, endpoint='http://127.0.0.1:54321', operator_secret_file='',
+                                          capture_dir='', search_dir='', search_routes='', worker={})))
+        config.chmod(0o600)
+        self.assertIn('port', self.cli(code=1)['reason'])
+        config.unlink()
+        path = w.folder / 'archive-init.json'
+        record = w.record()
+        for changed in (dict(record, run='f' * 32), dict(record, kit=str(w.base))):
+            path.write_text(json.dumps(changed))
+            self.cli(code=1)
+        path.write_text(json.dumps(record))
+        operator = w.folder / 'operator.json'
+        original = operator.read_bytes()
+        operator.write_text(json.dumps(dict(secret='different')))
+        self.cli(code=1)
+        operator.write_bytes(original)
+        plan = self.cli()
+        self.apply(dict(plan, preview_id='stale'), code=1)
+        for kind in ('containers', 'networks', 'volumes'):
+            w.edit_engine(lambda e: e.update({kind: live['engines']['engine-1'][kind]}))
+            self.assertIn('Before a restore', self.cli(code=1)['reason'])
+            w.write(empty)
+        w.write(live)
+        w.context('second', 'engine-2')
+        self.assertIn('volumes', self.cli('--context', 'second', code=1)['reason'])
+        w.write(empty)
+        self.assertFalse(set(w.writes(start)) & {'volume rm', 'volume create', 'rm', 'compose', 'cp', 'load', 'pull'})
+
+    def test_credentials_and_approval(self):
+        w = self.w
+        path = w.folder / 'search/key'
+        path.write_bytes(b'private')
+        path.chmod(0o600)
+        self.prepare()
+        path.unlink()
+        plan = self.cli()
+        self.assertIn('search/key', ' '.join(plan['notes']))
+        manifest = self.source / 'set.json'
+        manifest.write_bytes(manifest.read_bytes() + b' ')
+        self.apply(plan, code=1)
+        self.apply(self.cli())
+        self.assertFalse(path.exists())

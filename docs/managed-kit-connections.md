@@ -550,9 +550,8 @@ network for the images and the Go modules; Go and Node are not needed on the hos
   file, the operator secret, the saved server image, and the capture and search credentials of your projects. Keep both.
 - Stop it with `docker --context NAME compose -p ai-factory-storage -f ~/.ai-factory-archive/compose.json down`; the data stays, also with
   `-v`. The next `setup --apply` starts it again.
-- **No backup of it exists and none is scheduled.** A complete copy is, with the three containers stopped, the six volumes, the folder
-  and the three images. A volume restored from a copy must be created with the label
-  `ai-factory.archive=RUN`, where RUN is the `run` value in `archive-init.json`; `start` refuses it otherwise.
+- Run `bootstrap_host.py backup` yourself. Setup schedules no backup.
+  Each volume carries the label `ai-factory.archive=RUN` from `archive-init.json`.
 - **Permanent deletion loses every captured conversation.** Remove projects first and stop the archive as above.
   Read `context`, `run` and `images.server.tag` from `~/.ai-factory-archive/archive-init.json`.
   Use that context for NAME. Check the six volume names in `compose.json` against the run label above.
@@ -566,6 +565,75 @@ network for the images and the Go modules; Go and Node are not needed on the hos
   `~/.ai-factory-archive`. Setup never connects a project to an unfinished archive, so its next run can create one elsewhere.
 - A kit update does not change the archive. The whole `setup` command was run on a real Docker engine
   in a virtual machine on macOS (arm64), without any worker; native Linux, WSL2 and amd64 were not tried yet.
+
+### Back up the archive
+
+Use the source checkout for SOURCE, your home for FACTORY_HOME and the installed
+kit for KIT. These commands work only for an archive created by setup.
+Use a private directory (0700) outside Git, the kit and the archive for DEST.
+Use the complete directory printed by backup for SET. Use absolute paths.
+Close agents and pause workers for the whole operation. Run one preview at a time.
+Read it, then repeat that command with its own preview ID.
+
+```sh
+python3 -B "$SOURCE/tools/bootstrap_host.py" backup --home "$FACTORY_HOME" --kit "$KIT" --to "$DEST"
+python3 -B "$SOURCE/tools/bootstrap_host.py" backup --home "$FACTORY_HOME" --kit "$KIT" --to "$DEST" --apply --preview-id "$PREVIEW" --exclusive-window
+```
+
+Backup stops the archive while copying. Turns wait in local queues. Each project
+refuses new turns at 1,000 items or 32 MiB. Check the copy and restart results
+separately. If restart failed, use setup to start the archive.
+The set holds unencrypted conversations and secrets. It includes the six volumes,
+private files and server image. Keep separate copies of the kit, projects,
+queues and dashboard. Schedule and protect your own copies.
+
+A stopped archive stays stopped. Check `clean_stop` in `set.json`.
+If the stop was not observed, the databases may need crash recovery.
+After a forced kill, check any `.partial` directory separately and use setup
+to restart the archive. Each backup is a full copy. Retain and encrypt it yourself.
+
+### Before a restore
+
+Restore loses later conversations. Projects and grants added later are missing.
+Grants revoked later work again. Check access before resuming work.
+
+```sh
+python3 -B "$SOURCE/tools/bootstrap_host.py" restore --home "$FACTORY_HOME" --kit "$KIT" --from "$SET"
+python3 -B "$SOURCE/tools/bootstrap_host.py" restore --home "$FACTORY_HOME" --kit "$KIT" --from "$SET" --apply --preview-id "$PREVIEW" --exclusive-window
+```
+
+Use the same kit path, port and CPU architecture. Add `--context NAME` to both
+restore commands to choose a local engine. Leave room for all six volumes.
+Docker VM space may be unknown. The database images may need a network pull
+by digest. Set up the dashboard again after changing engines.
+Backup and restore on a real engine are **NOT_TESTED**.
+
+1. Use a trusted set. Preview verifies its checksums before reporting conflicts.
+   Copy the current archive first, even if damaged. Backup also works while it
+   is stopped if the files, volumes and images are present. If copying fails,
+   keep the original data until you have a safe copy.
+2. Keep the projects, `~/.ai-factory-archive` and the kit's `archive.json`.
+   Check the context, run and six volume names in the record and Compose file.
+   Check each volume with `docker --context NAME volume inspect VOLUME`.
+   Match the exact name and `ai-factory.archive` label to the recorded run.
+   Only after checking the copy, stop and remove the archive containers and
+   networks with `docker --context NAME compose -p ai-factory-storage -f ~/.ai-factory-archive/compose.json down`.
+   Remove only the six matching volumes with `docker --context NAME volume rm VOLUME`,
+   state last. Leave other owners' objects alone. Keep the archive folder
+   and the project list throughout the restore.
+3. Preview again. Restore keeps existing credentials. Check any missing ones.
+   A missing folder is rebuilt from the set. In an existing folder, check
+   the listed missing project credentials and reconnect those projects.
+   After interruption use the same set and a new preview. Restore can discard
+   partial copies with matching run and restore labels while filling. Once filled it
+   only starts the archive and waits for health.
+4. Review access, including grants revoked since the copy. Reconnect later
+   projects with `kit.py project install --root KIT --project PATH`, review the
+   plan and repeat with `--apply`. For stale local grants, follow
+   [project removal and installation](managed-capture.md#adding-or-removing-a-project-the-kits-project-list).
+   Queued turns for missing grants become blocked.
+   Use the hook with its configured project environment and `--retry-blocked`,
+   then `--flush` (`claude-code-stop-hook.sh` or `codex-capture-hook.sh`).
 
 ## Exact legacy instruction migration in normal update
 

@@ -202,6 +202,7 @@ def folder_of(home):
 
 
 RESUME_RESTORE = 'archive restore is unfinished; repeat bootstrap_host.py restore with the same set'
+RESTORE_LABEL = 'ai-factory.restore'
 RESTORING = ('FILLING', 'FILLED')
 
 
@@ -222,9 +223,14 @@ def read_record(folder):
         if detect.exists(folder / RECORD):
             raise Blocked(RECORD + ' exists but holds no record')
         return None
+    pending = isinstance(doc, dict) and doc.get('state') in RESTORING
+    required = KEYS | {'restore'} if pending else KEYS
+    optional = {'set_sha256', 'copy_credentials'} if pending else set()
     if (not isinstance(doc, dict) or doc.get('schema') != 1
             or doc.get('state') not in ('STARTED', 'HEALTHY') + RESTORING
-            or set(doc) != (KEYS | {'restore'} if doc['state'] in RESTORING else KEYS)
+            or not required <= doc.keys() <= required | optional
+            or ('copy_credentials' in doc and doc['copy_credentials'] is not True)
+            or ('set_sha256' in doc and not re.fullmatch('[0-9a-f]{64}', str(doc['set_sha256'])))
             or ('restore' in doc and (not isinstance(doc['restore'], str) or not re.fullmatch('[0-9a-f]{32}', doc['restore'])))
             or not re.fullmatch('[0-9a-f]{32}', str(doc['run'])) or type(doc['port']) is not int
             or doc['arch'] not in ('arm64', 'amd64') or not isinstance(doc['images'], dict)
@@ -329,7 +335,8 @@ def answer(folder, port):
 def bring_up(engine, folder, record):
     """Compose up, then wait until the archive answers from this process."""
     only_ours(engine, record['run'])
-    up = engine.run('compose', '-p', PREFIX, '-f', folder / COMPOSE, 'up', '-d', '--pull', 'never', limit=UP)
+    options = ['--no-recreate'] if record['state'] == 'FILLED' else []
+    up = engine.run('compose', '-p', PREFIX, '-f', folder / COMPOSE, 'up', '-d', '--pull', 'never', *options, limit=UP)
     deadline = time.monotonic() + WAIT
     while True:
         problem = answer(folder, record['port'])
@@ -472,18 +479,24 @@ def remove_seed(engine, record):
     name = named('seed')
     found = engine.listed('container').get(name)
     if found:
-        if found[0] != record['run']:
+        if found[0] != record['run'] or found[1]:
             raise foreign(engine, 'container', name, found[1])
+        if 'restore' in record:
+            pending = engine.listed('container', RESTORE_LABEL).get(name)
+            if record['state'] != 'FILLING' or pending != (record['restore'], '', found[2]):
+                raise Blocked('seed belongs to another action; repeat the restore preview')
         engine.do('rm', found[2])
 
 
 @contextmanager
 def seed(engine, record, volume, mount):
     """One unstarted container for docker cp during backup or restore."""
-    remove_seed(engine, record)
+    labels = ['--label', '%s=%s' % (LABEL, record['run'])]
+    if 'restore' in record:
+        labels.extend(['--label', '%s=%s' % (RESTORE_LABEL, record['restore'])])
+    engine.do('create', '--name', named('seed'), *labels, '--network', 'none', '--pull', 'never',
+              '-v', '%s:%s' % (named(volume), mount), record['images']['server']['tag'])
     try:
-        engine.do('create', '--name', named('seed'), '--label', '%s=%s' % (LABEL, record['run']), '--network', 'none', '--pull', 'never',
-                  '-v', '%s:%s' % (named(volume), mount), record['images']['server']['tag'])
         yield named('seed')
     finally:
         remove_seed(engine, record)
@@ -837,21 +850,10 @@ def fresh(home, folder, evidence, context, new, port, docker):
             return row('CONFLICT', text + '; %s; or create a new archive anyway with --new-archive' % way_to_search(unsearched))
         notes.append(text)
     engine = Engine(home, name)
-    for label in ('Compose', 'buildx'):
-        if not engine.rows(*detect.DOCKER_ASKS[label]):
-            return row('WAITING_OWNER', 'Docker context %s has no %s: install it, then run setup again' % (name, label))
-    arch = MACHINES.get(chosen['machine'])
-    if arch is None:
-        return row('WAITING_OWNER', 'Docker context %s runs on %s; an archive needs arm64 or amd64' % (name, chosen['machine']))
-    major = int((re.match(r'\d+', chosen['version']) or ['0'])[0])
-    if major < 25:  # the short health checks of the start period need it
-        return row('WAITING_OWNER', 'Docker Engine %s is older than 25: update it, then run setup again' % chosen['version'])
-    if major < 28:
-        text = ('Docker Engine %s runs directly on Linux and is older than 28: a port published on 127.0.0.1 can be reached from the '
-                'local network; update it' % chosen['version'])
-        if sys.platform.startswith('linux') and 'Docker Desktop' not in chosen['system']:
-            return row('WAITING_OWNER', text)
-        notes.append('Docker Engine %s is older than 28; it runs in a virtual machine here, so the archive can be created' % chosen['version'])
+    try:
+        arch = engine_requirements(engine, chosen, notes, ('Compose', 'buildx'))
+    except Blocked as exc:
+        return row('WAITING_OWNER', str(exc))
     problem = port_problem(port)
     if problem:
         return row('CONFLICT', problem)
@@ -861,3 +863,23 @@ def fresh(home, folder, evidence, context, new, port, docker):
         return row('CONFLICT', str(exc))
     return row('MISSING', 'no archive was found; a new, empty one can be created in Docker context %s on port %d' % (name, port) + others, 'create',
                {'context': name, 'endpoint': chosen['endpoint'], 'engine_id': chosen['id'], 'arch': arch, 'port': port}, notes)
+
+
+def engine_requirements(engine, chosen, notes, plugins):
+    name = engine.context
+    for label in plugins:
+        if not engine.rows(*detect.DOCKER_ASKS[label]):
+            raise Blocked('Docker context %s has no %s: install it, then run setup again' % (name, label))
+    arch = MACHINES.get(chosen['machine'])
+    if arch is None:
+        raise Blocked('Docker context %s runs on %s; an archive needs arm64 or amd64' % (name, chosen['machine']))
+    major = int((re.match(r'\d+', chosen['version']) or ['0'])[0])
+    if major < 25:  # the short health checks of the start period need it
+        raise Blocked('Docker Engine %s is older than 25: update it, then run setup again' % chosen['version'])
+    if major < 28:
+        text = ('Docker Engine %s runs directly on Linux and is older than 28: a port published on 127.0.0.1 can be reached from the '
+                'local network; update it' % chosen['version'])
+        if sys.platform.startswith('linux') and 'Docker Desktop' not in chosen['system']:
+            raise Blocked(text)
+        notes.append('Docker Engine %s is older than 28; it runs in a virtual machine here, so the archive can be created' % chosen['version'])
+    return arch

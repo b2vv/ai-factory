@@ -162,9 +162,11 @@ def ask(state, e, args, line):
             return '\n'.join('\t'.join(row(n, c)) for n, c in e['containers'].items())
     listed = {('ps', '-a', '--no-trunc', '--format'): ('containers', 'Names', 'ID'), ('volume', 'ls', '--format'): ('volumes', 'Name', 'Name'),
               ('network', 'ls', '--no-trunc', '--format'): ('networks', 'Name', 'ID')}.get(tuple(args[:-1]))
-    if listed and args[-1] == '{{.%s}}\t{{.Label "%s"}}\t{{.Label "%s"}}\t{{.%s}}' % (listed[1], LABEL, PROJECT, listed[2]):
-        return '\n'.join('\t'.join([n, x['labels'].get(LABEL, ''), x['labels'].get(PROJECT, ''), n if listed[2] == 'Name' else x['id']])
-                         for n, x in e[listed[0]].items())
+    if listed:
+        for label in (LABEL, 'ai-factory.restore'):
+            if args[-1] == '{{.%s}}\t{{.Label "%s"}}\t{{.Label "%s"}}\t{{.%s}}' % (listed[1], label, PROJECT, listed[2]):
+                return '\n'.join('\t'.join([n, x['labels'].get(label, ''), x['labels'].get(PROJECT, ''),
+                                           n if listed[2] == 'Name' else x['id']]) for n, x in e[listed[0]].items())
     if args[:3] == ['volume', 'ls', '--format']:
         things = e['volumes']
         if args[3].startswith('{{.Name}}\t{{.Label "com.docker.compose.project"}}'):
@@ -185,6 +187,8 @@ def ask(state, e, args, line):
 
 def act(folder, state, name, args, data):
     """One changing command. Returns bytes for standard output."""
+    if args[:2] == ['cp', '-a']:
+        args = ['cp', *args[2:]]
     if args[0] == 'cp':
         import tarfile
     e = state['engines'][name]
@@ -290,7 +294,7 @@ def act(folder, state, name, args, data):
         files['budget.bin'] = {'text': ''}
     elif verb == 'compose':
         found, rest = options(args[1:], (), ('-p', '-f'))
-        if rest != ['up', '-d', '--pull', 'never']:
+        if rest not in (['up', '-d', '--pull', 'never'], ['up', '-d', '--pull', 'never', '--no-recreate']):
             raise Unknown(rest)
         up(folder, state, name, found['-p'][0], json.loads(Path(found['-f'][0]).read_text()))
     else:
@@ -375,6 +379,8 @@ def main(folder, args):
         if out is None:
             out = act(folder, state, engine, args, data)
             save(folder, state)
+            if state.get('kill_after') and state['kill_after'] in line:
+                os.kill(os.getppid(), signal.SIGKILL)
         else:
             out = out.encode() + b'\n' if out else b''
     except Failed as exc:
