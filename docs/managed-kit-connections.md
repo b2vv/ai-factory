@@ -538,7 +538,7 @@ network for the images and the Go modules; Go and Node are not needed on the hos
 - Options: `--context NAME` chooses the engine when more than one answers; `--archive-port N` (1024-65535, default 8780) is the
   loopback port; `--new-archive` creates one although another Docker context holds an archive or could not be searched. It never
   applies when this kit has traces of an archive or the chosen engine holds an archive-like object. Once an archive is recorded,
-  a `--context` that names another context than its own is refused and nothing runs: an archive is never moved.
+  `setup` refuses a different context. Use `restore --context NAME` to restore a backup on another local engine.
 - States: MISSING (`create`); WAITING_OWNER (no Docker, no engine, several engines, no Compose or buildx, an engine that is too
   old: the row names your step); CONFLICT (a possible archive elsewhere, a context that was not searched, a port in use, a damaged
   or contradictory record); PARTIAL (`finish`); STOPPED (`start`); PRESENT.
@@ -594,6 +594,7 @@ These checks confirm file presence. They do not verify database integrity.
 
 For a restarting or unhealthy container, run `docker --context NAME stop CONTAINER`
 first. A stopped archive stays stopped. Check `clean_stop` in `set.json`.
+Both databases must exit with code 0 for an observed clean stop.
 If the stop was not observed, the databases may need crash recovery.
 After a forced kill, check any `.partial` directory separately and use setup
 to restart the archive. Each backup is a full copy. Retain and encrypt it yourself.
@@ -636,9 +637,11 @@ Backup and restore on a real engine are **NOT_TESTED**.
    and checks health. To start over with any set from this run, first check
    your copy and remove all archive containers, networks and volumes as in
    step 2. Restore never deletes a filled volume.
-4. Review access, including grants revoked since the copy. Reconnect later
-   projects with `kit.py project install --root KIT --project PATH`, review the
-   plan and repeat with `--apply`. For stale local grants, follow
+4. Review access, including grants revoked since the copy. If a project is
+   still listed but its grant is missing, run `kit.py project remove --root KIT --project PATH`
+   first. The kit refuses to install it while it is listed. Reconnect it and any
+   later projects with `kit.py project install --root KIT --project PATH`.
+   For each command, review the plan and repeat with `--apply`. See
    [project removal and installation](managed-capture.md#adding-or-removing-a-project-the-kits-project-list).
    Queued turns for missing grants become blocked.
    Use the hook with its configured project environment and `--retry-blocked`,

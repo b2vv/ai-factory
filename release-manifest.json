@@ -321,7 +321,7 @@
     {
       "path": "docs/managed-kit-connections.md",
       "component": "core",
-      "sha256": "e80f17444a3965bb12098c2fcf829108f5f21e684e4bad91787505ea843c1751"
+      "sha256": "e9884a4a86aa302c48d252fd664bc207380275ff0a4b2bfa22fba6d11357e25d"
     },
     {
       "path": "docs/migration-0.4.md",
@@ -5070,7 +5070,7 @@
     },
     {
       "path": "tools/archive_backup.py",
-      "sha256": "770c0ed6908b7f5a6e1fb957cbef3039bc7cb4014cf43591b2da6fb8a6d5783d",
+      "sha256": "7a3107fbc7b708e1ddf9df2aeedf70ba08d04ee5e9e0354f36271a90f5f0cad7",
       "component": "core"
     },
     {
@@ -5100,7 +5100,7 @@
     },
     {
       "path": "tests/bootstrap/docker_fake.py",
-      "sha256": "7cac69052ff9cace3703a1fdac11516c9502bbfed977e45ba342100a32bdb1f4",
+      "sha256": "bd5ae4e0708a6d634fbcc2189be785a2ca2901146aecdaf7a54418d18cec54e7",
       "component": "core"
     },
     {
@@ -5110,7 +5110,7 @@
     },
     {
       "path": "tests/bootstrap/test_archive_backup.py",
-      "sha256": "2d8703dcef389ef6686bef85647a8cd48d29573afdc180240b4c0a199c141016",
+      "sha256": "0dd50b43ba175d9abdc2d7f7f28fda52d00592e15b22560d7b7c63b00bd2d82e",
       "component": "core"
     },
     {

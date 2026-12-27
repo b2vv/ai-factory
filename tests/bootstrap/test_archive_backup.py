@@ -24,6 +24,11 @@ m.detect.EXTRA_BIN = ()
 m.host.on_drive = lambda places: []
 import json, pathlib
 import archive_backup as backup
+if 'interrupt' in sys.argv:
+    sys.argv.remove('interrupt')
+    def interrupt(*args):
+        raise KeyboardInterrupt
+    backup.add_missing = interrupt
 if 'publish' in sys.argv:
     sys.argv.remove('publish')
     def publish(stage, target):
@@ -338,6 +343,31 @@ class Backup(unittest.TestCase):
         self.assertIn('running again', result['reason'])
         self.assertFalse(any(cmd == 'cp' for cmd, _ in w.calls()[len(self.before):]))
 
+    def test_partial_sizes(self):
+        self.w.edit(lambda s: s.update(df=fixture.P + '-state 1 2MB'))
+        plan = self.cli()
+        self.assertEqual(plan['required'], plan['reserve'] + plan['folder_bytes'] + 2000000)
+        self.w.edit(lambda s: s.update(df=fixture.P + '-state 1 999TB'))
+        self.assertIn('free', self.cli(code=1)['reason'])
+
+    def test_database_exit(self):
+        self.w.edit(lambda s: s.update(db_exit=42))
+        result = self.apply(self.cli())
+        manifest = json.loads((Path(result['path']) / 'set.json').read_text())
+        self.assertEqual(manifest['clean_stop'], 'not observed')
+        for service in ('postgres', 'mongo'):
+            self.assertIn(service + ' exited with code 42', ' '.join(result['notes']))
+
+    def test_short_lived_container(self):
+        visitor = dict(id='guest', labels={}, state='running', mounts=[], networks=[])
+        self.w.edit_engine(lambda e: e['containers'].update(guest=visitor))
+        self.w.edit(lambda s: s.update(fail=[' guest']))
+        self.assertIn('cannot check', self.cli(code=1)['reason'])
+        self.w.edit(lambda s: s.update(fail=[], vanish='guest'))
+        self.cli()
+        self.w.edit(lambda s: s.update(vanish=fixture.P + '-mongo'))
+        self.assertIn('cannot check', self.cli(code=1)['reason'])
+
     def test_one_stopped(self):
         self.w.edit_engine(lambda e: e['containers'][fixture.P + '-mongo'].update(state='exited', exit=137))
         result = self.apply(self.cli())
@@ -409,6 +439,26 @@ class Restore(unittest.TestCase):
         self.assertEqual(w.record()['state'], 'HEALTHY')
         self.assertNotIn('volume rm', w.writes(start))
 
+    def test_short_lived_container(self):
+        self.prepare()
+        visitor = dict(id='guest', labels={}, state='running', mounts=[], networks=[])
+        self.w.edit_engine(lambda e: e['containers'].update(guest=visitor))
+        self.w.edit(lambda s: s.update(fail=[' guest']))
+        self.assertIn('cannot check', self.cli(code=1)['reason'])
+        self.w.edit(lambda s: s.update(fail=[], vanish='guest'))
+        self.cli()
+
+    def test_interrupted_restore(self):
+        self.prepare()
+        plan = self.cli()
+        reason = self.cli('--apply', '--preview-id', plan['preview_id'], '--exclusive-window', 'interrupt', code=1)['reason']
+        self.assertIn('interrupted', reason)
+        self.assertIn('archive is off', reason)
+        self.assertIn('preview', reason)
+        self.assertIn('restore', reason)
+        self.assertNotIn('setup', reason)
+        self.apply(self.cli())
+
     def test_round_trip(self):
         self.prepare()
         plan = self.cli()
@@ -444,7 +494,11 @@ class Restore(unittest.TestCase):
         w = self.w
         self.prepare()
         w.edit(lambda s: s.update(fail=['cp -a - ']))
-        self.apply(self.cli(), code=1)
+        reason = self.apply(self.cli(), code=1)['reason']
+        self.assertIn('archive is off', reason)
+        self.assertIn('preview', reason)
+        self.assertIn('restore', reason)
+        self.assertNotIn('setup', reason)
         w.edit(lambda s: s.update(fail=[]))
         original = w.read()
         name = next(iter(w.engine['volumes']))
@@ -486,19 +540,21 @@ class Restore(unittest.TestCase):
         self.prepare()
         folder = self.source
         start = len(self.w.calls())
-        for path in (folder / 'extra', folder / 'volumes/extra'):
+        for path in (folder / '.DS_Store', folder / 'volumes/extra'):
             path.touch(mode=0o600)
-            self.cli(code=1)
+            self.assertIn(str(path.relative_to(folder)), self.cli(code=1)['reason'])
             path.unlink()
         tar = folder / 'volumes/state.tar'
         saved = tar.read_bytes()
         tar.write_bytes(b'!' + saved[1:])
-        self.assertIn('damaged', self.cli(code=1)['reason'])
+        reason = self.cli(code=1)['reason']
+        self.assertIn('damaged', reason)
+        self.assertIn('volumes/state.tar', reason)
         tar.write_bytes(saved)
         path = folder / 'operator.json'
         saved = path.read_bytes()
         path.unlink()
-        self.cli(code=1)
+        self.assertIn('operator.json', self.cli(code=1)['reason'])
         path.symlink_to(self.w.folder / 'operator.json')
         self.cli(code=1)
         path.unlink()

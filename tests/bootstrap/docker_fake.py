@@ -144,7 +144,7 @@ def mount(e, spec):
     return [name, path[:-3] if path.endswith(':ro') else path]
 
 
-def ask(state, e, args, line):
+def ask(folder, state, e, args, line):
     """Read-only questions; None when it is not one."""
     if args[:1] == ['info']:
         return '\t'.join(e['info'])
@@ -179,7 +179,12 @@ def ask(state, e, args, line):
     if args == ['system', 'df', '-v']:
         return state.get('df', '\n'.join('%s 1 1.2MB' % n for n in e['volumes']))
     if args[:3] == ['container', 'inspect', '--format']:
-        c = e['containers'][named(e['containers'], args[4])]
+        name = named(e['containers'], args[4])
+        if state.get('vanish') == name:
+            del e['containers'][name]
+            save(folder, state)
+            raise Failed('container removed')
+        c = e['containers'][name]
         if args[3] == '{{.State.Status}}':
             return c['state']
         status = c['state']
@@ -230,7 +235,8 @@ def act(folder, state, name, args, data):
         key = named(e['containers'], args[3])
         c = e['containers'][key]
         kill(c)
-        c.update(state='exited', status='Exited', exit=state.get('exit', 1 if key.endswith('-factory') else 0), oom=state.get('oom', False))
+        code = 1 if key.endswith('-factory') else state.get('db_exit', 0)
+        c.update(state='exited', status='Exited', exit=state.get('exit', code), oom=state.get('oom', False))
     elif verb == 'start':
         for ident_value in args[1:]:
             e['containers'][named(e['containers'], ident_value)].update(state='running', started=ident('t'))
@@ -387,7 +393,7 @@ def main(folder, args):
         if state.get('interrupt_group') and args[0] == 'stop':
             os.killpg(os.getppid(), signal.SIGINT)
         fail = next((f for f in state['fail'] if f in line), None)
-        out = ask(state, state['engines'][engine], args, line)
+        out = ask(folder, state, state['engines'][engine], args, line)
         if fail:
             raise Failed('made to fail')
         if out is None:

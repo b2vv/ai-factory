@@ -75,6 +75,18 @@ def sizes(engine):
     return sizes, None if sizes.keys() == volumes else 'docker system df -v did not give every volume size'
 
 
+def inspect_container(engine, name, ident, archive):
+    rows = engine.rows('container', 'inspect', '--format', INSPECT, ident)
+    if rows and len(rows) == 1 and len(rows[0]) == 5:
+        return rows[0]
+    # A short-lived container may have removed itself since the listing.
+    if not archive:
+        current = engine.listed('container')
+        if name not in current and all(item[2] != ident for item in current.values()):
+            return None
+    raise Blocked('cannot check containers using the archive; repeat the preview')
+
+
 def containers(engine, record, notes=None):
     """Map each service to its id, state and last start, including exited containers."""
     init.only_ours(engine, record['run'])
@@ -93,10 +105,11 @@ def containers(engine, record, notes=None):
             continue
         if name in ours and label != record['run']:
             raise init.foreign(engine, 'container', name, project)
-        rows = engine.rows('container', 'inspect', '--format', INSPECT, ident)
-        if not rows or len(rows) != 1 or len(rows[0]) != 5:
-            raise Blocked('cannot check containers using the archive; repeat the preview')
-        state, started, code, oom, mounts = rows[0]
+        archive = name in ours or label == record['run'] or project == init.PREFIX
+        row = inspect_container(engine, name, ident, archive)
+        if row is None:
+            continue
+        state, started, code, oom, mounts = row
         state, _, health = state.partition(':')
         if name in ours:
             command = shlex.join(['docker', '--context', engine.context, 'stop', name])
@@ -141,12 +154,12 @@ def preview(home, root, target):
     states, seed = containers(engine, record, notes)
     volumes, unknown = sizes(engine)
     folder_bytes = sum(p.stat().st_size for p in files if p.is_file())
-    need = RESERVE if unknown else sum(volumes.values()) + folder_bytes + RESERVE
+    need = sum(volumes.values()) + folder_bytes + RESERVE
     free = shutil.disk_usage(dest).free
     if free < need:
         raise Blocked('free at least %d bytes in the destination; only %d available' % (need, free))
     if unknown:
-        notes.append('Volume size unknown: %s. Only the reserve is required.' % unknown)
+        notes.append('Volume size unknown: %s. Allow extra space for unknown volumes.' % unknown)
     if any(dest.glob('ai-factory-archive-*.partial')):
         notes.append('An older .partial directory exists; check it separately.')
     if not any(s[1] == 'running' for s in states.values()):
@@ -157,7 +170,8 @@ def preview(home, root, target):
     return report, engine, record, states, seed
 
 
-def stop(engine, states, check):
+def stop(engine, states, check, notes):
+    clean = True
     # Stop the server before its databases, even when a database is already down.
     for name in map(init.named, reversed(init.SERVICES)):
         if name not in states or states[name][1] != 'running':
@@ -169,6 +183,10 @@ def stop(engine, states, check):
         if (not rows or len(rows) != 1 or len(rows[0]) != 5 or rows[0][0].partition(':')[0] != 'exited'
                 or rows[0][2] == '137' or rows[0][3] != 'false'):
             raise Blocked('could not confirm a graceful stop of ' + name)
+        if name != init.named('factory') and rows[0][2] != '0':
+            notes.append('%s exited with code %s. A clean stop was not observed.' % (name, rows[0][2]))
+            clean = False
+    return clean
 
 
 def sync(directory):
@@ -233,7 +251,7 @@ def copy_volume(engine, record, volume, path):
             return metadata
 
 
-def save(engine, record, states, dest, check):
+def save(engine, record, states, dest, check, notes):
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
     final = dest / ('ai-factory-archive-%s-%s' % (stamp, record['run'][:8]))
     partial = final.with_suffix('.partial')
@@ -241,7 +259,7 @@ def save(engine, record, states, dest, check):
         raise Blocked('backup set already exists; repeat the backup')
     partial.mkdir(mode=0o700)
     try:
-        stop(engine, states, check)
+        clean = stop(engine, states, check, notes)
         check()
         stopped, _ = containers(engine, record)
         expected = {name: (ident, 'exited' if state == 'running' else state, started)
@@ -267,7 +285,7 @@ def save(engine, record, states, dest, check):
             else:
                 files[name] = copy_file(source.open('rb'), partial / name)
         manifest = {k: record[k] for k in ('run', 'arch', 'release', 'images')}
-        clean = len(states) == len(init.SERVICES) and all(s[1] == 'running' for s in states.values())
+        clean = clean and len(states) == len(init.SERVICES) and all(s[1] == 'running' for s in states.values())
         init.write_json(partial / 'set.json', dict(manifest, schema=1, time=init.now(), files=files,
                                                    clean_stop='observed' if clean else 'not observed'))
         for directory, _, _ in os.walk(partial, topdown=False):
@@ -301,7 +319,7 @@ def apply(home, root, target, result, engine, record, states):
     token = init.detect.isolate_docker.set(True)
     try:
         try:
-            path = save(engine, record, states, target, check)
+            path = save(engine, record, states, target, check, result['notes'])
             result.update(status='APPLIED', backup='complete', path=path)
         except (ValueError, OSError) as exc:
             result['reason'] = host.why(exc)
@@ -343,6 +361,8 @@ def backup(a):
 def run(a):
     try:
         result = restore(a) if a.command == 'restore' else backup(a)
+    except KeyboardInterrupt:
+        result = dict(status='BLOCKED', reason=a.command + ' interrupted')
     except (ValueError, OSError) as exc:
         result = dict(status='BLOCKED', reason=host.why(exc))
     code = int(result['status'] == 'BLOCKED')
@@ -415,23 +435,26 @@ def verify_set(source):
             path = Path(directory) / name
             part = str(path.relative_to(source))
             if transient(path.relative_to(source)):
-                raise Blocked('unexpected temporary entry in backup')
+                raise Blocked('unexpected temporary entry in backup: ' + repr(part))
             if name in dirs:
-                init.archive.private_dir(path, 'backup directory')
+                init.archive.private_dir(path, 'backup directory ' + repr(part))
                 if part not in directories and not part.startswith(('capture/', 'search/')):
-                    raise Blocked('unexpected directory in backup')
+                    raise Blocked('unexpected directory in backup: ' + repr(part))
                 continue
             if part == 'set.json':
                 continue
-            init.archive.private_file(path, 'backup file')
+            init.archive.private_file(path, 'backup file ' + repr(part))
             meta = files.get(part)
             if (path.stat().st_nlink != 1 or part not in required and not part.startswith(('capture/', 'search/'))
                     or not isinstance(meta, dict) or set(meta) != {'size', 'sha256'}
                     or type(meta['size']) is not int or meta['size'] != path.stat().st_size or meta['sha256'] != checksum(path)):
-                raise Blocked('unexpected, linked or damaged file in backup')
+                raise Blocked('unexpected, linked or damaged file in backup: ' + repr(part))
             seen.add(part)
-    if seen != files.keys() or not required <= seen or manifest.stat().st_nlink != 1:
-        raise Blocked('missing, extra or linked file in backup')
+    missing = (required | files.keys()) - seen
+    if missing:
+        raise Blocked('missing file in backup: ' + repr(min(missing)))
+    if manifest.stat().st_nlink != 1:
+        raise Blocked('linked file in backup: set.json')
     for name in directories:
         init.archive.private_dir(source / name, name)
     record = init.read_record(source)
@@ -591,10 +614,8 @@ def check_objects(engine, record):
             if (kind, name) in init.objects() or project == init.PREFIX or (filled and not owned and run == record['run']):
                 raise Blocked('%s %s already exists. %s' % (kind, name, BEFORE))
             if kind == 'container':
-                rows = engine.rows('container', 'inspect', '--format', INSPECT, ident)
-                if not rows or len(rows) != 1 or len(rows[0]) != 5:
-                    raise Blocked('cannot check archive volume users')
-                if any(m.get('Name') in names for m in json.loads(rows[0][-1]) or []):
+                row = inspect_container(engine, name, ident, run == record['run'])
+                if row is not None and any(m.get('Name') in names for m in json.loads(row[-1]) or []):
                     raise Blocked('a container still uses an archive volume. ' + BEFORE)
     return sorted(owned)
 
@@ -710,24 +731,34 @@ def restore(a):
         result, engine, record, digest, owned = restore_preview(home, root, source, a.context)
         if a.preview_id != result['preview_id']:
             raise Blocked('something changed since the preview; run a new preview')
-        if record['state'] != 'FILLED':
-            absent = record.get('copy_credentials') or empty_folder(folder)
-            prepare_images(engine, source, record)
-            if record['state'] != 'FILLING':
-                record.update(state='FILLING', restore=secrets.token_hex(16), set_sha256=digest)
-                if absent:
-                    record['copy_credentials'] = True
-            init.write_json(folder / init.RECORD, record)
-            add_missing(source, folder, absent)
-            fill(engine, source, record, owned)
-        init.start_locked(home, folder, record)
-        record.pop('copy_credentials', None)
-        del record['restore'], record['set_sha256']
-        server = record['images']['server']
-        server['id'] = init.server_image(engine, server['tag'], record['release'], record['arch'])
-        if not server['id']:
-            raise Blocked('cannot confirm the restored server image')
-        init.sweep(folder)
-        init.healthy(folder, record)
+        pending = record['state'] in init.RESTORING
+        try:
+            if record['state'] != 'FILLED':
+                absent = record.get('copy_credentials') or empty_folder(folder)
+                prepare_images(engine, source, record)
+                if record['state'] != 'FILLING':
+                    record.update(state='FILLING', restore=secrets.token_hex(16), set_sha256=digest)
+                    if absent:
+                        record['copy_credentials'] = True
+                init.write_json(folder / init.RECORD, record)
+                pending = True
+                add_missing(source, folder, absent)
+                fill(engine, source, record, owned)
+            init.start_locked(home, folder, record)
+            record.pop('copy_credentials', None)
+            del record['restore'], record['set_sha256']
+            server = record['images']['server']
+            server['id'] = init.server_image(engine, server['tag'], record['release'], record['arch'])
+            if not server['id']:
+                raise Blocked('cannot confirm the restored server image')
+            init.sweep(folder)
+            init.healthy(folder, record)
+        except (KeyboardInterrupt, ValueError, OSError) as exc:
+            if not pending:
+                raise
+            reason = 'Restore interrupted' if isinstance(exc, KeyboardInterrupt) else host.why(exc)
+            reason = reason.split('. Switch back to the recorded engine')[0].removesuffix(', then run setup again')
+            raise Blocked(reason + '. The archive is off. Preview the same restore command again, '
+                          'then apply it with the new preview ID to continue.') from None
         result.update(status='APPLIED')
         return result
