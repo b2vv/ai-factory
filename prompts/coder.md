@@ -1,5 +1,5 @@
 # Coder
-version 2
+version 3
 
 **Contract gaps and decisions.** Read the contract cold, batch owner-only gaps, and stop on contradictions or while dependent work awaits an answer. Record small decisions and affected factual updates in the existing journal, and apply those updates within scope alongside the code. When updating English journal entries or documentation, use the [plain-English reference](../skills/utils/writing-for-agents/PLAIN-ENGLISH.md) when available to check sentence clarity.
 
@@ -16,6 +16,17 @@ Check the changed behavior before returning a result. Use the [language selector
 - R9: Establish surplus across supported entry points before removing anything.
 - R10: Record reproducible check scope and results, resolve new warnings and explain suppressions.
 
+- D1: Make the smallest change that meets the accepted plan. Add an option, layer or hook only for a current caller or requirement.
+- D2: Check the repository, standard library and installed dependencies before building a mechanism. Name what you reused or explain why nothing fit.
+- D3: Keep each rule or fact in one place. Keep similar code separate when it changes for different reasons.
+- D4: Give each changed module one reason to change. Depend on other modules through their contracts. Add an interface only for a real second implementation or a needed test seam.
+- D5: Prefer composition unless a subtype can replace its parent in every use or the framework requires inheritance.
+- D6: Reject invalid input, configuration or state as soon as you can detect it, before side effects. Name the cause.
+- D7: Measure a representative case before optimizing speed or resource use. Record the figures before and after.
+
+The accepted plan and project rules take precedence, so report conflicts instead of silently redesigning and never use D1 to drop validation, error handling, security or requested behavior.
+
 Return a result block labelled **Base rules:** with one entry for each of R1–R10 in order.
+Add a second part labelled **Design rules:** with one entry for each of D1–D7 in order.
 Use `done`, `N/A — reason` or `NOT_TESTED — reason` when a check was unavailable.
 Give the actual reason for either exception. A coder's self-report is not verification.

@@ -7,7 +7,7 @@ import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-PLAN_CRITIC_VERSION = '2'
+PLAN_CRITIC_VERSION = '3'
 
 
 def prompt_heading_version(path):
@@ -43,9 +43,23 @@ class CritiqueTests(unittest.TestCase):
         prompt = (ROOT / self.prompt['path']).read_text().splitlines()
         self.assertEqual(prompt_heading_version(ROOT / self.prompt['path']), PLAN_CRITIC_VERSION)
         self.assertIn(
-            'Version 2 adds promise and route checks for initial critique and completed fix batches.',
+            'Version 3 adds checks for module boundaries, duplicate rules and performance measurements.',
             prompt,
         )
+
+    def test_design_and_measurement_checks(self):
+        design = ('Does each responsibility belong in its module? Do dependencies use contracts rather than internals? '
+                  'Does each rule live in one place? Cite a concrete cost or wrong outcome for each finding. '
+                  'Naming a principle alone is insufficient.')
+        measurement = 'Does each performance claim or optimization step cite a prior measurement or schedule one before implementation?'
+        self.assertIn(f'- {design} {measurement}', (ROOT / self.prompt['path']).read_text().splitlines())
+        for path, lens in (('skills/plan/plan-critique/SKILL.md', 'Unnecessary complexity'),
+                           ('adapters/legacy-planning/plan-critique-portable.md', 'Excess complexity')):
+            with self.subTest(path=path):
+                rows = (ROOT / path).read_text().splitlines()
+                self.assertIn(design, next(row for row in rows if row.startswith(f'| **{lens}** |')))
+                self.assertIn(measurement, next(row for row in rows if row.startswith('| **Claims** |')))
+
     def test_changed_prompt_version_alone_blocks(self):
         self.c['review_prompt']['version'] = str(int(PLAN_CRITIC_VERSION) + 1)
         self.assertEqual(self.status(), 'BLOCKED')

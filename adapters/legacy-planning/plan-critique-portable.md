@@ -28,9 +28,9 @@ the conclusions of other lenses. (When the user enables orchestration, use the s
 |---|---|
 | **AI-slop** | plausible filler: invented abstractions for one call, ceremony without a user, steps restating the obvious, “for the future” without anyone requesting that future |
 | **Logical gaps** | steps that do not follow from preceding ones: unstated prerequisites, state nobody sets, wrong order, a gap between “we did X” and “therefore Y works” |
-| **Excess complexity** | the same outcome in fewer moves: a new mechanism where one exists (reuse-first), a layer without a second client, configuration for a single case |
+| **Excess complexity** | the same outcome in fewer moves: a new mechanism where one exists (reuse-first), a layer without a second client, configuration for a single case. Does each responsibility belong in its module? Do dependencies use contracts rather than internals? Does each rule live in one place? Cite a concrete cost or wrong outcome for each finding. Naming a principle alone is insufficient. |
 | **Edge cases** | empty / boundary / duplicate data, repeated and concurrent invocation, dependency failure, partial application midway through a step |
-| **Claims** | check every factual claim about code, files, behavior or existing mechanisms, reading across the repository as needed. Return a claim ledger with `TRUE`, `FALSE` or `UNVERIFIABLE` and `file:line` evidence per claim. A relied-upon `FALSE` claim blocks. A relied-upon `UNVERIFIABLE` claim blocks until verified or accepted by the owner. |
+| **Claims** | check every factual claim about code, files, behavior or existing mechanisms, reading across the repository as needed. Return a claim ledger with `TRUE`, `FALSE` or `UNVERIFIABLE` and `file:line` evidence per claim. A relied-upon `FALSE` claim blocks. A relied-upon `UNVERIFIABLE` claim blocks until verified or accepted by the owner. Does each performance claim or optimization step cite a prior measurement or schedule one before implementation? |
 
 Each finding returns in a fixed format:
 

@@ -1969,7 +1969,7 @@
       "source": "~/.agents/skills/plan/plan-critique/SKILL.md",
       "destination": "skills/plan/plan-critique/SKILL.md",
       "source_sha256": "f8e4ba1ef80aca0f05dd7500cd6057fdd8e6fbb9c87ae559722a43e9cb5c1777",
-      "sha256": "297ed044cbba703248e1eeed52e8678a6d87c94f38e5b88900c373dc003c1fb3",
+      "sha256": "6ac8603486eaa11e33692368ea4d5314165db2821e6e1b83667f27a9d77fc5a1",
       "source_mode": "0o644",
       "transformations": [
         "0.7.0 selective authorized constraint/browser/critic adaptation; see authorized-additions provenance",
@@ -1983,7 +1983,8 @@
         "Owner-authorized (T48, 2026-12-12): section 5 'Rounds and stop' (stop when no blocking finding is open or a round brings no new cited evidence; record rounds and rejections; written end state; read findings raw) and a pricing clause in the complexity lens; inserted before the appended 'Clean critic input' block, which is unchanged.",
         "Owner-authorized (T48 B1, 2026-12-12): the complexity-lens pricing clause replaced by a separate easier-routes pass (references/easier-routes.md); findings gain scenario, class and provenance fields; section 5 gains 'no scenario, no finding', round triage by class and provenance, a convergence line with a churning definition, and replacement text in the target section's register; appended 'Clean critic input' block unchanged.",
         "Owner-authorized (T48 B2 release A, 2026-12-12): fifth lens Claims (claim ledger TRUE/FALSE/UNVERIFIABLE with file:line; relied-upon FALSE blocks, relied-upon UNVERIFIABLE blocks until verified or owner-accepted) and the five-lens count; appended 'Clean critic input' block unchanged",
-        "Owner-authorized owner request and promises: Stress-test promise routes and recheck every completed batch; preserve the appended critic-input block."
+        "Owner-authorized owner request and promises: Stress-test promise routes and recheck every completed batch; preserve the appended critic-input block.",
+        "Check module ownership, contracts, duplicate rules and performance measurements in the existing lenses."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/plan-critique/SKILL.md"
@@ -4139,7 +4140,7 @@
       "source": "~/.agents/ai-factory/models.md",
       "destination": "ai-factory/models.md",
       "source_sha256": "c6be2aecf00624d04155b0ecc3fff34501518faa1e771da7850ecee462fc5878",
-      "sha256": "f773635eb843cd09dac7b91d42f0243c920251047aa21cc3b45799d1fbe76e41",
+      "sha256": "d7cb4924cd48bbbed0e21e9375b2f37f38ff0b1a5620329077387fd0241279c9",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4150,7 +4151,8 @@
         "Owner-authorized (T48 B2 release A, 2026-12-12): work limits point to the review fix round",
         "Owner-authorized (T48 B2 release B, 2026-12-12): six-role table with write rights and default tier/effort (coder medium), vendor profiles and `kit.py vendor` routing, UNBOUND rules",
         "Owner-authorized original guidance: Supply the resolved versioned coder checklist and current result block through every coder dispatch.",
-        "Bind reviewer isolation and implementer-wave dispositions, and advance the coder checklist pin."
+        "Bind reviewer isolation and implementer-wave dispositions, and advance the coder checklist pin.",
+        "Require coder prompt version 3 and both result sections."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/models.md"

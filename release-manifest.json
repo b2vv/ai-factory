@@ -148,7 +148,7 @@
     },
     {
       "path": "adapters/legacy-planning/plan-critique-portable.md",
-      "sha256": "0d365cd6c61d45ef1f0df46ef9e7eea701ef29f6eb125941f4e4328867449974",
+      "sha256": "1f37553c203400a97a22d9fd52032d252b4d0e2b28185e29bb9ec6a90b3c2864",
       "component": "planning"
     },
     {
@@ -193,7 +193,7 @@
     },
     {
       "path": "ai-factory/models.md",
-      "sha256": "f773635eb843cd09dac7b91d42f0243c920251047aa21cc3b45799d1fbe76e41",
+      "sha256": "d7cb4924cd48bbbed0e21e9375b2f37f38ff0b1a5620329077387fd0241279c9",
       "component": "core"
     },
     {
@@ -488,12 +488,12 @@
     },
     {
       "path": "prompts/coder.md",
-      "sha256": "0770278ff01bd20e07a54fa19aeacc69aa479fb96a8e57d7115dd4425fe8520e",
+      "sha256": "e8f4736263b1db5206a1449c7ea91ccc7d8e1bed6b447ae8e251e2c02a0b716e",
       "component": "core"
     },
     {
       "path": "prompts/plan-critic.md",
-      "sha256": "be19c49b3a5763dedd357fc8fe3a3aacbcdf6db6985529560799d4a4802f3fac",
+      "sha256": "205495ec7cce5a0043c3f39e4907d9037c6491c6cbd75d4457f9af05c127dc16",
       "component": "core"
     },
     {
@@ -503,7 +503,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "624238ba39b61a865bb265da5382b9969b9cc23f73a64a7cfa0cadafa11646d7",
+      "sha256": "6b7d2aaa2c8467d5389b566e4deecfff32c3d09e974b856d798012781faf88b7",
       "component": "core"
     },
     {
@@ -573,7 +573,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "955070a0f67522cc39b68acb9188c32a2b4d51ca5f94df65253272e31566da9f",
+      "sha256": "783233c7615f8e903263f52a2b21779f3b0154765aca58740b7b6e4cd1049a19",
       "component": "core"
     },
     {
@@ -1563,7 +1563,7 @@
     },
     {
       "path": "skills/plan/plan-critique/SKILL.md",
-      "sha256": "297ed044cbba703248e1eeed52e8678a6d87c94f38e5b88900c373dc003c1fb3",
+      "sha256": "6ac8603486eaa11e33692368ea4d5314165db2821e6e1b83667f27a9d77fc5a1",
       "component": "skills"
     },
     {
@@ -2608,7 +2608,7 @@
     },
     {
       "path": "tests/checkpoint/test_critique.py",
-      "sha256": "61d60f2347d9f94ac667c3f6bb598716ca4818f994202f272ed31da5d6b6aca8",
+      "sha256": "0aef8b6e38f42d856be0bbbec4074b26c7613e82a1505d5e5905ad121ebca798",
       "component": "core"
     },
     {
@@ -2678,7 +2678,7 @@
     },
     {
       "path": "tests/collection/test_language_references.py",
-      "sha256": "5b02ac53fbc41419d24cf7e1fe5ae6183f539e9219511df310034ae28a229977",
+      "sha256": "6f07be55118df0fbc453db99edfc1b4a040956b4b11aafb565e5666e944f7412",
       "component": "core"
     },
     {
@@ -3088,7 +3088,7 @@
     },
     {
       "path": "tests/collection/test_c14_channels.py",
-      "sha256": "7e76c143c0c94af69ec3d091c27237a28eb86eac41c484ac88d59489e9b4090c",
+      "sha256": "dd067381c9be7058ee12d0bc05fbd594836a42775b6315faebbf9735b6c86065",
       "component": "core"
     },
     {

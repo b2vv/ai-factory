@@ -102,7 +102,7 @@ policy. Launching is the job of the dispatching executor.
 
 For every coder brief (initial, ticket, fix round or retry on any host), the
 dispatcher supplies the resolved managed-kit path to [prompts/coder.md](../prompts/coder.md),
-version 2, requires the coder to read it, and names where to return its R1–R10
+version 3, requires the coder to read it, and names where to return its R1–R10 and D1–D7
 result block. Put the complete block from the current delta in the reviewer's
 package. Return a missing or incomplete block to the writer before completion.
 
