@@ -2029,12 +2029,13 @@
       "source": "~/.agents/skills/pt/ponytail-audit/SKILL.md",
       "destination": "skills/pt/ponytail-audit/SKILL.md",
       "source_sha256": "6a320e541f6db4f3a89e56275d4c2f095db77b39a4e4c9d996335bb8ab6087f7",
-      "sha256": "c38455c2c045edcb63cbd8f597693335ab879c25ffb6d60b0f9aa56a47d1108d",
+      "sha256": "2ad225363d026f34a95023a3c418daaedbc34d7120edc3fa146d73796a4e38c4",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
         "Owner-authorized complete English adaptation: current historical documents, aliases, protocol labels and examples use English; immutable source identities and prior transformation history are retained in authenticated external evidence. See residual-english.json and english-translations.json schema 2.",
-        "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained."
+        "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
+        "Owner-authorized T48: Keep single-implementation interfaces when a test needs that seam."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/pt/ponytail-audit/SKILL.md"
@@ -2084,12 +2085,13 @@
       "source": "~/.agents/skills/pt/ponytail-review/SKILL.md",
       "destination": "skills/pt/ponytail-review/SKILL.md",
       "source_sha256": "5bf501d4aeaabe1086ac32767a34bd0ed2029be219e816fd5c8f9f67cdb526de",
-      "sha256": "f849fea0fe9b29cf1e4f216f55afe05fe805ad2898567d78ed8876739066584a",
+      "sha256": "c71c72c59528262a5669bfcad60c0f5211097d18b823959415b7f266cf4285eb",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
         "Owner-authorized complete English adaptation: current historical documents, aliases, protocol labels and examples use English; immutable source identities and prior transformation history are retained in authenticated external evidence. See residual-english.json and english-translations.json schema 2.",
-        "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained."
+        "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
+        "Owner-authorized T48: Keep single-implementation interfaces when a test needs that seam."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/pt/ponytail-review/SKILL.md"
@@ -2098,12 +2100,13 @@
       "source": "~/.agents/skills/pt/ponytail/SKILL.md",
       "destination": "skills/pt/ponytail/SKILL.md",
       "source_sha256": "70b69cf6bb9e6be4fe8b734bded40cfff09fbab010bb451660227c914a1858f2",
-      "sha256": "2422eeb9a1a557865db7e15e9e539affea294b01b792fb4ec366ebfe28086a56",
+      "sha256": "eace03ea8e0511be548d915c0103c0b212e21c8350f9aa71c448d94420b6166d",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
         "Owner-authorized complete English adaptation: current historical documents, aliases, protocol labels and examples use English; immutable source identities and prior transformation history are retained in authenticated external evidence. See residual-english.json and english-translations.json schema 2.",
-        "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained."
+        "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
+        "Owner-authorized T48: Keep single-implementation interfaces when a test needs that seam."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/pt/ponytail/SKILL.md"

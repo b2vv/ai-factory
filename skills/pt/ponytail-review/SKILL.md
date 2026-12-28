@@ -16,7 +16,7 @@ Tags:
 - `delete:` dead code, unused flexibility, speculative feature. Replacement: nothing.
 - `stdlib:` hand-rolled thing the standard library ships. Name the function.
 - `native:` dependency or code doing what the platform already does. Name the feature.
-- `yagni:` abstraction with one implementation, config nobody sets, layer with one caller.
+- `yagni:` abstraction with one implementation unless a test needs that seam, config nobody sets, layer with one caller.
 - `shrink:` same logic, fewer lines. Show the shorter form.
 
 ## Examples
@@ -28,7 +28,7 @@ considered whether all these validation rules are needed at this stage?"
 
 ✅ `L4: native: moment.js imported for one format call. Intl.DateTimeFormat, 0 deps.`
 
-✅ `repo.py:L88: yagni: AbstractRepository with one implementation. Inline it until a second one exists.`
+✅ `repo.py:L88: yagni: AbstractRepository with one implementation and no test that needs that seam. Inline it.`
 
 ✅ `L52-71: delete: retry wrapper around an idempotent local call. Nothing replaces it.`
 

@@ -60,6 +60,29 @@ class CritiqueTests(unittest.TestCase):
                 self.assertIn(design, next(row for row in rows if row.startswith(f'| **{lens}** |')))
                 self.assertIn(measurement, next(row for row in rows if row.startswith('| **Claims** |')))
 
+    def test_plan_hints_and_test_seams(self):
+        rows = (ROOT / 'ai-factory/pre-code-checkpoint.md').read_text().splitlines()
+        scope = next(row for row in rows if row.startswith('| Scope and acceptance |'))
+        impact = next(row for row in rows if row.startswith('| Scoped impact |'))
+        self.assertIn('Only for a performance claim or optimization, give the metric, a representative workload '
+                      'and a comparable baseline, or schedule measurement before implementation and before '
+                      'any decision that relies on the figure.', scope)
+        self.assertIn('If the change spans modules or owners, name who owns the shared rule, which contract '
+                      'each route uses and which effect must wait for validation.', impact)
+        self.assertIn('For a proposed extension point, name the actual variation it isolates.', impact)
+        self.assertIn('measure the same case before and after the optimization', scope)
+        tag = '- `yagni:` abstraction with one implementation unless a test needs that seam,'
+        for skill, prefix in [
+            ('ponytail', '- No unrequested abstractions: no interface with one implementation unless a test needs that seam,'),
+            ('ponytail-review', tag),
+            ('ponytail-audit', tag),
+            ('ponytail-audit', 'Deps the stdlib or platform already ships, single-implementation interfaces unless a test needs that seam,'),
+            ('ponytail-review', '✅ `repo.py:L88: yagni: AbstractRepository with one implementation and no test that needs that seam.'),
+        ]:
+            with self.subTest(skill=skill):
+                lines = (ROOT / 'skills/pt' / skill / 'SKILL.md').read_text().splitlines()
+                self.assertTrue(any(line.startswith(prefix) for line in lines), prefix)
+
     def test_changed_prompt_version_alone_blocks(self):
         self.c['review_prompt']['version'] = str(int(PLAN_CRITIC_VERSION) + 1)
         self.assertEqual(self.status(), 'BLOCKED')

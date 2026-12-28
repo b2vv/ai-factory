@@ -213,7 +213,7 @@
     },
     {
       "path": "ai-factory/pre-code-checkpoint.md",
-      "sha256": "37b5f6bd8ef919a2fde711cb24bd9d0125d67256cb4ac9410cdc45b358e313bc",
+      "sha256": "7877276a984d9a869a5111d921f6834992a0c59ae4f4c27b282ac65f48f34fc4",
       "component": "core"
     },
     {
@@ -573,7 +573,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "952c3e8b3a0d695c2aa80cb0cc1a15e70101eb4d32cf527a145ced3433fe7690",
+      "sha256": "11186fa6d264573b65b4d06a5d22d9e7ceddd166fa38c844d258bee2d928f871",
       "component": "core"
     },
     {
@@ -1583,7 +1583,7 @@
     },
     {
       "path": "skills/pt/ponytail-audit/SKILL.md",
-      "sha256": "c38455c2c045edcb63cbd8f597693335ab879c25ffb6d60b0f9aa56a47d1108d",
+      "sha256": "2ad225363d026f34a95023a3c418daaedbc34d7120edc3fa146d73796a4e38c4",
       "component": "skills"
     },
     {
@@ -1603,12 +1603,12 @@
     },
     {
       "path": "skills/pt/ponytail-review/SKILL.md",
-      "sha256": "f849fea0fe9b29cf1e4f216f55afe05fe805ad2898567d78ed8876739066584a",
+      "sha256": "c71c72c59528262a5669bfcad60c0f5211097d18b823959415b7f266cf4285eb",
       "component": "skills"
     },
     {
       "path": "skills/pt/ponytail/SKILL.md",
-      "sha256": "2422eeb9a1a557865db7e15e9e539affea294b01b792fb4ec366ebfe28086a56",
+      "sha256": "eace03ea8e0511be548d915c0103c0b212e21c8350f9aa71c448d94420b6166d",
       "component": "skills"
     },
     {
@@ -2608,7 +2608,7 @@
     },
     {
       "path": "tests/checkpoint/test_critique.py",
-      "sha256": "77c81522e0ef73cf339b582c2d389dc551aa651074a1cb2cd69fc0409755cdb7",
+      "sha256": "5c3f2103a512e06aae70217dc4f7c35faba68d1d252d9fbe794915570c99a9cb",
       "component": "core"
     },
     {
