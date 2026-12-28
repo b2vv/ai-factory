@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -115,6 +116,67 @@ class DriveMountTests(unittest.TestCase):
             self.assertEqual([], self.reasons(**{'/': '9p'}))
 
 
+def full_release(method):
+    method.full_release = True
+    return method
+
+
+def needs_full_release(case):
+    method = getattr(case, case._testMethodName, None)
+    return getattr(method, 'full_release', False)
+
+
+def small_payload(name):
+    return ('/' not in name or name.startswith((
+        'tools/', 'rules/', 'ai-factory/', 'provenance/', 'adapters/legacy-planning/',
+        'skills/ship/handoff/', 'skills/adversarial/', 'skills/debate/', 'skills/graphify-local/',
+    )) or (name.startswith('runtime/') and not name.startswith('runtime/web-to-md/')))
+
+
+def write_small_release(root, manifest):
+    """Keep the clone's inventories consistent with the files selected for export."""
+    def save(name, data):
+        (root / name).write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n')
+
+    names = {item['path'] for item in manifest['files']}
+    source = json.loads((root / 'provenance/source-map.json').read_text())
+    source['files'] = [row for row in source['files'] if row['destination'] in names]
+    for bundle in source['bundles']:
+        if bundle['status'] == 'INCLUDED' and bundle['destination'] not in names:
+            bundle['status'] = 'OMITTED_FROM_FIXTURE'
+    source['aliases'] = [row for row in source['aliases'] if not row['target'] or
+                         (root / row['target'] / 'SKILL.md').is_file()]
+    source['links'] = [row for row in source['links'] if row['file'] in names and
+                       (row['status'] != 'RESOLVED' or ((root / row['file']).parent / row['target']).exists())]
+    save('provenance/source-map.json', source)
+
+    additions = json.loads((root / 'provenance/authorized-additions.json').read_text())
+    for key in ('files', 'adaptations'):
+        additions[key] = [row for row in additions[key] if row['destination'] in names]
+    save('provenance/authorized-additions.json', additions)
+
+    exceptions = json.loads((root / 'provenance/link-exceptions.json').read_text())
+    refs = [row for row in exceptions['references'] if row['file'] in names]
+    for name in sorted(names):
+        page = root / name
+        if page.suffix != '.md':
+            continue
+        for link in re.findall(r'\]\(([^)]+)\)', page.read_text()):
+            target = link.split('#')[0]
+            if target and '://' not in target and not target.startswith('mailto:') and not (page.parent / target).exists():
+                if not any(row['file'] == name and row['target'] == link for row in refs):
+                    refs.append({'file': name, 'target': link, 'reason': 'Outside the small fixture.'})
+    exceptions['references'] = refs
+    save('provenance/link-exceptions.json', exceptions)
+
+    for item in manifest['files']:
+        item['sha256'] = hashlib.sha256((root / item['path']).read_bytes()).hexdigest()
+    save('release-manifest.json', manifest)
+    sums = [item['sha256'] + '  ' + item['path'] for item in manifest['files']]
+    sums.append(hashlib.sha256((root / 'release-manifest.json').read_bytes()).hexdigest() + '  release-manifest.json')
+    (root / 'checksums.sha256').write_text('\n'.join(sums) + '\n')
+
+
 class BootstrapHostTests(unittest.TestCase):
 
     def setUp(self):
@@ -133,7 +195,6 @@ class BootstrapHostTests(unittest.TestCase):
         from storage_source import copy_storage
         copy_storage(self.C)
         manifest = json.loads((SRC / 'release-manifest.json').read_text())
-        names = {e['path'] for e in manifest['files']} | {'release-manifest.json', 'checksums.sha256'}
 
         import export_release
         archive_path = Path(str(export_release.ARCHIVE))
@@ -146,11 +207,47 @@ class BootstrapHostTests(unittest.TestCase):
             if not (SRC / name).exists():
                 self.skipTest('archive inventory files not present (installed package)')
 
+        self.full_release = (getattr(self, 'full_release', False) or needs_full_release(self)
+                             or os.environ.get('AI_FACTORY_WRITE_TABLE') == 'full')
+        if not self.full_release:
+            manifest['files'] = [row for row in manifest['files'] if small_payload(row['path'])]
+        names = {row['path'] for row in manifest['files']} | {'release-manifest.json', 'checksums.sha256'}
         for name in names | archive_names:
             src = SRC / name
             dst = self.C / name
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
+
+        if not self.full_release:
+            write_small_release(self.C, manifest)
+
+    def test_small_release(self):
+        import export_release
+        import host_detect
+        import verify_release
+
+        _, preview = self.bootstrap()
+        self.assertEqual('PREVIEW', preview['status'], preview)
+        self.assertFalse(preview.get('reasons'))
+        package = self.base / 'export'
+        export_release.export(self.C, package)
+        result = verify_release.verify(package)
+        self.assertEqual('PASS', result['status'], result)
+        rows = json.loads((package / 'release-manifest.json').read_text())['files']
+        self.assertLessEqual(set(host_detect.COMPONENTS) | {'planning'}, {row['component'] for row in rows})
+        skills = {Path(row['path']).parent for row in rows if row['path'].startswith('skills/')
+                  and row['path'].endswith('/SKILL.md')}
+        aliases = json.loads((package / 'provenance/source-map.json').read_text())['aliases']
+        self.assertTrue(any(len(skill.parts) == 3 and any(a['target'] == str(skill) for a in aliases)
+                            for skill in skills))
+        self.assertTrue(any(len(skill.parts) == 2 for skill in skills))
+        original = json.loads((SRC / 'release-manifest.json').read_text())['files']
+        for row in original:
+            name = row['path']
+            if name.startswith(('tools/', 'runtime/storage/deploy/')):
+                self.assertEqual((SRC / name).read_bytes(), (package / name).read_bytes(), name)
+        if not self.full_release:
+            self.assertLess(len(rows), len(original) // 2)
 
     def make_agents(self):
         d = self.base / 'agents'
@@ -284,6 +381,7 @@ class BootstrapHostTests(unittest.TestCase):
         self.assertEqual(('APPLIED', 'NOOP', 'DONE'), (out['status'], out['steps']['install'], out['steps']['seed']), out)
 
     # slow test
+    @full_release  # Exercise a complete install and its no-op.
     def test_fresh_apply_then_second_run_noop(self):
         agents = self.make_agents()
         rc, apply = self.preview_then_apply(agents=agents)
@@ -476,6 +574,7 @@ class BootstrapHostTests(unittest.TestCase):
         kept = [h['children'].get('install', {}).get('transaction') for h in self.run_record()['history']]
         self.assertIn(updated, kept)
 
+    @full_release  # Reinstall after rolling back the entire payload.
     def test_rolled_back_root_installs_again(self):
         rc, out = self.preview_then_apply()
         self.assertEqual(out['status'], 'APPLIED')
@@ -795,6 +894,7 @@ class BootstrapHostTests(unittest.TestCase):
         self.assertEqual(out['status'], 'APPLIED', out)
         self.assertIn(out['steps']['install'], ('DONE', 'NOOP'))
 
+    @full_release  # Recover the interrupted install with a full-size receipt.
     def test_stop_after_first_payload_file(self):
         self.interrupted_apply(self.first('rename', lambda p: True))
         rc, out = self.preview_then_apply()

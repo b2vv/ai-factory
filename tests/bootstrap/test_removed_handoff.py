@@ -196,7 +196,9 @@ class InstalledKit(Base):
     """The whole old release with the handoff installed and the entry files registered, then this release."""
 
     def setUp(self):
-        fixture = bootstrap_fixture(); self.addCleanup(fixture.doCleanups); fixture.setUp()
+        fixture = bootstrap_fixture()
+        fixture.full_release = True  # Exercise removal against the complete installed kit.
+        self.addCleanup(fixture.doCleanups); fixture.setUp()
         self.base, self.home, self.root, self.clone = fixture.base, fixture.H, fixture.K, fixture.C
         self.new, self.old = self.base / 'new-release', self.base / 'old-release'
         export_release.export(self.clone, self.new)

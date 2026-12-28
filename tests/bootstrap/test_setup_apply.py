@@ -72,7 +72,10 @@ if not hasattr(os, '_real_fsync'):
 @unittest.skipUnless(AR.GO and sys.version_info >= (3, 13), 'requires Go and Python 3.13 or newer')
 class Apply(unittest.TestCase):
     def setUp(self):
-        self.bh = BH.BootstrapHostTests(); self.bh.setUp(); self.addCleanup(self.bh.doCleanups)
+        self.bh = BH.BootstrapHostTests()
+        self.bh.full_release = BH.needs_full_release(self)
+        self.addCleanup(self.bh.doCleanups)
+        self.bh.setUp()
         self.base, self.home, self.kit, self.clone = self.bh.base, self.bh.H, self.bh.K, self.bh.C
         self.state, self.own = self.kit / k.STATE, self.home / '.ai-factory-host'
         self.fake = self.private_dir('fake')
@@ -688,6 +691,7 @@ detect.docker_facts = lambda home, chosen: dict(problem=None, cli='docker', chos
             self.assertIsNone(s.docker)
         self.assertEqual(['n'], s.run_notes)
 
+    @BH.full_release  # Cover setup with the complete release.
     def test_new_host_in_two_runs(self):
         before = self.settled_files()
         out = self.preview()
@@ -729,6 +733,7 @@ detect.docker_facts = lambda home, chosen: dict(problem=None, cli='docker', chos
         self.assertIn('project [delta] is MISSING', self.waits('--project', delta))
         self.assertIn('no listed project has this name', self.waits('--capture', 'nobody'))
 
+    @BH.full_release  # Upgrade an older kit to the complete release.
     def test_older_kit_two_listed_projects_and_an_old_runner(self):
         """The PC: an older kit of two components, an archive on another port, two projects with capture off, Python 3.9 as runner."""
         package = self.base / 'older'
@@ -1286,6 +1291,7 @@ detect.docker_facts = lambda home, chosen: dict(problem=None, cli='docker', chos
         (self.state / 'bootstrap-run.json').unlink()
         self.applied(); self.noop()
 
+    @BH.full_release  # The kill point requires 300 unlinks.
     def test_kill_while_the_release_folder_is_replaced(self):
         self.applied()
         fresh, old = self.own / 'release.new', self.own / 'release.old'

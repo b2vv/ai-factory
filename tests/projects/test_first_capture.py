@@ -350,7 +350,10 @@ class SetupOrder(unittest.TestCase):
     COMPONENTS = ('core', 'skills', 'capture-bridge', 'search-client')
 
     def setUp(self):
-        self.bh = BH.BootstrapHostTests(); self.bh.setUp(); self.addCleanup(self.bh.doCleanups)
+        self.bh = BH.BootstrapHostTests()
+        self.bh.full_release = BH.needs_full_release(self)
+        self.addCleanup(self.bh.doCleanups)
+        self.bh.setUp()
         self.base, self.home, self.kit = self.bh.base, self.bh.H, self.bh.K
         self.pkg = self.base / 'release'; export_release.export(self.bh.C, self.pkg)
         self.env = {'PATH': '/usr/bin:/bin', 'HOME': str(self.home), 'LC_ALL': 'C', 'PYTHONDONTWRITEBYTECODE': '1'}

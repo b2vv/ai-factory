@@ -3138,7 +3138,7 @@
     },
     {
       "path": "tests/projects/test_first_capture.py",
-      "sha256": "dc67285c41139c79019435f338246f6aea0536f467091b3c1ad16f5fbda11829",
+      "sha256": "c9bed0f3eb5ca53dd9f0a8d5d1f2002b0f763654793e2142db64925907301b6b",
       "component": "core"
     },
     {
@@ -3203,7 +3203,7 @@
     },
     {
       "path": "tests/bootstrap/test_bootstrap_host.py",
-      "sha256": "ac921379b1bb57caa89723cace6368ebb74cb7b0f9a7948e3f850bd41c085dbd",
+      "sha256": "6ede0a83ef961cf09484029ecdc0354e8ea29a9f76de813b5ad2532c96254616",
       "component": "core"
     },
     {
@@ -3213,7 +3213,7 @@
     },
     {
       "path": "tests/bootstrap/test_removed_handoff.py",
-      "sha256": "b11a182335a44d4267cbab41b56b4a774386c40705da12971f86c60a4548db1c",
+      "sha256": "aaa165bd999f21c5985d99d8677defec41c2c593df9c1a5712012758c7eeb10e",
       "component": "core"
     },
     {
@@ -3258,7 +3258,7 @@
     },
     {
       "path": "tests/bootstrap/test_setup_apply.py",
-      "sha256": "363ca57876d5b7fb1f6fc44caf7de0bebe55cd4648aae1206686b294037781e8",
+      "sha256": "4fc9fd21684c866c92bbccb2622751bb010c2fdad3d38741bee636c79beb40fd",
       "component": "core"
     },
     {
