@@ -272,8 +272,13 @@
       "component": "core"
     },
     {
+      "path": "docs/adr/0007-separately-released-packages.md",
+      "sha256": "496ae0762b38d291dc1b25888a0a2c2e0b775887d52cf4dcf534f1ef6cb4f2be",
+      "component": "core"
+    },
+    {
       "path": "docs/adr/README.md",
-      "sha256": "65bd609bb4f9241495ac90f9309aa23dac8ab9077e5ea14f0f415b582caf61da",
+      "sha256": "6f93134edd977563d351cf84a703f7efa941e230c55c872776f08627325fd789",
       "component": "core"
     },
     {

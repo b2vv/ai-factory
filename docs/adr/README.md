@@ -6,3 +6,4 @@
 - [0004 · Test before merge is the landing gate](0004-test-before-merge-landing-gate.md)
 - [0005 · Check runs live in a local per-project store](0005-check-run-store.md)
 - [0006 · Security checks use commit blobs and a private local store](0006-scanner-inputs-and-private-store.md)
+- [0007 · One repository holds separately released packages](0007-separately-released-packages.md)
