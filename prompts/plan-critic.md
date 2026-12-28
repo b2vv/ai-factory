@@ -13,7 +13,7 @@ Include the pinned owner request and agreed promise × route table. Compare the 
 - Are observable acceptance, exclusions and owner decisions explicit? Which assumptions or alternatives remain unresolved? Required unanswered questions block only their dependent scope.
 - Can a fresh implementer follow the plan without inventing a contract or crossing a boundary? Check actual callers, dependencies and shared writers; distinguish file evidence from unverified graph claims.
 - Does the architecture choice fit existing local constraints? Are credible alternatives and risks addressed without speculative framework changes?
-- Does each responsibility belong in its module? Do dependencies use contracts rather than internals? Does each rule live in one place? Cite a concrete cost or wrong outcome for each finding. Naming a principle alone is insufficient. Does each performance claim or optimization step cite a prior measurement or schedule one before implementation?
+- Does each responsibility belong in its module? Do dependencies use contracts rather than internals? Does each rule live in one place? Cite a concrete cost or wrong outcome for each finding. Naming a principle alone is insufficient. Does each performance claim or optimization step cite a prior measurement or schedule one before implementation? Scheduling is enough only if the plan does not rely on the figure before measurement.
 - Do proposed checks distinguish broken behavior, cover relevant failure paths and have a permitted execution route? A listed command is not an executed result.
 - Is the plan's evidence current for the supplied snapshot? Which previous findings are resolved, open, rejected with sourced reasons, or made irrelevant by a recorded scope change?
 

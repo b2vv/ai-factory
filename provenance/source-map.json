@@ -1969,7 +1969,7 @@
       "source": "~/.agents/skills/plan/plan-critique/SKILL.md",
       "destination": "skills/plan/plan-critique/SKILL.md",
       "source_sha256": "f8e4ba1ef80aca0f05dd7500cd6057fdd8e6fbb9c87ae559722a43e9cb5c1777",
-      "sha256": "6ac8603486eaa11e33692368ea4d5314165db2821e6e1b83667f27a9d77fc5a1",
+      "sha256": "ccf7ede119798ba5910e3fd40f681d0fa76d4c29b4c32fa9598a196469d942cf",
       "source_mode": "0o644",
       "transformations": [
         "0.7.0 selective authorized constraint/browser/critic adaptation; see authorized-additions provenance",
@@ -1984,7 +1984,7 @@
         "Owner-authorized (T48 B1, 2026-12-12): the complexity-lens pricing clause replaced by a separate easier-routes pass (references/easier-routes.md); findings gain scenario, class and provenance fields; section 5 gains 'no scenario, no finding', round triage by class and provenance, a convergence line with a churning definition, and replacement text in the target section's register; appended 'Clean critic input' block unchanged.",
         "Owner-authorized (T48 B2 release A, 2026-12-12): fifth lens Claims (claim ledger TRUE/FALSE/UNVERIFIABLE with file:line; relied-upon FALSE blocks, relied-upon UNVERIFIABLE blocks until verified or owner-accepted) and the five-lens count; appended 'Clean critic input' block unchanged",
         "Owner-authorized owner request and promises: Stress-test promise routes and recheck every completed batch; preserve the appended critic-input block.",
-        "Check module ownership, contracts, duplicate rules and performance measurements in the existing lenses."
+        "Check module ownership, contracts, duplicate rules and performance measurements before reliance in the existing lenses."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/plan-critique/SKILL.md"
@@ -4331,7 +4331,7 @@
       "source": "~/.agents/ai-factory/review-handoff.md",
       "destination": "ai-factory/review-handoff.md",
       "source_sha256": "d8dd6d8fbabac2e80f02a4525af328a6711b448ad756eee318af1b12fc5d8a6c",
-      "sha256": "0ae031ef56ceae63f482c3f296debd2a3d619f327221d2df6f18bd621468a13d",
+      "sha256": "c3fced112a644e8adf27b3281d56d9b8c6b472efc4fde43753e6a88a1ad7a439",
       "source_mode": "0o644",
       "transformations": [
         "0.4 layout relocation: package links/test imports updated; see layout migration map",
@@ -4348,7 +4348,8 @@
         "Owner-authorized T48 B4 follow-up: enable the orphan check only when a reviewer supplies an explicit index.",
         "Owner-authorized owner request and promises: Pin request and agreed promise routes and check each pair on initial review and completed fixes.",
         "Owner-authorized original guidance: Require the coder result block at review, carry advisory findings until reviewer disposition and include critical scope evidence in the Standards package.",
-        "Record retry and landing evidence, require a direct-packet codify disposition, and check changed anti-pattern references."
+        "Record retry and landing evidence, require a direct-packet codify disposition, and check changed anti-pattern references.",
+        "Track design findings alongside base and language findings through reviewer disposition."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/review-handoff.md"

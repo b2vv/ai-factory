@@ -88,7 +88,7 @@ Each finding: `file:line`, specific consequence, evidence/reproduction or verifi
 A changes-needed verdict ends with a self-contained fix brief. Give the location, expected result and proving check for every blocking finding. A fresh writer in a separate context applies the brief and records a fix or rejection with a reason for each non-blocking finding. Use the authorized independent route for a fresh review of the complete delta.
 Follow the [coder launch instructions](models.md#route-and-fallback-at-launch) for every fresh writer and retry, including the new result block.
 
-Carry each advisory finding forward by location and R ID until the reviewer
+Carry each advisory finding forward by location and rule ID (R or D) until the reviewer
 records a disposition: fixed (verified on the new diff), rejected (reason and
 evidence checked), or N/A (reason). Missing or inadequate dispositions keep
 review open. The underlying issue blocks if it violates an adopted rule or
@@ -111,7 +111,7 @@ runs. Local review contracts take precedence; record coverage in their existing
 report with evidence or explicit N/A and a reason. An omitted question is not N/A.
 Check the [required coder result block](models.md#route-and-fallback-at-launch)
 against the current diff and apply the reviewer disposition above to every
-base/language finding.
+base/language/design finding.
 
 | Coverage question | Existing route / required evidence |
 |---|---|

@@ -40,6 +40,8 @@ ROUTES = (
       'including the checklist and result block, for initial work, fixes and retries')),
 )
 IDS = [f'R{i}' for i in range(1, 11)]
+PRECEDENCE = ('The accepted plan and project rules take precedence, so report conflicts instead of silently redesigning '
+              'and never use D1 to drop validation, error handling, security or requested behavior.')
 DESIGN_IDS = [f'D{i}' for i in range(1, 8)]
 DESIGN_RESULT = 'Add a second part labelled **Design rules:** with one entry for each of D1–D7 in order.'
 RULE_ROW = re.compile(r'^- (R\d+):[ \t]*(.*)$', re.M)
@@ -94,7 +96,7 @@ TICKET_FIXTURE = (
 )
 FINAL_FIXTURE = (
     'Check the [required coder result block](models.md#route-and-fallback-at-launch) '
-    'against the current diff and apply the reviewer disposition above to every base/language finding.'
+    'against the current diff and apply the reviewer disposition above to every base/language/design finding.'
 )
 DELIVERY_SENTENCE = "Put the complete block from the current delta in the reviewer's package."
 
@@ -179,7 +181,7 @@ def validate_structure(root, documents):
             or any(not item.strip() for _, item in items)
             or not all(term in ' '.join(prompt.split()) for term in
                        ('Return a result block labelled **Base rules:** with one entry for each of R1–R10 in order',
-                        DESIGN_RESULT, 'done', 'N/A — reason',
+                        PRECEDENCE, DESIGN_RESULT, 'done', 'N/A — reason',
                         'NOT_TESTED — reason', 'self-report is not verification'))):
         issues.append('coder-prompt')
 
@@ -338,7 +340,7 @@ class StructuralNegativeTests(unittest.TestCase):
             (self.root / name).touch()
         (self.root / PROMPT).write_text('version 3\n\n' + ''.join(f'- {rule}: Inspect it.\n' for rule in IDS + DESIGN_IDS)
             + '\nReturn a result block labelled **Base rules:** with one entry for each of R1–R10 in order.\n'
-            + DESIGN_RESULT + '\n'
+            + PRECEDENCE + '\n' + DESIGN_RESULT + '\n'
               'Use `done`, `N/A — reason` or `NOT_TESTED — reason` when a check was unavailable. '
               'A self-report is not verification.\n')
         (self.root / MODELS).write_text(f'### {LAUNCH}\n\n{LAUNCH_FIXTURE}\n')
@@ -483,7 +485,8 @@ class StructuralNegativeTests(unittest.TestCase):
         for old, new in (('version 3', 'version 1'), ('- R3: Inspect it.', '- R5: Inspect it.'),
                          ('- D3: Inspect it.\n', ''), ('- D4: Inspect it.', '- D4: '),
                          ('- D2: Inspect it.\n- D3: Inspect it.', '- D3: Inspect it.\n- D2: Inspect it.'),
-                         (DESIGN_RESULT, ''), ('result block', 'report'), ('NOT_TESTED — reason', 'unchecked')):
+                         (PRECEDENCE, ''), (DESIGN_RESULT, ''),
+                         ('result block', 'report'), ('NOT_TESTED — reason', 'unchecked')):
             with self.subTest(old=old):
                 self.assert_mutation(PROMPT, old, new, ['coder-prompt'])
 

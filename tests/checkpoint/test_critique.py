@@ -51,7 +51,7 @@ class CritiqueTests(unittest.TestCase):
         design = ('Does each responsibility belong in its module? Do dependencies use contracts rather than internals? '
                   'Does each rule live in one place? Cite a concrete cost or wrong outcome for each finding. '
                   'Naming a principle alone is insufficient.')
-        measurement = 'Does each performance claim or optimization step cite a prior measurement or schedule one before implementation?'
+        measurement = 'Does each performance claim or optimization step cite a prior measurement or schedule one before implementation? Scheduling is enough only if the plan does not rely on the figure before measurement.'
         self.assertIn(f'- {design} {measurement}', (ROOT / self.prompt['path']).read_text().splitlines())
         for path, lens in (('skills/plan/plan-critique/SKILL.md', 'Unnecessary complexity'),
                            ('adapters/legacy-planning/plan-critique-portable.md', 'Excess complexity')):

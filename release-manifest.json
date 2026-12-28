@@ -148,7 +148,7 @@
     },
     {
       "path": "adapters/legacy-planning/plan-critique-portable.md",
-      "sha256": "1f37553c203400a97a22d9fd52032d252b4d0e2b28185e29bb9ec6a90b3c2864",
+      "sha256": "59c838654c129f0fde8247a1b0e5e08d9d9c6449534c1bbd2e0b4da898251195",
       "component": "planning"
     },
     {
@@ -228,7 +228,7 @@
     },
     {
       "path": "ai-factory/review-handoff.md",
-      "sha256": "0ae031ef56ceae63f482c3f296debd2a3d619f327221d2df6f18bd621468a13d",
+      "sha256": "c3fced112a644e8adf27b3281d56d9b8c6b472efc4fde43753e6a88a1ad7a439",
       "component": "core"
     },
     {
@@ -488,12 +488,12 @@
     },
     {
       "path": "prompts/coder.md",
-      "sha256": "e8f4736263b1db5206a1449c7ea91ccc7d8e1bed6b447ae8e251e2c02a0b716e",
+      "sha256": "e7164e9abede93a64c69633be28d10baf0dfadd7852ecb47425807f8d0ebfbd7",
       "component": "core"
     },
     {
       "path": "prompts/plan-critic.md",
-      "sha256": "205495ec7cce5a0043c3f39e4907d9037c6491c6cbd75d4457f9af05c127dc16",
+      "sha256": "960a56854c71f22b9c195b7851d21fb912331fdedb40360393bbd2803ddde492",
       "component": "core"
     },
     {
@@ -503,7 +503,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "6b7d2aaa2c8467d5389b566e4deecfff32c3d09e974b856d798012781faf88b7",
+      "sha256": "7d0f419c20ada501f00a3e61e44455e0cc63a6687da18e205f27ac726ba80815",
       "component": "core"
     },
     {
@@ -573,7 +573,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "783233c7615f8e903263f52a2b21779f3b0154765aca58740b7b6e4cd1049a19",
+      "sha256": "952c3e8b3a0d695c2aa80cb0cc1a15e70101eb4d32cf527a145ced3433fe7690",
       "component": "core"
     },
     {
@@ -1563,7 +1563,7 @@
     },
     {
       "path": "skills/plan/plan-critique/SKILL.md",
-      "sha256": "6ac8603486eaa11e33692368ea4d5314165db2821e6e1b83667f27a9d77fc5a1",
+      "sha256": "ccf7ede119798ba5910e3fd40f681d0fa76d4c29b4c32fa9598a196469d942cf",
       "component": "skills"
     },
     {
@@ -2608,7 +2608,7 @@
     },
     {
       "path": "tests/checkpoint/test_critique.py",
-      "sha256": "0aef8b6e38f42d856be0bbbec4074b26c7613e82a1505d5e5905ad121ebca798",
+      "sha256": "77c81522e0ef73cf339b582c2d389dc551aa651074a1cb2cd69fc0409755cdb7",
       "component": "core"
     },
     {
@@ -2678,7 +2678,7 @@
     },
     {
       "path": "tests/collection/test_language_references.py",
-      "sha256": "6f07be55118df0fbc453db99edfc1b4a040956b4b11aafb565e5666e944f7412",
+      "sha256": "6a5e3be176566b8df4c7e4877aa77d5972885b72ad4a60bbfc0fb2f5af9c23d6",
       "component": "core"
     },
     {
