@@ -2773,7 +2773,7 @@
     },
     {
       "path": "tests/install/test_kit.py",
-      "sha256": "f0b9ffb7a23756465a9c302d3707d587dea8eb08ab9c8addb6c1533f43fb5b93",
+      "sha256": "fc6da58bd9a832ff78f699d97e2385bf27bd7d61732be97873f21dbd67327f7d",
       "component": "core"
     },
     {
@@ -2963,7 +2963,7 @@
     },
     {
       "path": "tools/kit.py",
-      "sha256": "98220371d1f9c092655db7087739524f80c7735107912dcac79cc776d472e76b",
+      "sha256": "8e83c000d68649aef6a1fe876eb19c5d7adb32a33d347b6b681ab0131b1a415e",
       "component": "core"
     },
     {

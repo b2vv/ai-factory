@@ -172,6 +172,36 @@ def write_tx(path, tx):
     atomic(path, encode({**clean, 'integrity': digest(encode(clean))}))
 
 
+def apply_writer(path, tx):
+    # Recovery hashes encode(tx), so even the indentation and final newline must match.
+    def fragment(value, indent):
+        return encode(value)[:-1].replace(b'\n', b'\n' + indent)
+
+    # During apply, plan, before and previously recorded creation evidence are immutable.
+    fixed = {key: fragment(tx[key], b'  ') for key in ('plan', 'before')}
+    records = {}
+
+    def write():
+        lines = []
+        for key in sorted(tx):
+            value = tx[key]
+            if key in fixed:
+                part = fixed[key]
+            elif key == 'creations' and value:
+                for name in value:
+                    if name not in records:
+                        records[name] = b'    ' + encode(name)[:-1] + b': ' + fragment(value[name], b'    ')
+                part = b'{\n' + b',\n'.join(records[name] for name in sorted(value)) + b'\n  }'
+            else:
+                part = fragment(value, b'  ')
+            lines.append(b'  ' + encode(key)[:-1] + b': ' + part)
+        body = b'{\n' + b',\n'.join(lines) + b'\n}\n'
+        pos = body.index(b'\n  "plan":') + 1
+        integrity = b'  "integrity": "' + digest(body).encode() + b'",\n'
+        atomic(path, body[:pos] + integrity + body[pos:])
+    return write
+
+
 def read_tx(path):
     obj = read_json(path)
     integrity = obj.pop('integrity', None)
@@ -617,12 +647,13 @@ def apply(package, root, components, expected_plan):
                     if digest(regular(target))!=target.name:raise ValueError('corrupt backup')
                 else:atomic(target,b)
         write_tx(txn,tx);atomic(state/'pending.json',encode({'id':txid}))
+        write_progress = apply_writer(txn, tx)
         def remember(name, evidence):
             tx['creations'][name] = evidence
-            write_tx(txn, tx)
+            write_progress()
         for e in p['changes']:
             guarded_write(root/e['path'],e['before'],e['after'],files.get(e['path']), remember)
-            tx['applied'].append(e['path']);write_tx(txn,tx)
+            tx['applied'].append(e['path']);write_progress()
         installed={'files':p['files'],'version':p['version'],'components':p['components'],'latest':txid}
         atomic(state/'installed.json',encode(installed))
         tx['status']='APPLIED';write_tx(txn,tx);(state/'pending.json').unlink()

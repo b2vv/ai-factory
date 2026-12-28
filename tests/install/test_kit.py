@@ -772,6 +772,68 @@ class KitTests(unittest.TestCase):
             with self.assertRaises(OSError):self.apply()
         self.restore(k.pending(self.root));self.assertEqual('one',(self.root/'docs/a.md').read_text())
 
+    def test_apply_receipt_bytes_at_every_write(self):
+        atomic, write_tx = k.atomic, k.write_tx
+
+        def capture(path, tx):
+            nonlocal live
+            if live is None:
+                live = tx
+            write_tx(path, tx)
+
+        def check(path, data, *args, **kwargs):
+            nonlocal writes
+            if path.parent == self.root/k.STATE/'receipts':
+                expected = k.encode({**live, 'integrity': k.digest(k.encode(live))})
+                self.assertEqual(expected, data)
+                writes += 1
+            return atomic(path, data, *args, **kwargs)
+
+        added = {'docs/é".md': 'quoted', 'docs/b.md': 'new'}
+        for files in ({'docs/a.md': 'one', 'docs/old.md': 'old'},
+                      {'docs/a.md': 'two', **added}, added):
+            with self.subTest(files=files):
+                self.release(files)
+                changes = k.plan(self.src, self.root)['changes']
+                creations = sum(e['before'] is None for e in changes)
+                live, writes = None, 0
+                with patch.object(k, 'write_tx', capture), patch.object(k, 'atomic', check):
+                    self.apply()
+                self.assertEqual(writes, 2 + len(changes) + creations)
+
+    def test_later_creation_stop_rollback_retry(self):
+        rename = k.rename_exclusive
+        for published in (False, True):
+            with self.subTest(published=published):
+                self.root = self.base/str(published)
+                self.release({'a': 'old'})
+                self.apply()
+                self.release({'a': 'changed', 'b': 'first', 'c': 'second'}, '2')
+
+                def stop(stage, target):
+                    if target.name != 'c' or published:
+                        rename(stage, target)
+                    if target.name == 'c':
+                        raise KeyboardInterrupt()
+
+                with patch.object(k, 'rename_exclusive', stop), self.assertRaises(KeyboardInterrupt):
+                    self.apply()
+                ident = k.pending(self.root)
+                tx = k.read_tx(self.root/k.STATE/'receipts'/(ident+'.json'))
+                self.assertIn('a', tx['applied'])
+                self.assertIn('b', tx['applied'])
+                self.assertNotIn('c', tx['applied'])
+                target = self.root/'c'
+                stage = self.root/tx['creations'][str(target)]['stage']
+                self.assertEqual(target.exists(), published)
+                self.assertEqual(stage.exists(), not published)
+                self.assertEqual(self.restore(ident)['status'], 'ROLLED_BACK')
+                self.assertEqual((self.root/'a').read_text(), 'old')
+                for path in (self.root/'b', target, stage):
+                    self.assertFalse(path.exists())
+                self.assertEqual(self.apply()['status'], 'APPLIED')
+                self.assertEqual(k.plan(self.src, self.root)['status'], 'NOOP')
+
     def test_new_payload_publication_stop_rollback_retry(self):
         rename = k.rename_exclusive
         for published in (False, True):
