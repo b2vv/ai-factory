@@ -65,11 +65,13 @@ class CritiqueTests(unittest.TestCase):
         scope = next(row for row in rows if row.startswith('| Scope and acceptance |'))
         impact = next(row for row in rows if row.startswith('| Scoped impact |'))
         self.assertIn('Only for a performance claim or optimization, give the metric, a representative workload '
-                      'and a comparable baseline, or schedule measurement before implementation and before '
+                      'and a measured, comparable baseline, or schedule measurement before implementation and before '
                       'any decision that relies on the figure.', scope)
         self.assertIn('If the change spans modules or owners, name who owns the shared rule, which contract '
                       'each route uses and which effect must wait for validation.', impact)
         self.assertIn('For a proposed extension point, name the actual variation it isolates.', impact)
+        self.assertIn('A link to an existing decision is enough.', impact)
+        self.assertIn('Skip these design and performance details when they do not apply.', impact)
         self.assertIn('measure the same case before and after the optimization', scope)
         tag = '- `yagni:` abstraction with one implementation unless a test needs that seam,'
         for skill, prefix in [

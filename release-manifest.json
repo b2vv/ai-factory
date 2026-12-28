@@ -213,7 +213,7 @@
     },
     {
       "path": "ai-factory/pre-code-checkpoint.md",
-      "sha256": "7877276a984d9a869a5111d921f6834992a0c59ae4f4c27b282ac65f48f34fc4",
+      "sha256": "f278309e38d1db4088928855b8f7cfb3b836b3d02b8bd05bf98d1df923aac7d2",
       "component": "core"
     },
     {
@@ -2608,7 +2608,7 @@
     },
     {
       "path": "tests/checkpoint/test_critique.py",
-      "sha256": "5c3f2103a512e06aae70217dc4f7c35faba68d1d252d9fbe794915570c99a9cb",
+      "sha256": "46e08711711cbc15ee4bcb38f520868e2c967159de333b153ba05ded626a3c61",
       "component": "core"
     },
     {
