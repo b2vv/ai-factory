@@ -693,6 +693,7 @@ detect.docker_facts = lambda home, chosen: dict(problem=None, cli='docker', chos
 
     @BH.full_release  # Cover setup with the complete release.
     def test_new_host_in_two_runs(self):
+        self.bh.assert_full_release()
         before = self.settled_files()
         out = self.preview()
         self.assertEqual((before, False), (self.settled_files(), self.kit.exists()))

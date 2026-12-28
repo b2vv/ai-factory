@@ -446,6 +446,7 @@ class SetupTableTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('_phase1_fixture', Path(__file__).with_name('test_bootstrap_host.py'))
         module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
         phase1 = module.BootstrapHostTests('test_preview_writes_nothing')
+        phase1.full_release = True  # The table compares the installed kit with the repository itself.
         self.addCleanup(phase1.doCleanups); phase1.setUp()
         code, out = phase1.preview_then_apply(agents=phase1.make_agents())
         self.assertEqual((0, 'APPLIED'), (code, out['status']), out)

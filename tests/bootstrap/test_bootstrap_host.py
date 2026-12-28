@@ -221,6 +221,13 @@ class BootstrapHostTests(unittest.TestCase):
         if not self.full_release:
             write_small_release(self.C, manifest)
 
+    def assert_full_release(self):
+        original = json.loads((SRC / 'release-manifest.json').read_text())['files']
+        cloned = json.loads((self.C / 'release-manifest.json').read_text())['files']
+        self.assertCountEqual([row['path'] for row in original], [row['path'] for row in cloned])
+        for row in original:
+            self.assertTrue((self.C / row['path']).is_file(), row['path'])
+
     def test_small_release(self):
         import export_release
         import host_detect
@@ -244,9 +251,13 @@ class BootstrapHostTests(unittest.TestCase):
         original = json.loads((SRC / 'release-manifest.json').read_text())['files']
         for row in original:
             name = row['path']
-            if name.startswith(('tools/', 'runtime/storage/deploy/')):
+            if name.startswith(('tools/', 'runtime/storage/deploy')):
                 self.assertEqual((SRC / name).read_bytes(), (package / name).read_bytes(), name)
-        if not self.full_release:
+        folders = {Path(row['path']).parts[0] for row in rows if '/' in row['path']}
+        self.assertLessEqual({'tools', 'rules', 'ai-factory', 'provenance', 'adapters', 'skills', 'runtime'}, folders)
+        if os.environ.get('AI_FACTORY_WRITE_TABLE') == 'full':
+            self.assert_full_release()
+        else:
             self.assertLess(len(rows), len(original) // 2)
 
     def make_agents(self):
@@ -383,6 +394,7 @@ class BootstrapHostTests(unittest.TestCase):
     # slow test
     @full_release  # Exercise a complete install and its no-op.
     def test_fresh_apply_then_second_run_noop(self):
+        self.assert_full_release()
         agents = self.make_agents()
         rc, apply = self.preview_then_apply(agents=agents)
         self.assertEqual(rc, 0)
@@ -947,6 +959,7 @@ class BootstrapHostTests(unittest.TestCase):
         rc, out = self.preview_then_apply()
         self.assertEqual(out['status'], 'APPLIED', out)
 
+    @full_release  # The planted file must be inside a payload folder (docs/).
     def test_unrelated_file_blocks_recovery(self):
         self.interrupted_apply(self.first('atomic', lambda p: p.name == 'pending.json'))
         (self.K / 'docs').mkdir(exist_ok=True)
