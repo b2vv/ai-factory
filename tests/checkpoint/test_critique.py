@@ -7,7 +7,7 @@ import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-PLAN_CRITIC_VERSION = '3'
+PLAN_CRITIC_VERSION = '4'
 
 
 def prompt_heading_version(path):
@@ -43,7 +43,7 @@ class CritiqueTests(unittest.TestCase):
         prompt = (ROOT / self.prompt['path']).read_text().splitlines()
         self.assertEqual(prompt_heading_version(ROOT / self.prompt['path']), PLAN_CRITIC_VERSION)
         self.assertIn(
-            'Version 3 adds checks for module boundaries, duplicate rules and performance measurements.',
+            'Version 4 asks about expected load, data staleness and overload when a plan adds or changes a server, database, queue or cache.',
             prompt,
         )
 
@@ -52,13 +52,21 @@ class CritiqueTests(unittest.TestCase):
                   'Does each rule live in one place? Cite a concrete cost or wrong outcome for each finding. '
                   'Naming a principle alone is insufficient.')
         measurement = 'Does each performance claim or optimization step cite a prior measurement or schedule one before implementation? Scheduling is enough only if the plan does not rely on the figure before measurement.'
-        self.assertIn(f'- {design} {measurement}', (ROOT / self.prompt['path']).read_text().splitlines())
+        load = ('When the plan adds or changes a server, database, queue or cache: what load and data volume '
+                'does it expect, and where do those numbers come from? How stale may the data it serves be? '
+                'What happens when work arrives faster than it is processed, or when a failed cache sends its '
+                'full load to the source? Report a missing answer only with a concrete scenario. '
+                'For any other plan, skip these questions.')
+        prompt = (ROOT / self.prompt['path']).read_text().splitlines()
+        self.assertIn(f'- {design} {measurement}', prompt)
+        self.assertEqual(prompt[prompt.index(f'- {design} {measurement}') + 1], f'- {load}')
         for path, lens in (('skills/plan/plan-critique/SKILL.md', 'Unnecessary complexity'),
                            ('adapters/legacy-planning/plan-critique-portable.md', 'Excess complexity')):
             with self.subTest(path=path):
                 rows = (ROOT / path).read_text().splitlines()
                 self.assertIn(design, next(row for row in rows if row.startswith(f'| **{lens}** |')))
                 self.assertIn(measurement, next(row for row in rows if row.startswith('| **Claims** |')))
+                self.assertIn(load, next(row for row in rows if row.startswith('| **Edge cases** |')))
 
     def test_plan_hints_and_test_seams(self):
         rows = (ROOT / 'ai-factory/pre-code-checkpoint.md').read_text().splitlines()

@@ -1969,7 +1969,7 @@
       "source": "~/.agents/skills/plan/plan-critique/SKILL.md",
       "destination": "skills/plan/plan-critique/SKILL.md",
       "source_sha256": "f8e4ba1ef80aca0f05dd7500cd6057fdd8e6fbb9c87ae559722a43e9cb5c1777",
-      "sha256": "ccf7ede119798ba5910e3fd40f681d0fa76d4c29b4c32fa9598a196469d942cf",
+      "sha256": "cd6a2dd338e9e449f21642a43324670bc1dd46c60a267c3a7ed61dc8376e9389",
       "source_mode": "0o644",
       "transformations": [
         "0.7.0 selective authorized constraint/browser/critic adaptation; see authorized-additions provenance",
@@ -1984,7 +1984,8 @@
         "Owner-authorized (T48 B1, 2026-12-12): the complexity-lens pricing clause replaced by a separate easier-routes pass (references/easier-routes.md); findings gain scenario, class and provenance fields; section 5 gains 'no scenario, no finding', round triage by class and provenance, a convergence line with a churning definition, and replacement text in the target section's register; appended 'Clean critic input' block unchanged.",
         "Owner-authorized (T48 B2 release A, 2026-12-12): fifth lens Claims (claim ledger TRUE/FALSE/UNVERIFIABLE with file:line; relied-upon FALSE blocks, relied-upon UNVERIFIABLE blocks until verified or owner-accepted) and the five-lens count; appended 'Clean critic input' block unchanged",
         "Owner-authorized owner request and promises: Stress-test promise routes and recheck every completed batch; preserve the appended critic-input block.",
-        "Check module ownership, contracts, duplicate rules and performance measurements before reliance in the existing lenses."
+        "Check module ownership, contracts, duplicate rules and performance measurements before reliance in the existing lenses.",
+        "Ask about load, data staleness and overload in Edge cases when the plan adds or changes a server, database, queue or cache."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/plan-critique/SKILL.md"

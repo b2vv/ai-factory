@@ -148,7 +148,7 @@
     },
     {
       "path": "adapters/legacy-planning/plan-critique-portable.md",
-      "sha256": "59c838654c129f0fde8247a1b0e5e08d9d9c6449534c1bbd2e0b4da898251195",
+      "sha256": "346a421e7de9253344d17a4df92cbcecb4b1f8bebe4884b1136621c5266bda7a",
       "component": "planning"
     },
     {
@@ -498,7 +498,7 @@
     },
     {
       "path": "prompts/plan-critic.md",
-      "sha256": "960a56854c71f22b9c195b7851d21fb912331fdedb40360393bbd2803ddde492",
+      "sha256": "ee017b428b129ff65b3b9fa1c744e839dee96845e15850bc644fbccad836e5cf",
       "component": "core"
     },
     {
@@ -508,7 +508,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "7d0f419c20ada501f00a3e61e44455e0cc63a6687da18e205f27ac726ba80815",
+      "sha256": "fd2903dd91cd70ae02c0e15221bd4e8156475522d34072a29ad1bdf5c79ad9fa",
       "component": "core"
     },
     {
@@ -578,7 +578,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "11186fa6d264573b65b4d06a5d22d9e7ceddd166fa38c844d258bee2d928f871",
+      "sha256": "4b01b156de183730ba08217448188bccd8342e04bb9e779dfea1ff403b80c933",
       "component": "core"
     },
     {
@@ -1568,7 +1568,7 @@
     },
     {
       "path": "skills/plan/plan-critique/SKILL.md",
-      "sha256": "ccf7ede119798ba5910e3fd40f681d0fa76d4c29b4c32fa9598a196469d942cf",
+      "sha256": "cd6a2dd338e9e449f21642a43324670bc1dd46c60a267c3a7ed61dc8376e9389",
       "component": "skills"
     },
     {
@@ -2613,7 +2613,7 @@
     },
     {
       "path": "tests/checkpoint/test_critique.py",
-      "sha256": "46e08711711cbc15ee4bcb38f520868e2c967159de333b153ba05ded626a3c61",
+      "sha256": "c2d7c15cd11f3de522e1812ddbae77223d39f10c79d527a4e2fa404fcdefe0f8",
       "component": "core"
     },
     {

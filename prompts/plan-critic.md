@@ -1,6 +1,6 @@
-# Plan critic — version 3
+# Plan critic — version 4
 
-Version 3 adds checks for module boundaries, duplicate rules and performance measurements.
+Version 4 asks about expected load, data staleness and overload when a plan adds or changes a server, database, queue or cache.
 
 Purpose: independently judge whether the proposed plan can meet its acceptance within its declared scope. This is a planning verdict, not implementation review, product QA or permission to execute commands. Use the already authorized independent context; reading this file does not spawn or contact anyone. Local review thresholds, required skill lenses and permissions remain authoritative.
 
@@ -14,6 +14,7 @@ Include the pinned owner request and agreed promise × route table. Compare the 
 - Can a fresh implementer follow the plan without inventing a contract or crossing a boundary? Check actual callers, dependencies and shared writers; distinguish file evidence from unverified graph claims.
 - Does the architecture choice fit existing local constraints? Are credible alternatives and risks addressed without speculative framework changes?
 - Does each responsibility belong in its module? Do dependencies use contracts rather than internals? Does each rule live in one place? Cite a concrete cost or wrong outcome for each finding. Naming a principle alone is insufficient. Does each performance claim or optimization step cite a prior measurement or schedule one before implementation? Scheduling is enough only if the plan does not rely on the figure before measurement.
+- When the plan adds or changes a server, database, queue or cache: what load and data volume does it expect, and where do those numbers come from? How stale may the data it serves be? What happens when work arrives faster than it is processed, or when a failed cache sends its full load to the source? Report a missing answer only with a concrete scenario. For any other plan, skip these questions.
 - Do proposed checks distinguish broken behavior, cover relevant failure paths and have a permitted execution route? A listed command is not an executed result.
 - Is the plan's evidence current for the supplied snapshot? Which previous findings are resolved, open, rejected with sourced reasons, or made irrelevant by a recorded scope change?
 
