@@ -56,7 +56,7 @@ class CritiqueTests(unittest.TestCase):
                 'does it expect, and where do those numbers come from? How stale may the data it serves be? '
                 'What happens when work arrives faster than it is processed, or when a failed cache sends its '
                 'full load to the source? Report a missing answer only with a concrete scenario. '
-                'For any other plan, skip these questions.')
+                'For any other plan, skip only these load, staleness and overload questions.')
         prompt = (ROOT / self.prompt['path']).read_text().splitlines()
         self.assertIn(f'- {design} {measurement}', prompt)
         self.assertEqual(prompt[prompt.index(f'- {design} {measurement}') + 1], f'- {load}')

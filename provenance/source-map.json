@@ -1969,7 +1969,7 @@
       "source": "~/.agents/skills/plan/plan-critique/SKILL.md",
       "destination": "skills/plan/plan-critique/SKILL.md",
       "source_sha256": "f8e4ba1ef80aca0f05dd7500cd6057fdd8e6fbb9c87ae559722a43e9cb5c1777",
-      "sha256": "cd6a2dd338e9e449f21642a43324670bc1dd46c60a267c3a7ed61dc8376e9389",
+      "sha256": "df4c50848214f9d67c12b0ab72fead076ef6da3edca4bde61b3a9ed12f5fd572",
       "source_mode": "0o644",
       "transformations": [
         "0.7.0 selective authorized constraint/browser/critic adaptation; see authorized-additions provenance",
