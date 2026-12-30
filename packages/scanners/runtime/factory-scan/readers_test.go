@@ -57,6 +57,11 @@ func TestGoReader(t *testing.T) {
 	checkReader(t, mod, "gomod", []lockCase{
 		{header + req + block, "example.invalid/alpha@v1.2.3 example.invalid/Bravo@v0.4.0 " + gamma, ""},
 		{header, "", "no external packages"},
+		{req + block, "example.invalid/alpha@v1.2.3", "indirect modules not checked (go below 1.17)"},
+		{req + block + "\ngo 1.16.9", "example.invalid/alpha@v1.2.3", "indirect modules not checked (go below 1.17)"},
+		{block + "\ngo 1.17", "example.invalid/Bravo@v0.4.0 " + gamma, ""},
+		{req + "require example.invalid/alpha v1.4.0", "", "duplicate require"},
+		{"module x y\ntoolchain x\ntool\ngodebug key\nignore\nexclude a\nretract [v1,\n" + req, "example.invalid/alpha@v1.2.3", ""},
 		{header + req + "replace example.invalid/alpha => ../local", "", "replaced module"},
 		{header + req + block + "\nreplace (\n example.invalid/alpha => ../local\n example.invalid/Bravo v0.4.0 => example.invalid/fork v0.5.0\n)", gamma, "replaced module,replaced module"},
 		{"replace a v1.2.1 => ./b\nrequire a v1.2.0", "a@v1.2.0", ""},
@@ -73,7 +78,7 @@ require (
 replace x.invalid/b v1.0.0 => ../b
 exclude x.invalid/a v0.9.0
 retract [v0.1.0, v0.2.0]`, "x.invalid/a@v1.0.0 x.invalid/b@v1.2.0 x.invalid/t@v1.0.0", ""},
-		{"// comment\nrequire `a` \"v1.0.0\" // indirect\nretract v1.1.0\ngodebug default=go1.23\nignore ./test", "a@v1.0.0", ""},
+		{"go 1.17\n// comment\nrequire `a` \"v1.0.0\" // indirect\nretract v1.1.0\ngodebug default=go1.23\nignore ./test", "a@v1.0.0", ""},
 	})
 	for op, value := range map[string]string{"tool": "a/b", "godebug": "x=1", "ignore": "./out", "retract": "[v1.0.0,v1.1.0]", "exclude": "a v2.0.0"} {
 		checkReader(t, mod, "gomod", []lockCase{{req + op + " (\n" + value + "\n)", "example.invalid/alpha@v1.2.3", ""}})
@@ -86,6 +91,8 @@ version = "0.1.0"
 `
 	const v4 = "version = 4\n"
 	checkReader(t, cargoFile, "cargo", []lockCase{
+		{"\ufeff" + v4 + crate + registry + "dependencies=[\"a\" \"b\"]", "time@0.1.42", ""},
+		{v4 + crate + registry + "replace = \"other 1.0.0 (registry+https://example.invalid)\"", "", "local or git package"},
 		{v4 + local, "", "local or git package"},
 		{"# header\nversion=3\n" + local + "dependencies = [\"time\"]\n" + crate + registry + "checksum = \"0000\"", "time@0.1.42", "local or git package"},
 		{v4 + local + `dependencies = [
@@ -106,6 +113,9 @@ version="1"
 }
 func TestPipReader(t *testing.T) {
 	checkReader(t, pipFile, "pip", []lockCase{
+		{"  # foo \\\n" + pinned + " \\\n  # bar \\\na==2", "django@3.2.0 a@2", ""},
+		{"-i https://example.invalid\n-f dir\n--prefer-binary\n-x\n-r\n-c\n-e", "", "option,option,option,option,option,option,option"},
+		{"a @ https://example.invalid/a ; python_version > '3'\nb @ https://example.invalid/b --hash=sha256:1234", "", "local or url,local or url"},
 		{"\ufeff" + pinned + "\r\nflask==1.0\r\n", "django@3.2.0 flask@1.0", ""},
 		{pinned + "\nprobe-kit==1.0.0\nrequests>=2\nflask", "django@3.2.0 probe-kit@1.0.0", "not pinned,not pinned"},
 		{pinned + "\n-r other.txt\n-c pins.txt\n--constraint=a\n--requirement b", "django@3.2.0", "include,include,include,include"},
@@ -130,9 +140,9 @@ https://example.invalid/file#egg=x
 
 func TestBadReader(t *testing.T) {
 	for file, lines := range map[string][]string{
-		mod:       {"module", "go bad", "toolchain x", "unknown data", "require (\na v1.0", "replace (", "require a", "require a v1 extra", "exclude a", "retract [v1,", "tool", "godebug key", "ignore", "replace a =>", "require \"a v1", ")", "require (\nrequire (", "replace a garbage => ./b"},
-		cargoFile: {"version = 2", "version=4\n[[package]]", "version=3\n[[package]]\nname=\"a\"", "version=3\n[[package]]\nversion=\"1\"", "version=4\n" + crate + "version=\"1\"", "version=4\n" + crate + "name=\"x\"", "version=4\n" + crate + "dependencies=[\n\"a\",", "version=4\n" + crate + "dependencies=[a]", "version=3\n" + crate + "source=\"other\"", "version=3\n" + crate + "source=\"git+\"", "version=4\n" + crate + registry + "garbage!"},
-		pipFile:   {"a==", "a==1 \\", "a==1 --hash=", "a[]==1", "a==1;", "-r", "-c", "-e", "a @", "a==1\nb==1,,<2", "abc nonsense"},
+		mod:       {"go bad", "unknown data", "require (\na v1.0", "replace (", "require a", "require a v1 extra", "replace a =>", "require \"a v1", ")", "require (\nrequire (", "replace a garbage => ./b"},
+		cargoFile: {"version=4\n" + crate + "dependencies=[\"x]", "version = 2", "version=4\n[[package]]", "version=3\n[[package]]\nname=\"a\"", "version=3\n[[package]]\nversion=\"1\"", "version=4\n" + crate + "version=\"1\"", "version=4\n" + crate + "name=\"x\"", "version=4\n" + crate + "dependencies=[\n\"a\",", "version=3\n" + crate + "source=\"other\"", "version=3\n" + crate + "source=\"git+\"", "version=4\n" + crate + registry + "garbage!"},
+		pipFile:   {"a==", "a==1 \\", "a==1 --hash=", "a[]==1", "a==1;", "a @", "a==1\nb==1,,<2", "abc nonsense"},
 	} {
 		for _, data := range lines {
 			assertUnreadable(t, file, data)
@@ -202,14 +212,23 @@ func TestReaderStage(t *testing.T) {
 	write(f.repo+"/other/go.mod", []byte("module x"))
 	write(f.repo+"/other/requirements.txt", []byte("-r x"))
 	write(f.repo+"/poetry.lock", nil)
+	locks := strings.Fields("Pipfile.lock pdm.lock bun.lock bun.lockb npm-shrinkwrap.json go.work gradle.lockfile packages.lock.json requirements-dev.txt dev-requirements.txt")
+	for _, p := range locks {
+		write(f.repo+"/dev/"+p, nil)
+	}
 	f.commit(t)
 	a := reportFor(mod, "gomod", `{"Name":"a","Version":"v1.0.0"}`)
 	b := reportFor(cargoFile, "cargo", `{"Name":"time","Version":"0.1.42"}`)
 	c := reportFor("dev/"+pipFile, "pip", `{"Name":"django","Version":"3.2.0"}`)
 	write(f.home+"/tv", []byte(combine(combine(a, b), c)))
 	r := f.scan(t, 0)
-	if !slices.Equal(r.Dependencies, []string{cargoFile, "dev/" + pipFile, mod}) || r.Missed["poetry.lock"] != "unsupported lock" || r.Missed["other/go.mod"] != "no external packages" || len(r.Missed) != 4 {
+	if !slices.Equal(r.Dependencies, []string{cargoFile, "dev/" + pipFile, mod}) || r.Missed["poetry.lock"] != "unsupported lock" || r.Missed["other/go.mod"] != "no external packages" || len(r.Missed) != 4+len(locks) {
 		t.Fatal(r)
+	}
+	for _, p := range locks {
+		if r.Missed["dev/"+p] != "unsupported lock" {
+			t.Error(p)
+		}
 	}
 	for _, p := range []string{"go.mod", "Cargo.lock", "requirements.txt", "go.sum", "Cargo.toml", "requirements-dev.txt", "Go.mod", "cargo.lock", "Requirements.txt"} {
 		if lockName(filepath.Base(p)) != (p == mod || p == cargoFile || p == pipFile) {

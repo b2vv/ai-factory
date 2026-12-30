@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-
 	"os"
 	"path"
 	"regexp"
@@ -21,7 +20,7 @@ type entry struct {
 	name, real, protocol string
 }
 
-var simple = regexp.MustCompile("^[a-zA-Z0-9*^~<>=|. +_-]+$")
+var simple = regexp.MustCompile("^[a-zA-Z0-9*^~<>=|., +_-]+$")
 
 // Berry can quote several descriptors together. A range can also contain commas.
 var packageName = regexp.MustCompile("^(@[^/]+/)?[A-Za-z_][A-Za-z0-9._-]*$")
@@ -89,7 +88,7 @@ func (l *lockfile) npm(r *run, file string, data []byte) {
 			Link                    bool
 		}
 	}
-	trust(json.Unmarshal(data, &doc) == nil, fmt.Sprintf("invalid %q", file))
+	trust(json.Unmarshal(bytes.TrimPrefix(data, []byte("\ufeff")), &doc) == nil, fmt.Sprintf("invalid %q", file))
 	if doc.LockfileVersion == 1 {
 		r.Missed[file] = "old lock format"
 		return
@@ -119,9 +118,6 @@ func (l *lockfile) npm(r *run, file string, data []byte) {
 		}
 		if p.Link || !installed {
 			l.links[name] = true
-			if p.Link && strings.HasPrefix(key, "node_modules/") {
-				l.links[strings.TrimPrefix(key, "node_modules/")] = true
-			}
 		}
 		if p.Link || !installed || !filled(p.Version) || strings.HasPrefix(p.Resolved, "file:") || strings.HasPrefix(p.Resolved, "git") {
 			r.gap(file, key, name, "local or git package")
@@ -183,27 +179,18 @@ func (l *lockfile) yarn(r *run, file string, data []byte) {
 			return
 		}
 		trust(!pending && filled(version), fmt.Sprintf("missing version or incomplete header in %q line %d", file, start))
-		reason := block[0].protocol
-		for _, e := range block {
-			if e.protocol == "" {
-				reason = ""
-				break
-			}
-		}
-		switch {
-		case explicit:
+		first := block[0]
+		reason := first.protocol
+		if explicit {
 			reason = "entry not read by Trivy"
-		case reason == "":
-			l.required[pair{block[0].name, version}] = true
-			for _, e := range block {
-				if e.protocol == "" && (e.real == "" || e.real == e.name) {
-					return
-				}
+		} else if reason == "" {
+			l.required[pair{first.name, version}] = true
+			if first.real != "" && first.real != first.name {
+				aliases[start] = pair{first.real, version}
 			}
-			aliases[start] = pair{block[0].real, version}
 			return
 		}
-		r.gap(file, fmt.Sprint(start), block[0].name, reason)
+		r.gap(file, fmt.Sprint(start), first.name, reason)
 	}
 	for raw := range strings.Lines(string(data)) {
 		line++
@@ -254,7 +241,12 @@ func (l *lockfile) yarn(r *run, file string, data []byte) {
 		}
 	}
 }
-func normalized(p string) string { return strings.TrimPrefix(strings.TrimPrefix(p, "/src/"), "./") }
+func normalized(p string) string {
+	if rel, ok := strings.CutPrefix(p, "/src/"); ok {
+		return rel
+	}
+	return strings.TrimPrefix(p, "./")
+}
 func (r *run) semgrep(data []byte) {
 	var report struct {
 		Results []struct {
@@ -275,12 +267,22 @@ func (r *run) semgrep(data []byte) {
 			e.Type = list[0]
 		}
 		json.Unmarshal(e.Type, &kind)
-		if (kind != "PartialParsing" && kind != "Timeout") || e.Level != "warn" || e.Path == "" {
+		if e.Level != "warn" || !filled(e.Path) {
 			fmt.Fprintf(os.Stderr, "Semgrep %q at %q; see scan-exclude.json\n", kind, e.Path)
 			fail(2, "Semgrep error")
 		}
-		partial[normalized(e.Path)] = true
+		p := normalized(e.Path)
+		if kind == "PartialParsing" || kind == "Timeout" {
+			if r.Missed[p] == nil {
+				partial[p] = true
+			}
+		} else {
+			r.Missed[p] = "not read by Semgrep"
+			delete(partial, p)
+			delete(r.Sources, p)
+		}
 	}
+	r.Files = len(r.Sources)
 	r.Partly = slices.Sorted(maps.Keys(partial))
 	seen := map[string]bool{}
 	for _, p := range report.Paths.Scanned {
@@ -312,10 +314,7 @@ func (r *run) trivy(data []byte, fixture bool) {
 	found := false
 	groups := map[string]map[pair]bool{}
 	for _, g := range report.Results {
-		t := strings.TrimPrefix(g.Target, "/src/")
-		if t == g.Target {
-			t = strings.TrimPrefix(t, "./")
-		}
+		t := normalized(g.Target)
 		trust(filled(t) && filled(g.Type) && g.Packages != nil, fmt.Sprintf("invalid Trivy inventory %q", t))
 		pairs := map[pair]bool{}
 		lockPath, staged := strings.CutPrefix(t, "p/")

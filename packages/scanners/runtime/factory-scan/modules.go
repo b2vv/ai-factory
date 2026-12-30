@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"go/version"
 	"regexp"
 	"slices"
 	"strconv"
@@ -11,17 +12,23 @@ import (
 var goWord = regexp.MustCompile("^\"(?:[^\"\\\\]|\\\\.)*\"|^`[^`]*`|^[^\\s`\"()]+")
 var goVersion = regexp.MustCompile(`^v[0-9]+(\.[0-9]+){0,2}([-+][a-zA-Z0-9.+-]+)?$`)
 var goRelease = regexp.MustCompile(`^1\.[0-9]+(\.[0-9]+|(?:rc|beta)[0-9]+)?$`)
-var retractRange = regexp.MustCompile(`^\[\s*(v[^, ]+)\s*,\s*(v[^, ]+)\s*\]$`)
 
 func (l *lockfile) gomod(r *run, file string, data []byte) {
-	requires := map[pair]int{}
+	type request struct {
+		pkg      pair
+		line     int
+		indirect bool
+	}
+	requires := map[string]request{}
+	modern := false
 	replacements := map[pair]bool{}
 	block, line := "", 0
 	for raw := range strings.Lines(string(data)) {
 		line++
 		bad := fmt.Sprintf("invalid %q line %d", file, line)
 		var fields []string
-		for s := strings.TrimSpace(raw); s != "" && !strings.HasPrefix(s, "//"); {
+		s := strings.TrimSpace(strings.TrimPrefix(raw, "\ufeff"))
+		for s != "" && !strings.HasPrefix(s, "//") {
 			word := goWord.FindString(s)
 			if s[0] == '(' || s[0] == ')' {
 				word = s[:1]
@@ -47,35 +54,26 @@ func (l *lockfile) gomod(r *run, file string, data []byte) {
 		if block == "" {
 			op, fields = fields[0], fields[1:]
 			if len(fields) == 1 && fields[0] == "(" {
-				switch op {
-				case "require", "replace", "exclude", "retract", "tool", "godebug", "ignore":
-					block = op
-				default:
-					fail(2, bad)
-				}
+				trust(slices.Contains([]string{"require", "replace", "exclude", "retract", "tool", "godebug", "ignore"}, op), bad)
+				block = op
 				continue
 			}
 		}
-		trust(len(fields) > 0 && !slices.Contains(fields, "(") && !slices.Contains(fields, ")"), bad)
-		name := fields[0]
+		trust(!slices.Contains(fields, "(") && !slices.Contains(fields, ")"), bad)
 		switch op {
-		case "module", "tool", "ignore":
-			trust(len(fields) == 1 && name != "=>", bad)
+		case "module", "toolchain", "tool", "ignore", "godebug", "exclude", "retract":
 		case "go":
-			trust(len(fields) == 1 && goRelease.MatchString(name), bad)
-		case "toolchain":
-			trust(len(fields) == 1 && (name == "default" || strings.HasPrefix(name, "go") && goRelease.MatchString(name[2:])), bad)
-		case "godebug":
-			k, v, _ := strings.Cut(name, "=")
-			trust(len(fields) == 1 && filled(k) && filled(v), bad)
-		case "require", "exclude":
-			trust(len(fields) == 2 && goVersion.MatchString(fields[1]) && name != "=>", bad)
-			if op == "require" {
-				requires[pair{name, fields[1]}] = line
+			trust(len(fields) == 1 && goRelease.MatchString(fields[0]), bad)
+			modern = version.Compare("go"+fields[0], "go1.17") >= 0
+		case "require":
+			trust(len(fields) == 2 && goVersion.MatchString(fields[1]) && fields[0] != "=>", bad)
+			name := fields[0]
+			if _, ok := requires[name]; ok {
+				r.gap(file, fmt.Sprint(line), name, "duplicate require")
+				requires[name] = request{}
+				continue
 			}
-		case "retract":
-			m := retractRange.FindStringSubmatch(strings.Join(fields, " "))
-			trust(len(fields) == 1 && goVersion.MatchString(name) || m != nil && goVersion.MatchString(m[1]) && goVersion.MatchString(m[2]), bad)
+			requires[name] = request{pair{name, fields[1]}, line, strings.TrimSpace(s) == "// indirect"}
 		case "replace":
 			i := slices.Index(fields, "=>")
 			trust((i == 1 || i == 2 && goVersion.MatchString(fields[1])) && (len(fields) == i+2 || len(fields) == i+3 && goVersion.MatchString(fields[i+2])) && fields[i+1] != "=>", bad)
@@ -83,7 +81,7 @@ func (l *lockfile) gomod(r *run, file string, data []byte) {
 			if i == 2 {
 				version = fields[1]
 			}
-			replacements[pair{name, version}] = true
+			replacements[pair{fields[0], version}] = true
 		default:
 			fail(2, bad)
 		}
@@ -92,9 +90,15 @@ func (l *lockfile) gomod(r *run, file string, data []byte) {
 	if len(requires) == 0 {
 		r.Missed[file] = "no external packages"
 	}
-	for p, pos := range requires {
-		if replacements[p] || replacements[pair{p.name, ""}] {
-			r.gap(file, fmt.Sprint(pos), p.name, "replaced module")
+	for _, req := range requires {
+		p := req.pkg
+		if req.line == 0 {
+			continue
+		}
+		if !modern && req.indirect {
+			r.gap(file, "go", "", "indirect modules not checked (go below 1.17)")
+		} else if replacements[p] || replacements[pair{p.name, ""}] {
+			r.gap(file, fmt.Sprint(req.line), p.name, "replaced module")
 		} else {
 			l.required[p] = true
 		}
@@ -104,26 +108,24 @@ func (l *lockfile) gomod(r *run, file string, data []byte) {
 var cargoField = regexp.MustCompile(`^(name|version|source|checksum)\s*=\s*"([^"\s]+)"$`)
 var metadataRow = regexp.MustCompile(`^"[^"]+"\s*=\s*"[^"]+"$`)
 
-func cargoLine(raw string) string {
+func cargoLine(raw string) (string, bool) {
 	quoted := false
 	for i, c := range raw {
 		if c == '"' {
 			quoted = !quoted
 		}
 		if c == '#' && !quoted {
-			return strings.TrimSpace(raw[:i])
+			raw = raw[:i]
+			break
 		}
 	}
-	return strings.TrimSpace(raw)
+	return strings.TrimSpace(raw), quoted
 }
-
-var dependency = regexp.MustCompile(`^"[^"]+"\s*(,|\]|$)`)
 
 func (l *lockfile) cargo(r *run, file string, data []byte) {
 	section, line, start := "", 0, 0
 	var pkg pair
-	var source string
-	array, comma := false, false
+	source, array, replaced := "", false, false
 	finish := func() {
 		if section != "[[package]]" && section != "[[patch.unused]]" {
 			return
@@ -132,7 +134,7 @@ func (l *lockfile) cargo(r *run, file string, data []byte) {
 		if section == "[[patch.unused]]" {
 			return
 		}
-		if source == "" || strings.HasPrefix(source, "git+") {
+		if replaced || source == "" || strings.HasPrefix(source, "git+") {
 			r.gap(file, fmt.Sprint(start), pkg.name, "local or git package")
 		} else {
 			l.required[pkg] = true
@@ -140,61 +142,57 @@ func (l *lockfile) cargo(r *run, file string, data []byte) {
 	}
 	for raw := range strings.Lines(string(data)) {
 		line++
-		s := cargoLine(raw)
+		s, quoted := cargoLine(strings.TrimPrefix(raw, "\ufeff"))
 		if s == "" {
 			continue
 		}
 		bad := fmt.Sprintf("invalid %q line %d", file, line)
-		if !array {
-			switch s {
-			case "[[package]]", "[[patch.unused]]", "[metadata]":
-				finish()
-				section, start, pkg, source = s, line, pair{}, ""
-				continue
-			}
-			if section == "[metadata]" {
-				trust(metadataRow.MatchString(s), bad)
-				continue
-			}
-			key, value, _ := strings.Cut(s, "=")
-			value = strings.TrimSpace(value)
-			if section == "" {
-				trust(strings.TrimSpace(key) == "version" && (value == "3" || value == "4"), bad)
-				section = "header"
-				continue
-			}
-			trust(section == "[[package]]" || section == "[[patch.unused]]", bad)
-			if strings.TrimSpace(key) != "dependencies" {
-				m := cargoField.FindStringSubmatch(s)
-				trust(m != nil, bad)
-				switch m[1] {
-				case "name":
-					trust(pkg.name == "", bad)
-					pkg.name = m[2]
-				case "version":
-					trust(pkg.version == "", bad)
-					pkg.version = m[2]
-				case "source":
-					proto, rest, _ := strings.Cut(m[2], "+")
-					trust(source == "" && rest != "" && (proto == "registry" || proto == "sparse" || proto == "git"), bad)
-					source = m[2]
-				}
-				continue
-			}
+		if array {
+			trust(s[0] != '[', bad)
+			array = quoted || !strings.HasSuffix(s, "]")
+			continue
+		}
+		switch s {
+		case "[[package]]", "[[patch.unused]]", "[metadata]":
+			finish()
+			section, start, pkg, source, replaced = s, line, pair{}, "", false
+			continue
+		}
+		if section == "[metadata]" {
+			trust(metadataRow.MatchString(s), bad)
+			continue
+		}
+		key, value, _ := strings.Cut(s, "=")
+		value = strings.TrimSpace(value)
+		if section == "" {
+			trust(strings.TrimSpace(key) == "version" && (value == "3" || value == "4"), bad)
+			section = "header"
+			continue
+		}
+		trust(section == "[[package]]" || section == "[[patch.unused]]", bad)
+		switch strings.TrimSpace(key) {
+		case "replace":
+			trust(len(value) > 2 && value[0] == '"' && value[len(value)-1] == '"', bad)
+			replaced = true
+		case "dependencies":
 			trust(strings.HasPrefix(value, "["), bad)
-			s, array, comma = strings.TrimSpace(value[1:]), true, false
-		}
-		for s != "" && s != "]" {
-			m := dependency.FindStringSubmatch(s)
-			trust(!comma && m != nil, bad)
-			comma = m[1] == ""
-			s = strings.TrimSpace(s[len(m[0]):])
-			if m[1] == "]" {
-				trust(s == "", bad)
-				s = "]"
+			array = quoted || !strings.HasSuffix(value, "]")
+		default:
+			m := cargoField.FindStringSubmatch(s)
+			trust(m != nil, bad)
+			switch m[1] {
+			case "name":
+				trust(pkg.name == "", bad)
+				pkg.name = m[2]
+			case "version":
+				trust(pkg.version == "", bad)
+				pkg.version = m[2]
+			case "source":
+				proto, rest, _ := strings.Cut(m[2], "+")
+				trust(source == "" && rest != "" && (proto == "registry" || proto == "sparse" || proto == "git"), bad)
+				source = m[2]
 			}
 		}
-		array = s != "]"
 	}
 	trust(section != "" && !array, fmt.Sprintf("incomplete %q line %d", file, max(1, line)))
 	finish()

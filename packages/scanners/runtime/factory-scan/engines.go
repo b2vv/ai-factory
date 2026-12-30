@@ -210,8 +210,8 @@ func (r *run) scan() {
 		}
 		r.update(false)
 	}
-	need(len(r.Sources)+len(r.Dependencies) > 0, "nothing covered")
 	r.publish("semgrep.json", r.engine("semgrep"))
+	need(r.Files+len(r.Dependencies) > 0, "nothing covered")
 }
 func atomic(p string, b []byte) {
 	write(p+".tmp", b)

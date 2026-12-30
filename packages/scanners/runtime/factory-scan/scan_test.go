@@ -1,17 +1,37 @@
 package main
 
 import (
-	"os"
-	"os/exec"
-	"testing"
-
 	"context"
 	"encoding/json"
+	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
+	"testing"
 	"time"
 )
+
+func TestMain(m *testing.M) {
+	if os.Getenv("SCAN_TEST_PROCESS") != "" {
+		os.Exit(m.Run())
+	}
+	// Avoid launching the macOS developer tool dispatcher for each Git command.
+	if runtime.GOOS == "darwin" {
+		if dir, err := exec.Command("git", "--exec-path").Output(); err == nil {
+			must(os.Setenv("PATH", strings.TrimSpace(string(dir))+":"+os.Getenv("PATH")))
+		}
+	}
+	seed, err := os.MkdirTemp("", "scan-seed-")
+	must(err)
+	templateRepo = seed + "/repo"
+	code := m.Run()
+	must(os.RemoveAll(seed))
+	os.Exit(code)
+}
+
+var templateRepo string
 
 type lab struct{ home, repo string }
 
@@ -88,6 +108,7 @@ case "$6" in
  cat "$HOME/probe";;
  trivy)
  [ -f "$HOME/db/complete" ]
+ [ ! -e deps/p/other/go.mod ] && [ ! -e deps/p/other/requirements.txt ] || exit 14
  if [ -e "$HOME/both" ];then
  grep -q '/deps"' compose.json
  [ -f deps/p/p/yarn.lock ] && [ -f deps/p/p/package-lock.json ] || exit 10
@@ -170,15 +191,21 @@ func newLab(t *testing.T) lab {
 
 	write(f.home+"/probe", []byte(`{"SchemaVersion":2,"Results":[{"Type":"yarn","Target":"yarn.lock","Packages":[{"Name":"minimist","Version":"1.2.0"}],"Vulnerabilities":[{"VulnerabilityID":"CVE-2020-7598","PkgName":"minimist","InstalledVersion":"1.2.0"}]}]}`))
 	f.metadata(1)
-	write(f.repo+"/yarn.lock", []byte("a@1:\n  version \"1\""))
 	write(f.home+"/tv", []byte(tv("p/yarn.lock", pkgA)))
-	write(f.repo+"/.gitignore", []byte("/.ai-factory/\n"))
-	write(f.repo+"/tests/a.js", []byte("committed"))
-	for _, p := range []string{".env", "compose.yaml", "trivy.yaml", ".semgrepignore", ".trivyignore"} {
-		write(f.repo+"/"+p, []byte("must stay out"))
+	// Every lab starts with an independent copy of the same committed tree.
+	if _, err := os.Stat(templateRepo); os.IsNotExist(err) {
+		write(f.repo+"/yarn.lock", []byte("a@1:\n  version \"1\""))
+		write(f.repo+"/.gitignore", []byte("/.ai-factory/\n"))
+		write(f.repo+"/tests/a.js", []byte("committed"))
+		for _, p := range []string{".env", "compose.yaml", "trivy.yaml", ".semgrepignore", ".trivyignore"} {
+			write(f.repo+"/"+p, []byte("must stay out"))
+		}
+		f.git(t, "init", "-q")
+		f.commit(t)
+		must(os.CopyFS(templateRepo, os.DirFS(f.repo)))
+	} else {
+		must(os.CopyFS(f.repo, os.DirFS(templateRepo)))
 	}
-	f.git(t, "init", "-q")
-	f.commit(t)
 	write(f.repo+"/tests/a.js", []byte("dirty"))
 	return f
 }
@@ -584,7 +611,18 @@ func TestActualCoverage(t *testing.T) {
 	if r := f.scan(t, 0); r.Dirty || len(r.Dependencies) != 0 || r.Missed["yarn.lock#1#a"] != "entry not read by Trivy" {
 		t.Fatal(r)
 	}
+	warning := strings.Replace(sg, `"errors":[]`, `"errors":[{"type":"Other syntax error","level":"warn","path":"/src/tests/a.js","code":2}]`, 1)
+	write(f.home+"/sg", []byte(warning))
+	if r := f.scan(t, 3); r.Files != 0 || r.Missed["tests/a.js"] != "not read by Semgrep" || len(r.Partly) != 0 {
+		t.Fatal(r)
+	}
+	write(f.repo+"/yarn.lock", []byte("a@1:\n  version: 1"))
+	f.commit(t)
+	if r := f.scan(t, 0); r.Files != 0 || len(r.Dependencies) != 1 {
+		t.Fatal(r)
+	}
 	f.git(t, "rm", "tests/a.js")
+	write(f.repo+"/yarn.lock", nil)
 	f.commit(t)
 	f.scan(t, 3)
 	write(f.repo+"/yarn.lock", []byte("a@1:\n  version \"1\""))
@@ -592,7 +630,7 @@ func TestActualCoverage(t *testing.T) {
 	write(f.home+"/lock-only", nil)
 	f.commit(t)
 	f.scan(t, 0)
-	if strings.Count(string(read(f.home+"/events")), "semgrep") != 2 {
+	if strings.Count(string(read(f.home+"/events")), "semgrep") != 4 {
 		t.Fatal("Semgrep on locks")
 	}
 }

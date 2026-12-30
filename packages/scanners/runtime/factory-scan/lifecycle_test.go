@@ -549,6 +549,15 @@ func TestRunCleanupLock(t *testing.T) {
 	l := lock(context.Background(), f.home+"/runs.lock", syscall.LOCK_EX)
 	defer l.Close()
 	write(f.home+"/docker.log", nil)
+	// Start the successful child in a separate lab so both cleanup waits overlap.
+	other := newLab(t)
+	write(other.home+"/finish", nil)
+	success := other.child(t)
+	waitFor(t, func() bool { _, e := os.Stat(other.home + "/finished"); return e == nil })
+	otherLock := lock(context.Background(), other.home+"/runs.lock", syscall.LOCK_EX)
+	defer otherLock.Close()
+	write(other.home+"/docker.log", nil)
+	must(os.Remove(other.home + "/finish"))
 	must(cmd.Process.Signal(syscall.SIGTERM))
 	cmd.Wait()
 	if !strings.Contains(string(read(f.home+"/docker.log")), "ps -aq") {
@@ -560,6 +569,11 @@ func TestRunCleanupLock(t *testing.T) {
 	}
 	if cmd.ProcessState.ExitCode() != 2 {
 		t.Fatal(cmd.ProcessState)
+	}
+	must(success.Wait())
+	dirs, e := os.ReadDir(other.home + "/runs")
+	if e != nil || len(dirs) != 1 || !strings.Contains(string(read(other.home+"/docker.log")), "ps -aq") {
+		t.Fatal(dirs, e)
 	}
 }
 
@@ -665,18 +679,37 @@ func TestUpdateSweepLock(t *testing.T) {
 	must(cmd.Wait())
 }
 
-func TestBusyAfterSuccess(t *testing.T) {
+func TestEngineCleanupState(t *testing.T) {
 	f := newLab(t)
-	write(f.home+"/finish", nil)
-	cmd := f.child(t)
-	waitFor(t, func() bool { _, e := os.Stat(f.home + "/finished"); return e == nil })
-	l := lock(context.Background(), f.home+"/runs.lock", syscall.LOCK_EX)
-	defer l.Close()
-	write(f.home+"/docker.log", nil)
-	must(os.Remove(f.home + "/finish"))
-	must(cmd.Wait())
-	dirs, e := os.ReadDir(f.home + "/runs")
-	if e != nil || len(dirs) != 1 || !strings.Contains(string(read(f.home+"/docker.log")), "ps -aq") {
-		t.Fatal(dirs, e)
+	r := sample()
+	r.Images = map[string]string{}
+	must(json.Unmarshal(pins, &inputs))
+	r.setup()
+	r.start()
+	held := r.lock
+	defer held.Close()
+	r.engines(false)
+	write(r.dir+"/fixture/yarn.lock", fixture)
+	for _, name := range []string{"update", "fixture", "trivy", "semgrep"} {
+		r.cleanupEnd = time.Now()
+		if name == "trivy" {
+			write(f.home+"/db/complete", nil)
+		}
+		if name == "semgrep" {
+			write(r.dir+"/src/tests/a.js", []byte("committed"))
+		}
+		r.engine(name)
+		if !r.cleanupEnd.IsZero() {
+			t.Fatal(name)
+		}
 	}
+	r.cleanupEnd = time.Now().Add(-time.Second)
+	if guard(r.finishDB) != 2 || r.lock != nil {
+		t.Fatal("retained lock")
+	}
+	next := tryLock(nil, r.dir+"/lock", syscall.LOCK_EX)
+	if next == nil {
+		t.Fatal("still locked")
+	}
+	next.Close()
 }

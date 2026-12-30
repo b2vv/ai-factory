@@ -26,18 +26,20 @@ func (l *lockfile) pip(r *run, file string, data []byte) {
 	more := false
 	for raw := range strings.Lines(strings.TrimPrefix(string(data), "\ufeff")) {
 		line++
+		if strings.HasPrefix(strings.TrimSpace(raw), "#") {
+			raw = ""
+		}
 		if !more {
 			start = line
 		}
-		var s string
-		s, more = strings.CutSuffix(strings.TrimRight(raw, "\r\n"), `\`)
-		joined.WriteString(s)
+		raw, more = strings.CutSuffix(strings.TrimRight(raw, "\r\n"), `\`)
+		joined.WriteString(raw)
 		if more {
 			continue
 		}
-		s = strings.TrimSpace(joined.String())
+		s := strings.TrimSpace(joined.String())
 		joined.Reset()
-		if s == "" || strings.HasPrefix(s, "#") {
+		if s == "" {
 			continue
 		}
 		for i := 1; i < len(s); i++ {
@@ -51,11 +53,9 @@ func (l *lockfile) pip(r *run, file string, data []byte) {
 		switch {
 		case include.MatchString(s):
 			gap("include")
-		case editable.MatchString(s), location.MatchString(s):
+		case editable.MatchString(s):
 			gap("local or url")
-		case s == "-r" || s == "-c" || s == "-e" || s == "--requirement" || s == "--constraint" || s == "--editable":
-			fail(2, bad)
-		case strings.HasPrefix(s, "--"):
+		case strings.HasPrefix(s, "-"):
 			gap("option")
 		default:
 			if i := strings.Index(s, "--hash"); i >= 0 {
@@ -67,6 +67,10 @@ func (l *lockfile) pip(r *run, file string, data []byte) {
 			}
 			spec, condition, has := strings.Cut(s, ";")
 			trust(!has || marker.MatchString(strings.TrimSpace(condition)), bad)
+			if location.MatchString(strings.TrimSpace(spec)) {
+				gap("local or url")
+				continue
+			}
 			m := requirement.FindStringSubmatch(strings.TrimSpace(spec))
 			trust(m != nil, bad)
 			if m[2] != "==" || strings.Contains(m[3], "*") || m[4] != "" {

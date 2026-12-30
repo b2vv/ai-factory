@@ -124,7 +124,7 @@ func TestSemgrep(t *testing.T) {
 		{`"errors":[]`, `"errors":[{"type":"PartialParsing","level":"warn","path":"tests/a.js"}]`, 0},
 		{`"errors":[]`, `"errors":[{"type":["PartialParsing",{}],"level":"warn","path":"tests/a.js"}]`, 0},
 		{`"errors":[]`, `"errors":[{"type":"PartialParsing","level":"error","path":"tests/a.js"}]`, 2},
-		{`"errors":[]`, `"errors":[{"type":"Syntax","level":"warn","path":"tests/a.js"}]`, 2},
+		{`"errors":[]`, `"errors":[{"type":"Syntax","level":"warn","path":"tests/a.js"}]`, 0},
 	} {
 		r := sample()
 		if guard(func() { r.semgrep([]byte(strings.Replace(sg, tc.from, tc.to, 1))) }) != tc.code {
@@ -176,7 +176,7 @@ func TestTrivy(t *testing.T) {
 		{"a@workspace:*:", emptyTV, 0, "workspace"},
 		{"a@file:../a:", emptyTV, 0, "file"},
 		{"a@git+https://example.invalid:", emptyTV, 0, "git+https"},
-		{"a@workspace:*, a@npm:1:", emptyTV, 2, ""},
+		{"a@workspace:*, a@npm:1:", emptyTV, 0, "workspace"},
 
 		{"a@1:", tv("p/yarn.lock", `{"Name":"a"}`), 2, ""},
 		{"a@1:", strings.Replace(tv("p/yarn.lock", pkgA), "]}", `],"Vulnerabilities":{}}`, 1), 2, ""},
@@ -267,6 +267,14 @@ func TestPartialPaths(t *testing.T) {
 	if guard(func() { r.semgrep([]byte(strings.ReplaceAll(report, `"path":"tests/a.js"`, `"path":""`))) }) != 2 {
 		t.Fatal("missing path")
 	}
+	mixed := strings.Replace(report, e, strings.Replace(e, "Timeout", "Syntax", 1), 1)
+	for _, data := range []string{mixed, strings.Replace(report, e+"]", strings.Replace(e, "Timeout", "Syntax", 1)+"]", 1)} {
+		q := sample()
+		q.semgrep([]byte(data))
+		if len(q.Partly) != 0 || q.Files != 0 || q.Missed["tests/a.js"] != "not read by Semgrep" {
+			t.Fatal(q.result)
+		}
+	}
 }
 
 func TestNonRegistryEvidence(t *testing.T) {
@@ -291,6 +299,9 @@ func TestYarnBlocks(t *testing.T) {
 	for _, tc := range []struct{ data, name, version, gap string }{
 		{"\"mini@npm:minimist@1.2.0\":\n  version \"1.2.0\"", "mini", "1.2.0", "alias"},
 		{"__metadata:\n  version: 8\n\"mini@npm:minimist@1.2.0\":\n  version: 1.2.0\n  resolution: \"minimist@npm:1.2.0\"", "mini", "1.2.0", "alias"},
+		{"\"mini@npm:minimist@1, minimist@1\":\n  version: 1", "mini", "1", "alias"},
+		{"\"minimist@1, mini@npm:minimist@1\":\n  version: 1", "minimist", "1", ""},
+		{"\"lodash@>=4.0.0, <4.17.12\":\n  version: 4.17.10", "lodash", "4.17.10", ""},
 		{"a@npm:b@1:\n  version: 1\nb@^1:\n  version: 1", "a", "1", ""},
 		{"a@npm:b@1:\n  version: 1\nb@^2:\n  version: 2", "a", "1", "alias"},
 		{"\"lodash@\":\n  version \"4.17.20\"", "lodash", "4.17.20", ""},
@@ -312,6 +323,10 @@ func TestYarnBlocks(t *testing.T) {
 }
 
 func TestNpmPackages(t *testing.T) {
+	nested := sample().readLock(npmFile, []byte("\ufeff"+`{"lockfileVersion":3,"packages":{"node_modules/a/node_modules/x":{"version":"1"}}}`))
+	if nested.names["x"] || !nested.required[pair{"x", "1"}] {
+		t.Fatal(nested)
+	}
 	for _, tc := range []struct{ key, fields, name, gap string }{
 		{"node_modules/a", `"version":"1","dev":true`, "a", ""},
 		{"node_modules/a/node_modules/@s/b", `"version":"1","optional":true`, "@s/b", ""},

@@ -87,7 +87,7 @@ func (r *run) publish(name string, b []byte) {
 
 var source = regexp.MustCompile(`\.(js|jsx|mjs|cjs|ts|tsx|py)$`)
 var language = regexp.MustCompile(`\.(go|rs|sh|java|kt|php|rb|cs|c|cc|cpp|h|swift|sql|vue|mts|cts)$`)
-var other = regexp.MustCompile(`^(pnpm-lock\.yaml|poetry\.lock|uv\.lock|composer\.lock|Gemfile\.lock)$`)
+var other = regexp.MustCompile(`^(pnpm-lock\.yaml|poetry\.lock|uv\.lock|composer\.lock|Gemfile\.lock|Pipfile\.lock|pdm\.lock|bun\.lockb?|npm-shrinkwrap\.json|go\.work|gradle\.lockfile|packages\.lock\.json|requirements.*\.txt|.*requirements\.txt)$`)
 var secret = regexp.MustCompile("-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:ghp_|github_pat_|AKIA)[A-Za-z0-9]{16,}")
 
 func sibling(p, name string) string { return filepath.Join(filepath.Dir(p), name) }
