@@ -50,6 +50,12 @@ func TestFakeOSV(t *testing.T) {
 		}
 	}
 	switch string(mode) {
+	case "fallback":
+		if project.Package != (component{"npm", "a", "1"}) {
+			t.Fatal(project.Package)
+		}
+		project.Vulnerabilities = []advisory{{ID: "GHSA-test"}}
+		project.Groups = []group{{IDs: []string{"GHSA-test"}}}
 	case "malicious-control":
 		control.Groups[0].Aliases = []string{"MAL-control"}
 	case "zero":
@@ -324,7 +330,7 @@ func TestOSVPreflight(t *testing.T) {
 	if got := f.scan(t, 3); got.Only == nil || got.Related == nil || got.Malicious == nil || got.OSV == nil {
 		t.Fatal(got.osvReport)
 	}
-	if events, _ := os.ReadFile(f.home + "/events"); len(events) > 0 {
+	if events := read(f.home + "/events"); string(events) != "update\nfixture\ntrivy\nsemgrep\n" {
 		t.Fatal(string(events))
 	}
 	must(os.Remove(f.home + "/skip-osv"))
@@ -332,7 +338,7 @@ func TestOSVPreflight(t *testing.T) {
 	before := string(read(f.home + "/events"))
 	must(os.Remove(f.home + "/osv/npm.json"))
 	f.scan(t, 3)
-	if string(read(f.home+"/events")) != before {
+	if string(read(f.home+"/events")) != before+"trivy\nsemgrep\n" {
 		t.Fatal("engine ran with missing OSV store")
 	}
 }
@@ -371,7 +377,7 @@ func TestOSVLine(t *testing.T) {
 	p := component{"crates.io", "a", "1"}
 	r.packages.add(p, "a")
 	r.match(answer{p, []advisory{rustRecord("ALT-1", "unmaintained"), {ID: "RUSTSEC-2"}}, []group{{IDs: []string{"ALT-1"}}, {IDs: []string{"RUSTSEC-2"}}}})
-	r.osvAnswered = true
+	r.Engines = map[string]engineStatus{"osv-scanner": {Status: "ok"}}
 	want := "FINDINGS commit abcdef012345: 0 files, 0 lock files, 0 code findings, 3 vulnerabilities (1 only in OSV, 0 packages known as malicious), 0 credentials, 0 excluded; not covered: 0; partly read: 0"
 	if got := r.line(1); got != want {
 		t.Fatal(got)

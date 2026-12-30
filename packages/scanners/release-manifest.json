@@ -20,7 +20,7 @@
     {
       "path": "README.md",
       "component": "scanners",
-      "sha256": "c09795ef708c1620a137ef0d707a1f5db495a123e707fbc1ffe51e4c3ff779e2"
+      "sha256": "fff8477142c791348e70da882d85f9de4e0332acc72e4c645ade142e68a32296"
     },
     {
       "path": "factory-scan",
@@ -30,7 +30,7 @@
     {
       "path": "runtime/factory-scan/README.md",
       "component": "scanners",
-      "sha256": "cce9d2b24061f13d377660b1ceccb4c3563ed7d257f288658873f52af8468c3c"
+      "sha256": "5ea825a9b778e4793458ec2531a72c57ebfa67582b17d131c0c3df7cab9fd233"
     },
     {
       "path": "runtime/factory-scan/compose.json",
@@ -40,7 +40,7 @@
     {
       "path": "runtime/factory-scan/engines.go",
       "component": "scanners",
-      "sha256": "b69ded6e8c527af92ed58f50c1ab74632504ce94888e008c37795560a75a6c43"
+      "sha256": "0d6ed0c21f3e6d0f302299268f1f09661ac3fd57ddc75472c055220d17baf98d"
     },
     {
       "path": "runtime/factory-scan/fixture/yarn.lock",
@@ -60,7 +60,7 @@
     {
       "path": "runtime/factory-scan/judge.go",
       "component": "scanners",
-      "sha256": "8fc0abefcd88e4b24b857ab4b2081a04ca6ba4c0ff52f94de1420a5e5b13d2cc"
+      "sha256": "603d188a53432c25c8307199f60ab85dc3997db1b83f951c9b6dfce8f67b1aac"
     },
     {
       "path": "runtime/factory-scan/judge_test.go",
@@ -75,7 +75,7 @@
     {
       "path": "runtime/factory-scan/main.go",
       "component": "scanners",
-      "sha256": "9f41245f1873dee697a76717359a1e1398f2fdb558eebddccca2f522efbb8947"
+      "sha256": "df54d96d4059cdf6d86891a3dbed5884c2b9a1ed78c575927c1fd0a0d59d54ad"
     },
     {
       "path": "runtime/factory-scan/modules.go",
@@ -85,12 +85,12 @@
     {
       "path": "runtime/factory-scan/osv.go",
       "component": "scanners",
-      "sha256": "e8658e6aa6c3f7dfc06769875daaf5c0dedfa211a5dbdc109851b18c654b147c"
+      "sha256": "f9e805923ee04b5c0c5e2b0ca66c2d7c4804b23deff00c20f6eedd0c7bb4ede2"
     },
     {
       "path": "runtime/factory-scan/osv_test.go",
       "component": "scanners",
-      "sha256": "fc67ce9996f73b93dc9d9c7882d3565b1f59d755d44d781b13926e5fb4a3c63c"
+      "sha256": "58b749af94363bf691f07b045cb32c82f974927745bda548f7241da557aefb5a"
     },
     {
       "path": "runtime/factory-scan/osvdb.go",
@@ -110,7 +110,7 @@
     {
       "path": "runtime/factory-scan/project.go",
       "component": "scanners",
-      "sha256": "4c1f67852402152e3141efabc0967dbece0a938be995c084d30a2eac566b601f"
+      "sha256": "ee9d4ca5356c8c72f64bff6618753d84b619ce83488764fcd1fc59ee26bc1956"
     },
     {
       "path": "runtime/factory-scan/readers_test.go",
@@ -130,7 +130,7 @@
     {
       "path": "runtime/factory-scan/scan_test.go",
       "component": "scanners",
-      "sha256": "2ede7a6c0715163050ded307caea25e5f9ecc7c5852fd1ffe14b8b154e38d115"
+      "sha256": "da01bd07cf254b385007fb1c230ed496e0d83fdc322207a87e22565a24391e11"
     }
   ]
 }

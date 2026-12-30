@@ -184,7 +184,6 @@ func (r *run) checkOSV(data []byte) {
 		trust(len(ids) == 0, "ungrouped OSV record")
 	}
 	slices.SortFunc(src.Packages, func(a, b answer) int { return comparePackage(a.Package, b.Package) })
-	r.osvAnswered = true
 	for _, a := range src.Packages {
 		r.match(a)
 	}

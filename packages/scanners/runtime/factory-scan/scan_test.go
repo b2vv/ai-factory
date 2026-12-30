@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -61,7 +62,7 @@ case "$1" in
  info)
  if [ -e "$HOME/require-sweep" ] && [ -e "$HOME/orphan" ]; then exit 7; fi
  echo "aarch64 6" ;;
- image) case "$*" in *osv-scanner*) [ ! -e "$HOME/skip-osv" ] || exit 8;; *trivy*) [ ! -e "$HOME/skip-tv" ] || exit 8;; esac; [ ! -e "$HOME/noimage" ] ;;
+ image) case "$*" in *semgrep*) [ ! -e "$HOME/skip-sg" ] || { echo 'image unavailable' >&2; exit 8; };; esac; case "$*" in *osv-scanner*) [ ! -e "$HOME/skip-osv" ] || exit 8;; *trivy*) [ ! -e "$HOME/skip-tv" ] || exit 8;; esac; [ ! -e "$HOME/noimage" ] ;;
  ps)
  case "$*" in *"--filter label=factory-scan.home="*) ;; *) exit 4;; esac
  if [ "$2" = "-aq" ] && [ -f service ] && [ -e "$HOME/hold-$(cat service)" ]; then
@@ -99,6 +100,7 @@ case "$6" in
 esac
 grep -Fq "\"image\":\"$(cat "$HOME/$image.pin")\"" compose.json
 echo "$6" >> "$HOME/events"
+if [ -f "$HOME/crash-$6" ]; then printf 'first\nimage\033 failed\n\n' >&2; exit 9; fi
 if [ -f "$HOME/hold-$6" ];then echo "$6" > service;fi
 case "$6" in
  update)
@@ -509,6 +511,9 @@ func TestNoRegistry(t *testing.T) {
 	f.commit(t)
 	write(f.repo+"/.ai-factory/scan-exclude.json", []byte(`{"schema":1,"paths":{"old.js":"old"}}`))
 	r := f.scan(t, 0)
+	if r.Engines["Trivy"].Status != "not needed" || r.Engines["osv-scanner"].Status != "not needed" {
+		t.Fatal(r.Engines)
+	}
 	if r.Missed["old.js"] != "unused exclusion" || r.Missed[".PY"] != float64(1) || r.Missed["sub/package.json"] != "no lock file" || r.Missed["node_modules/p/package.json"] != nil {
 		t.Fatal(r)
 	}
@@ -530,8 +535,10 @@ func TestNoRegistry(t *testing.T) {
 }
 func TestPreflightFailure(t *testing.T) {
 	f := newLab(t)
+	f.scan(t, 0)
+	write(f.home+"/docker.log", nil)
 	must(os.WriteFile(f.home+"/compose", []byte("#!/no/such/interpreter\n"), 0700))
-	if execute([]string{"scan", "--project", f.repo}) != 3 {
+	if execute([]string{"scan", "--project", f.repo}) != 2 {
 		t.Fatal("compose start")
 	}
 	must(os.WriteFile(f.home+"/compose", []byte(composeStub), 0700))
@@ -608,11 +615,9 @@ func TestDiagnostics(t *testing.T) {
 		}
 	}
 	scan := func() int { return execute([]string{"scan", "--project", f.repo}) }
-	write(f.home+"/exit-semgrep", nil)
 	write(f.home+"/sg", []byte(strings.Replace(sg, `"errors":[]`, `"errors":[{"type":"Syntax","path":"a.py","message":"secret"}]`, 1)))
 	capture(3, "project root required", func() int { return execute([]string{"scan", "--project", f.repo + "/tests"}) })
 	capture(2, `"Syntax" at "a.py"`, scan)
-	must(os.Remove(f.home + "/exit-semgrep"))
 	capture(2, "tests/a.js", func() int { return guard(func() { sample().semgrep([]byte(strings.Replace(sg, "a.js", "b.js", 1))) }) })
 	capture(2, "pkg/yarn.lock", func() int { return guard(func() { sample().readLock("pkg/yarn.lock", []byte("broken")) }) })
 	r := sample()
@@ -657,8 +662,107 @@ func TestActualCoverage(t *testing.T) {
 	write(f.home+"/sg", []byte(strings.Replace(sg, `"/src/tests/a.js"`, "", 1)))
 	write(f.home+"/lock-only", nil)
 	f.commit(t)
-	f.scan(t, 0)
-	if strings.Count(string(read(f.home+"/events")), "semgrep") != 4 {
+	if r := f.scan(t, 0); r.Engines["Semgrep"].Status != "not needed" {
+		t.Fatal(r.Engines)
+	}
+	if strings.Count(string(read(f.home+"/events")), "semgrep") != 3 {
 		t.Fatal("Semgrep on locks")
+	}
+}
+
+func TestPartialScan(t *testing.T) {
+	for _, tc := range []struct {
+		cause, failed string
+		code          int
+	}{
+		{"skip-sg", "Semgrep", 3}, {"skip-tv", "Trivy", 3}, {"skip-osv", "osv-scanner", 3},
+		{"crash-semgrep", "Semgrep", 2}, {"crash-trivy", "Trivy", 2}, {"crash-osv", "osv-scanner", 2},
+		{"sg", "Semgrep", 2}, {"tv", "Trivy", 2}, {"mutation", "osv-scanner", 2},
+		{"exit-update", "Trivy", 3}, {"mixed", "Trivy Semgrep", 3}, {"noimage", "Semgrep Trivy osv-scanner", 3},
+	} {
+		t.Run(tc.cause, func(t *testing.T) {
+			f := newLab(t)
+			write(f.home+"/sg", []byte(strings.Replace(sg, `"results":[]`, `"results":[{"check_id":"eval"}]`, 1)))
+			write(f.home+"/tv", []byte(strings.NewReplacer("yarn.lock", "p/yarn.lock", "minimist", "a", "1.2.0", "1").Replace(string(read(f.home+"/probe")))))
+			write(f.home+"/mutation", []byte("fallback"))
+			if tc.cause == "exit-update" {
+				write(f.home+"/exit-update", nil)
+			} else if tc.cause == "mixed" {
+				write(f.home+"/skip-tv", nil)
+				write(f.home+"/crash-semgrep", nil)
+			} else {
+				write(f.home+"/"+tc.cause, []byte("short"))
+			}
+			out := os.Stdout
+			log, err := os.CreateTemp(t.TempDir(), "stdout")
+			must(err)
+			defer log.Close()
+			os.Stdout = log
+			defer func() { os.Stdout = out }()
+			r := f.scan(t, tc.code)
+			if strings.HasPrefix(tc.cause, "crash-") {
+				paths, _ := filepath.Glob(f.home + "/report-*/" + strings.TrimPrefix(tc.cause, "crash-") + ".stderr")
+				if len(paths) != 1 || !strings.Contains(string(read(paths[0])), "image\033 failed") {
+					t.Fatal(paths)
+				}
+			}
+			report := string(read(log.Name()))
+			lines := strings.Split(strings.TrimSpace(report), "\n")
+			if len(lines) != 1+len(strings.Fields(tc.failed)) || strings.Contains(report, "CLEAN") || strings.Contains(report, "FINDINGS") || len(r.Engines) != 3 {
+				t.Fatal(report, r)
+			}
+			for _, name := range []string{"Semgrep", "Trivy", "osv-scanner"} {
+				e := r.Engines[name]
+				if strings.Contains(tc.failed, name) {
+					if e.Status != "failed" || e.Error == "" || !strings.Contains(report, "\n"+name+" did not run: "+e.Error+"\n") {
+						t.Fatal(report, r.Engines)
+					}
+					if tc.cause == "exit-update" && !strings.HasSuffix(e.Error, "update failed") {
+						t.Fatal(e)
+					}
+					if tc.cause == "skip-sg" && !strings.HasSuffix(e.Error, "image unavailable") {
+						t.Fatal(e)
+					}
+					if strings.HasPrefix(tc.cause, "crash") && !strings.HasSuffix(e.Error, "image  failed") {
+						t.Fatal(e)
+					}
+				} else if e.Status != "ok" || e.Error != "" {
+					t.Fatal(r.Engines)
+				}
+			}
+			if strings.Contains(tc.failed, "Semgrep") {
+				if r.Files+r.Findings != 0 || !strings.Contains(lines[0], "code findings not checked") {
+					t.Fatal(report, r)
+				}
+			} else if r.Files != 1 || r.Findings != 1 || !strings.Contains(lines[0], "1 code findings") {
+				t.Fatal(report, r)
+			}
+			if tc.cause == "noimage" {
+				if len(r.Dependencies) != 0 || !strings.Contains(lines[0], "vulnerabilities not checked") {
+					t.Fatal(report, r)
+				}
+			} else {
+				want := 2
+				if strings.Contains(tc.failed, "Trivy") || strings.Contains(tc.failed, "osv-scanner") {
+					want = 1
+				}
+				if len(r.Dependencies) != 1 || r.Vulnerabilities != want || !strings.Contains(lines[0], fmt.Sprintf("%d vulnerabilities", want)) {
+					t.Fatal(report, r)
+				}
+				if !strings.Contains(tc.failed, "osv-scanner") && (len(r.Only) != 1 || !strings.Contains(string(encode(r.Only)), "GHSA-test")) {
+					t.Fatal(r.Only)
+				}
+			}
+		})
+	}
+}
+func TestServiceDiagnostic(t *testing.T) {
+	for _, line := range []string{"password=hunter2", "Bearer abc", "ghp_" + strings.Repeat("a", 21), "https://a:b@example.test"} {
+		if diagnostic("", tail(line)) != ": [redacted]" {
+			t.Fatal("secret exposed")
+		}
+	}
+	if got := diagnostic("", tail("first\n"+strings.Repeat("é ", 170)+"\n  ")); len([]rune(got)) != 302 {
+		t.Fatal(got)
 	}
 }

@@ -282,8 +282,6 @@ func (r *run) semgrep(data []byte) {
 			delete(r.Sources, p)
 		}
 	}
-	r.Files = len(r.Sources)
-	r.Partly = slices.Sorted(maps.Keys(partial))
 	seen := map[string]bool{}
 	for _, p := range report.Paths.Scanned {
 		trust(p != nil, "invalid scanned path")
@@ -295,6 +293,8 @@ func (r *run) semgrep(data []byte) {
 	for _, f := range report.Results {
 		trust(strings.TrimSpace(f.CheckID) != "", "missing check_id")
 	}
+	r.Files = len(r.Sources)
+	r.Partly = slices.Sorted(maps.Keys(partial))
 	r.Findings = len(report.Results)
 }
 
@@ -364,9 +364,8 @@ func (r *run) trivy(data []byte, fixture bool) {
 		for p := range groups[file] {
 			r.packages.add(tuple(l.kind, p.name, p.version), file)
 		}
-		r.Dependencies = append(r.Dependencies, file)
 	}
-	slices.Sort(r.Dependencies)
+	r.Dependencies = slices.Sorted(maps.Keys(r.Locks))
 }
 func (r *run) dependencies(file string, l *lockfile, pkg []byte) {
 	var m struct{ Dependencies, DevDependencies, OptionalDependencies map[string]string }

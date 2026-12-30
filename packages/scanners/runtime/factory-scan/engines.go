@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -145,8 +146,8 @@ func (r *run) engine(name string) (data []byte) {
 	cmd.Stdout = &buf
 	cmd.Stderr = &log
 	if err := cmd.Start(); err != nil {
-		trust(r.ctx.Err() == nil, "engine interrupted")
-		fail(3, "cannot start Compose")
+		need(name != "update" && name != "fixture", "cannot start Compose")
+		fail(2, "cannot start Compose")
 	}
 	r.cleanupEnd = time.Time{}
 	r.launched = true
@@ -160,28 +161,30 @@ func (r *run) engine(name string) (data []byte) {
 			} else if r.out != nil && len(log.tail) > 0 {
 				r.publish(name+".stderr", log.tail)
 			}
+			if f, ok := x.(failure); ok && len(log.tail) > 0 {
+				panic(failure{f.code, diagnostic(f.reason, log.tail)})
+			}
 			panic(x)
 		}
 	}()
 	trust(r.ctx.Err() == nil, "engine interrupted")
 	data = buf.Bytes()
-	if name == "osv" {
+	switch name {
+	case "osv":
 		exit, ok := err.(*exec.ExitError)
 		trust(ok && exit.ExitCode() == 1 && !log.bad, "OSV engine failure")
 		r.checkOSV(data)
-		return data
-	}
-	switch name {
 	case "update":
 		need(err == nil, "DB service failed")
 	case "semgrep":
+		trust(err == nil, "Semgrep failed; see scan-exclude.json")
 		r.semgrep(data)
 	case "trivy":
+		trust(err == nil, "Trivy failed")
 		r.trivy(data, false)
 	case "fixture":
 		need(guard(func() { r.trivy(data, true) }) == 0 && err == nil, "DB fixture failed")
 	}
-	trust(err == nil, "engine failure: "+name+"; see scan-exclude.json")
 	return data
 }
 
@@ -216,33 +219,93 @@ func (r *run) usable() bool {
 	age := time.Since(last.UpdatedAt)
 	return age >= 0 && age <= 24*time.Hour
 }
+
+var engineNames = map[string]string{"semgrep": "Semgrep", "trivy": "Trivy", "osv": "osv-scanner"}
+var sensitive = regexp.MustCompile(`(?i)authorization|bearer|password|token|secret|api[-_]?key|credential|://[^ /]+@|[?][^ ]*=|[a-z0-9_+/=-]{40,}`)
+var controlChars = regexp.MustCompile(`[^\p{L}\p{M}\p{N}\p{P}\p{S} ]`)
+
+func diagnostic(reason string, log tail) string {
+	for _, line := range slices.Backward(strings.Split(string(log), "\n")) {
+		line = strings.TrimSpace(controlChars.ReplaceAllString(line, " "))
+		if line == "" {
+			continue
+		}
+		if secret.MatchString(line) || sensitive.MatchString(line) {
+			return reason + ": [redacted]"
+		}
+		chars := []rune(line)
+		return reason + ": " + string(chars[:min(len(chars), 300)])
+	}
+	return reason
+}
+func (r *run) failed(name string, f failure) {
+	if !r.updater {
+		trust(r.ctx.Err() == nil, "engine interrupted")
+		r.Code = max(r.Code, f.code)
+		r.Engines[name] = engineStatus{"failed", f.reason}
+	}
+}
+func (r *run) check(name string, prepare func()) {
+	label := engineNames[name]
+	if r.Engines[label].Status == "failed" {
+		return
+	}
+	trust(r.ctx.Err() == nil, "engine interrupted")
+	problem := attempt(func() {
+		prepare()
+		r.publish(name+".json", r.engine(name))
+	})
+	switch {
+	case problem == ioFailure:
+		panic(problem)
+	case problem.code != 0:
+		r.failed(label, problem)
+	default:
+		r.Engines[label] = engineStatus{Status: "ok"}
+	}
+}
 func (r *run) scan() {
-	r.rules()
-	if len(r.Locks) > 0 {
-		scannerDir(r.home + "/db")
+	if r.Engines["osv-scanner"].Status != "failed" {
 		for _, l := range r.Locks {
 			r.OSV[ecosystems[l.kind]] = pointer{}
 		}
 	}
-	for len(r.Locks) > 0 {
-		covered := func() bool {
-			l := lock(r.ctx, r.home+"/db.lock", syscall.LOCK_SH)
-			defer l.Close()
-			if !r.current() {
-				return false
-			}
-			defer r.finishDB()
-			r.publish("trivy.json", r.engine("trivy"))
-			r.publish("osv.json", r.engine("osv"))
-			return true
-		}()
-		if covered {
-			break
-		}
-		r.update(false)
+	if len(r.Locks) > 0 {
+		r.matchers()
 	}
-	r.publish("semgrep.json", r.engine("semgrep"))
-	need(r.Files+len(r.Dependencies) > 0, "nothing covered")
+	if len(r.Sources) > 0 {
+		r.check("semgrep", r.rules)
+	}
+	need(r.Code != 0 || r.Files+len(r.Dependencies) > 0, "nothing covered")
+}
+func (r *run) matchers() {
+	scannerDir(r.home + "/db")
+	l := lock(r.ctx, r.home+"/db.lock", syscall.LOCK_SH)
+	if !r.current() {
+		l.Close()
+		r.update(false)
+		l = lock(r.ctx, r.home+"/db.lock", syscall.LOCK_SH)
+	}
+	defer l.Close()
+	defer r.finishDB()
+	r.check("trivy", func() { need(r.usable(), "Trivy database unavailable. Run factory-scan update-db.") })
+	if r.Engines["Trivy"].Status == "failed" {
+		r.Vulnerabilities = 0
+		r.packages = inventoryOSV{}
+		for file, l := range r.Locks {
+			for p := range l.required {
+				r.packages.add(tuple(l.kind, p.name, p.version), file)
+			}
+		}
+	}
+	r.check("osv", func() {
+		for e := range r.OSV {
+			r.OSV[e] = r.database(e)
+		}
+	})
+	if r.Engines["osv-scanner"].Status == "ok" && len(r.Dependencies) == 0 {
+		r.Dependencies = slices.Sorted(maps.Keys(r.Locks))
+	}
 }
 func atomic(p string, b []byte) {
 	write(p+".tmp", b)
@@ -273,7 +336,7 @@ func (r *run) update(force bool) {
 	code := 3
 	status := "current"
 	problem := attempt(func() {
-		if force || (!current && !r.usable()) {
+		if force || (!current && !r.usable() && r.Engines["Trivy"].Status != "failed") {
 			if r.updater {
 				image := r.Images["trivy"]
 				_, ok := r.docker(r.ctx, "image", "inspect", image)
@@ -284,6 +347,7 @@ func (r *run) update(force bool) {
 		}
 	})
 	if problem.reason != "" {
+		r.failed("Trivy", problem)
 		code = problem.code
 		status = "failed: " + problem.reason
 		failures = append(failures, "Trivy: "+problem.reason)
@@ -301,7 +365,9 @@ func (r *run) update(force bool) {
 				if realFolder(r.home + "/osv") {
 					attempt(func() { p = previous(r.home + "/osv/" + e + ".json") })
 				}
-				failures = append(failures, "OSV database for "+e+": "+problem.reason)
+				msg := "OSV database for " + e + ": " + problem.reason
+				r.failed("osv-scanner", failure{3, msg + ". Run factory-scan update-db."})
+				failures = append(failures, msg)
 			}
 		} else {
 			p = r.OSV[e]
@@ -309,12 +375,8 @@ func (r *run) update(force bool) {
 		r.stores = append(r.stores, storeLine(e, status, p.LastModified, p.Size))
 		trust(r.ctx.Err() == nil, "update interrupted")
 	}
-	if len(failures) > 0 {
-		msg := strings.Join(failures, "; ")
-		if !r.updater {
-			msg += ". Run factory-scan update-db."
-		}
-		fail(code, msg)
+	if len(failures) > 0 && r.updater {
+		fail(code, strings.Join(failures, "; "))
 	}
 }
 

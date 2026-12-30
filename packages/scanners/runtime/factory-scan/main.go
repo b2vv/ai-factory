@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -29,7 +30,12 @@ var inputs struct {
 }
 var grace, callLimit, quiet = 8 * time.Second, 3 * time.Second, time.Second / 2
 
+type engineStatus struct {
+	Status string `json:"status"`
+	Error  string `json:"error"`
+}
 type result struct {
+	Engines map[string]engineStatus `json:"engines"`
 	osvReport
 	Schema                    int                 `json:"schema"`
 	Code                      int                 `json:"code"`
@@ -81,9 +87,12 @@ func trust(ok bool, s string) {
 		fail(2, s)
 	}
 }
+
+var ioFailure = failure{2, "local I/O failed"}
+
 func must(err error) {
 	if err != nil {
-		fail(2, "local I/O failed")
+		panic(ioFailure)
 	}
 }
 func encode(x any) []byte { b, e := json.Marshal(x); must(e); return b }
@@ -99,18 +108,16 @@ func read(p string) []byte {
 func hash(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
 func guard(fn func()) (code int) {
 	defer func() {
-		if x := recover(); x != nil {
-			if f, ok := x.(failure); ok {
-				fmt.Fprintln(os.Stderr, f.reason)
-				code = f.code
-			} else {
-				fmt.Fprintln(os.Stderr, "unexpected scanner failure")
-				code = 2
-			}
+		if recover() != nil {
+			fmt.Fprintln(os.Stderr, "unexpected scanner failure")
+			code = 2
 		}
 	}()
-	fn()
-	return
+	f := attempt(fn)
+	if f.code != 0 {
+		fmt.Fprintln(os.Stderr, f.reason)
+	}
+	return f.code
 }
 func main() { os.Exit(execute(os.Args[1:])) }
 func execute(args []string) (code int) {
@@ -129,6 +136,11 @@ func execute(args []string) (code int) {
 			fmt.Println(r.status)
 		} else {
 			fmt.Println(r.line(code))
+			for _, name := range slices.Sorted(maps.Keys(r.Engines)) {
+				if e := r.Engines[name]; e.Status == "failed" {
+					fmt.Println(name + " did not run: " + e.Error)
+				}
+			}
 		}
 	}()
 	var cancel context.CancelFunc
@@ -180,6 +192,9 @@ func execute(args []string) (code int) {
 			r.update(!lazy)
 		}
 	})
+	if code == 0 {
+		code = r.Code
+	}
 	if r.lock != nil {
 		defer r.lock.Close()
 		if guard(func() {
@@ -273,8 +288,12 @@ func (r *run) line(code int) string {
 	if !r.Updated.IsZero() && time.Since(r.Updated) > 24*time.Hour {
 		age = fmt.Sprintf("; DB %.0f hours old", time.Since(r.Updated).Hours())
 	}
+	codeFindings := fmt.Sprintf("%d code findings", r.Findings)
+	if r.Engines["Semgrep"].Status == "failed" {
+		codeFindings = "code findings not checked"
+	}
 	count := fmt.Sprintf("%d vulnerabilities", r.Vulnerabilities)
-	if r.osvAnswered {
+	if r.Engines["osv-scanner"].Status == "ok" {
 		only := 0
 		for _, f := range r.Only {
 			if !f.Unmaintained {
@@ -282,8 +301,10 @@ func (r *run) line(code int) string {
 			}
 		}
 		count += fmt.Sprintf(" (%d only in OSV, %d packages known as malicious)", only, len(r.Malicious))
+	} else if r.Engines["Trivy"].Status == "failed" {
+		count = "vulnerabilities not checked"
 	}
-	return fmt.Sprintf("%s commit %.12s: %d files, %d lock files, %d code findings, %s, %d credentials, %d excluded; not covered: %s; partly read: %d%s", []string{"CLEAN", "FINDINGS", "ERROR", "BLOCKED"}[code], r.Commit, r.Files, len(r.Dependencies), r.Findings, count, len(r.Credentials), len(r.Exclusions)-counts["unused exclusion"], strings.Join(parts, ", "), len(r.Partly), age)
+	return fmt.Sprintf("%s commit %.12s: %d files, %d lock files, %s, %s, %d credentials, %d excluded; not covered: %s; partly read: %d%s", []string{"CLEAN", "FINDINGS", "ERROR", "BLOCKED"}[code], r.Commit, r.Files, len(r.Dependencies), codeFindings, count, len(r.Credentials), len(r.Exclusions)-counts["unused exclusion"], strings.Join(parts, ", "), len(r.Partly), age)
 }
 func private(p string) bool { return ownedDir(p, 0077) }
 func ownedDir(p string, forbidden os.FileMode) bool {
@@ -404,9 +425,12 @@ func (r *run) docker(ctx context.Context, args ...string) (string, bool) {
 	cmd.Env = r.env
 	cmd.WaitDelay = 200 * time.Millisecond
 	var b limited
-	cmd.Stdout = &b
-	err := cmd.Run()
-	return b.String(), err == nil
+	var log tail
+	cmd.Stdout, cmd.Stderr = &b, &log
+	if cmd.Run() != nil {
+		return string(log), false
+	}
+	return b.String(), true
 }
 func (r *run) remove(ctx context.Context, id string) bool {
 	empty := false
@@ -475,7 +499,7 @@ func (r *run) engines(scan bool) {
 	var arch string
 	var n int
 	_, err := fmt.Sscan(info, &arch, &n)
-	need(ok && err == nil && n > 0, "docker info failed")
+	need(ok && err == nil && n > 0, "docker info failed; no engine can run")
 	switch arch {
 	case "aarch64", "arm64":
 		r.platform = "linux/arm64"
@@ -485,8 +509,10 @@ func (r *run) engines(scan bool) {
 		fail(3, "unsupported platform")
 	}
 	r.cpus = min(n, max(2, min(4, n/2)))
+	r.Engines = map[string]engineStatus{}
 	for name, pins := range inputs.Images {
-		if name == "osv" && (!scan || len(r.Locks) == 0) || name == "semgrep" && !scan || name == "trivy" && scan && len(r.Locks) == 0 {
+		r.Engines[engineNames[name]] = engineStatus{Status: "not needed"}
+		if name == "osv" && (!scan || len(r.Locks) == 0) || name == "semgrep" && (!scan || len(r.Sources) == 0) || name == "trivy" && scan && len(r.Locks) == 0 {
 			continue
 		}
 		img := pins[r.platform]
@@ -494,7 +520,12 @@ func (r *run) engines(scan bool) {
 		if !scan {
 			continue
 		}
-		_, ok = r.docker(r.ctx, "image", "inspect", img)
-		need(ok, "docker pull "+img)
+		log, ok := r.docker(r.ctx, "image", "inspect", img)
+		if !ok {
+			if log != "" {
+				r.publish(name+".stderr", []byte(log))
+			}
+			r.failed(engineNames[name], failure{3, diagnostic("docker pull "+img, tail(log))})
+		}
 	}
 }

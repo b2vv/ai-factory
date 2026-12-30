@@ -366,8 +366,7 @@ func (r *run) stage(tree map[string]string) {
 		}
 		r.Locks[p] = l
 	}
-	r.Files = len(r.Sources)
-	need(r.Files+len(r.Locks) > 0, "nothing covered")
+	need(len(r.Sources)+len(r.Locks) > 0, "nothing covered")
 }
 func emptyLock(data []byte) bool {
 	metadata := false

@@ -40,7 +40,10 @@ when the archive is available.
 A scan with lock files needs Trivy and the OSV archives for those files.
 It refreshes each stale or missing store once. With daily scans, expect a full download of each used
 archive about once a day. A source-only scan needs just Semgrep. If a required database remains
-unusable, the scan reports BLOCKED (3). Run `factory-scan update-db` to force all five downloads.
+unusable, the scan reports BLOCKED (3). The other engines still run. Each failure
+appears below the summary and in `result.json` under `engines`. A missing prerequisite returns 3,
+a crash or invalid answer returns 2, and 3 takes precedence. Counts cover successful checks only.
+Run `factory-scan update-db` to force all five downloads.
 Use `--if-needed` to reuse current databases. The vulnerability total adds “only in OSV” to Trivy’s rows.
 
 If an archive shrinks by more than a third or its pointer is damaged, check the source before

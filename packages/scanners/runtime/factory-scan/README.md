@@ -40,7 +40,19 @@ and the reported sizes. To accept a new baseline, stop scans and updates, delete
 named `SCANNER_HOME/osv/<ecosystem>.json` and run `factory-scan update-db`. This lets the next
 archive set the baseline for size and source date.
 
-Read `result.json` alongside the two engine reports.
+Read `result.json` alongside the available engine reports.
+
+- `engines` records `status` (ok, failed, not needed) and `error` for Semgrep, Trivy and osv-scanner.
+  Each failure appears below the summary with the same reason. The private `<engine>.stderr`
+  file retains up to 4 KiB. The summary uses up to 300 printable characters from the last
+  nonempty line and redacts common credential patterns.
+- A failed engine leaves the other checks running. A missing image, rule or database gives
+  BLOCKED (3), which takes precedence over ERROR (2) for a crash or invalid answer.
+  Either takes precedence over findings. Interruption, the run deadline and failures of
+  shared resources such as Docker or the report directory stop the scan.
+- If Trivy fails, OSV-Scanner checks the versions required by the lock file readers.
+  All its groups count as only in OSV under the counting rule below. If OSV-Scanner fails,
+  the total includes just Trivy’s rows. A lock file counts as checked if either matcher succeeds.
 
 - The total adds “only in OSV” to Trivy’s rows. “Only in OSV” counts groups with no matching ID or alias
   for that package version in that lock file. Groups marked entirely unmaintained appear in

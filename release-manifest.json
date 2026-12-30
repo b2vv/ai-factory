@@ -283,7 +283,7 @@
     },
     {
       "path": "docs/adr/0009-second-dependency-matcher.md",
-      "sha256": "15c91a01a766e8df356e684c66a56289dd2bceaa3829509e31dfbcb379ca9e8c",
+      "sha256": "aa74e092ff4e8982b0d08ee34c456c8c8d0564eaf6db69c698e09d8d86000394",
       "component": "core"
     },
     {
