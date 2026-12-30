@@ -229,6 +229,7 @@ class WholeTree(Fixture):
             if path.is_file() and not copy.exists():
                 copy.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(path, copy)
+        (source / '.env').write_text('KIT=/local/only\n')
         clean(source.rglob('*'))
         for package in (None, 'scanners'):
             output = self.root / f'clean-export-{package}'
@@ -239,6 +240,7 @@ class WholeTree(Fixture):
             clean(output.rglob('*'))
             self.assertFalse((output / 'Makefile').exists())
             self.assertFalse((output / '.env.example').exists())
+            self.assertFalse((output / '.env').exists())
             self.assertFalse((output / 'runtime/scanners').exists())
             self.assertEqual((output / 'factory-scan').exists(), package == 'scanners')
             self.assertEqual((output / 'runtime/factory-scan').exists(), package == 'scanners')
@@ -402,7 +404,7 @@ class Launcher(unittest.TestCase):
         self.assertEqual(result.returncode, code, result)
         self.assertNotIn('Traceback', result.stderr)
         if code == 3:
-            self.assertIn('install', result.stderr)
+            self.assertTrue('install' in result.stderr or 'repeat without --' in result.stderr, result.stderr)
             self.assertFalse(self.started.exists())
         return result
 
@@ -411,6 +413,7 @@ class Launcher(unittest.TestCase):
 from pathlib import Path
 root = Path(os.environ['SCANNER_HOME']).parent
 if sys.argv[1] in ('rules', 'update-db'):
+    print('running', sys.argv[1])
     with (root / 'steps').open('a') as log:
         print(*sys.argv[1:], file=log)
     if (root / 'wait').exists():
@@ -429,6 +432,9 @@ if sys.argv[1]=='scan':
 ''')
 
     def test_install_twice_and_failed_rebuild(self):
+        for args in (('--wrong',), ('--socket',)):
+            message = self.call(3, 'install', *args).stderr
+            self.assertRegex(message, r'\ABLOCKED .*' + args[0] + r'.*\n\Z')
         self.assertIn('--socket', self.call(3, 'install').stderr)
         self.assertFalse(self.home.exists())
         self.prepare()
@@ -442,12 +448,14 @@ if sys.argv[1]=='scan':
         self.settings.write_bytes(settings)
         before = self.binary.read_bytes(), self.record.read_bytes()
         calls.write_text('')
-        self.call(0, 'install')
+        output = self.call(0, 'install').stdout
+        self.assertLess(output.index('build already done'), output.index('running rules'))
+        self.assertLess(output.index('rules done'), output.index('running update-db'))
         self.assertEqual([json.loads(line)[0] for line in calls.read_text().splitlines()], ['info','image','image'])
         src = self.package / 'runtime/factory-scan'
         (src / '.DS_Store').touch()
         (src / 'rules/.DS_Store').touch()
-        self.call(0, 'install')
+        self.assertIn('build already done', self.call(0, 'install').stdout)
         self.assertEqual((self.root / 'steps').read_text().splitlines(), ['rules', 'update-db --if-needed'] * 3)
         with (src / 'main.go').open('a') as out:
             out.write('// change')
@@ -482,13 +490,16 @@ if sys.argv[1]=='scan':
         for key in ('socket', 'compose', 'docker'):
             reason = self.call(3, 'install', '--'+key, '/wrong').stderr
             self.assertIn(str(self.settings), reason)
-            self.assertIn(key, reason)
+            self.assertIn('move ' + str(self.settings) + ' aside', reason)
+            self.assertIn('without --' + key, reason)
         original = self.settings.read_bytes()
         for key in ('compose', 'socket'):
             cfg = json.loads(original)
             del cfg[key]
             self.settings.write_bytes(kit.encode(cfg))
             self.assertIn(key, self.call(3, 'install').stderr)
+        self.settings.write_text('[]')
+        self.assertIn('JSON object', self.call(3, 'install').stderr)
         self.settings.write_bytes(original)
         for step in ('rules', 'update-db'):
             marker = self.root / step
@@ -562,10 +573,20 @@ if sys.argv[1]=='scan':
         self.record.unlink()
         self.call(3, 'scan')
 
-    def test_handoff(self):
+    def test_handoff_and_receipt_inputs(self):
         self.prepare()
         self.call(1, 'scan')
         self.assertTrue(self.started.exists())
+        self.started.unlink()
+        src = self.package / 'runtime/factory-scan'
+        for name in ('.DS_Store.old', '.hidden', 'rules/extra', 'extra.txt'):
+            path = src / name
+            path.touch()
+            self.call(3, 'scan')
+            path.unlink()
+        script = self.package / 'factory-scan'
+        script.write_text(script.read_text().replace('golang@sha256:2', 'golang@sha256:3'))
+        self.call(3, 'scan')
 
     def test_interrupt(self):
         path = self.package / 'factory-scan'

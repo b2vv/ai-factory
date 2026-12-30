@@ -94,7 +94,7 @@ recommendations. The installer does not clean old project wiring, register hooks
 prove that the agent actually invoked a skill.
 
 Run `make help` in the checkout to list commands. Copy `.env.example` to `.env` and set `KIT` once.
-Use `make setup` or `make update` to preview changes from this checkout.
+Use `make setup` or `make update` to preview changes from a clean checkout.
 Review the preview, then run `make apply ID=<preview-id>` during an exclusive window.
 
 ## Optional archive and session continuity

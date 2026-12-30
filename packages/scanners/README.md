@@ -5,6 +5,8 @@ It writes a private report with findings and coverage gaps. See [coverage](runti
 
 ## Start here
 
+First [install the scanner package](#install-or-upgrade-the-package).
+
 Use a regular account on Apple Silicon macOS or Linux amd64/arm64 with native Python 3.9+, Git,
 Docker and standalone Docker Compose. From the installed scanner package run
 

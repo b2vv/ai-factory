@@ -35,9 +35,9 @@ class Make(unittest.TestCase):
         self.assertEqual(help_text, self.make("help"))
         self.assertIn("cp .env.example .env", self.make("setup", ok=False))
         self.assertEqual(json.loads(self.make("test")), ["-B", "tools/run_tests.py", "--changed", "main"])
-        kit = "/test kit"
-        (self.root / ".env").write_text("KIT=/test kit\nPROJECT=/test project\n")
-        self.make("apply", ok=False)
+        kit = "/test kit's $path"
+        self.env["KIT"] = "/from environment"
+        (self.root / ".env").write_text("KIT=/test kit's $$path/  \nPROJECT=/test project\n")
         paths = ["--home", self.env["HOME"], "--kit", kit]
         host = ["-I", "-B", "tools/bootstrap_host.py"]
         modules = json.loads((SOURCE / "tests/modules.json").read_text())["modules"]
@@ -48,8 +48,6 @@ class Make(unittest.TestCase):
             "update": host + ["setup", *paths],
             "apply ID=xyz": host + ["setup", *paths, "--apply", "--preview-id", "xyz", "--exclusive-window"],
             "check": host + ["check", *paths],
-            "status": ["-I", "-B", "-c", 'import json,sys; print(json.load(open(sys.argv[1]))["version"])',
-                       kit + "/.ai-factory-state/installed.json"],
             "scan": scan + ["scan", "--project", "/test project"],
             "scanner-install": scan + ["install"],
             "update-db": scan + ["update-db"],
@@ -59,10 +57,29 @@ class Make(unittest.TestCase):
             lines = self.make(*target.split()).splitlines()
             self.assertEqual(json.loads(lines[-1]), args)
             self.assertEqual(len(lines), 2 if target == "update" else 1)
-        self.assertEqual(json.loads(self.make("check", "KIT=/other kit"))[-1], "/other kit")
+            for suffix in (" ", "/", "/  "):
+                override = "KIT=" + kit.replace("$", "$$") + suffix
+                output = self.make(*target.split(), override)
+                self.assertEqual(json.loads(output.splitlines()[-1]), args)
         (self.root / ".env").unlink()
         self.env["KIT"] = kit
         self.assertEqual(json.loads(self.make("check")), expected["check"])
+
+    def test_missing_inputs(self):
+        self.env["KIT"] = str(self.root / "kit's path")
+        for target, key in (("apply", "ID"), ("scan", "PROJECT")):
+            message = self.make(target, ok=False)
+            self.assertIn(key, message)
+            self.assertEqual(len([line for line in message.splitlines() if "confstr()" not in line]), 1)
+        (self.root / "python3").unlink()
+        self.assertIn("status", self.make("help"))
+        message = self.make("status", ok=False)
+        self.assertIn("No kit is installed", message)
+        self.assertNotIn("Traceback", message)
+        state = Path(self.env["KIT"]) / ".ai-factory-state"
+        state.mkdir(parents=True)
+        (state / "installed.json").write_text('{"version":"1.2.3"}')
+        self.assertEqual(self.make("status", "KIT=" + self.env["KIT"] + "/ "), "1.2.3\n")
 
     def test_example(self):
         example = (self.root / ".env.example").read_text()

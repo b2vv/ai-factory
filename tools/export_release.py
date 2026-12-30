@@ -77,7 +77,7 @@ def inventory(root):
     root = kit.absolute(root)
     manifest = kit.read_json(root / 'release-manifest.json')
     release = [e['path'] for e in manifest['files']]
-    checkout = {'Makefile', '.env.example'}
+    checkout = {'Makefile', '.env.example', '.env'}
     for name in checkout:
         path = root / name
         if name in release or path.is_symlink() or path.exists() and not path.is_file():

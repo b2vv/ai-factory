@@ -1,11 +1,9 @@
 -include .env
 export KIT PROJECT SCANNER_HOME ID
 .PHONY: help test setup update apply check status scan scanner-install update-db
-ifneq ($(filter setup update apply check status scan scanner-install update-db,$(MAKECMDGOALS)),)
-ifndef KIT
-$(error Run cp .env.example .env and set KIT in .env)
-endif
-endif
+require = $(if $(strip $(value $1)),,$(error $2))
+# Remove the trailing run of spaces and slashes in the shell.
+normalize = $(call require,KIT,Run cp .env.example .env and set KIT in .env.)KIT="$${KIT%"$${KIT\#\#*[! /]}"}"; KIT="$${KIT:-/}"
 host = python3 -I -B tools/bootstrap_host.py
 paths = --home "$$HOME" --kit "$$KIT"
 scanner = python3 -I -B "$${KIT}-packages/scanners/factory-scan"
@@ -18,16 +16,16 @@ test:
 	@python3 -B tools/run_tests.py --changed main
 setup update:
 	$(if $(filter update,$@),@echo "Using this checkout as it is. This command does not pull.")
-	@$(host) setup $(paths)
+	@$(normalize); $(host) setup $(paths)
 apply:
-	@$(host) setup $(paths) --apply --preview-id "$${ID:?set ID}" --exclusive-window
+	@$(call require,ID,Set ID to the preview identifier for apply.)$(normalize); $(host) setup $(paths) --apply --preview-id "$$ID" --exclusive-window
 check:
-	@$(host) check $(paths)
+	@$(normalize); $(host) check $(paths)
 status:
-	@python3 -I -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$$KIT/.ai-factory-state/installed.json"
+	@$(normalize); python3 -I -B -c 'import json,sys,pathlib; p=pathlib.Path(sys.argv[1]); p.is_file() or sys.exit(f"No kit is installed at {p.parent.parent}."); print(json.loads(p.read_bytes())["version"])' "$$KIT/.ai-factory-state/installed.json"
 scan:
-	@$(scanner) scan --project "$${PROJECT:?set PROJECT}"
+	@$(call require,PROJECT,Set PROJECT to the Git checkout to scan.)$(normalize); $(scanner) scan --project "$$PROJECT"
 scanner-install:
-	@$(scanner) install
+	@$(normalize); $(scanner) install
 update-db:
-	@$(scanner) update-db
+	@$(normalize); $(scanner) update-db

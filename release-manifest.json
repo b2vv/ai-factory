@@ -128,7 +128,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "3d0021b82a7ecbc96deeedc243b044ccb7eeec581a0d2de1c66ee77f547a6e98",
+      "sha256": "b8b19980d7be39bd6dda3ac03e5276a91660bbd0465443391d5f22ca2a9d15b2",
       "component": "core"
     },
     {
@@ -2823,12 +2823,12 @@
     },
     {
       "path": "tests/packaging/test_export.py",
-      "sha256": "e579a6afcb76e78a54af5b4c62d3495fc7da6de78681fc96fb1e58365216d67d",
+      "sha256": "3ada9fc9d266c9a31aa09d8f60870ab3c5685d93b5ea3cfe2fcff229625ead58",
       "component": "core"
     },
     {
       "path": "tests/packaging/test_make.py",
-      "sha256": "cb35a3324313bea546a2bdded5c0ed599cd8a34efb9461f3932ece2cdf426e1c",
+      "sha256": "f93f660b62a37b05547fed3ee217091e5a71bb3b6e915f85cf3bff5b4c675776",
       "component": "core"
     },
     {
@@ -2848,7 +2848,7 @@
     },
     {
       "path": "tests/packages/test_scanners.py",
-      "sha256": "892017c5be1aab9868829ff02ce6cb7e39e996eefeb942df70f740297233c487",
+      "sha256": "fe7df8874e03bb633968fcd0d19de62fbb7a850b20cec90a388dc1963731b57c",
       "component": "core"
     },
     {
@@ -2968,7 +2968,7 @@
     },
     {
       "path": "tools/export_release.py",
-      "sha256": "267359585f3c2dd454351225212f9eaf7200480a8f989ce6631c7d26781fc668",
+      "sha256": "7f6f54148ae7381b85fbcf0cd5c2e6ccbaa19e5cacfe6062988c4ea8a7473916",
       "component": "core"
     },
     {
@@ -3223,7 +3223,7 @@
     },
     {
       "path": "tests/bootstrap/test_bootstrap_host.py",
-      "sha256": "9593994d969ed3edf42aaf676ef18e0ffe7fa4689eb571062187e331521ef07d",
+      "sha256": "dcf589aaa42567aef477c90895913ccce8b49574a6e1ebc4c9fec3e398069a7b",
       "component": "core"
     },
     {

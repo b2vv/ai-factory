@@ -14,7 +14,7 @@ class Export(unittest.TestCase):
   (self.root/'release-manifest.json').write_bytes(kit.encode({'schema_version':2,'components':{'core':{}},'files':files}))
   (self.root/'checksums.sha256').write_text(''.join(kit.digest((self.root/n).read_bytes())+'  '+n+'\n' for n in ['hello.txt',e.ARCHIVE,'release-manifest.json']))
  def test_checkout_files(self):
-  for name in ('Makefile', '.env.example'):
+  for name in ('Makefile', '.env.example', '.env'):
    (self.root/name).touch()
    self.assertNotIn(name, e.inventory(self.root))
    (self.root/'sub').mkdir(exist_ok=True)

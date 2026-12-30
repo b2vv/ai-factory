@@ -320,6 +320,7 @@ class BootstrapHostTests(unittest.TestCase):
         manifest = FOLDER / 'release-manifest.json'
         if (SOURCE / manifest).is_file():
             self.assertEqual((self.C / manifest).read_bytes(), (SOURCE / manifest).read_bytes())
+        (self.C / '.env').write_text('KIT=' + str(self.K) + '\n')
         before_h = self.snapshot(self.H)
         before_k = self.snapshot(self.K)
         before_c = self.snapshot(self.C)

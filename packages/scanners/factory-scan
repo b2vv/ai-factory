@@ -62,18 +62,23 @@ def matches(binary, record, wanted):
     except (OSError, ValueError, RecursionError, OverflowError):
         return False
 
+class InstallParser(argparse.ArgumentParser):
+    def error(self, message):
+        raise ValueError(message + " — check the options for " + RETRY)
 
 def settings(home):
     path = home / "settings.json"
-    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    parser = InstallParser(add_help=False, allow_abbrev=False)
     for key in ("socket", "compose", "docker"):
         parser.add_argument("--" + key)
     config = {k: v for k, v in vars(parser.parse_args(sys.argv[2:])).items() if v is not None}
     if os.path.lexists(path):
         require(stat.S_ISREG(path.lstat().st_mode), "bad settings file")
-        saved = {k.lower(): v for k, v in json.loads(path.read_bytes()).items()}
+        data = json.loads(path.read_bytes())
+        require(isinstance(data, dict), f"{path} must contain a JSON object")
+        saved = {k.lower(): v for k, v in data.items()}
         for key, value in config.items():
-            require(saved.get(key) == value, f"{path} differs for {key}")
+            require(saved.get(key) == value, f"move {path} aside or repeat without --{key}")
         print("settings already done")
         return saved
     if not {"socket", "compose"} <= config.keys():
@@ -172,7 +177,6 @@ def install(home, binary, record, wanted):
         require(code == 0, args[0] + " failed")
         print(args[0], "done")
 
-
 def main():
     home = roots()
     binary, record = home / "bin/factory-scan", home / "bin/build.json"
@@ -187,12 +191,13 @@ def main():
 
 
 try:
+    sys.stdout.reconfigure(line_buffering=True)
     main()
-except (OSError, ValueError, KeyError, AttributeError, TypeError, subprocess.SubprocessError, SystemExit) as exc:
+except (OSError, ValueError, KeyError, AttributeError, TypeError, subprocess.SubprocessError) as exc:
     reason = str(exc) or type(exc).__name__
     if isinstance(exc, subprocess.CalledProcessError) and exc.stderr and exc.stderr.strip():
         reason = exc.stderr.strip().splitlines()[-1]
-    hint = "" if RETRY in reason or "choose another" in reason else " — repeat " + RETRY
+    hint = "" if RETRY in reason or "choose another" in reason or "repeat without" in reason else " — repeat " + RETRY
     print("BLOCKED", reason.splitlines()[0] + hint, file=sys.stderr)
     sys.exit(3)
 except (Exception, KeyboardInterrupt) as exc:
