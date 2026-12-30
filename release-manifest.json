@@ -268,7 +268,7 @@
     },
     {
       "path": "docs/adr/0006-scanner-inputs-and-private-store.md",
-      "sha256": "777137ebe978ebcc1223fc3e860b61b3d62612a8b312389255d1728fdff2c5be",
+      "sha256": "ef6ff39fe61818d4e70dc9d01bbacf9666f92b902bea79908cea1175cc358d43",
       "component": "core"
     },
     {
@@ -278,7 +278,7 @@
     },
     {
       "path": "docs/adr/README.md",
-      "sha256": "6f93134edd977563d351cf84a703f7efa941e230c55c872776f08627325fd789",
+      "sha256": "eecdfccced5ffcc797ec269b4ed1016c87e14dd20e1d084cf5462c5bea1a2a68",
       "component": "core"
     },
     {

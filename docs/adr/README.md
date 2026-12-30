@@ -7,3 +7,4 @@
 - [0005 · Check runs live in a local per-project store](0005-check-run-store.md)
 - [0006 · Security checks use commit blobs and a private local store](0006-scanner-inputs-and-private-store.md)
 - [0007 · One repository holds separately released packages](0007-separately-released-packages.md)
+- [0008 · The security scanner is one Go program with simpler rules](0008-scanner-as-one-go-program.md)
