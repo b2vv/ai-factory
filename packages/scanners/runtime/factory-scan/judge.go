@@ -55,14 +55,22 @@ type lockfile struct {
 }
 
 func (r *run) readLock(file string, data []byte) *lockfile {
-	l := &lockfile{"yarn", map[pair]bool{}, map[string]bool{}, map[string]bool{}}
-	if path.Base(file) == "package-lock.json" {
-		l.kind = "npm"
+	l := &lockfile{lockKinds[path.Base(file)], map[pair]bool{}, map[string]bool{}, map[string]bool{}}
+	switch l.kind {
+	case "gomod":
+		l.gomod(r, file, data)
+	case "cargo":
+		l.cargo(r, file, data)
+	case "pip":
+		l.pip(r, file, data)
+	case "npm":
 		l.npm(r, file, data)
-	} else if emptyLock(data) {
-		r.Missed[file] = "empty yarn.lock"
-	} else {
-		l.yarn(r, file, data)
+	case "yarn":
+		if emptyLock(data) {
+			r.Missed[file] = "empty yarn.lock"
+		} else {
+			l.yarn(r, file, data)
+		}
 	}
 	return l
 }
@@ -324,6 +332,9 @@ func (r *run) trivy(data []byte, fixture bool) {
 				continue
 			}
 			trust(filled(p.Name) && filled(p.Version), fmt.Sprintf("invalid package %q in %q", p.Name, t))
+			if g.Type == "pip" {
+				p.Name = pipName(p.Name)
+			}
 			pairs[pair{p.Name, p.Version}] = true
 		}
 		for _, v := range g.Vulnerabilities {

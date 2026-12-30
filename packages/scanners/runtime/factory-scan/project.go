@@ -87,14 +87,18 @@ func (r *run) publish(name string, b []byte) {
 
 var source = regexp.MustCompile(`\.(js|jsx|mjs|cjs|ts|tsx|py)$`)
 var language = regexp.MustCompile(`\.(go|rs|sh|java|kt|php|rb|cs|c|cc|cpp|h|swift|sql|vue|mts|cts)$`)
-var other = regexp.MustCompile(`^(pnpm-lock\.yaml|go\.mod|Cargo\.lock|requirements\.txt|poetry\.lock|uv\.lock|composer\.lock|Gemfile\.lock)$`)
+var other = regexp.MustCompile(`^(pnpm-lock\.yaml|poetry\.lock|uv\.lock|composer\.lock|Gemfile\.lock)$`)
 var secret = regexp.MustCompile("-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:ghp_|github_pat_|AKIA)[A-Za-z0-9]{16,}")
 
 func sibling(p, name string) string { return filepath.Join(filepath.Dir(p), name) }
 
 var nested = regexp.MustCompile(`(^|/)(node_modules|\.yarn)/`)
 
-func lockName(base string) bool { return base == "yarn.lock" || base == "package-lock.json" }
+var lockKinds = map[string]string{
+	"yarn.lock": "yarn", "package-lock.json": "npm", "go.mod": "gomod", "Cargo.lock": "cargo", "requirements.txt": "pip",
+}
+
+func lockName(base string) bool { return lockKinds[base] != "" }
 func allowed(p string) bool {
 	return !strings.Contains(p, "/node_modules/") && !strings.HasPrefix(p, "node_modules/") && (filepath.Base(p) == "package-lock.json" || !nested.MatchString(p))
 }
@@ -331,7 +335,9 @@ func (r *run) stage(tree map[string]string) {
 		data, err := locks.ReadFile(p)
 		must(err)
 		l := r.readLock(p, data)
-		r.dependencies(p, l, manifests[sibling(p, "package.json")])
+		if l.kind == "npm" || l.kind == "yarn" {
+			r.dependencies(p, l, manifests[sibling(p, "package.json")])
+		}
 		if len(l.required) == 0 {
 			if r.Missed[p] == nil {
 				r.Missed[p] = "no registry packages"
