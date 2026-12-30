@@ -1,0 +1,392 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"regexp"
+
+	"slices"
+	"strings"
+	"syscall"
+	"time"
+)
+
+//go:embed inputs.json
+var pins []byte
+var inputs struct {
+	Revision, Upstream string
+	Files, Notices     map[string]string
+	Images             map[string]map[string]string
+}
+var grace, callLimit, quiet = 8 * time.Second, 3 * time.Second, time.Second / 2
+
+type result struct {
+	Schema                    int                 `json:"schema"`
+	Code                      int                 `json:"code"`
+	Commit                    string              `json:"commit"`
+	Dirty                     bool                `json:"dirty"`
+	Files                     int                 `json:"files_scanned"`
+	Dependencies              []string            `json:"dependencies"`
+	Missed                    map[string]any      `json:"not_covered"`
+	Partly                    []string            `json:"partly_read"`
+	Exclusions                map[string]string   `json:"exclusions"`
+	Credentials               []map[string]string `json:"credentials"`
+	Revision                  string              `json:"rules_revision"`
+	Updated                   time.Time           `json:"db_updated_at"`
+	Images                    map[string]string   `json:"images"`
+	Seconds                   float64             `json:"seconds"`
+	Findings, Vulnerabilities int
+}
+type run struct {
+	result
+	inventory
+	ctx                                     context.Context
+	home, dir, id, project, label, platform string
+	settings                                struct{ Socket, Compose, Docker string }
+	env                                     []string
+	out                                     *os.Root
+	lock                                    *os.File
+	cpus                                    int
+}
+type failure struct {
+	code   int
+	reason string
+}
+
+func fail(code int, s string) { panic(failure{code, s}) }
+func need(ok bool, s string) {
+	if !ok {
+		fail(3, s)
+	}
+}
+func trust(ok bool, s string) {
+	if !ok {
+		fail(2, s)
+	}
+}
+func must(err error) {
+	if err != nil {
+		fail(2, "local I/O failed")
+	}
+}
+func encode(x any) []byte { b, e := json.Marshal(x); must(e); return b }
+func write(p string, b []byte) {
+	must(os.MkdirAll(filepath.Dir(p), 0700))
+	must(os.WriteFile(p, b, 0600))
+}
+func read(p string) []byte {
+	b, e := os.ReadFile(p)
+	need(e == nil, "missing input: "+filepath.Base(p))
+	return b
+}
+func hash(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
+func guard(fn func()) (code int) {
+	defer func() {
+		if x := recover(); x != nil {
+			if f, ok := x.(failure); ok {
+				fmt.Fprintln(os.Stderr, f.reason)
+				code = f.code
+			} else {
+				fmt.Fprintln(os.Stderr, "unexpected scanner failure")
+				code = 2
+			}
+		}
+	}()
+	fn()
+	return
+}
+func main() { os.Exit(execute(os.Args[1:])) }
+func execute(args []string) (code int) {
+	start := time.Now()
+	r := &run{result: result{Schema: 2, Dependencies: []string{}, Partly: []string{}, Credentials: []map[string]string{}, Missed: map[string]any{}, Exclusions: map[string]string{}, Images: map[string]string{}}, inventory: inventory{map[string]bool{}, map[string][]entry{}}}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	defer func() {
+		if recover() != nil {
+			code = 2
+		}
+		fmt.Println(r.line(code))
+	}()
+	code = guard(func() {
+		need(len(args) > 0, "expected scan or update-db")
+		scan := args[0] == "scan"
+		need(scan || args[0] == "update-db", "unknown command")
+		flags := flag.NewFlagSet("", flag.ContinueOnError)
+		flags.SetOutput(io.Discard)
+		timeout := 600 * time.Second
+		rev := "HEAD"
+		if scan {
+			timeout = 1500 * time.Second
+			flags.StringVar(&r.project, "project", "", "")
+			flags.StringVar(&rev, "commit", rev, "")
+		}
+		flags.DurationVar(&timeout, "timeout", timeout, "")
+		need(flags.Parse(args[1:]) == nil && flags.NArg() == 0 && timeout > 0 && (!scan || r.project != ""), "bad arguments")
+		var cancel context.CancelFunc
+		r.ctx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+		must(json.Unmarshal(pins, &inputs))
+		r.Revision = inputs.Revision
+		r.setup()
+		r.start()
+		if scan {
+			r.checkout(rev)
+		}
+		r.engines(scan)
+		if scan {
+			r.scan()
+		} else {
+			r.update(true)
+		}
+	})
+	if r.lock != nil {
+		defer r.lock.Close()
+		if guard(func() {
+			clean, cancel := context.WithTimeout(context.Background(), grace)
+			defer cancel()
+			trust(r.remove(clean, r.id), "container removal unconfirmed; keeping run folder")
+			must(os.RemoveAll(r.dir))
+		}) != 0 {
+			code = 2
+		}
+	}
+	if ctx.Err() != nil || r.ctx != nil && errors.Is(r.ctx.Err(), context.DeadlineExceeded) {
+		code = 2
+		fmt.Fprintln(os.Stderr, "interrupted or timed out")
+	}
+	if code == 0 && r.Findings+r.Vulnerabilities+len(r.Credentials) > 0 {
+		code = 1
+	}
+	if r.out != nil {
+		defer r.out.Close()
+		r.Code = code
+		r.Seconds = time.Since(start).Seconds()
+		if guard(func() { r.publish("result.json", encode(r.result)) }) != 0 {
+			code = 2
+		}
+	}
+	return
+}
+func (r *run) line(code int) string {
+	var parts []string
+	for p, v := range r.Missed {
+		if n, ok := v.(int); ok {
+			parts = append(parts, fmt.Sprint(n, " ", p))
+		} else {
+			parts = append(parts, "1 "+p)
+		}
+	}
+	slices.Sort(parts)
+	if len(parts) == 0 {
+		parts = []string{"0"}
+	}
+	age := ""
+	if !r.Updated.IsZero() && time.Since(r.Updated) > 24*time.Hour {
+		age = fmt.Sprintf("; DB %.0f hours old", time.Since(r.Updated).Hours())
+	}
+	return fmt.Sprintf("%s commit %.12s: %d files, %d lock files, %d code findings, %d vulnerabilities, %d credentials; not covered: %s; partly read: %d%s", []string{"CLEAN", "FINDINGS", "ERROR", "BLOCKED"}[code], r.Commit, r.Files, len(r.Dependencies), r.Findings, r.Vulnerabilities, len(r.Credentials), strings.Join(parts, ", "), len(r.Partly), age)
+}
+func private(p string) bool {
+	st, e := os.Lstat(p)
+	return e == nil && st.IsDir() && st.Mode().Perm() == 0700 && int(st.Sys().(*syscall.Stat_t).Uid) == os.Getuid()
+}
+
+var isSocket = func(m os.FileMode) bool { return m&os.ModeSocket != 0 }
+
+func (r *run) setup() {
+	p := os.Getenv("SCANNER_HOME")
+	if p == "" {
+		h, e := os.UserHomeDir()
+		must(e)
+		p = filepath.Join(h, ".ai-factory/scanner")
+	}
+	p, e := filepath.Abs(p)
+	must(e)
+	parent, e := filepath.EvalSymlinks(filepath.Dir(p))
+	need(e == nil && p != "/" && os.Getuid() != 0, "invalid scanner home")
+	r.home = filepath.Join(parent, filepath.Base(p))
+	need(private(r.home), "private scanner home required")
+	for d := r.home; d != "/"; d = filepath.Dir(d) {
+		_, err := os.Lstat(d + "/.git")
+		need(os.IsNotExist(err), "scanner home inside Git")
+	}
+	s := &r.settings
+	need(json.Unmarshal(read(r.home+"/settings.json"), s) == nil, "bad settings")
+	if s.Docker == "" {
+		s.Docker, _ = exec.LookPath("docker")
+	}
+	need(s.Socket != s.Compose && s.Socket != s.Docker, "socket cannot be an executable")
+	for _, p := range []string{s.Socket, s.Compose, s.Docker} {
+		i, e := os.Stat(p)
+		need(filepath.IsAbs(p) && e == nil && ((p == s.Socket && isSocket(i.Mode())) || (p != s.Socket && i.Mode().IsRegular() && i.Mode()&0111 != 0)), "invalid socket or binary")
+	}
+	r.label = "factory-scan.home=" + hash([]byte(r.home))
+	for _, d := range []string{"runs", "db"} {
+		p := r.home + "/" + d
+		need(os.MkdirAll(p, 0700) == nil && private(p), "unsafe scanner directory")
+	}
+}
+func lock(ctx context.Context, p string, mode int) *os.File {
+	f, e := os.OpenFile(p, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
+	if ctx == nil && os.IsNotExist(e) {
+		return nil
+	}
+	must(e)
+	for {
+		e = syscall.Flock(int(f.Fd()), mode|syscall.LOCK_NB)
+		if e == nil {
+			if ctx != nil && ctx.Err() != nil {
+				f.Close()
+				fail(2, "lock interrupted")
+			}
+			return f
+		}
+		if e != syscall.EWOULDBLOCK {
+			f.Close()
+			must(e)
+		}
+		if ctx == nil {
+			f.Close()
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			f.Close()
+			fail(2, "lock interrupted")
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+func (r *run) start() {
+	l := lock(r.ctx, r.home+"/runs.lock", syscall.LOCK_EX)
+	defer l.Close()
+	d, e := os.MkdirTemp(r.home+"/runs", "scan-")
+	must(e)
+	r.dir = d
+	r.id = filepath.Base(d)
+	r.lock = lock(r.ctx, d+"/lock", syscall.LOCK_EX)
+	must(os.Mkdir(d+"/config", 0700))
+	r.env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "DOCKER_HOST=unix://" + r.settings.Socket, "DOCKER_CONFIG=" + d + "/config", "COMPOSE_DISABLE_ENV_FILE=1"}
+	r.sweep()
+}
+
+// A named field keeps io.Copy from bypassing Write via bytes.Buffer.ReadFrom.
+type limited struct{ buf bytes.Buffer }
+
+func (w *limited) Bytes() []byte  { return w.buf.Bytes() }
+func (w *limited) String() string { return w.buf.String() }
+
+func (w *limited) Write(p []byte) (int, error) {
+	if w.buf.Len()+len(p) > 50<<20 {
+		return 0, io.ErrShortBuffer
+	}
+	return w.buf.Write(p)
+}
+func (r *run) docker(ctx context.Context, args ...string) (string, bool) {
+	c, cancel := context.WithTimeout(ctx, callLimit)
+	defer cancel()
+	cmd := exec.CommandContext(c, r.settings.Docker, args...)
+	cmd.Dir = r.dir
+	cmd.Env = r.env
+	cmd.WaitDelay = 200 * time.Millisecond
+	var b limited
+	cmd.Stdout = &b
+	err := cmd.Run()
+	return b.String(), err == nil
+}
+func (r *run) remove(ctx context.Context, id string) bool {
+	empty := false
+	for ctx.Err() == nil {
+		out, ok := r.docker(ctx, "ps", "-aq", "--filter", "label="+r.label, "--filter", "label=factory-scan.run="+id)
+		if !ok {
+			return false
+		}
+		ids := strings.Fields(out)
+		if len(ids) == 0 && empty {
+			return true
+		}
+		empty = len(ids) == 0
+		if !empty {
+			if _, ok = r.docker(ctx, append([]string{"rm", "-f"}, ids...)...); !ok {
+				return false
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(quiet):
+		}
+	}
+	return false
+}
+func (r *run) sweep() {
+	base := r.home + "/runs/"
+	dirs, e := os.ReadDir(base)
+	must(e)
+	ids := map[string]bool{}
+	for _, d := range dirs {
+		if d.IsDir() {
+			ids[d.Name()] = true
+		}
+	}
+	out, ok := r.docker(r.ctx, "ps", "-a", "--filter", "label="+r.label, "--format", `{{.Label "factory-scan.run"}}`)
+	need(ok, "cannot list containers")
+	for id := range strings.FieldsSeq(out) {
+		if _, seen := ids[id]; !seen {
+			ids[id] = false
+		}
+	}
+	for id, exists := range ids {
+		if id == r.id || !regexp.MustCompile("^scan-[0-9]+$").MatchString(id) {
+			continue
+		}
+		if exists {
+			f := lock(nil, base+id+"/lock", syscall.LOCK_EX)
+			if f == nil {
+				continue
+			}
+			defer f.Close()
+		}
+		need(r.remove(r.ctx, id), "stale containers")
+		if exists {
+			must(os.RemoveAll(base + id))
+		}
+	}
+}
+func (r *run) engines(scan bool) {
+	info, ok := r.docker(r.ctx, "info", "--format", "{{.Architecture}} {{.NCPU}}")
+	var arch string
+	var n int
+	_, err := fmt.Sscan(info, &arch, &n)
+	need(ok && err == nil && n > 0, "docker info failed")
+	switch arch {
+	case "aarch64", "arm64":
+		r.platform = "linux/arm64"
+	case "amd64", "x86_64":
+		r.platform = "linux/amd64"
+	default:
+		fail(3, "unsupported platform")
+	}
+	r.cpus = min(n, max(2, min(4, int(math.Floor(float64(n)/2)))))
+	for name, pins := range inputs.Images {
+		if name == "semgrep" && !scan {
+			continue
+		}
+		img := pins[r.platform]
+		r.Images[name] = img
+		_, ok = r.docker(r.ctx, "image", "inspect", img)
+		need(ok, "docker pull "+img)
+	}
+}

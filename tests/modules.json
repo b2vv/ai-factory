@@ -326,6 +326,7 @@
    ],
    "suites": [
     "packages/scanners/tests/scanners/",
+    "go:packages/scanners/runtime/factory-scan",
     "tests/packages/test_scanners.py"
    ]
   },

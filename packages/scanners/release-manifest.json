@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "status": "ALPHA_EXPERIMENTAL",
   "license_status": "No identified blocker for user-directed private storage; limits in PROVENANCE.md",
   "platform": "POSIX/macOS; Python >=3.9; Windows unsupported",
@@ -40,6 +40,71 @@
     {
       "path": "examples/security/fixtures/positive/sample.py",
       "sha256": "14a6c15184c610aa8a38e3fcd99d880f0f7d9a4f19cec1e32e5b52724883990d",
+      "component": "scanners"
+    },
+    {
+      "path": "runtime/factory-scan/README.md",
+      "sha256": "307459cf8bf4656a29ef55f24a1366a1c838b57ffa4120ffa50ae0fb1714152b",
+      "component": "scanners"
+    },
+    {
+      "path": "runtime/factory-scan/compose.json",
+      "sha256": "a39849c5a1d51b6b670f9e3e403ebc984ea07e630c247bd599ca3d7917512218",
+      "component": "scanners"
+    },
+    {
+      "path": "runtime/factory-scan/engines.go",
+      "sha256": "b5603562eddf0500e4947b2c25beba782cdb15b92bbb392a2814cc8a7971ad4e",
+      "component": "scanners"
+    },
+    {
+      "path": "runtime/factory-scan/fixture/yarn.lock",
+      "sha256": "6b8d09da4a894894563d5bf9f96ea52ec3d34b455e0fb5020c5db9e486a06498",
+      "component": "scanners"
+    },
+    {
+      "path": "runtime/factory-scan/go.mod",
+      "sha256": "6ab8e77beb5ef1ff1d646ec37850af4f339899ae39950f592d4452929981be4e",
+      "component": "scanners"
+    },
+    {
+      "path": "runtime/factory-scan/inputs.json",
+      "sha256": "3528dea923d584b479ad86c73dc46272eb499fa46c33a1928defbaada3bdf4b8",
+      "component": "scanners"
+    },
+    {
+      "path": "runtime/factory-scan/judge.go",
+      "sha256": "018429fa55c52cd44fa511a7be1f02387166d8b36a42817a47161c20b376622d",
+      "component": "scanners"
+    },
+    {
+      "path": "runtime/factory-scan/judge_test.go",
+      "sha256": "be73134441b2cd12b8e279bbd6868376614c741c0c9310237359686cb25540d7",
+      "component": "scanners"
+    },
+    {
+      "path": "runtime/factory-scan/lifecycle_test.go",
+      "sha256": "5acc540ed074e56ea56cb9a814d664580c43af176201b721fe1b21def2f3ab9f",
+      "component": "scanners"
+    },
+    {
+      "path": "runtime/factory-scan/main.go",
+      "sha256": "15876a03bdbd3845008b353d0d816188ab77c9de4db9b9a0615e09705515e01c",
+      "component": "scanners"
+    },
+    {
+      "path": "runtime/factory-scan/project.go",
+      "sha256": "a0695cd14e184ab8f6e3f7e7542c75cb02ad099d109184fa4b540c22e7f2e866",
+      "component": "scanners"
+    },
+    {
+      "path": "runtime/factory-scan/rules/baseline.yaml",
+      "sha256": "1050ea7f9dbf17ef37b1b120b698516f6913b791693a53dac949dc1d924abf91",
+      "component": "scanners"
+    },
+    {
+      "path": "runtime/factory-scan/scan_test.go",
+      "sha256": "3402b390347cfe667559eec3542cc690632f16b2e64fb9660852bc66bbd1eeef",
       "component": "scanners"
     },
     {

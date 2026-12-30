@@ -277,6 +277,11 @@
       "component": "core"
     },
     {
+      "path": "docs/adr/0008-scanner-as-one-go-program.md",
+      "sha256": "c9d027615e0f9fe92e5f34a3c1d1945764af7a0c825ef9e77ec0d791cf9dca83",
+      "component": "core"
+    },
+    {
       "path": "docs/adr/README.md",
       "sha256": "eecdfccced5ffcc797ec269b4ed1016c87e14dd20e1d084cf5462c5bea1a2a68",
       "component": "core"
@@ -2798,7 +2803,7 @@
     },
     {
       "path": "tests/modules.json",
-      "sha256": "1534af73513f914edd6efedf45aad8fd24c0ca96691028d65811fae5fabeb6a7",
+      "sha256": "bcb398640c99bca3869318cf3dd0941a4b3bfe63c689520d4afe13a381066175",
       "component": "core"
     },
     {

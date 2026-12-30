@@ -1,0 +1,245 @@
+package main
+
+import (
+	"bytes"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+)
+
+//go:embed compose.json
+var template []byte
+
+//go:embed rules/baseline.yaml
+var baseline []byte
+
+//go:embed fixture/yarn.lock
+var fixture []byte
+
+func (r *run) rules() {
+	store := r.home + "/rules/" + inputs.Revision
+	msg := "verify store with security_scan.py rules-fetch --verify"
+	count := 0
+	need(filepath.WalkDir(store, func(p string, d fs.DirEntry, err error) error {
+		need(err == nil && d.Type()&os.ModeSymlink == 0, msg)
+		if d.IsDir() {
+			ls, e := os.ReadDir(p)
+			need(e == nil && len(ls) > 0, msg)
+		} else {
+			count++
+		}
+		return nil
+	}) == nil && count == len(inputs.Files)-1+len(inputs.Notices), msg)
+	for _, set := range []map[string]string{inputs.Files, inputs.Notices} {
+		for p, digest := range set {
+			trust(r.ctx.Err() == nil, "rules interrupted")
+			b := baseline
+			if p != "baseline.yaml" {
+				file := store + "/" + strings.TrimPrefix(p, "semgrep-rules/")
+				st, e := os.Lstat(file)
+				need(e == nil && st.Mode().IsRegular() && st.Size() <= 10<<20, msg)
+				b, e = os.ReadFile(file)
+				need(e == nil, msg)
+			}
+			need(hash(b) == digest, msg)
+			if inputs.Files[p] != "" {
+				write(r.dir+"/rules/"+p, b)
+				must(os.Chmod(r.dir+"/rules/"+p, 0400))
+			}
+		}
+	}
+}
+
+type object map[string]any
+
+func mount(src, target string, ro bool) object {
+	return object{"type": "bind", "source": src, "target": target, "read_only": ro, "bind": object{"create_host_path": false}}
+}
+func (r *run) compose(name string) {
+	services := map[string]object{}
+	must(json.Unmarshal(template, &services))
+	engine := "trivy"
+	if name == "semgrep" {
+		engine = name
+	}
+	s := services[engine]
+	s["image"] = r.Images[engine]
+	s["platform"] = r.platform
+	s["user"] = fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())
+	s["labels"] = []string{r.label, "factory-scan.run=" + r.id}
+	src := r.dir + "/src"
+	if name == "fixture" {
+		src = r.dir + "/fixture"
+	}
+	vols := []object{mount(src, "/src", true)}
+	db := mount(r.home+"/db", "/cache", true)
+	switch name {
+	case "update":
+		db["read_only"] = false
+		vols = []object{db}
+		s["working_dir"] = "/tmp"
+		s["network_mode"] = "bridge"
+		s["tmpfs"] = []string{"/tmp:rw,noexec,nosuid,size=512m"}
+		s["command"] = strings.Fields("image --download-db-only --disable-telemetry --cache-dir /cache --db-repository ghcr.io/aquasecurity/trivy-db:2")
+	case "semgrep":
+		s["cpus"] = r.cpus
+		vols = append(vols, mount(r.dir+"/rules", "/rules", true))
+	default:
+		vols = append(vols, db)
+	}
+	s["volumes"] = vols
+	doc := object{"name": r.id, "services": object{name: s}}
+	write(r.dir+"/compose.json", bytes.ReplaceAll(encode(doc), []byte("$"), []byte("$$")))
+}
+
+type tail []byte
+
+func (t *tail) Write(b []byte) (int, error) {
+	n := len(b)
+	if n >= 4096 {
+		*t = append((*t)[:0], b[n-4096:]...)
+	} else {
+		*t = append(*t, b...)
+		*t = (*t)[max(0, len(*t)-4096):]
+	}
+	return n, nil
+}
+func (r *run) engine(name string) (data []byte) {
+	r.compose(name)
+	cmd := exec.CommandContext(r.ctx, r.settings.Compose, "-f", "compose.json", "run", "--rm", "-T", name)
+	cmd.Dir = r.dir
+	cmd.Env = r.env
+	cmd.WaitDelay = 250 * time.Millisecond
+	var buf limited
+	var log tail
+	cmd.Stdout = &buf
+	cmd.Stderr = &log
+	err := cmd.Run()
+	defer func() {
+		if x := recover(); x != nil {
+			if r.out != nil && len(log) > 0 {
+				r.publish(name+".stderr", log)
+			}
+			panic(x)
+		}
+	}()
+	trust(r.ctx.Err() == nil, "engine interrupted")
+	if name == "update" || name == "fixture" {
+		need(err == nil, "DB service failed")
+	}
+	trust(err == nil, "engine failure: "+name+"; see scan-exclude.json")
+	data = buf.Bytes()
+	switch name {
+	case "semgrep":
+		r.semgrep(data)
+	case "trivy":
+		r.trivy(data, false)
+	case "fixture":
+		need(guard(func() { r.trivy(data, true) }) == 0, "DB fixture failed")
+	}
+	return data
+}
+
+type record struct {
+	Version   int
+	UpdatedAt time.Time
+	Size      int64
+	Checked   time.Time `json:"checked_at"`
+}
+
+func (r *run) usable() bool {
+	d := r.home + "/db/"
+	var last record
+	b, e := os.ReadFile(d + "last.json")
+	if e != nil || json.Unmarshal(b, &last) != nil {
+		return false
+	}
+	st, e := os.Lstat(d + "complete")
+	if e != nil || !st.Mode().IsRegular() {
+		return false
+	}
+	info, e := os.Lstat(d + "db/trivy.db")
+	if e != nil || !info.Mode().IsRegular() || info.Size() != last.Size || last.Size <= 0 {
+		return false
+	}
+	var meta record
+	b, e = os.ReadFile(d + "db/metadata.json")
+	if e != nil || json.Unmarshal(b, &meta) != nil || meta.Version != 2 || !meta.UpdatedAt.Equal(last.UpdatedAt) {
+		return false
+	}
+	r.Updated = last.UpdatedAt
+	age, checked := time.Since(last.UpdatedAt), time.Since(last.Checked)
+	return age >= 0 && (age <= 24*time.Hour || age <= 72*time.Hour && checked >= 0 && checked <= 6*time.Hour)
+}
+func (r *run) scan() {
+	r.rules()
+	for {
+		covered := func() bool {
+			l := lock(r.ctx, r.home+"/db.lock", syscall.LOCK_SH)
+			defer l.Close()
+			if !r.usable() {
+				return false
+			}
+			r.publish("trivy.json", r.engine("trivy"))
+			return true
+		}()
+		if covered {
+			break
+		}
+		r.update(false)
+	}
+	r.publish("semgrep.json", r.engine("semgrep"))
+}
+func atomic(p string, b []byte) {
+	write(p+".tmp", b)
+	must(os.Rename(p+".tmp", p))
+}
+func (r *run) update(force bool) {
+	l := lock(r.ctx, r.home+"/db.lock", syscall.LOCK_EX)
+	defer l.Close()
+	if !force && r.usable() {
+		return
+	}
+	d := r.home + "/db/"
+	var old record
+	if b, e := os.ReadFile(d + "last.json"); !os.IsNotExist(e) {
+		need(e == nil && json.Unmarshal(b, &old) == nil && old.Size > 0 && !old.UpdatedAt.IsZero(), "invalid last.json")
+	}
+	var stat syscall.Statfs_t
+	must(syscall.Statfs(d, &stat))
+	var size int64
+	if st, e := os.Lstat(d + "db/trivy.db"); e == nil && st.Mode().IsRegular() {
+		size = st.Size()
+	}
+	need(int64(stat.Bavail)*int64(stat.Bsize)+size >= 5000000000, "need 5 GB free")
+	trust(r.ctx.Err() == nil, "update interrupted")
+	if e := os.Remove(d + "complete"); !os.IsNotExist(e) {
+		must(e)
+	}
+	must(os.RemoveAll(d + "db"))
+	r.engine("update")
+	var now record
+	need(json.Unmarshal(read(d+"db/metadata.json"), &now) == nil && now.Version == 2, "bad DB metadata")
+	st, e := os.Lstat(d + "db/trivy.db")
+	need(e == nil && st.Mode().IsRegular(), "no DB")
+	now.Size = st.Size()
+	now.Checked = time.Now()
+	r.Updated = now.UpdatedAt
+	const hint = "; deleting last.json accepts the next DB as a first one"
+	need(!now.UpdatedAt.Before(old.UpdatedAt) && !now.UpdatedAt.After(now.Checked) && !now.UpdatedAt.IsZero(), fmt.Sprint("UpdatedAt ", now.UpdatedAt, " previous ", old.UpdatedAt, hint))
+	need(old.Size == 0 && now.Size >= 100000000 || old.Size > 0 && now.Size >= old.Size-old.Size/3, fmt.Sprint("size ", now.Size, " previous ", old.Size, hint))
+	write(r.dir+"/fixture/yarn.lock", fixture)
+	r.engine("fixture")
+	age := time.Since(now.UpdatedAt)
+	need(age <= 72*time.Hour, fmt.Sprintf("upstream DB is %d hours old", int(age.Hours())))
+	trust(r.ctx.Err() == nil, "DB check interrupted")
+	atomic(d+"last.json", encode(now))
+	atomic(d+"complete", nil)
+}
