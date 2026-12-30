@@ -15,6 +15,11 @@ def leaks(root,names):
         if re.search(r'-----BEGIN (?:RSA |OPENSSH |EC )?PRIVATE KEY-----',t):issues.append('private-key marker: '+name)
     return issues
 
+def retired(row):
+    return (row['destination'].startswith('skills/synced/')
+            and row['source'] == '~/.agents/' + row['destination']
+            and bool(row.get('removed_after_migration')))
+
 def verify(root):
     root=Path(root).resolve()
     if (root/'release-manifest.json').is_file():
@@ -25,14 +30,19 @@ def verify(root):
             return {'status':'PASS' if not issues else 'FAIL','source_files':len(release['files']),'issues':issues,'runtime':'NOT_TESTED','independent_review':'PENDING'}
     m=json.loads((root/'provenance/source-map.json').read_text());issues=[]
     recorded=set()
+    removed=set()
     for r in m['files']:
         p=root/r['destination']
         if not p.resolve().is_relative_to(root) or p.is_symlink():issues.append('unsafe source destination');continue
-        if r['destination'] in recorded:issues.append('duplicate destination')
-        recorded.add(r['destination'])
-        if not p.is_file() or hashlib.sha256(p.read_bytes()).hexdigest()!=r['sha256']:issues.append('source hash mismatch: '+r['destination'])
+        if r['destination'] in recorded or r['destination'] in removed:issues.append('duplicate destination')
         if not r['transformations'] and r['sha256']!=r['source_sha256']:issues.append('unrecorded transformation')
         if 'license' in p.name.lower() and r['transformations']:issues.append('license transformed')
+        if retired(r):
+            removed.add(r['destination'])
+            if p.exists():issues.append('retired file present: '+r['destination'])
+            continue
+        recorded.add(r['destination'])
+        if not p.is_file() or hashlib.sha256(p.read_bytes()).hexdigest()!=r['sha256']:issues.append('source hash mismatch: '+r['destination'])
     additions=json.loads((root/'provenance/authorized-additions.json').read_text())
     if additions['upstream']['commit']!='aeac41d4d005999432bb7312f7ff06383a91d59d' or additions['upstream']['license']!='MIT':issues.append('unrecognized authorized addition source')
     for row in additions['files']:
@@ -54,17 +64,19 @@ def verify(root):
     if 'host_dependencies' in m:issues.append('host inventory forbidden')
     if any(not r['source'].startswith('~/.agents/') for r in m['files']):issues.append('external source forbidden')
     for b in m['bundles']:
+        if retired(b) and b['destination'] in removed:continue
         if b['status']=='INCLUDED' and b['destination'] not in recorded:issues.append('included definition absent')
         if b['status']!='INCLUDED' and (root/b['destination']).exists():issues.append('excluded definition leaked')
     for a in m['aliases']:
         if a['target'] and not (root/a['target']/'SKILL.md').is_file():issues.append('alias target absent')
     if m['blocked_files']:issues.append('blocked files unresolved')
     for l in m['links']:
-        if l['status']=='RESOLVED':
+        if l['status']=='RESOLVED' and l['file'] not in removed:
             p=(root/l['file']).parent/l['target']
             if not p.resolve().is_relative_to(root) or not p.exists():issues.append('resolved link lost: '+l['file'])
-    issues.extend(leaks(root,recorded))
-    return {'status':'PASS' if not issues else 'FAIL','source_files':len(recorded),'accounted_shared':len(shared),'authorized_added_skills':sum(Path(r['destination']).name=='SKILL.md' for r in additions['files']),'included_skills':sum(b['status']=='INCLUDED' for b in m['bundles']),'excluded_license':sum(b['status']=='EXCLUDED_EXPLICIT_LICENSE_RESTRICTION' for b in m['bundles']),'pending_scope':sum(b['status']=='PENDING_CONFIDENTIAL_SCOPE' for b in m['bundles']),'issues':issues,'runtime':'NOT_TESTED','independent_review':'PENDING'}
+    # Missing files already have a hash issue and cannot be scanned for leaks.
+    issues.extend(leaks(root,(name for name in recorded if (root/name).is_file())))
+    return {'status':'PASS' if not issues else 'FAIL','source_files':len(recorded),'accounted_shared':len(shared),'authorized_added_skills':sum(Path(r['destination']).name=='SKILL.md' for r in additions['files']),'included_skills':sum(b['status']=='INCLUDED' for b in m['bundles'] if not retired(b)),'excluded_license':sum(b['status']=='EXCLUDED_EXPLICIT_LICENSE_RESTRICTION' for b in m['bundles']),'pending_scope':sum(b['status']=='PENDING_CONFIDENTIAL_SCOPE' for b in m['bundles']),'issues':issues,'runtime':'NOT_TESTED','independent_review':'PENDING'}
 
 if __name__=='__main__':
     import argparse

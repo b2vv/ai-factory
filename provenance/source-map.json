@@ -624,7 +624,8 @@
         "LICENSE.txt"
       ],
       "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/SKILL.md",
-      "id": "synced/snapshot-01/canvas-design"
+      "id": "synced/snapshot-01/canvas-design",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/chrome-browser/SKILL.md",
@@ -663,7 +664,8 @@
       "status": "INCLUDED",
       "notice_files": [],
       "previous_release_destination": "collection/agents/skills/synced/snapshot-01/deep-research/SKILL.md",
-      "id": "synced/snapshot-01/deep-research"
+      "id": "synced/snapshot-01/deep-research",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/docs/SKILL.md",
@@ -674,7 +676,8 @@
       "status": "INCLUDED",
       "notice_files": [],
       "previous_release_destination": "collection/agents/skills/synced/snapshot-01/docs/SKILL.md",
-      "id": "synced/snapshot-01/docs"
+      "id": "synced/snapshot-01/docs",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/docx/SKILL.md",
@@ -699,7 +702,8 @@
       "status": "INCLUDED",
       "notice_files": [],
       "previous_release_destination": "collection/agents/skills/synced/snapshot-01/google-workspace/SKILL.md",
-      "id": "synced/snapshot-01/google-workspace"
+      "id": "synced/snapshot-01/google-workspace",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/import-memory/SKILL.md",
@@ -710,7 +714,8 @@
       "status": "INCLUDED",
       "notice_files": [],
       "previous_release_destination": "collection/agents/skills/synced/snapshot-01/import-memory/SKILL.md",
-      "id": "synced/snapshot-01/import-memory"
+      "id": "synced/snapshot-01/import-memory",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/morning/SKILL.md",
@@ -721,7 +726,8 @@
       "status": "INCLUDED",
       "notice_files": [],
       "previous_release_destination": "collection/agents/skills/synced/snapshot-01/morning/SKILL.md",
-      "id": "synced/snapshot-01/morning"
+      "id": "synced/snapshot-01/morning",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/pdf/SKILL.md",
@@ -762,7 +768,8 @@
         "LICENSE.txt"
       ],
       "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/SKILL.md",
-      "id": "synced/snapshot-01/skill-creator"
+      "id": "synced/snapshot-01/skill-creator",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/xlsx/SKILL.md",
@@ -787,7 +794,8 @@
       "status": "INCLUDED",
       "notice_files": [],
       "previous_release_destination": "collection/agents/skills/synced/snapshot-02/docs/SKILL.md",
-      "id": "synced/snapshot-02/docs"
+      "id": "synced/snapshot-02/docs",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/docx/SKILL.md",
@@ -812,7 +820,8 @@
       "status": "INCLUDED",
       "notice_files": [],
       "previous_release_destination": "collection/agents/skills/synced/snapshot-02/import-memory/SKILL.md",
-      "id": "synced/snapshot-02/import-memory"
+      "id": "synced/snapshot-02/import-memory",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/morning/SKILL.md",
@@ -823,7 +832,8 @@
       "status": "INCLUDED",
       "notice_files": [],
       "previous_release_destination": "collection/agents/skills/synced/snapshot-02/morning/SKILL.md",
-      "id": "synced/snapshot-02/morning"
+      "id": "synced/snapshot-02/morning",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/pdf/SKILL.md",
@@ -864,7 +874,8 @@
         "LICENSE.txt"
       ],
       "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/SKILL.md",
-      "id": "synced/snapshot-02/skill-creator"
+      "id": "synced/snapshot-02/skill-creator",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/xlsx/SKILL.md",
@@ -2390,7 +2401,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/LICENSE.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/LICENSE.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/SKILL.md",
@@ -2400,7 +2412,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/SKILL.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/SKILL.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/ArsenalSC-OFL.txt",
@@ -2410,7 +2423,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/ArsenalSC-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/ArsenalSC-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/ArsenalSC-Regular.ttf",
@@ -2420,7 +2434,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/ArsenalSC-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/ArsenalSC-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BigShoulders-Bold.ttf",
@@ -2430,7 +2445,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BigShoulders-Bold.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BigShoulders-Bold.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BigShoulders-OFL.txt",
@@ -2440,7 +2456,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BigShoulders-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BigShoulders-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BigShoulders-Regular.ttf",
@@ -2450,7 +2467,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BigShoulders-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BigShoulders-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Boldonse-OFL.txt",
@@ -2460,7 +2478,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Boldonse-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Boldonse-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Boldonse-Regular.ttf",
@@ -2470,7 +2489,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Boldonse-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Boldonse-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BricolageGrotesque-Bold.ttf",
@@ -2480,7 +2500,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BricolageGrotesque-Bold.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BricolageGrotesque-Bold.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BricolageGrotesque-OFL.txt",
@@ -2490,7 +2511,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BricolageGrotesque-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BricolageGrotesque-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BricolageGrotesque-Regular.ttf",
@@ -2500,7 +2522,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BricolageGrotesque-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BricolageGrotesque-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/CrimsonPro-Bold.ttf",
@@ -2510,7 +2533,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/CrimsonPro-Bold.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/CrimsonPro-Bold.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/CrimsonPro-Italic.ttf",
@@ -2520,7 +2544,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/CrimsonPro-Italic.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/CrimsonPro-Italic.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/CrimsonPro-OFL.txt",
@@ -2530,7 +2555,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/CrimsonPro-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/CrimsonPro-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/CrimsonPro-Regular.ttf",
@@ -2540,7 +2566,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/CrimsonPro-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/CrimsonPro-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/DMMono-OFL.txt",
@@ -2550,7 +2577,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/DMMono-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/DMMono-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/DMMono-Regular.ttf",
@@ -2560,7 +2588,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/DMMono-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/DMMono-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/EricaOne-OFL.txt",
@@ -2570,7 +2599,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/EricaOne-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/EricaOne-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/EricaOne-Regular.ttf",
@@ -2580,7 +2610,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/EricaOne-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/EricaOne-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/GeistMono-Bold.ttf",
@@ -2590,7 +2621,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/GeistMono-Bold.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/GeistMono-Bold.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/GeistMono-OFL.txt",
@@ -2600,7 +2632,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/GeistMono-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/GeistMono-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/GeistMono-Regular.ttf",
@@ -2610,7 +2643,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/GeistMono-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/GeistMono-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Gloock-OFL.txt",
@@ -2620,7 +2654,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Gloock-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Gloock-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Gloock-Regular.ttf",
@@ -2630,7 +2665,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Gloock-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Gloock-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexMono-Bold.ttf",
@@ -2640,7 +2676,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexMono-Bold.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexMono-Bold.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexMono-OFL.txt",
@@ -2650,7 +2687,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexMono-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexMono-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexMono-Regular.ttf",
@@ -2660,7 +2698,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexMono-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexMono-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexSerif-Bold.ttf",
@@ -2670,7 +2709,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexSerif-Bold.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexSerif-Bold.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexSerif-BoldItalic.ttf",
@@ -2680,7 +2720,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexSerif-BoldItalic.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexSerif-BoldItalic.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexSerif-Italic.ttf",
@@ -2690,7 +2731,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexSerif-Italic.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexSerif-Italic.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexSerif-Regular.ttf",
@@ -2700,7 +2742,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexSerif-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexSerif-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-Bold.ttf",
@@ -2710,7 +2753,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-Bold.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-Bold.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-BoldItalic.ttf",
@@ -2720,7 +2764,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-BoldItalic.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-BoldItalic.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-Italic.ttf",
@@ -2730,7 +2775,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-Italic.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-Italic.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-OFL.txt",
@@ -2740,7 +2786,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-Regular.ttf",
@@ -2750,7 +2797,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSerif-Italic.ttf",
@@ -2760,7 +2808,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSerif-Italic.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSerif-Italic.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSerif-Regular.ttf",
@@ -2770,7 +2819,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSerif-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSerif-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Italiana-OFL.txt",
@@ -2780,7 +2830,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Italiana-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Italiana-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Italiana-Regular.ttf",
@@ -2790,7 +2841,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Italiana-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Italiana-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/JetBrainsMono-Bold.ttf",
@@ -2800,7 +2852,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/JetBrainsMono-Bold.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/JetBrainsMono-Bold.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/JetBrainsMono-OFL.txt",
@@ -2810,7 +2863,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/JetBrainsMono-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/JetBrainsMono-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/JetBrainsMono-Regular.ttf",
@@ -2820,7 +2874,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/JetBrainsMono-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/JetBrainsMono-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Jura-Light.ttf",
@@ -2830,7 +2885,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Jura-Light.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Jura-Light.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Jura-Medium.ttf",
@@ -2840,7 +2896,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Jura-Medium.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Jura-Medium.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Jura-OFL.txt",
@@ -2850,7 +2907,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Jura-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Jura-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/LibreBaskerville-OFL.txt",
@@ -2860,7 +2918,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/LibreBaskerville-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/LibreBaskerville-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/LibreBaskerville-Regular.ttf",
@@ -2870,7 +2929,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/LibreBaskerville-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/LibreBaskerville-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-Bold.ttf",
@@ -2880,7 +2940,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-Bold.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-Bold.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-BoldItalic.ttf",
@@ -2890,7 +2951,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-BoldItalic.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-BoldItalic.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-Italic.ttf",
@@ -2900,7 +2962,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-Italic.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-Italic.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-OFL.txt",
@@ -2910,7 +2973,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-Regular.ttf",
@@ -2920,7 +2984,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/NationalPark-Bold.ttf",
@@ -2930,7 +2995,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/NationalPark-Bold.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/NationalPark-Bold.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/NationalPark-OFL.txt",
@@ -2940,7 +3006,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/NationalPark-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/NationalPark-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/NationalPark-Regular.ttf",
@@ -2950,7 +3017,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/NationalPark-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/NationalPark-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/NothingYouCouldDo-OFL.txt",
@@ -2960,7 +3028,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/NothingYouCouldDo-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/NothingYouCouldDo-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/NothingYouCouldDo-Regular.ttf",
@@ -2970,7 +3039,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/NothingYouCouldDo-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/NothingYouCouldDo-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Outfit-Bold.ttf",
@@ -2980,7 +3050,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Outfit-Bold.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Outfit-Bold.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Outfit-OFL.txt",
@@ -2990,7 +3061,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Outfit-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Outfit-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Outfit-Regular.ttf",
@@ -3000,7 +3072,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Outfit-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Outfit-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/PixelifySans-Medium.ttf",
@@ -3010,7 +3083,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/PixelifySans-Medium.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/PixelifySans-Medium.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/PixelifySans-OFL.txt",
@@ -3020,7 +3094,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/PixelifySans-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/PixelifySans-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/PoiretOne-OFL.txt",
@@ -3030,7 +3105,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/PoiretOne-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/PoiretOne-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/PoiretOne-Regular.ttf",
@@ -3040,7 +3116,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/PoiretOne-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/PoiretOne-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/RedHatMono-Bold.ttf",
@@ -3050,7 +3127,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/RedHatMono-Bold.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/RedHatMono-Bold.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/RedHatMono-OFL.txt",
@@ -3060,7 +3138,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/RedHatMono-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/RedHatMono-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/RedHatMono-Regular.ttf",
@@ -3070,7 +3149,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/RedHatMono-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/RedHatMono-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Silkscreen-OFL.txt",
@@ -3080,7 +3160,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Silkscreen-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Silkscreen-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Silkscreen-Regular.ttf",
@@ -3090,7 +3171,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Silkscreen-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Silkscreen-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/SmoochSans-Medium.ttf",
@@ -3100,7 +3182,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/SmoochSans-Medium.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/SmoochSans-Medium.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/SmoochSans-OFL.txt",
@@ -3110,7 +3193,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/SmoochSans-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/SmoochSans-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Tektur-Medium.ttf",
@@ -3120,7 +3204,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Tektur-Medium.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Tektur-Medium.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Tektur-OFL.txt",
@@ -3130,7 +3215,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Tektur-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Tektur-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Tektur-Regular.ttf",
@@ -3140,7 +3226,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Tektur-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Tektur-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-Bold.ttf",
@@ -3150,7 +3237,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-Bold.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-Bold.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-BoldItalic.ttf",
@@ -3160,7 +3248,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-BoldItalic.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-BoldItalic.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-Italic.ttf",
@@ -3170,7 +3259,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-Italic.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-Italic.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-OFL.txt",
@@ -3180,7 +3270,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-Regular.ttf",
@@ -3190,7 +3281,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/YoungSerif-OFL.txt",
@@ -3200,7 +3292,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/YoungSerif-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/YoungSerif-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/YoungSerif-Regular.ttf",
@@ -3210,7 +3303,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/YoungSerif-Regular.ttf"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/YoungSerif-Regular.ttf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/deep-research/SKILL.md",
@@ -3220,7 +3314,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/deep-research/SKILL.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/deep-research/SKILL.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/deep-research/references/report-writer.md",
@@ -3230,7 +3325,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/deep-research/references/report-writer.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/deep-research/references/report-writer.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/deep-research/references/researcher.md",
@@ -3240,7 +3336,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/deep-research/references/researcher.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/deep-research/references/researcher.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/docs/SKILL.md",
@@ -3250,7 +3347,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/docs/SKILL.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/docs/SKILL.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/google-workspace/SKILL.md",
@@ -3260,7 +3358,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/google-workspace/SKILL.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/google-workspace/SKILL.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/google-workspace/references/charts.md",
@@ -3270,7 +3369,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/google-workspace/references/charts.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/google-workspace/references/charts.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/google-workspace/references/docs.md",
@@ -3280,7 +3380,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/google-workspace/references/docs.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/google-workspace/references/docs.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/google-workspace/references/sheets.md",
@@ -3290,7 +3391,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/google-workspace/references/sheets.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/google-workspace/references/sheets.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/google-workspace/references/slides.md",
@@ -3300,7 +3402,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/google-workspace/references/slides.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/google-workspace/references/slides.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/google-workspace/scripts/docs_index.py",
@@ -3310,7 +3413,8 @@
       "source_mode": "0o755",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/google-workspace/scripts/docs_index.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/google-workspace/scripts/docs_index.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/google-workspace/scripts/render_export.py",
@@ -3320,7 +3424,8 @@
       "source_mode": "0o755",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/google-workspace/scripts/render_export.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/google-workspace/scripts/render_export.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/google-workspace/scripts/sheets_helper.py",
@@ -3330,7 +3435,8 @@
       "source_mode": "0o755",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/google-workspace/scripts/sheets_helper.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/google-workspace/scripts/sheets_helper.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/google-workspace/scripts/slides_helper.py",
@@ -3340,7 +3446,8 @@
       "source_mode": "0o755",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/google-workspace/scripts/slides_helper.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/google-workspace/scripts/slides_helper.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/import-memory/SKILL.md",
@@ -3350,7 +3457,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/import-memory/SKILL.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/import-memory/SKILL.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/morning/SKILL.md",
@@ -3360,7 +3468,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/morning/SKILL.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/morning/SKILL.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/morning/assets/fonts/Fraunces-OFL.txt",
@@ -3370,7 +3479,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/morning/assets/fonts/Fraunces-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/morning/assets/fonts/Fraunces-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/morning/assets/fonts/fraunces-latin-600-normal.woff2",
@@ -3380,7 +3490,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/morning/assets/fonts/fraunces-latin-600-normal.woff2"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/morning/assets/fonts/fraunces-latin-600-normal.woff2",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/skill-creator/LICENSE.txt",
@@ -3390,7 +3501,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/LICENSE.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/LICENSE.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/skill-creator/SKILL.md",
@@ -3400,7 +3512,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/SKILL.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/SKILL.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/skill-creator/agents/analyzer.md",
@@ -3410,7 +3523,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/agents/analyzer.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/agents/analyzer.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/skill-creator/agents/comparator.md",
@@ -3420,7 +3534,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/agents/comparator.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/agents/comparator.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/skill-creator/agents/grader.md",
@@ -3430,7 +3545,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/agents/grader.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/agents/grader.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/skill-creator/assets/eval_review.html",
@@ -3440,7 +3556,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/assets/eval_review.html"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/assets/eval_review.html",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/skill-creator/eval-viewer/generate_review.py",
@@ -3450,7 +3567,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/eval-viewer/generate_review.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/eval-viewer/generate_review.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/skill-creator/eval-viewer/viewer.html",
@@ -3460,7 +3578,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/eval-viewer/viewer.html"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/eval-viewer/viewer.html",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/skill-creator/references/schemas.md",
@@ -3470,7 +3589,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/references/schemas.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/references/schemas.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/skill-creator/scripts/__init__.py",
@@ -3480,7 +3600,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/__init__.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/__init__.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/skill-creator/scripts/aggregate_benchmark.py",
@@ -3490,7 +3611,8 @@
       "source_mode": "0o755",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/aggregate_benchmark.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/aggregate_benchmark.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/skill-creator/scripts/generate_report.py",
@@ -3500,7 +3622,8 @@
       "source_mode": "0o755",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/generate_report.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/generate_report.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/skill-creator/scripts/improve_description.py",
@@ -3510,7 +3633,8 @@
       "source_mode": "0o755",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/improve_description.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/improve_description.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/skill-creator/scripts/package_skill.py",
@@ -3520,7 +3644,8 @@
       "source_mode": "0o755",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/package_skill.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/package_skill.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/skill-creator/scripts/quick_validate.py",
@@ -3530,7 +3655,8 @@
       "source_mode": "0o755",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/quick_validate.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/quick_validate.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/skill-creator/scripts/run_eval.py",
@@ -3540,7 +3666,8 @@
       "source_mode": "0o755",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/run_eval.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/run_eval.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/skill-creator/scripts/run_loop.py",
@@ -3550,7 +3677,8 @@
       "source_mode": "0o755",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/run_loop.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/run_loop.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-01/skill-creator/scripts/utils.py",
@@ -3560,7 +3688,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/utils.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/utils.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/docs/SKILL.md",
@@ -3570,7 +3699,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/docs/SKILL.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/docs/SKILL.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/import-memory/SKILL.md",
@@ -3580,7 +3710,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/import-memory/SKILL.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/import-memory/SKILL.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/morning/SKILL.md",
@@ -3590,7 +3721,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/morning/SKILL.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/morning/SKILL.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/morning/assets/fonts/Fraunces-OFL.txt",
@@ -3600,7 +3732,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/morning/assets/fonts/Fraunces-OFL.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/morning/assets/fonts/Fraunces-OFL.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/morning/assets/fonts/fraunces-latin-600-normal.woff2",
@@ -3610,7 +3743,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/morning/assets/fonts/fraunces-latin-600-normal.woff2"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/morning/assets/fonts/fraunces-latin-600-normal.woff2",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/skill-creator/LICENSE.txt",
@@ -3620,7 +3754,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/LICENSE.txt"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/LICENSE.txt",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/skill-creator/SKILL.md",
@@ -3630,7 +3765,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/SKILL.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/SKILL.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/skill-creator/agents/analyzer.md",
@@ -3640,7 +3776,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/agents/analyzer.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/agents/analyzer.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/skill-creator/agents/comparator.md",
@@ -3650,7 +3787,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/agents/comparator.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/agents/comparator.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/skill-creator/agents/grader.md",
@@ -3660,7 +3798,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/agents/grader.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/agents/grader.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/skill-creator/assets/eval_review.html",
@@ -3670,7 +3809,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/assets/eval_review.html"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/assets/eval_review.html",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/skill-creator/eval-viewer/generate_review.py",
@@ -3680,7 +3820,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/eval-viewer/generate_review.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/eval-viewer/generate_review.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/skill-creator/eval-viewer/viewer.html",
@@ -3690,7 +3831,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/eval-viewer/viewer.html"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/eval-viewer/viewer.html",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/skill-creator/references/schemas.md",
@@ -3700,7 +3842,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/references/schemas.md"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/references/schemas.md",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/skill-creator/scripts/__init__.py",
@@ -3710,7 +3853,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/__init__.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/__init__.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/skill-creator/scripts/aggregate_benchmark.py",
@@ -3720,7 +3864,8 @@
       "source_mode": "0o755",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/aggregate_benchmark.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/aggregate_benchmark.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/skill-creator/scripts/generate_report.py",
@@ -3730,7 +3875,8 @@
       "source_mode": "0o755",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/generate_report.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/generate_report.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/skill-creator/scripts/improve_description.py",
@@ -3740,7 +3886,8 @@
       "source_mode": "0o755",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/improve_description.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/improve_description.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/skill-creator/scripts/package_skill.py",
@@ -3750,7 +3897,8 @@
       "source_mode": "0o755",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/package_skill.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/package_skill.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/skill-creator/scripts/quick_validate.py",
@@ -3760,7 +3908,8 @@
       "source_mode": "0o755",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/quick_validate.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/quick_validate.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/skill-creator/scripts/run_eval.py",
@@ -3770,7 +3919,8 @@
       "source_mode": "0o755",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/run_eval.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/run_eval.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/skill-creator/scripts/run_loop.py",
@@ -3780,7 +3930,8 @@
       "source_mode": "0o755",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/run_loop.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/run_loop.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/synced/snapshot-02/skill-creator/scripts/utils.py",
@@ -3790,7 +3941,8 @@
       "source_mode": "0o644",
       "transformations": [],
       "category": "shared",
-      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/utils.py"
+      "previous_release_destination": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/utils.py",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "source": "~/.agents/skills/utils/migrate-to-shoehorn/SKILL.md",

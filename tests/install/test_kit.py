@@ -468,6 +468,8 @@ class KitTests(unittest.TestCase):
                 first = self.apply()['transaction']
                 self.release({'docs/b.md': 'new'} if variant == 'removed' else {'docs/a.md': 'two'}, '2')
                 second = self.apply()['transaction']
+                if variant == 'removed':
+                    self.assertFalse(target.exists())
                 if variant == 'interrupted':  # stop after the restoring rename, before the v1 record update
                     with patch.object(k, 'adopt_restoration', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
                         self.restore(second)

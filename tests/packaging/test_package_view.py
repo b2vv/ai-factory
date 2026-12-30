@@ -54,6 +54,10 @@ class PackageView(unittest.TestCase):
         for name in filter(None, names.decode().split('\0')):
             if (ROOT / name).is_file():
                 (repo / name).parent.mkdir(parents=True, exist_ok=True); (repo / name).write_bytes((ROOT / name).read_bytes())
+        import export_release
+        destination = self.tree.parent / 'export'
+        export_release.export(repo, destination)
+        self.assertFalse((destination / 'skills/synced').exists())
         git = ['/usr/bin/git', '-C', str(repo)]
         env = {'PATH': '/usr/bin:/bin', 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1'}
         subprocess.run(git + ['init', '-q'], check=True, env=env)
