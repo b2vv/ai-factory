@@ -579,3 +579,10 @@ writes to `.scratch/handoff/`. Earlier sections and the digests in
 `provenance/native-handoff.json`, `session-size-docker.json`, `manual-store-contract.json` and
 `native-identity-guidance.json` stay as history of files that are no longer shipped;
 `layout-migration.json` marks its rows and `source-map.json` lists the three inherited sources as excluded.
+
+## 2026-12-30 — Retired synced skills
+
+Claude supplies these skills directly. At the owner's request we removed the
+11 duplicate skill bundles under `skills/synced/` (141 files including supporting
+resources and notices). Git history preserves the copies. The source map and
+layout migration retain their original hashes and mark the removed files.

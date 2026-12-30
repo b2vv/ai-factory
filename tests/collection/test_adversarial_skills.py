@@ -66,8 +66,6 @@ class AdversarialSkills(unittest.TestCase):
     def test_user_invoked_skills_disable_codex_implicit_invocation(self):
         skills = ROOT / 'skills'
         for path in sorted(skills.rglob('SKILL.md')):
-            if path.relative_to(skills).parts[0] == 'synced':
-                continue
             frontmatter = re.match(r'^---\n(.*?)\n---\n', path.read_text(), re.S)
             if not frontmatter or not re.search(
                 r'(?m)^disable-model-invocation:[ \t]+true[ \t]*(?:#.*)?$',

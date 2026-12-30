@@ -1631,7 +1631,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/LICENSE.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd"
+      "new_sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/SKILL.md",
@@ -1639,7 +1640,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/SKILL.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "7bebc4a2cf108c55c1e52bb96b1050dc1ab2f9492e9c2d43f1fe57f826728f4d"
+      "new_sha256": "7bebc4a2cf108c55c1e52bb96b1050dc1ab2f9492e9c2d43f1fe57f826728f4d",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/ArsenalSC-OFL.txt",
@@ -1647,7 +1649,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/ArsenalSC-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "7a87a0c469fedc802e3acef550db9a728f621275984b46c6c51e731d7212520a"
+      "new_sha256": "7a87a0c469fedc802e3acef550db9a728f621275984b46c6c51e731d7212520a",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/ArsenalSC-Regular.ttf",
@@ -1655,7 +1658,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/ArsenalSC-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "65e6f89df58f68fd905b3add34a79dd6106aa3b3044df0dad9676fff53d504b9"
+      "new_sha256": "65e6f89df58f68fd905b3add34a79dd6106aa3b3044df0dad9676fff53d504b9",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BigShoulders-Bold.ttf",
@@ -1663,7 +1667,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/BigShoulders-Bold.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "b43bcd198b9fdf717dd42aa61a34dba32e01aceaeae659d689afd0ca52c37ea2"
+      "new_sha256": "b43bcd198b9fdf717dd42aa61a34dba32e01aceaeae659d689afd0ca52c37ea2",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BigShoulders-OFL.txt",
@@ -1671,7 +1676,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/BigShoulders-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "9ce6294be745093338c51e62d7efaddbf32b90ac9a7ffde8a12ce92e0413fe25"
+      "new_sha256": "9ce6294be745093338c51e62d7efaddbf32b90ac9a7ffde8a12ce92e0413fe25",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BigShoulders-Regular.ttf",
@@ -1679,7 +1685,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/BigShoulders-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "18a879fc71978a4447150705caf880a9da3860083c259fd29e6dc03057b6842a"
+      "new_sha256": "18a879fc71978a4447150705caf880a9da3860083c259fd29e6dc03057b6842a",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Boldonse-OFL.txt",
@@ -1687,7 +1694,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Boldonse-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "f5fe122e06e26a0277b07d6f6d171a60156aef5fe138281538498cee767b6bd4"
+      "new_sha256": "f5fe122e06e26a0277b07d6f6d171a60156aef5fe138281538498cee767b6bd4",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Boldonse-Regular.ttf",
@@ -1695,7 +1703,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Boldonse-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "cc2e540604565c0f90a7d8d46194a2f42fc9c45512cd2e39bf03b50eb68c35a4"
+      "new_sha256": "cc2e540604565c0f90a7d8d46194a2f42fc9c45512cd2e39bf03b50eb68c35a4",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BricolageGrotesque-Bold.ttf",
@@ -1703,7 +1712,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/BricolageGrotesque-Bold.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "a737b146fe0d77ffe8a86e3cd16700dd431d3b1e420d4fd80e142cd68a1cb50d"
+      "new_sha256": "a737b146fe0d77ffe8a86e3cd16700dd431d3b1e420d4fd80e142cd68a1cb50d",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BricolageGrotesque-OFL.txt",
@@ -1711,7 +1721,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/BricolageGrotesque-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "a093964b3ca71526ae129d0d5f39bc9dba905ae5ebeb72d741bb0d4ed2d5d5b0"
+      "new_sha256": "a093964b3ca71526ae129d0d5f39bc9dba905ae5ebeb72d741bb0d4ed2d5d5b0",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/BricolageGrotesque-Regular.ttf",
@@ -1719,7 +1730,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/BricolageGrotesque-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "972a6d098c9867ae131d0ea99e221e63976b11a19d4b931c2c7ace525674e4f6"
+      "new_sha256": "972a6d098c9867ae131d0ea99e221e63976b11a19d4b931c2c7ace525674e4f6",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/CrimsonPro-Bold.ttf",
@@ -1727,7 +1739,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/CrimsonPro-Bold.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "48f191e38355c8db100eb3ce157c20f9302a3b9a37b44a660f77ecfce3986609"
+      "new_sha256": "48f191e38355c8db100eb3ce157c20f9302a3b9a37b44a660f77ecfce3986609",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/CrimsonPro-Italic.ttf",
@@ -1735,7 +1748,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/CrimsonPro-Italic.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "52318db3526b644e6efa60be0b3ca5a50e40fbe8bd026c261e0aa206f0772267"
+      "new_sha256": "52318db3526b644e6efa60be0b3ca5a50e40fbe8bd026c261e0aa206f0772267",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/CrimsonPro-OFL.txt",
@@ -1743,7 +1757,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/CrimsonPro-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "fd2bc485bc16b876b09f97ab0a218092c0c78f533be0d7750aca9e9df9e3ab7b"
+      "new_sha256": "fd2bc485bc16b876b09f97ab0a218092c0c78f533be0d7750aca9e9df9e3ab7b",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/CrimsonPro-Regular.ttf",
@@ -1751,7 +1766,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/CrimsonPro-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "48fad08cb1917a7b2f2c6fe5135d6c07743a6663cf7631ec4481108aaf081422"
+      "new_sha256": "48fad08cb1917a7b2f2c6fe5135d6c07743a6663cf7631ec4481108aaf081422",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/DMMono-OFL.txt",
@@ -1759,7 +1775,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/DMMono-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "0f2c192cfa63e591f680392d1792ff06e52a76ef81f70841ccb0b36c11b61826"
+      "new_sha256": "0f2c192cfa63e591f680392d1792ff06e52a76ef81f70841ccb0b36c11b61826",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/DMMono-Regular.ttf",
@@ -1767,7 +1784,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/DMMono-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "f98ada968dc3b6b2c08d3f5caaf266977df0bfe0929372b93df5a06cf2ace450"
+      "new_sha256": "f98ada968dc3b6b2c08d3f5caaf266977df0bfe0929372b93df5a06cf2ace450",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/EricaOne-OFL.txt",
@@ -1775,7 +1793,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/EricaOne-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "cb7900ec9382f84f51ec5c79b6cddd9c17892bc3a2e90bfb74d6d710bdabf5fd"
+      "new_sha256": "cb7900ec9382f84f51ec5c79b6cddd9c17892bc3a2e90bfb74d6d710bdabf5fd",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/EricaOne-Regular.ttf",
@@ -1783,7 +1802,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/EricaOne-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "db1d89e80e33a8a01beaaac7a85df582857d24a43f1e181461aa7ff5d701476a"
+      "new_sha256": "db1d89e80e33a8a01beaaac7a85df582857d24a43f1e181461aa7ff5d701476a",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/GeistMono-Bold.ttf",
@@ -1791,7 +1811,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/GeistMono-Bold.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "75c0828d5c1ee44b9ef9f4df577bf41595ec362e2ea3f1e558590c9e92c7949d"
+      "new_sha256": "75c0828d5c1ee44b9ef9f4df577bf41595ec362e2ea3f1e558590c9e92c7949d",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/GeistMono-OFL.txt",
@@ -1799,7 +1820,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/GeistMono-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "0acca17d633ecc7180aa12d8a60a95889d87a439cb83884597ff278046743dcb"
+      "new_sha256": "0acca17d633ecc7180aa12d8a60a95889d87a439cb83884597ff278046743dcb",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/GeistMono-Regular.ttf",
@@ -1807,7 +1829,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/GeistMono-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "a55c1b51cda4afeab9e471e7947b85a20f7c8831d7e6b1470c1b7fbdc0f0f15e"
+      "new_sha256": "a55c1b51cda4afeab9e471e7947b85a20f7c8831d7e6b1470c1b7fbdc0f0f15e",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Gloock-OFL.txt",
@@ -1815,7 +1838,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Gloock-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "e5a3c37f36d4484c7818fad6953828f74168cc1218421c913006c84fd4d14c14"
+      "new_sha256": "e5a3c37f36d4484c7818fad6953828f74168cc1218421c913006c84fd4d14c14",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Gloock-Regular.ttf",
@@ -1823,7 +1847,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Gloock-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "e86b4ce66dbd3f1f83eee8db99ec96e0da1128c3f53df0e9b3b7472025dfe960"
+      "new_sha256": "e86b4ce66dbd3f1f83eee8db99ec96e0da1128c3f53df0e9b3b7472025dfe960",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexMono-Bold.ttf",
@@ -1831,7 +1856,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexMono-Bold.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "dbd2a2fb024579438d6400a84e57579bfd2dbe67c306c8fd9fde92a61e4f2eea"
+      "new_sha256": "dbd2a2fb024579438d6400a84e57579bfd2dbe67c306c8fd9fde92a61e4f2eea",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexMono-OFL.txt",
@@ -1839,7 +1865,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexMono-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "0fc74640fdcd67c036e1fced58d7e4478897a333cd92b981115a3e324337577f"
+      "new_sha256": "0fc74640fdcd67c036e1fced58d7e4478897a333cd92b981115a3e324337577f",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexMono-Regular.ttf",
@@ -1847,7 +1874,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexMono-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "ab08018ccd276b79fb2c636bb95b9c543598f9d50505fe92506fcb4dae7810cd"
+      "new_sha256": "ab08018ccd276b79fb2c636bb95b9c543598f9d50505fe92506fcb4dae7810cd",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexSerif-Bold.ttf",
@@ -1855,7 +1883,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexSerif-Bold.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "b8d294e9b5c5a0940f167c3ced0f7ef2e3f57082ca3ff096ef30e86e26c1c159"
+      "new_sha256": "b8d294e9b5c5a0940f167c3ced0f7ef2e3f57082ca3ff096ef30e86e26c1c159",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexSerif-BoldItalic.ttf",
@@ -1863,7 +1892,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexSerif-BoldItalic.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "da64b75f4284f53e7b5c71fa190a35b8bf3494fe19f1804c81c3a53340bca570"
+      "new_sha256": "da64b75f4284f53e7b5c71fa190a35b8bf3494fe19f1804c81c3a53340bca570",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexSerif-Italic.ttf",
@@ -1871,7 +1901,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexSerif-Italic.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "b11f1048745e715a55c9d837b3f10226ca3d78867b7db7251ddad8f98dcf0f38"
+      "new_sha256": "b11f1048745e715a55c9d837b3f10226ca3d78867b7db7251ddad8f98dcf0f38",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexSerif-Regular.ttf",
@@ -1879,7 +1910,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/IBMPlexSerif-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "77cd233a2af8dc6b1022faea3bb3b01f3c75af68bcf530cb6aeb15982ff3dbb7"
+      "new_sha256": "77cd233a2af8dc6b1022faea3bb3b01f3c75af68bcf530cb6aeb15982ff3dbb7",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-Bold.ttf",
@@ -1887,7 +1919,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-Bold.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "444f85bf1c4b0e1ce1ca624f6be54bcd832207714ccaf4ea99ee531341683bdf"
+      "new_sha256": "444f85bf1c4b0e1ce1ca624f6be54bcd832207714ccaf4ea99ee531341683bdf",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-BoldItalic.ttf",
@@ -1895,7 +1928,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-BoldItalic.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "3762f6cef95d6039489ad5ba5787d4c30f17a1ad01e9ac3c816ed69692722a68"
+      "new_sha256": "3762f6cef95d6039489ad5ba5787d4c30f17a1ad01e9ac3c816ed69692722a68",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-Italic.ttf",
@@ -1903,7 +1937,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-Italic.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "78e85858e371b2cb4e18f617c10f0f937c0e12a0887ffee98555b24ed305b3a7"
+      "new_sha256": "78e85858e371b2cb4e18f617c10f0f937c0e12a0887ffee98555b24ed305b3a7",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-OFL.txt",
@@ -1911,7 +1946,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "6c98bea402c5bfed70c42c0d6fcc6a31ea793979537d1becf4a5dae65a26a34f"
+      "new_sha256": "6c98bea402c5bfed70c42c0d6fcc6a31ea793979537d1becf4a5dae65a26a34f",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-Regular.ttf",
@@ -1919,7 +1955,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSans-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "a22cb26e48fd79bcb01bf2fc92d36785474dce36d9c544ab0a8868c2657c4a87"
+      "new_sha256": "a22cb26e48fd79bcb01bf2fc92d36785474dce36d9c544ab0a8868c2657c4a87",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSerif-Italic.ttf",
@@ -1927,7 +1964,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSerif-Italic.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "9c86e4d5a47b50224a2463a9eca8535835257c8e85c470c2c6b454b1af6f046e"
+      "new_sha256": "9c86e4d5a47b50224a2463a9eca8535835257c8e85c470c2c6b454b1af6f046e",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSerif-Regular.ttf",
@@ -1935,7 +1973,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/InstrumentSerif-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "56ac3be03ac3ba283196b3e77850ab2ffcf56cfb6fd3212c5620109a972f8c99"
+      "new_sha256": "56ac3be03ac3ba283196b3e77850ab2ffcf56cfb6fd3212c5620109a972f8c99",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Italiana-OFL.txt",
@@ -1943,7 +1982,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Italiana-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "3edefd97c07108eb7151fa6ed58fc7ce79bb697fc1fc50a1da25398d54cdf588"
+      "new_sha256": "3edefd97c07108eb7151fa6ed58fc7ce79bb697fc1fc50a1da25398d54cdf588",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Italiana-Regular.ttf",
@@ -1951,7 +1991,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Italiana-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "15c4dd6ab8cf4a29ba8826f65edcbe2f6c266c557d34d081f25072dfd5605fd2"
+      "new_sha256": "15c4dd6ab8cf4a29ba8826f65edcbe2f6c266c557d34d081f25072dfd5605fd2",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/JetBrainsMono-Bold.ttf",
@@ -1959,7 +2000,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/JetBrainsMono-Bold.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "a2349098b9e45419e7bf0e2958d6c4937a049dded37387b08be725be4c7615f3"
+      "new_sha256": "a2349098b9e45419e7bf0e2958d6c4937a049dded37387b08be725be4c7615f3",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/JetBrainsMono-OFL.txt",
@@ -1967,7 +2009,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/JetBrainsMono-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "4d9694c4844a13ea377458c3f98c90d2bf83d3c214612dcae2b7808406520708"
+      "new_sha256": "4d9694c4844a13ea377458c3f98c90d2bf83d3c214612dcae2b7808406520708",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/JetBrainsMono-Regular.ttf",
@@ -1975,7 +2018,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/JetBrainsMono-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "b6b1ff4ddefe36d7f2a6174e1d001cab374e594519ee9049af028d577b64c5f5"
+      "new_sha256": "b6b1ff4ddefe36d7f2a6174e1d001cab374e594519ee9049af028d577b64c5f5",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Jura-Light.ttf",
@@ -1983,7 +2027,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Jura-Light.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "c891a381df056b2c4dfe85841e911bf45da0890fa21a7b2692cbe5ea1f505e1e"
+      "new_sha256": "c891a381df056b2c4dfe85841e911bf45da0890fa21a7b2692cbe5ea1f505e1e",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Jura-Medium.ttf",
@@ -1991,7 +2036,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Jura-Medium.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "c72965cb732a92872643819fd1734128238583cc36b116313859137a51d3368a"
+      "new_sha256": "c72965cb732a92872643819fd1734128238583cc36b116313859137a51d3368a",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Jura-OFL.txt",
@@ -1999,7 +2045,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Jura-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "707f27f18ff5c786e2b41f44873201b34c3a3694ca6ea4aa24cbb52cbd46fbc2"
+      "new_sha256": "707f27f18ff5c786e2b41f44873201b34c3a3694ca6ea4aa24cbb52cbd46fbc2",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/LibreBaskerville-OFL.txt",
@@ -2007,7 +2054,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/LibreBaskerville-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "3624eddd4c8f8a908130a417ae7cd089c9da69899c4e0ca1a5217d0a6fae16fd"
+      "new_sha256": "3624eddd4c8f8a908130a417ae7cd089c9da69899c4e0ca1a5217d0a6fae16fd",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/LibreBaskerville-Regular.ttf",
@@ -2015,7 +2063,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/LibreBaskerville-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "2101302538d9e88adb679031c04623e4578b5745e89566284fd2c508d79acae0"
+      "new_sha256": "2101302538d9e88adb679031c04623e4578b5745e89566284fd2c508d79acae0",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-Bold.ttf",
@@ -2023,7 +2072,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-Bold.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "7d74015e950c2fb66519c7295b8155621d22200ae2ca2a4c6b43ce3c490cac87"
+      "new_sha256": "7d74015e950c2fb66519c7295b8155621d22200ae2ca2a4c6b43ce3c490cac87",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-BoldItalic.ttf",
@@ -2031,7 +2081,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-BoldItalic.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "152f87e71f5ddb60d5c57ecd9132807c947e65c42977193c9164e7c5a6690081"
+      "new_sha256": "152f87e71f5ddb60d5c57ecd9132807c947e65c42977193c9164e7c5a6690081",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-Italic.ttf",
@@ -2039,7 +2090,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-Italic.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "be627e595184e8afe521f08da0607eee613f1997d423bc8dadc5798995581377"
+      "new_sha256": "be627e595184e8afe521f08da0607eee613f1997d423bc8dadc5798995581377",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-OFL.txt",
@@ -2047,7 +2099,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "41cf75bf229a1435b7df209ac7419622516eff7e8cab79260fb0fb9b1cc8ced2"
+      "new_sha256": "41cf75bf229a1435b7df209ac7419622516eff7e8cab79260fb0fb9b1cc8ced2",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-Regular.ttf",
@@ -2055,7 +2108,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Lora-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "7ed00e7c9cdf16ab7e2fd2361fe45d4f0b61263cd60aae398b27b7ee08108827"
+      "new_sha256": "7ed00e7c9cdf16ab7e2fd2361fe45d4f0b61263cd60aae398b27b7ee08108827",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/NationalPark-Bold.ttf",
@@ -2063,7 +2117,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/NationalPark-Bold.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "69ac4c301c4a7233c6e602d12a92c54d7967b575f4449951c45ce773f7acff53"
+      "new_sha256": "69ac4c301c4a7233c6e602d12a92c54d7967b575f4449951c45ce773f7acff53",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/NationalPark-OFL.txt",
@@ -2071,7 +2126,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/NationalPark-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "29618a33c9871519e77e75f7db9df6ba894b9f2208d97975ba419d3f6e46d9f7"
+      "new_sha256": "29618a33c9871519e77e75f7db9df6ba894b9f2208d97975ba419d3f6e46d9f7",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/NationalPark-Regular.ttf",
@@ -2079,7 +2135,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/NationalPark-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "a477338b7e18308d476650dfe31235ef86a883572665e56ffb5fb80f82009b58"
+      "new_sha256": "a477338b7e18308d476650dfe31235ef86a883572665e56ffb5fb80f82009b58",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/NothingYouCouldDo-OFL.txt",
@@ -2087,7 +2144,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/NothingYouCouldDo-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "179d94a7a42ce98cc0ef2bfad604b77e9b0a9cc03e6a9ae8844844e3028d04b2"
+      "new_sha256": "179d94a7a42ce98cc0ef2bfad604b77e9b0a9cc03e6a9ae8844844e3028d04b2",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/NothingYouCouldDo-Regular.ttf",
@@ -2095,7 +2153,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/NothingYouCouldDo-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "d866f985896d3280f4fce72db7e17302c24a0c1fdb0699b6b5ed3af14f944d57"
+      "new_sha256": "d866f985896d3280f4fce72db7e17302c24a0c1fdb0699b6b5ed3af14f944d57",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Outfit-Bold.ttf",
@@ -2103,7 +2162,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Outfit-Bold.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "6654b93d21301ec61887d3cedd6c11d9df1b1dfb63f9cf45ac7995f6e2235ab1"
+      "new_sha256": "6654b93d21301ec61887d3cedd6c11d9df1b1dfb63f9cf45ac7995f6e2235ab1",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Outfit-OFL.txt",
@@ -2111,7 +2171,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Outfit-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "8fc6af31312082959cc8297b30e04d94ff457faecc9fb0aeeb8906bf448f20e6"
+      "new_sha256": "8fc6af31312082959cc8297b30e04d94ff457faecc9fb0aeeb8906bf448f20e6",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Outfit-Regular.ttf",
@@ -2119,7 +2180,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Outfit-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "f24945365147c9e783e91d8649959b59be6b00c9ee4ecd2f6b33afbb2dd871fe"
+      "new_sha256": "f24945365147c9e783e91d8649959b59be6b00c9ee4ecd2f6b33afbb2dd871fe",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/PixelifySans-Medium.ttf",
@@ -2127,7 +2189,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/PixelifySans-Medium.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "38397504f71c122b03d234ea6f55118e3d5bdbddffd82bedddbd7755d3b3be82"
+      "new_sha256": "38397504f71c122b03d234ea6f55118e3d5bdbddffd82bedddbd7755d3b3be82",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/PixelifySans-OFL.txt",
@@ -2135,7 +2198,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/PixelifySans-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "34b5d28aebcb26adae3e1fb74842b5c6a3915fb721036ea2b3444f18954331dd"
+      "new_sha256": "34b5d28aebcb26adae3e1fb74842b5c6a3915fb721036ea2b3444f18954331dd",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/PoiretOne-OFL.txt",
@@ -2143,7 +2207,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/PoiretOne-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "26f2bc9434e40e75d2378fd9a8125c16f5ee1d0e7bbdf14daabd7109f7d87a6d"
+      "new_sha256": "26f2bc9434e40e75d2378fd9a8125c16f5ee1d0e7bbdf14daabd7109f7d87a6d",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/PoiretOne-Regular.ttf",
@@ -2151,7 +2216,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/PoiretOne-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "9cf265b139648b36b6c0afdfeb0bf27f7e66db9a16094bc40f644d8da05bc318"
+      "new_sha256": "9cf265b139648b36b6c0afdfeb0bf27f7e66db9a16094bc40f644d8da05bc318",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/RedHatMono-Bold.ttf",
@@ -2159,7 +2225,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/RedHatMono-Bold.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "7ef48353f4be5ddb90f000f6fad48f2b62b3e8c27d9818d8d45ff46c201065e0"
+      "new_sha256": "7ef48353f4be5ddb90f000f6fad48f2b62b3e8c27d9818d8d45ff46c201065e0",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/RedHatMono-OFL.txt",
@@ -2167,7 +2234,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/RedHatMono-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "3f7ee3287416a0a1b2f90f4230306098268efa63504fa12d6436acd994a69b68"
+      "new_sha256": "3f7ee3287416a0a1b2f90f4230306098268efa63504fa12d6436acd994a69b68",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/RedHatMono-Regular.ttf",
@@ -2175,7 +2243,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/RedHatMono-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "452fe826871b37539f5212b20c87cf30f82f58dd2741f1c96edd1dcbdc0db6b4"
+      "new_sha256": "452fe826871b37539f5212b20c87cf30f82f58dd2741f1c96edd1dcbdc0db6b4",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Silkscreen-OFL.txt",
@@ -2183,7 +2252,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Silkscreen-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "b841352f14bfc3e79b872ede3c05aa49ba816218a53cb2a07c6624ccf38a2ea1"
+      "new_sha256": "b841352f14bfc3e79b872ede3c05aa49ba816218a53cb2a07c6624ccf38a2ea1",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Silkscreen-Regular.ttf",
@@ -2191,7 +2261,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Silkscreen-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "49567408600809e25147e9225ac4f37f410e2df45a750696c45027531fb65f1b"
+      "new_sha256": "49567408600809e25147e9225ac4f37f410e2df45a750696c45027531fb65f1b",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/SmoochSans-Medium.ttf",
@@ -2199,7 +2270,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/SmoochSans-Medium.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "dd76e6e77cce82f827a8654cd906e9ce58f3aaf78adda63c4a7f655b8ecb41f0"
+      "new_sha256": "dd76e6e77cce82f827a8654cd906e9ce58f3aaf78adda63c4a7f655b8ecb41f0",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/SmoochSans-OFL.txt",
@@ -2207,7 +2279,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/SmoochSans-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "ed57f8cd1429e35d68ad4b3edb44b142e2245467a2f537bf05044ee015447438"
+      "new_sha256": "ed57f8cd1429e35d68ad4b3edb44b142e2245467a2f537bf05044ee015447438",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Tektur-Medium.ttf",
@@ -2215,7 +2288,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Tektur-Medium.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "52bbe8c9b057b3d2da4eeace31a524b1ea26a1375ae34319cf6900ccc57a4c82"
+      "new_sha256": "52bbe8c9b057b3d2da4eeace31a524b1ea26a1375ae34319cf6900ccc57a4c82",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Tektur-OFL.txt",
@@ -2223,7 +2297,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Tektur-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "360ef927fe156e4c7d8d7b1900375594f7db95fc3e04c1f0ce8cbbc55bc76eb8"
+      "new_sha256": "360ef927fe156e4c7d8d7b1900375594f7db95fc3e04c1f0ce8cbbc55bc76eb8",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/Tektur-Regular.ttf",
@@ -2231,7 +2306,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/Tektur-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "162e1b36c4718c5b051b36c971ad7e50d341944f35618f480422ebbe72988f98"
+      "new_sha256": "162e1b36c4718c5b051b36c971ad7e50d341944f35618f480422ebbe72988f98",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-Bold.ttf",
@@ -2239,7 +2315,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-Bold.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "240d125fc9f8561363dc1ea3f513501253bd70942f41468f48f0b0cafb0c82e2"
+      "new_sha256": "240d125fc9f8561363dc1ea3f513501253bd70942f41468f48f0b0cafb0c82e2",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-BoldItalic.ttf",
@@ -2247,7 +2324,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-BoldItalic.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "a5b2cad813df0aaa7d16621f2e93b5117c25e9bc788bc9a3ad218e9d6348ce34"
+      "new_sha256": "a5b2cad813df0aaa7d16621f2e93b5117c25e9bc788bc9a3ad218e9d6348ce34",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-Italic.ttf",
@@ -2255,7 +2333,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-Italic.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "6b7f7002e0b0c8b261fe878658ef5551e3e59d9f6b609b04efb90dde1e2c1ada"
+      "new_sha256": "6b7f7002e0b0c8b261fe878658ef5551e3e59d9f6b609b04efb90dde1e2c1ada",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-OFL.txt",
@@ -2263,7 +2342,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "4f8cbaf2a5494148a8064db9b5eb7c23a0f9098683244803b11c0eec857b81a9"
+      "new_sha256": "4f8cbaf2a5494148a8064db9b5eb7c23a0f9098683244803b11c0eec857b81a9",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-Regular.ttf",
@@ -2271,7 +2351,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/WorkSans-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "e67985a843df0d3cdee51a3d0f329eb1774a344ad9ff0c9ab923751f1577e2a4"
+      "new_sha256": "e67985a843df0d3cdee51a3d0f329eb1774a344ad9ff0c9ab923751f1577e2a4",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/YoungSerif-OFL.txt",
@@ -2279,7 +2360,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/YoungSerif-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "0f15fb928a39deedb71e9198dbeece4403f827561b0cdbcff450aacbcf772212"
+      "new_sha256": "0f15fb928a39deedb71e9198dbeece4403f827561b0cdbcff450aacbcf772212",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/canvas-design/canvas-fonts/YoungSerif-Regular.ttf",
@@ -2287,7 +2369,8 @@
       "new_path": "skills/synced/snapshot-01/canvas-design/canvas-fonts/YoungSerif-Regular.ttf",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "f8dc08f77abad753a00670af70756a8ace938e5c3f0b770f4f4c2071c4bd8fc6"
+      "new_sha256": "f8dc08f77abad753a00670af70756a8ace938e5c3f0b770f4f4c2071c4bd8fc6",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/deep-research/SKILL.md",
@@ -2295,7 +2378,8 @@
       "new_path": "skills/synced/snapshot-01/deep-research/SKILL.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "46ae8d5a0b95efad0329ac287ea5248c19fbbe195d8270231c4a78ba6217c024"
+      "new_sha256": "46ae8d5a0b95efad0329ac287ea5248c19fbbe195d8270231c4a78ba6217c024",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/deep-research/references/report-writer.md",
@@ -2303,7 +2387,8 @@
       "new_path": "skills/synced/snapshot-01/deep-research/references/report-writer.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "832f4f7867e550cd211cdbeb05a58d2f590a9f626fa92fd0e66ea23544461731"
+      "new_sha256": "832f4f7867e550cd211cdbeb05a58d2f590a9f626fa92fd0e66ea23544461731",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/deep-research/references/researcher.md",
@@ -2311,7 +2396,8 @@
       "new_path": "skills/synced/snapshot-01/deep-research/references/researcher.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "29a8c709c7714f89687495c0ff572ac686be2eb43df3c2a704abae2294686a11"
+      "new_sha256": "29a8c709c7714f89687495c0ff572ac686be2eb43df3c2a704abae2294686a11",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/docs/SKILL.md",
@@ -2319,7 +2405,8 @@
       "new_path": "skills/synced/snapshot-01/docs/SKILL.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "98e4fb5934042152d57bc9cb8c0736d5d8e31c6c0122b13ff5836f4c2411fa3e"
+      "new_sha256": "98e4fb5934042152d57bc9cb8c0736d5d8e31c6c0122b13ff5836f4c2411fa3e",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/google-workspace/SKILL.md",
@@ -2327,7 +2414,8 @@
       "new_path": "skills/synced/snapshot-01/google-workspace/SKILL.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "073e4f759b4aa054be72a4f5bb9d8f51d3df3f8e02149605cf5c5dad3412bc83"
+      "new_sha256": "073e4f759b4aa054be72a4f5bb9d8f51d3df3f8e02149605cf5c5dad3412bc83",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/google-workspace/references/charts.md",
@@ -2335,7 +2423,8 @@
       "new_path": "skills/synced/snapshot-01/google-workspace/references/charts.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "60af1c2fb7d673aec45664ce9bbced7c7e1bf7121ec91dc3b640f34d77167c34"
+      "new_sha256": "60af1c2fb7d673aec45664ce9bbced7c7e1bf7121ec91dc3b640f34d77167c34",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/google-workspace/references/docs.md",
@@ -2343,7 +2432,8 @@
       "new_path": "skills/synced/snapshot-01/google-workspace/references/docs.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "1a0bc6a8cbd98590aaaf2afe295d7332b0019717e7aefb85234675059d2a5554"
+      "new_sha256": "1a0bc6a8cbd98590aaaf2afe295d7332b0019717e7aefb85234675059d2a5554",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/google-workspace/references/sheets.md",
@@ -2351,7 +2441,8 @@
       "new_path": "skills/synced/snapshot-01/google-workspace/references/sheets.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "d29f5223f3cf5e1aed270df55d4ba750d92c587e56b5f10f6755e9afdc536de8"
+      "new_sha256": "d29f5223f3cf5e1aed270df55d4ba750d92c587e56b5f10f6755e9afdc536de8",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/google-workspace/references/slides.md",
@@ -2359,7 +2450,8 @@
       "new_path": "skills/synced/snapshot-01/google-workspace/references/slides.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "00ffa114f4e06815509e613a748f8f393481e0057a20b23114a646ffd6f2be59"
+      "new_sha256": "00ffa114f4e06815509e613a748f8f393481e0057a20b23114a646ffd6f2be59",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/google-workspace/scripts/docs_index.py",
@@ -2367,7 +2459,8 @@
       "new_path": "skills/synced/snapshot-01/google-workspace/scripts/docs_index.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "735b8ed4e9c292d0e0cc0af46e7b5f054fbf0bd51148a6b3318de774a4299b96"
+      "new_sha256": "735b8ed4e9c292d0e0cc0af46e7b5f054fbf0bd51148a6b3318de774a4299b96",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/google-workspace/scripts/render_export.py",
@@ -2375,7 +2468,8 @@
       "new_path": "skills/synced/snapshot-01/google-workspace/scripts/render_export.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "a27468ad1d016cd58bcb33a2b619fd31cdeea59f214948ee937232fe4b6435ba"
+      "new_sha256": "a27468ad1d016cd58bcb33a2b619fd31cdeea59f214948ee937232fe4b6435ba",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/google-workspace/scripts/sheets_helper.py",
@@ -2383,7 +2477,8 @@
       "new_path": "skills/synced/snapshot-01/google-workspace/scripts/sheets_helper.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "c6d92a87fae349b235becf6f7fad110e641b9de100a597fd26e023c3d2dacbf4"
+      "new_sha256": "c6d92a87fae349b235becf6f7fad110e641b9de100a597fd26e023c3d2dacbf4",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/google-workspace/scripts/slides_helper.py",
@@ -2391,7 +2486,8 @@
       "new_path": "skills/synced/snapshot-01/google-workspace/scripts/slides_helper.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "40ed9169a005513347aacea800b2fda4860d7b9477e0db50dc9c46705eec1fc8"
+      "new_sha256": "40ed9169a005513347aacea800b2fda4860d7b9477e0db50dc9c46705eec1fc8",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/import-memory/SKILL.md",
@@ -2399,7 +2495,8 @@
       "new_path": "skills/synced/snapshot-01/import-memory/SKILL.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "5179b0780b7025c93271c181636a23acc8d05cad3b20584639cbaf1cf9c3b07a"
+      "new_sha256": "5179b0780b7025c93271c181636a23acc8d05cad3b20584639cbaf1cf9c3b07a",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/morning/SKILL.md",
@@ -2407,7 +2504,8 @@
       "new_path": "skills/synced/snapshot-01/morning/SKILL.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "a7c4dbcb745799736991b027cceae39aae4880cc00ff43871ae5e87b38023bdd"
+      "new_sha256": "a7c4dbcb745799736991b027cceae39aae4880cc00ff43871ae5e87b38023bdd",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/morning/assets/fonts/Fraunces-OFL.txt",
@@ -2415,7 +2513,8 @@
       "new_path": "skills/synced/snapshot-01/morning/assets/fonts/Fraunces-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "0bc0daaa78b715774d4ad27d7f4ee8b436f48cef8e2f773531a8f22e27c06248"
+      "new_sha256": "0bc0daaa78b715774d4ad27d7f4ee8b436f48cef8e2f773531a8f22e27c06248",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/morning/assets/fonts/fraunces-latin-600-normal.woff2",
@@ -2423,7 +2522,8 @@
       "new_path": "skills/synced/snapshot-01/morning/assets/fonts/fraunces-latin-600-normal.woff2",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "3a1de7711d147bad4422825045f87597fd77cca72e7c96d3b0a81735d00dda82"
+      "new_sha256": "3a1de7711d147bad4422825045f87597fd77cca72e7c96d3b0a81735d00dda82",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/skill-creator/LICENSE.txt",
@@ -2431,7 +2531,8 @@
       "new_path": "skills/synced/snapshot-01/skill-creator/LICENSE.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd"
+      "new_sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/skill-creator/SKILL.md",
@@ -2439,7 +2540,8 @@
       "new_path": "skills/synced/snapshot-01/skill-creator/SKILL.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "42765c880e446a83c85f7852fc77b43ecd46c76ca219d68051799ac7425e6943"
+      "new_sha256": "42765c880e446a83c85f7852fc77b43ecd46c76ca219d68051799ac7425e6943",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/skill-creator/agents/analyzer.md",
@@ -2447,7 +2549,8 @@
       "new_path": "skills/synced/snapshot-01/skill-creator/agents/analyzer.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "bf68f4cac5a56c673a928c2e6d619586c5b93ea364026ab37547772cb45a663a"
+      "new_sha256": "bf68f4cac5a56c673a928c2e6d619586c5b93ea364026ab37547772cb45a663a",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/skill-creator/agents/comparator.md",
@@ -2455,7 +2558,8 @@
       "new_path": "skills/synced/snapshot-01/skill-creator/agents/comparator.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "fe1fc9787c495d864c5d6eada47396478572325fde1b33a96d78bf4b849b7a3e"
+      "new_sha256": "fe1fc9787c495d864c5d6eada47396478572325fde1b33a96d78bf4b849b7a3e",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/skill-creator/agents/grader.md",
@@ -2463,7 +2567,8 @@
       "new_path": "skills/synced/snapshot-01/skill-creator/agents/grader.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "57134da0c1a4eea33fbd74a1c9c44aa814f07d6bc64de303edb586f941e5d21a"
+      "new_sha256": "57134da0c1a4eea33fbd74a1c9c44aa814f07d6bc64de303edb586f941e5d21a",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/skill-creator/assets/eval_review.html",
@@ -2471,7 +2576,8 @@
       "new_path": "skills/synced/snapshot-01/skill-creator/assets/eval_review.html",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "ce477dcc74dc1c0d1d3352646a79167b5a63634e936b1019160025065974e452"
+      "new_sha256": "ce477dcc74dc1c0d1d3352646a79167b5a63634e936b1019160025065974e452",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/skill-creator/eval-viewer/generate_review.py",
@@ -2479,7 +2585,8 @@
       "new_path": "skills/synced/snapshot-01/skill-creator/eval-viewer/generate_review.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "fc9d1b9243fe5ab6012ebd579bd76d0035de1b79fd3b969de114defab26478fb"
+      "new_sha256": "fc9d1b9243fe5ab6012ebd579bd76d0035de1b79fd3b969de114defab26478fb",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/skill-creator/eval-viewer/viewer.html",
@@ -2487,7 +2594,8 @@
       "new_path": "skills/synced/snapshot-01/skill-creator/eval-viewer/viewer.html",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "a53213426ee1100441d701a3a0d49cda7a842f992d2c36463f4d3cc0258575fa"
+      "new_sha256": "a53213426ee1100441d701a3a0d49cda7a842f992d2c36463f4d3cc0258575fa",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/skill-creator/references/schemas.md",
@@ -2495,7 +2603,8 @@
       "new_path": "skills/synced/snapshot-01/skill-creator/references/schemas.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "8e8876180a8989b406a4d3edddf875b04cdfd5805cc8616686d552b11ce4455f"
+      "new_sha256": "8e8876180a8989b406a4d3edddf875b04cdfd5805cc8616686d552b11ce4455f",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/__init__.py",
@@ -2503,7 +2612,8 @@
       "new_path": "skills/synced/snapshot-01/skill-creator/scripts/__init__.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/aggregate_benchmark.py",
@@ -2511,7 +2621,8 @@
       "new_path": "skills/synced/snapshot-01/skill-creator/scripts/aggregate_benchmark.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "123ef128ea5ccc01a4b1ac212ef5567f21e9c13d3d240609780beeb3200c49aa"
+      "new_sha256": "123ef128ea5ccc01a4b1ac212ef5567f21e9c13d3d240609780beeb3200c49aa",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/generate_report.py",
@@ -2519,7 +2630,8 @@
       "new_path": "skills/synced/snapshot-01/skill-creator/scripts/generate_report.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "13df7118a3c50c83c4c3250a606d5f2b20b25a3d44cbc392b3d669ec75281453"
+      "new_sha256": "13df7118a3c50c83c4c3250a606d5f2b20b25a3d44cbc392b3d669ec75281453",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/improve_description.py",
@@ -2527,7 +2639,8 @@
       "new_path": "skills/synced/snapshot-01/skill-creator/scripts/improve_description.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "87d864570220b699fac52da309d2d6efdb060647bfebc74f768128e646accf80"
+      "new_sha256": "87d864570220b699fac52da309d2d6efdb060647bfebc74f768128e646accf80",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/package_skill.py",
@@ -2535,7 +2648,8 @@
       "new_path": "skills/synced/snapshot-01/skill-creator/scripts/package_skill.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "1a33059b0db1ef73375d46d513e5ea81369d2e8838c970597b0d52ddef8d1c0f"
+      "new_sha256": "1a33059b0db1ef73375d46d513e5ea81369d2e8838c970597b0d52ddef8d1c0f",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/quick_validate.py",
@@ -2543,7 +2657,8 @@
       "new_path": "skills/synced/snapshot-01/skill-creator/scripts/quick_validate.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "f65315971b2a723349234947062de2ffae76cad98884b7f441e453e6dbe01892"
+      "new_sha256": "f65315971b2a723349234947062de2ffae76cad98884b7f441e453e6dbe01892",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/run_eval.py",
@@ -2551,7 +2666,8 @@
       "new_path": "skills/synced/snapshot-01/skill-creator/scripts/run_eval.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "43e3b8f80dbf69c343967ba77e268fae991d9fa3ed68b32a0ff02532cd48657f"
+      "new_sha256": "43e3b8f80dbf69c343967ba77e268fae991d9fa3ed68b32a0ff02532cd48657f",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/run_loop.py",
@@ -2559,7 +2675,8 @@
       "new_path": "skills/synced/snapshot-01/skill-creator/scripts/run_loop.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "7bd6f674203168520517eec94c55f493c0d154339b061b4d7c0f0dad187d0f21"
+      "new_sha256": "7bd6f674203168520517eec94c55f493c0d154339b061b4d7c0f0dad187d0f21",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-01/skill-creator/scripts/utils.py",
@@ -2567,7 +2684,8 @@
       "new_path": "skills/synced/snapshot-01/skill-creator/scripts/utils.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "3af8ae62c40c73ab712207436a0d9a981e845f25c5a7040229eb189cc8e45bb1"
+      "new_sha256": "3af8ae62c40c73ab712207436a0d9a981e845f25c5a7040229eb189cc8e45bb1",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/docs/SKILL.md",
@@ -2575,7 +2693,8 @@
       "new_path": "skills/synced/snapshot-02/docs/SKILL.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "a8ada0a3a3978536d2177fbc2bea71aa06f28818d2adb3980dd6e434488835be"
+      "new_sha256": "a8ada0a3a3978536d2177fbc2bea71aa06f28818d2adb3980dd6e434488835be",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/import-memory/SKILL.md",
@@ -2583,7 +2702,8 @@
       "new_path": "skills/synced/snapshot-02/import-memory/SKILL.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "5179b0780b7025c93271c181636a23acc8d05cad3b20584639cbaf1cf9c3b07a"
+      "new_sha256": "5179b0780b7025c93271c181636a23acc8d05cad3b20584639cbaf1cf9c3b07a",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/morning/SKILL.md",
@@ -2591,7 +2711,8 @@
       "new_path": "skills/synced/snapshot-02/morning/SKILL.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "a7c4dbcb745799736991b027cceae39aae4880cc00ff43871ae5e87b38023bdd"
+      "new_sha256": "a7c4dbcb745799736991b027cceae39aae4880cc00ff43871ae5e87b38023bdd",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/morning/assets/fonts/Fraunces-OFL.txt",
@@ -2599,7 +2720,8 @@
       "new_path": "skills/synced/snapshot-02/morning/assets/fonts/Fraunces-OFL.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "0bc0daaa78b715774d4ad27d7f4ee8b436f48cef8e2f773531a8f22e27c06248"
+      "new_sha256": "0bc0daaa78b715774d4ad27d7f4ee8b436f48cef8e2f773531a8f22e27c06248",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/morning/assets/fonts/fraunces-latin-600-normal.woff2",
@@ -2607,7 +2729,8 @@
       "new_path": "skills/synced/snapshot-02/morning/assets/fonts/fraunces-latin-600-normal.woff2",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "3a1de7711d147bad4422825045f87597fd77cca72e7c96d3b0a81735d00dda82"
+      "new_sha256": "3a1de7711d147bad4422825045f87597fd77cca72e7c96d3b0a81735d00dda82",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/skill-creator/LICENSE.txt",
@@ -2615,7 +2738,8 @@
       "new_path": "skills/synced/snapshot-02/skill-creator/LICENSE.txt",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd"
+      "new_sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/skill-creator/SKILL.md",
@@ -2623,7 +2747,8 @@
       "new_path": "skills/synced/snapshot-02/skill-creator/SKILL.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "42765c880e446a83c85f7852fc77b43ecd46c76ca219d68051799ac7425e6943"
+      "new_sha256": "42765c880e446a83c85f7852fc77b43ecd46c76ca219d68051799ac7425e6943",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/skill-creator/agents/analyzer.md",
@@ -2631,7 +2756,8 @@
       "new_path": "skills/synced/snapshot-02/skill-creator/agents/analyzer.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "bf68f4cac5a56c673a928c2e6d619586c5b93ea364026ab37547772cb45a663a"
+      "new_sha256": "bf68f4cac5a56c673a928c2e6d619586c5b93ea364026ab37547772cb45a663a",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/skill-creator/agents/comparator.md",
@@ -2639,7 +2765,8 @@
       "new_path": "skills/synced/snapshot-02/skill-creator/agents/comparator.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "fe1fc9787c495d864c5d6eada47396478572325fde1b33a96d78bf4b849b7a3e"
+      "new_sha256": "fe1fc9787c495d864c5d6eada47396478572325fde1b33a96d78bf4b849b7a3e",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/skill-creator/agents/grader.md",
@@ -2647,7 +2774,8 @@
       "new_path": "skills/synced/snapshot-02/skill-creator/agents/grader.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "57134da0c1a4eea33fbd74a1c9c44aa814f07d6bc64de303edb586f941e5d21a"
+      "new_sha256": "57134da0c1a4eea33fbd74a1c9c44aa814f07d6bc64de303edb586f941e5d21a",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/skill-creator/assets/eval_review.html",
@@ -2655,7 +2783,8 @@
       "new_path": "skills/synced/snapshot-02/skill-creator/assets/eval_review.html",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "ce477dcc74dc1c0d1d3352646a79167b5a63634e936b1019160025065974e452"
+      "new_sha256": "ce477dcc74dc1c0d1d3352646a79167b5a63634e936b1019160025065974e452",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/skill-creator/eval-viewer/generate_review.py",
@@ -2663,7 +2792,8 @@
       "new_path": "skills/synced/snapshot-02/skill-creator/eval-viewer/generate_review.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "fc9d1b9243fe5ab6012ebd579bd76d0035de1b79fd3b969de114defab26478fb"
+      "new_sha256": "fc9d1b9243fe5ab6012ebd579bd76d0035de1b79fd3b969de114defab26478fb",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/skill-creator/eval-viewer/viewer.html",
@@ -2671,7 +2801,8 @@
       "new_path": "skills/synced/snapshot-02/skill-creator/eval-viewer/viewer.html",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "a53213426ee1100441d701a3a0d49cda7a842f992d2c36463f4d3cc0258575fa"
+      "new_sha256": "a53213426ee1100441d701a3a0d49cda7a842f992d2c36463f4d3cc0258575fa",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/skill-creator/references/schemas.md",
@@ -2679,7 +2810,8 @@
       "new_path": "skills/synced/snapshot-02/skill-creator/references/schemas.md",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "8e8876180a8989b406a4d3edddf875b04cdfd5805cc8616686d552b11ce4455f"
+      "new_sha256": "8e8876180a8989b406a4d3edddf875b04cdfd5805cc8616686d552b11ce4455f",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/__init__.py",
@@ -2687,7 +2819,8 @@
       "new_path": "skills/synced/snapshot-02/skill-creator/scripts/__init__.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/aggregate_benchmark.py",
@@ -2695,7 +2828,8 @@
       "new_path": "skills/synced/snapshot-02/skill-creator/scripts/aggregate_benchmark.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "123ef128ea5ccc01a4b1ac212ef5567f21e9c13d3d240609780beeb3200c49aa"
+      "new_sha256": "123ef128ea5ccc01a4b1ac212ef5567f21e9c13d3d240609780beeb3200c49aa",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/generate_report.py",
@@ -2703,7 +2837,8 @@
       "new_path": "skills/synced/snapshot-02/skill-creator/scripts/generate_report.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "13df7118a3c50c83c4c3250a606d5f2b20b25a3d44cbc392b3d669ec75281453"
+      "new_sha256": "13df7118a3c50c83c4c3250a606d5f2b20b25a3d44cbc392b3d669ec75281453",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/improve_description.py",
@@ -2711,7 +2846,8 @@
       "new_path": "skills/synced/snapshot-02/skill-creator/scripts/improve_description.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "87d864570220b699fac52da309d2d6efdb060647bfebc74f768128e646accf80"
+      "new_sha256": "87d864570220b699fac52da309d2d6efdb060647bfebc74f768128e646accf80",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/package_skill.py",
@@ -2719,7 +2855,8 @@
       "new_path": "skills/synced/snapshot-02/skill-creator/scripts/package_skill.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "1a33059b0db1ef73375d46d513e5ea81369d2e8838c970597b0d52ddef8d1c0f"
+      "new_sha256": "1a33059b0db1ef73375d46d513e5ea81369d2e8838c970597b0d52ddef8d1c0f",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/quick_validate.py",
@@ -2727,7 +2864,8 @@
       "new_path": "skills/synced/snapshot-02/skill-creator/scripts/quick_validate.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "f65315971b2a723349234947062de2ffae76cad98884b7f441e453e6dbe01892"
+      "new_sha256": "f65315971b2a723349234947062de2ffae76cad98884b7f441e453e6dbe01892",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/run_eval.py",
@@ -2735,7 +2873,8 @@
       "new_path": "skills/synced/snapshot-02/skill-creator/scripts/run_eval.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "43e3b8f80dbf69c343967ba77e268fae991d9fa3ed68b32a0ff02532cd48657f"
+      "new_sha256": "43e3b8f80dbf69c343967ba77e268fae991d9fa3ed68b32a0ff02532cd48657f",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/run_loop.py",
@@ -2743,7 +2882,8 @@
       "new_path": "skills/synced/snapshot-02/skill-creator/scripts/run_loop.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "7bd6f674203168520517eec94c55f493c0d154339b061b4d7c0f0dad187d0f21"
+      "new_sha256": "7bd6f674203168520517eec94c55f493c0d154339b061b4d7c0f0dad187d0f21",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/synced/snapshot-02/skill-creator/scripts/utils.py",
@@ -2751,7 +2891,8 @@
       "new_path": "skills/synced/snapshot-02/skill-creator/scripts/utils.py",
       "action": "moved",
       "transformations": [],
-      "new_sha256": "3af8ae62c40c73ab712207436a0d9a981e845f25c5a7040229eb189cc8e45bb1"
+      "new_sha256": "3af8ae62c40c73ab712207436a0d9a981e845f25c5a7040229eb189cc8e45bb1",
+      "removed_after_migration": "Claude supplies these skills directly, 2026-12-30; see PROVENANCE.md"
     },
     {
       "old_path": "collection/agents/skills/utils/migrate-to-shoehorn/SKILL.md",

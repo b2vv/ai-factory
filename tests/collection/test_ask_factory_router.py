@@ -10,11 +10,9 @@ HOST_COMMANDS = {'clear', 'compact'}
 
 
 def kit_skill_names():
-    """Names of every kit skill; synced Anthropic captures are served by the host, not routed."""
+    """Names of every kit skill."""
     names = set()
     for path in (ROOT / 'skills').rglob('SKILL.md'):
-        if 'synced' in path.relative_to(ROOT / 'skills').parts:
-            continue
         match = re.search(r'^name:\s*(\S+)\s*$', path.read_text(), re.M)
         assert match, path
         names.add(match.group(1))

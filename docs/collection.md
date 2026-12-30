@@ -1,4 +1,5 @@
 > Retained documentation from release 626fd68. Historical layout/status statements below are preserved for provenance; current paths and commands are in the root README and migration guide.
+> Since 2026-12-30 the kit no longer ships the synced copies.
 
 # Full internal skill collection and AI Factory plan
 

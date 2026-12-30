@@ -11,6 +11,11 @@ class LayoutIntegrityTests(unittest.TestCase):
   m=json.loads((ROOT/'provenance/layout-migration.json').read_text());self.assertEqual(350,len(m['files']));self.assertEqual(350,len({r['old_path'] for r in m['files']}))
   for r in m['files']:
    p=ROOT/r['new_path']
+   if r['new_path'].startswith('skills/synced/'):
+    self.assertEqual('collection/agents/'+r['new_path'],r['old_path'])
+    self.assertTrue(r['removed_after_migration'])
+    self.assertFalse(p.exists(),r['new_path'])
+    continue
    if r.get('removed_after_migration'):self.assertFalse(frozen(r['old_path']),r['old_path']);self.assertFalse(p.exists(),r['new_path']);continue
    self.assertTrue(p.is_file(),r['new_path']);self.assertRegex(r['new_sha256'],'^[0-9a-f]{64}$')
    if frozen(r['old_path']):self.assertEqual(r['new_sha256'],hashlib.sha256(p.read_bytes()).hexdigest(),r['new_path'])
@@ -18,7 +23,7 @@ class LayoutIntegrityTests(unittest.TestCase):
   skills=[p for p in ROOT.rglob('SKILL.md') if not p.is_relative_to(ROOT/'local')]
   sources=json.loads((ROOT/'provenance/source-map.json').read_text())['files']
   additions=json.loads((ROOT/'provenance/authorized-additions.json').read_text())['files']
-  expected={row['destination'] for row in sources+additions if row['destination'].endswith('/SKILL.md')}
+  expected={row['destination'] for row in sources+additions if row['destination'].endswith('/SKILL.md') and not row['destination'].startswith('skills/synced/')}
   self.assertEqual(expected,{str(p.relative_to(ROOT)) for p in skills})
   for name in ['adversarial','colosseum','constraint-driven-development','court','debate','inspector-review','step-back-review','ui-audit']:
    self.assertTrue((ROOT/'skills'/name/'SKILL.md').is_file())
@@ -44,11 +49,11 @@ class LayoutIntegrityTests(unittest.TestCase):
   previous=Path(os.environ['AI_FACTORY_PREVIOUS_RELEASE']);m=json.loads((ROOT/'provenance/source-map.json').read_text());count=0
   normalize=lambda text:re.sub(r'\]\([^)]+\)','](LINK)',text)
   for b in m['bundles']:
-   if b['status']=='INCLUDED':
+   if b['status']=='INCLUDED' and not b['destination'].startswith('skills/synced/'):
     body=(ROOT/b['destination']).read_text()
     additions=json.loads((ROOT/'provenance/authorized-additions.json').read_text())
     for a in additions['adaptations']:
      if a['destination']==b['destination']:
       self.assertTrue(body.endswith(a['append']));body=body[:-len(a['append'])];self.assertEqual(hashlib.sha256(body.encode()).hexdigest(),a['before_sha256'])
     self.assertEqual(normalize((previous/b['previous_release_destination']).read_text()),normalize(body),b['name']);count+=1
-  self.assertEqual(73,count)
+  self.assertEqual(62,count)
