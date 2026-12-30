@@ -297,6 +297,8 @@ def bind_size(factory, path):
 
 
 def preview(a, home, root):
+    manifest = init.storage_manifest()
+    require(manifest.is_file(), 'the storage package is missing: run import from a checkout of the repository')
     folder = init.folder_of(home)
     require(root.is_dir() and not os.path.lexists(folder / init.RECORD) and not init.without_record(folder),
             'import needs a kit and no managed archive')
@@ -316,7 +318,7 @@ def preview(a, home, root):
         if isinstance(config.get(field), str) and config[field]:
             notes.append('Keep the original project credentials in ' + config[field])
     setup_files, operator = setup(engine, found, options)
-    pins = json.loads((init.detect.CLONE / 'packages/storage' / init.IMAGES).read_bytes())['runtime_images']
+    pins = json.loads((manifest.parent / init.IMAGES).read_bytes())['runtime_images']
     for db, binary in [('postgres', 'postgres'), ('mongo', 'mongod')]:
         version = pins[db]['ref'].split(':')[-1]
         answer = engine.do('exec', found[db]['Id'], binary, '--version', quote=False).decode()
@@ -338,7 +340,7 @@ def preview(a, home, root):
     notes.append('Allow extra space for the server image, tar headers and Docker build cache.')
     facts = {k: [c['Id'], c['State']['StartedAt'], sorted(c['Mounts'], key=lambda m: m['Destination'])]
              for k, c in found.items()}
-    release = backup.checksum(init.detect.CLONE / 'packages/storage/release-manifest.json')
+    release = backup.checksum(manifest)
     approval = backup.host.preview_id(['import', str(home), str(root), str(dest), init.detect.same_folder(dest), target,
                                        a.compose_project, facts, options, port, release, setup_files])
     result = dict(status='PREVIEW', preview_id=approval, target=str(dest), volumes=sizes, required=need,

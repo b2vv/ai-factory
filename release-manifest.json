@@ -2823,7 +2823,7 @@
     },
     {
       "path": "tests/packaging/test_packages.py",
-      "sha256": "a845be54466eeea8c5cb715348f0bd560aa2d88c5f39bb98a63b27036224d52b",
+      "sha256": "285da8d05089295f78ffb8c12d102abd948b794ec9f21955cfa23d2690e1cab3",
       "component": "core"
     },
     {
@@ -3233,7 +3233,7 @@
     },
     {
       "path": "tools/archive_init.py",
-      "sha256": "2bb025835a72ee4a54d3f86c3409618aae5e29ba4d2936f89d8a514a7a6b5f34",
+      "sha256": "504ff84ec65c61a00ee00f2b435108c6c4077ef404ddff5ad4ce6472028b1b36",
       "component": "core"
     },
     {
@@ -3243,7 +3243,7 @@
     },
     {
       "path": "tools/archive_import.py",
-      "sha256": "53db704c541f2c0c505c67fd3397169ae3ed43fac2da4063b6e9712a728b26ab",
+      "sha256": "7c44a46c2aaf451cfa5f77fc1ebd280acd8a732edbc7af9707f6191ba6ec8ce7",
       "component": "core"
     },
     {
@@ -3253,7 +3253,7 @@
     },
     {
       "path": "tools/setup_host.py",
-      "sha256": "5e792be7ac7658534f0107a787b40643ce759d03a6624f49c8bcda748a9e0363",
+      "sha256": "92b8f2d594c0861b28bc34297da57dc088e8d8a46a921106cb168b38ee707cba",
       "component": "core"
     },
     {
@@ -3288,7 +3288,7 @@
     },
     {
       "path": "tests/bootstrap/test_archive_import.py",
-      "sha256": "6e82efcc51169e7e353d87b17be9a744d8224ee847c56a53a3fe8d6ff806c7d4",
+      "sha256": "0eed84912861191132ba9df6c0ee593f9c8e594f36d6430280cf2713e5c1b54d",
       "component": "core"
     },
     {

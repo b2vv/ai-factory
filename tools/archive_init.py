@@ -49,6 +49,7 @@ SERVICES = ('postgres', 'mongo', 'factory')
 VOLUMES = ('state', 'pgdata', 'mongodata', 'postgres-setup', 'mongo-setup', 'server-config')  # state: created first, deleted last
 HELPERS = ('seed', 'init')  # containers that live for one step
 INITDB = '/docker-entrypoint-initdb.d'
+STORAGE = Path('packages/storage')
 SERVER = Path('runtime/storage')
 IMAGES = SERVER / 'deploy/oci/manifest.json'
 MACHINES = {'aarch64': 'arm64', 'arm64': 'arm64', 'x86_64': 'amd64', 'amd64': 'amd64'}
@@ -71,6 +72,10 @@ USER_JS = """db.getSiblingDB('admin').createUser({
   roles: [{role: 'readWrite', db: 'factory_archive'}],
 });
 """ % INITDB
+
+
+def storage_manifest():
+    return detect.CLONE / STORAGE / 'release-manifest.json'
 
 
 def named(part):

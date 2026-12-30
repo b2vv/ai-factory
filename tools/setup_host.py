@@ -61,9 +61,6 @@ def commit_of(manifest):
     return found.split()[-1] if found else None  # the last commit of the list brought these bytes in
 
 
-STORAGE = Path('packages/storage')
-
-
 def identities(root):
     """The clone, the installed release, and whether the clone's history holds the installed release."""
     manifest = (detect.CLONE / 'release-manifest.json').read_bytes()
@@ -74,9 +71,9 @@ def identities(root):
         return [(str(folder / name), host.sha256_file(detect.CLONE / folder / name)) for name in sorted(names)]
 
     content = content_of(Path(), listed)
-    package = detect.CLONE / STORAGE / 'release-manifest.json'
+    package = archive_init.storage_manifest()
     if package.is_file():
-        content.extend(content_of(STORAGE, kit.read_json(package)))
+        content.extend(content_of(archive_init.STORAGE, kit.read_json(package)))
     checkout = os.path.lexists(detect.CLONE / '.git')
     clone = {'version': listed['version'], 'commit': (git('rev-parse', 'HEAD') if checkout else None) or 'unknown',
              'release': hashlib.sha256(manifest).hexdigest(), 'content': hashlib.sha256(json.dumps(content).encode()).hexdigest()}
@@ -329,7 +326,7 @@ class Setup:
         connect = self.state('archive configuration') == 'MISSING' or (  # or the restore listed before takes archive.json back
             any(a['kind'] == 'restore' for a in self.actions) and self.s.restored(projects.A.CONFIG) is None)
         waits = self.ready('archive')
-        if found['do'] in ('create', 'finish') and not (detect.CLONE / STORAGE / 'release-manifest.json').is_file():
+        if found['do'] in ('create', 'finish') and not archive_init.storage_manifest().is_file():
             reason = 'the storage package is missing: run setup from a checkout of the repository'
             self.reasons.append(reason)
             waits.append(reason)

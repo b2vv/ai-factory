@@ -11,6 +11,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).parent))
 import test_archive_backup as suite
+from storage_source import SOURCE
 
 fixture = suite.fixture
 
@@ -24,8 +25,13 @@ CLI = suite.CLI.replace("    record = json.loads((folder / m.RECORD).read_text()
         return state.get('original_problem')
     record = json.loads((folder / m.RECORD).read_text())""")
 
+CLI = CLI.replace("import archive_backup as backup", """
+m.detect.CLONE = pathlib.Path(sys.argv.pop(1))
+import archive_backup as backup""")
+
 
 class Import(unittest.TestCase):
+    clone = SOURCE
     apply = suite.Backup.apply
 
     def setUp(self):
@@ -87,8 +93,9 @@ def sync(path):
     real_sync(path)
 backup.sync = sync
 sys.exit(m.host.main())''')
-        cmd = [sys.executable, '-B', '-c', script, str(fixture.REPO / 'tools'), 'import', '--home', str(w.home),
-               '--kit', str(w.kit), '--to', str(self.dest), '--compose-project', 'old', '--json', *args]
+        cmd = [sys.executable, '-B', '-c', script, str(fixture.REPO / 'tools'), str(self.clone), 'import',
+               '--home', str(w.home), '--kit', str(w.kit), '--to', str(self.dest),
+               '--compose-project', 'old', '--json', *args]
         r = subprocess.run(cmd, capture_output=True, text=True, start_new_session=True,
                            env={'PATH': str(w.base / 'bin'), 'HOME': str(w.home)}, timeout=120)
         if code == -signal.SIGKILL:
@@ -98,6 +105,13 @@ sys.exit(m.host.main())''')
         for secret in (*self.saved_secrets, *self.app):
             self.assertNotIn(secret, r.stdout + (w.fake / 'calls').read_text())
         return json.loads(r.stdout)
+
+    def test_missing_storage(self):
+        self.clone = self.w.base
+        result = self.cli(code=1)
+        self.assertEqual(result['status'], 'BLOCKED')
+        self.assertIn('storage package is missing', result['reason'])
+        self.assertIn('checkout of the repository', result['reason'])
 
     def test_mount_order(self):
         plan = self.cli()

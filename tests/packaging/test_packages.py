@@ -135,8 +135,8 @@ class Packages(unittest.TestCase):
         allowed = {'tests/modules.json', 'tests/packages/test_scanners.py'}
         source = Path(os.environ.get('AI_FACTORY_SOURCE') or ROOT)
         if 'storage' in e.package_names(source):
-            # archive_init resolves the server inside the package passed by setup_host.
-            allowed.update({'tools/archive_init.py', 'tools/setup_host.py', 'tests/storage_source.py', 'tests/packages/test_storage.py'})
+            # archive_init locates the storage manifest for setup and import.
+            allowed.update({'tools/archive_init.py', 'tests/storage_source.py', 'tests/packages/test_storage.py'})
         real = '|'.join(e.package_names(source))
         if not real:
             self.skipTest('no package folders in this tree')
