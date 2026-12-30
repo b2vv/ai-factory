@@ -49,6 +49,7 @@ type result struct {
 }
 type run struct {
 	packages                                 inventoryOSV
+	osvAnswered                              bool
 	launched, updater, downloaded, acquiring bool
 	status                                   string
 	cleanupEnd                               time.Time
@@ -113,7 +114,7 @@ func guard(fn func()) (code int) {
 func main() { os.Exit(execute(os.Args[1:])) }
 func execute(args []string) (code int) {
 	start := time.Now()
-	r := &run{result: result{Schema: 2, Dependencies: []string{}, Partly: []string{}, Credentials: []map[string]string{}, Missed: map[string]any{}, Exclusions: map[string]string{}, Images: map[string]string{}}, inventory: inventory{map[string]bool{}, map[string]*lockfile{}}}
+	r := &run{result: result{Schema: 2, osvReport: osvReport{Only: []finding{}, Related: []finding{}, Malicious: []component{}, OSV: map[string]pointer{}}, Dependencies: []string{}, Partly: []string{}, Credentials: []map[string]string{}, Missed: map[string]any{}, Exclusions: map[string]string{}, Images: map[string]string{}}, inventory: inventory{map[string]bool{}, map[string]*lockfile{}}}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	defer func() {
@@ -272,8 +273,14 @@ func (r *run) line(code int) string {
 		age = fmt.Sprintf("; DB %.0f hours old", time.Since(r.Updated).Hours())
 	}
 	count := fmt.Sprintf("%d vulnerabilities", r.Vulnerabilities)
-	if len(r.Locks) > 0 {
-		count += fmt.Sprintf(" (%d only in OSV, %d packages known as malicious)", len(r.Only), len(r.Malicious))
+	if r.osvAnswered {
+		only := 0
+		for _, f := range r.Only {
+			if !f.Unmaintained {
+				only++
+			}
+		}
+		count += fmt.Sprintf(" (%d only in OSV, %d packages known as malicious)", only, len(r.Malicious))
 	}
 	return fmt.Sprintf("%s commit %.12s: %d files, %d lock files, %d code findings, %s, %d credentials, %d excluded; not covered: %s; partly read: %d%s", []string{"CLEAN", "FINDINGS", "ERROR", "BLOCKED"}[code], r.Commit, r.Files, len(r.Dependencies), r.Findings, count, len(r.Credentials), len(r.Exclusions)-counts["unused exclusion"], strings.Join(parts, ", "), len(r.Partly), age)
 }

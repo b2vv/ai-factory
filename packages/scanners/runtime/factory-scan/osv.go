@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -63,16 +64,26 @@ type osvReport struct {
 
 func (r *run) database(e string) pointer {
 	d := r.home + "/osv/"
-	msg := "unusable OSV database for " + e
+	const issue = "OSV database for %s %s. Run factory-scan update-db."
+	msg := fmt.Sprintf(issue, e, "is damaged")
+	missing := fmt.Sprintf(issue, e, "is missing")
 	var p pointer
 	st, err := os.Lstat(d + e + ".json")
+	need(!os.IsNotExist(err), missing)
 	need(realFolder(r.home+"/osv") && realFolder(d+e) && err == nil && st.Mode().IsRegular() && st.Size() <= 4096, msg)
 	b, err := os.ReadFile(d + e + ".json")
-	need(err == nil && json.Unmarshal(b, &p) == nil && len(p.SHA256) == 64 && !strings.ContainsAny(p.SHA256, "/\x00") && p.Size > 0 && p.Size <= 1e9, msg)
-	age := time.Since(p.Checked)
-	need(age >= 0 && age <= 24*time.Hour && !p.LastModified.After(p.Checked) && time.Since(p.LastModified) <= 7*24*time.Hour, msg)
+	need(err == nil && json.Unmarshal(b, &p) == nil && p.Size > 0 && p.Size <= 1e9, msg)
+	need(time.Since(p.Checked) >= 0 && !p.LastModified.After(p.Checked), msg)
+	need(time.Since(p.Checked) <= 24*time.Hour, fmt.Sprintf(issue, e, "was checked more than 24 hours ago"))
+	need(time.Since(p.LastModified) <= 7*24*time.Hour, fmt.Sprintf(issue, e, "has a source older than 7 days"))
+	// A Trivy refresh releases db.lock. Reuse the hash only for the same pointer.
+	if r.OSV[e] == p {
+		return p
+	}
+	need(!strings.ContainsAny(p.SHA256, "/\x00"), msg)
 	path := d + e + "/" + p.SHA256 + ".zip"
 	st, err = os.Lstat(path)
+	need(!os.IsNotExist(err), missing)
 	need(err == nil && st.Mode().IsRegular() && st.Size() == p.Size, msg)
 	f, err := os.Open(path)
 	need(err == nil, msg)
@@ -84,7 +95,9 @@ func (r *run) database(e string) pointer {
 	return p
 }
 
-const inputPath = "/in/osv-scanner.json"
+func comparePackage(a, b component) int {
+	return cmp.Or(strings.Compare(a.Ecosystem, b.Ecosystem), strings.Compare(a.Name, b.Name), strings.Compare(a.Version, b.Version))
+}
 
 func (r *run) osvMounts(s object) []object {
 	s["working_dir"] = "/in"
@@ -92,22 +105,17 @@ func (r *run) osvMounts(s object) []object {
 	s["environment"] = object{"HOME": "/tmp", "OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY": "/cache"}
 	s["command"] = strings.Fields("scan source --offline --all-packages --all-vulns --config /in/empty.toml --format json -L osv-scanner:" + inputPath)
 	vols := []object{mount(r.dir+"/in", "/in", true)}
-	r.osvReport = osvReport{[]finding{}, []finding{}, []component{}, map[string]pointer{}}
-	for _, l := range r.Locks {
-		r.OSV[ecosystems[l.kind]] = pointer{}
-	}
 	for c := range controls {
 		if _, needed := r.OSV[c.Ecosystem]; needed && r.packages[c] == nil {
 			r.packages[c] = map[string][]string{}
 		}
 	}
-	for e := range r.OSV {
-		p := r.database(e)
-		r.OSV[e] = p
+	for _, e := range slices.Sorted(maps.Keys(r.OSV)) {
+		p := r.OSV[e]
 		vols = append(vols, mount(r.home+"/osv/"+e+"/"+p.SHA256+".zip", "/cache/osv-scalibr/"+e+"/all.zip", true))
 	}
 	rows := make([]object, 0, len(r.packages))
-	for p := range r.packages {
+	for _, p := range slices.SortedFunc(maps.Keys(r.packages), comparePackage) {
 		rows = append(rows, object{"package": object{"name": p.Name, "version": p.Version, "ecosystem": p.Ecosystem}})
 	}
 	write(r.dir+"/in/empty.toml", nil)
@@ -176,6 +184,8 @@ func (r *run) checkOSV(data []byte) {
 		}
 		trust(len(ids) == 0, "ungrouped OSV record")
 	}
+	slices.SortFunc(src.Packages, func(a, b answer) int { return comparePackage(a.Package, b.Package) })
+	r.osvAnswered = true
 	for _, a := range src.Packages {
 		r.match(a)
 	}
@@ -189,6 +199,7 @@ func (r *run) match(a answer) {
 		records[v.ID] = v
 	}
 	malicious := false
+	slices.SortFunc(a.Groups, func(x, y group) int { return slices.Compare(x.IDs, y.IDs) })
 	for _, g := range a.Groups {
 		ids := map[string]bool{}
 		f := finding{component: p, Unmaintained: p.Ecosystem == "crates.io"}
@@ -196,7 +207,6 @@ func (r *run) match(a answer) {
 		for _, id := range g.IDs {
 			v := records[id]
 			aliases = append(aliases, v.Aliases...)
-			f.Unmaintained = f.Unmaintained && strings.HasPrefix(id, "RUSTSEC-")
 			found := false
 			for _, row := range v.Affected {
 				if row.Package.Name != p.Name || row.Package.Ecosystem != p.Ecosystem {
@@ -214,10 +224,9 @@ func (r *run) match(a answer) {
 			}
 			f.Unmaintained = f.Unmaintained && found
 		}
-		for _, id := range aliases {
+		slices.Sort(aliases)
+		for _, id := range slices.Compact(aliases) {
 			ids[id] = true
-		}
-		for id := range ids {
 			if strings.HasPrefix(id, "MAL-") {
 				malicious = true
 				f.Unmaintained = false
@@ -226,10 +235,11 @@ func (r *run) match(a answer) {
 				f.Notes = append(f.Notes, id+" was not returned for this version")
 			}
 		}
-		for file, rows := range files {
+		slices.Sort(f.Notes)
+		for _, file := range slices.Sorted(maps.Keys(files)) {
 			f.Lock = file
 			extra := maps.Clone(ids)
-			for _, id := range rows {
+			for _, id := range files[file] {
 				delete(extra, id)
 			}
 			f.IDs = slices.Sorted(maps.Keys(extra))
@@ -238,7 +248,7 @@ func (r *run) match(a answer) {
 				if !f.Unmaintained {
 					r.Vulnerabilities++
 				}
-			} else if len(extra) > 0 {
+			} else if len(extra) > 0 || len(f.Notes) > 0 {
 				r.Related = append(r.Related, f)
 			}
 		}

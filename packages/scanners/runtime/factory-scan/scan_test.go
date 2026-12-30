@@ -61,7 +61,7 @@ case "$1" in
  info)
  if [ -e "$HOME/require-sweep" ] && [ -e "$HOME/orphan" ]; then exit 7; fi
  echo "aarch64 6" ;;
- image) case "$*" in *trivy*) [ ! -e "$HOME/skip-tv" ] || exit 8;; esac; [ ! -e "$HOME/noimage" ] ;;
+ image) case "$*" in *osv-scanner*) [ ! -e "$HOME/skip-osv" ] || exit 8;; *trivy*) [ ! -e "$HOME/skip-tv" ] || exit 8;; esac; [ ! -e "$HOME/noimage" ] ;;
  ps)
  case "$*" in *"--filter label=factory-scan.home="*) ;; *) exit 4;; esac
  if [ "$2" = "-aq" ] && [ -f service ] && [ -e "$HOME/hold-$(cat service)" ]; then
@@ -93,6 +93,11 @@ set -eu
 [ -z "${PRIVATE_MARKER-}" ]
 [ "$*" = "-f compose.json run --rm -T $6" ]
 [ ! -e .env ]
+case "$6" in
+ update|fixture) image=trivy ;;
+ *) image=$6 ;;
+esac
+grep -Fq "\"image\":\"$(cat "$HOME/$image.pin")\"" compose.json
 echo "$6" >> "$HOME/events"
 if [ -f "$HOME/hold-$6" ];then echo "$6" > service;fi
 case "$6" in
@@ -166,6 +171,11 @@ func newLab(t *testing.T) lab {
 	t.Setenv("COMPOSE_FILE", "wrong")
 	t.Setenv("PRIVATE_MARKER", "do not inherit")
 	must(os.Mkdir(f.home, 0700))
+	var config struct{ Images map[string]map[string]string }
+	must(json.Unmarshal(pins, &config))
+	for name, images := range config.Images {
+		write(f.home+"/"+name+".pin", []byte(images["linux/arm64"]))
+	}
 	write(f.home+"/sock", nil)
 	real := isSocket
 	isSocket = func(m os.FileMode) bool { return m.IsRegular() }
@@ -484,6 +494,7 @@ func TestNoRegistry(t *testing.T) {
 	write(f.repo+"/sub/package.json", nil)
 	write(f.repo+"/package.json", []byte("{}"))
 	write(f.home+"/skip-tv", nil)
+	write(f.home+"/skip-osv", nil)
 	write(f.home+"/db", nil)
 	write(f.home+"/inspect", nil)
 	write(f.home+"/check-orphan", nil)

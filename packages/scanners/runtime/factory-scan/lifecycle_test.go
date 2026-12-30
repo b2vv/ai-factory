@@ -702,7 +702,8 @@ func TestEngineCleanupState(t *testing.T) {
 	r.start()
 	held := r.lock
 	defer held.Close()
-	r.engines(false)
+	r.Locks["yarn.lock"] = &lockfile{kind: "yarn"}
+	r.engines(true)
 	write(r.dir+"/fixture/yarn.lock", fixture)
 	for _, name := range []string{"update", "fixture", "trivy", "semgrep"} {
 		r.cleanupEnd = time.Now()

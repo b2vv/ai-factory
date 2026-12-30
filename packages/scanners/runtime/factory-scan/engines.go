@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -69,18 +71,24 @@ func (r *run) verifyStore(store string, copyRules bool) {
 
 type object map[string]any
 
+const inputPath = "/in/osv-scanner.json"
+
 func mount(src, target string, ro bool) object {
 	return object{"type": "bind", "source": src, "target": target, "read_only": ro, "bind": object{"create_host_path": false}}
 }
 func (r *run) compose(name string) {
 	services := map[string]object{}
 	must(json.Unmarshal(template, &services))
-	engine := "trivy"
-	if name == "semgrep" {
-		engine = name
+	image := name
+	if name == "update" || name == "fixture" {
+		image = "trivy"
 	}
-	s := services[engine]
-	s["image"] = r.Images[engine]
+	templateName := image
+	if name == "osv" {
+		templateName = "trivy"
+	}
+	s := services[templateName]
+	s["image"] = r.Images[image]
 	s["platform"] = r.platform
 	s["user"] = fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())
 	s["labels"] = []string{r.label, "factory-scan.run=" + r.id}
@@ -211,11 +219,17 @@ func (r *run) scan() {
 	r.rules()
 	if len(r.Locks) > 0 {
 		scannerDir(r.home + "/db")
+		for _, l := range r.Locks {
+			r.OSV[ecosystems[l.kind]] = pointer{}
+		}
 	}
 	for len(r.Locks) > 0 {
 		covered := func() bool {
 			l := lock(r.ctx, r.home+"/db.lock", syscall.LOCK_SH)
 			defer l.Close()
+			for _, e := range slices.Sorted(maps.Keys(r.OSV)) {
+				r.OSV[e] = r.database(e)
+			}
 			if !r.usable() {
 				return false
 			}
