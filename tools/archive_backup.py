@@ -257,9 +257,14 @@ def stream_volume(engine, source, volume, path, copier=None):
             task = pool.submit(copier or copy_file, os.fdopen(read, 'rb'), path)
             try:
                 engine.stream('cp', '-a', source, '-', writer=writer)
-            finally:
+            except Exception:
+                # The copier may have closed the pipe because the destination is full.
                 writer.close()
-            metadata = task.result()
+                error = task.exception()
+                if isinstance(error, OSError) and not isinstance(error, BrokenPipeError):
+                    raise error
+                raise
+        metadata = task.result()
         check_tar(volume, path)
         return metadata
 

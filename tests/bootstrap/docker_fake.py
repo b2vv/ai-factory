@@ -201,6 +201,7 @@ def ask(folder, state, e, args, line):
                 return json.dumps([c['id'], details, mounts])
             return json.dumps(dict(Id=c['id'], Path=c.get('path'), Args=c.get('args', []), Mounts=mounts,
                                    Config=dict(Env=c.get('env', [])), NetworkSettings=dict(Ports=c.get('ports', {})),
+                                   HostConfig=dict(RestartPolicy=dict(Name=c.get('restart_policy', 'no'))),
                                    State=details))
         if args[3] == '{{.State.Status}}':
             return 'exited' if state.get('false_answer') and name.endswith('-factory') else c['state']

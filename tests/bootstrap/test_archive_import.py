@@ -265,6 +265,12 @@ sys.exit(m.host.main())''')
         self.assertIn('/old/search', str(result['notes']))
         self.assertNotIn('imported_from', json.loads((Path(result['path']) / 'set.json').read_bytes()))
 
+    def test_always_restart_policy(self):
+        self.w.edit_engine(lambda e: e['containers']['old-mongo'].update(restart_policy='always'))
+        reason = self.cli(code=1)['reason']
+        self.assertIn('mongo', reason)
+        self.assertIn('docker --context default update --restart unless-stopped ' + self.ids['mongo'], reason)
+
     def test_refusals(self):
         for change in [dict(args=['-unknown=private-value']), dict(env=['STORAGE_DEBUG=private-value']),
                        dict(health={'Status': 'unhealthy'}), dict(state='paused'), dict(ports={}),

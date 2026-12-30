@@ -246,6 +246,9 @@ def discover(engine, project, dest):
         if c['Path'] == '/factory':
             roles.append('factory')
         require(len(roles) == 1 and roles[0] not in found, 'ambiguous or unexpected Compose service')
+        if c['HostConfig']['RestartPolicy']['Name'] == 'always':
+            command = shlex.join(['docker', '--context', engine.context, 'update', '--restart', 'unless-stopped', ident])
+            refuse(roles[0] + ' would restart with Docker. Run ' + command)
         if not ready(c):
             refuse('all original services must be running and healthy')
         found[roles[0]] = c

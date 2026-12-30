@@ -582,7 +582,9 @@ volumes. Both copies contain conversations and secrets.
 Close all agent sessions. Hooks send turns even when workers are paused.
 Stop workers and disable automatic starts, including at login. Keep them off
 until you have checked the result. Start with all three original services
-running and healthy. The kit's `archive.json` must point to the original port.
+running and healthy. If any original container uses `restart: always`, change it
+to `unless-stopped` before import so it stays stopped when Docker restarts.
+The kit's `archive.json` must point to the original port.
 The managed archive folder must be absent. Keep the old folder with the
 operator secret and both credential folders (`capture_dir` and `search_dir` in `archive.json`).
 Projects still use them.
@@ -603,12 +605,14 @@ and [restore it](#before-a-restore) with a fresh preview ID. An older kit refuse
 a record with `server_flags`. Compare projects, grants and a few conversations
 with your earlier records and check search before enabling workers and agents.
 
-To go back, run the printed Compose `down` command, move `~/.ai-factory-archive`
-aside and use the `.start.txt` file in DEST. Start both databases, wait until
-they are ready, then start the original server. Turns recorded since restore
-stay only in the new volumes. For another attempt, first save any new data.
-Use the record and Compose file from the folder you moved. Follow step 2 in
-[Before a restore](#before-a-restore) to check and remove the six labelled
+To go back, run `backup` first if you want to keep turns recorded since the
+restore. Once you move the managed archive folder, you can no longer run
+`backup` on the new archive. Run the printed Compose `down` command.
+Move `~/.ai-factory-archive` aside and use the `.start.txt` file in DEST.
+Start both databases, wait until they are ready, then start the original server.
+
+For another attempt, use the record and Compose file from the folder you moved.
+Follow step 2 in [Before a restore](#before-a-restore) to check and remove the six labelled
 volumes. Run a fresh import once the originals are healthy.
 
 We tried import, restore, going back, a second attempt and a backup and restore

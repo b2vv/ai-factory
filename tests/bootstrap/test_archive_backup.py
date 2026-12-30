@@ -166,6 +166,24 @@ class Backup(unittest.TestCase):
                 (w.folder / 'archive-init.json').write_text(json.dumps(invalid))
                 self.assertIn('not a record', w.run('probe')['probes'][0]['reason'])
 
+    def test_disk_full_during_volume_copy(self):
+        # Exceed the pipe capacity so Docker also fails when the copier stops reading.
+        def large_volume(engine):
+            files = engine['volumes'][fixture.P + '-state']['files']
+            files['large'] = {'hex': 'ff', 'copies': 4000000}
+        self.w.edit_engine(large_volume)
+        plan = self.cli()
+        result = self.cli('--apply', '--preview-id', plan['preview_id'], '--exclusive-window', code=1, full=True)
+        self.assert_failed_and_restarted(result)
+        self.assertEqual(result['reason'], 'disk full')
+
+    def test_docker_copy_failure(self):
+        plan = self.cli()
+        self.w.edit(lambda s: s.update(fail=['cp -a ' + fixture.P + '-seed:']))
+        result = self.apply(plan, code=1)
+        self.assert_failed_and_restarted(result)
+        self.assertIn('docker cp failed', result['reason'])
+
     def test_failures_restart(self):
         w = self.w
         plan = self.cli()
@@ -173,7 +191,7 @@ class Backup(unittest.TestCase):
         self.assertEqual(result['restart'], 'started')
         self.assertFalse(list(self.dest.iterdir()))
         plan = self.cli()
-        for changes in ({'ran': [' cp ', fixture.P + '-mongo']}, {'exit': 137}, {'oom': True}, {'fail': ['cp -a ' + fixture.P + '-seed:']},
+        for changes in ({'ran': [' cp ', fixture.P + '-mongo']}, {'exit': 137}, {'oom': True},
                         {'fail': ['stop --time']}, {'interrupt': [' cp ', signal.SIGTERM]},
                         {'interrupt': [' stop ', signal.SIGHUP]}, {'interrupt': [' create ', signal.SIGINT]}):
             with self.subTest(changes=changes):
