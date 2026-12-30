@@ -26,14 +26,16 @@ var baseline []byte
 //go:embed fixture/yarn.lock
 var fixture []byte
 
+const ruleHint = "rules missing or damaged, run factory-scan install"
+
 func (r *run) rules() {
-	need(realFolder(r.home+"/rules"), "run factory-scan install")
+	need(realFolder(r.home+"/rules"), ruleHint)
 	r.verifyStore(r.home+"/rules/"+inputs.Revision, true)
 }
 func (r *run) verifyStore(store string, copyRules bool) {
 	msg := "move " + store + " away, then repeat factory-scan install"
 	if copyRules {
-		msg = "run factory-scan install"
+		msg = ruleHint
 	}
 	count := 0
 	need(filepath.WalkDir(store, func(p string, d fs.DirEntry, err error) error {
@@ -146,12 +148,15 @@ func (r *run) engine(name string) (data []byte) {
 	cmd.Stdout = &buf
 	cmd.Stderr = &log
 	if err := cmd.Start(); err != nil {
-		need(name != "update" && name != "fixture", "cannot start Compose")
-		fail(2, "cannot start Compose")
+		fail(2, "cannot start Compose: "+err.Error())
 	}
 	r.cleanupEnd = time.Time{}
 	r.launched = true
 	err := cmd.Wait()
+	expected := 0
+	if name == "osv" {
+		expected = 1
+	}
 	defer func() {
 		if x := recover(); x != nil {
 			if name == "update" || name == "fixture" {
@@ -161,7 +166,7 @@ func (r *run) engine(name string) (data []byte) {
 			} else if r.out != nil && len(log.tail) > 0 {
 				r.publish(name+".stderr", log.tail)
 			}
-			if f, ok := x.(failure); ok && len(log.tail) > 0 {
+			if f, ok := x.(failure); ok && len(log.tail) > 0 && cmd.ProcessState.ExitCode() != expected {
 				panic(failure{f.code, diagnostic(f.reason, log.tail)})
 			}
 			panic(x)
@@ -171,13 +176,12 @@ func (r *run) engine(name string) (data []byte) {
 	data = buf.Bytes()
 	switch name {
 	case "osv":
-		exit, ok := err.(*exec.ExitError)
-		trust(ok && exit.ExitCode() == 1 && !log.bad, "OSV engine failure")
+		trust(cmd.ProcessState.ExitCode() == expected && !log.bad, "OSV engine failure")
 		r.checkOSV(data)
 	case "update":
 		need(err == nil, "DB service failed")
 	case "semgrep":
-		trust(err == nil, "Semgrep failed; see scan-exclude.json")
+		trust(err == nil, "Semgrep failed")
 		r.semgrep(data)
 	case "trivy":
 		trust(err == nil, "Trivy failed")
@@ -221,18 +225,20 @@ func (r *run) usable() bool {
 }
 
 var engineNames = map[string]string{"semgrep": "Semgrep", "trivy": "Trivy", "osv": "osv-scanner"}
-var sensitive = regexp.MustCompile(`(?i)authorization|bearer|password|token|secret|api[-_]?key|credential|://[^ /]+@|[?][^ ]*=|[a-z0-9_+/=-]{40,}`)
+var digest = regexp.MustCompile(`sha256:[0-9a-f]{64}`)
+var sensitive = regexp.MustCompile(`(?i)(?:authorization|bearer|passw(?:or)?d|pwd|token|secret|api[-_]?key|credentials?)["']?(?:\s*[=:]\s*|\s+)(?:bearer\s+|basic\s+)?(?:"[^"]*"|'[^']*'|[^\s&]+)|://[^ /]+@|[a-z0-9_+=-]{40,}`)
+var colour = regexp.MustCompile(`\x1b\[[0-9;:]*m`)
 var controlChars = regexp.MustCompile(`[^\p{L}\p{M}\p{N}\p{P}\p{S} ]`)
 
 func diagnostic(reason string, log tail) string {
 	for _, line := range slices.Backward(strings.Split(string(log), "\n")) {
-		line = strings.TrimSpace(controlChars.ReplaceAllString(line, " "))
+		line = strings.TrimSpace(controlChars.ReplaceAllString(colour.ReplaceAllString(line, ""), " "))
 		if line == "" {
 			continue
 		}
-		if secret.MatchString(line) || sensitive.MatchString(line) {
-			return reason + ": [redacted]"
-		}
+		line = digest.ReplaceAllStringFunc(line, func(d string) string { return d[:19] + "…" })
+		line = sensitive.ReplaceAllString(line, "[redacted]")
+		line = secret.ReplaceAllString(line, "[redacted]")
 		chars := []rune(line)
 		return reason + ": " + string(chars[:min(len(chars), 300)])
 	}
@@ -270,11 +276,11 @@ func (r *run) scan() {
 			r.OSV[ecosystems[l.kind]] = pointer{}
 		}
 	}
-	if len(r.Locks) > 0 {
-		r.matchers()
-	}
 	if len(r.Sources) > 0 {
 		r.check("semgrep", r.rules)
+	}
+	if len(r.Locks) > 0 {
+		r.matchers()
 	}
 	need(r.Code != 0 || r.Files+len(r.Dependencies) > 0, "nothing covered")
 }
@@ -340,7 +346,7 @@ func (r *run) update(force bool) {
 			if r.updater {
 				image := r.Images["trivy"]
 				_, ok := r.docker(r.ctx, "image", "inspect", image)
-				need(ok, "docker pull "+image)
+				need(ok, imageHint(image))
 			}
 			status = "updated"
 			r.trivyUpdate()
@@ -354,19 +360,28 @@ func (r *run) update(force bool) {
 	}
 	r.stores = append(r.stores, storeLine("Trivy", status, r.Updated, r.dbSize))
 	trust(r.ctx.Err() == nil, "update interrupted")
+	archiveStart := len(failures)
+	var imageFailure failure
+	if r.updater && !current {
+		if _, ok := r.docker(r.ctx, "image", "inspect", r.Images["osv"]); !ok {
+			imageFailure = failure{3, imageHint(r.Images["osv"])}
+		}
+	}
 	for i, e := range slices.Sorted(maps.Keys(r.OSV)) {
 		var p pointer
 		status := "current"
 		if force || (!current && !r.ready(e)) {
 			status = "updated"
-			problem := attempt(func() { p = r.refresh(e, len(r.OSV)-i) })
+			problem := imageFailure
+			if problem.code == 0 {
+				problem = attempt(func() { p = r.refresh(e, len(r.OSV)-i) })
+			}
 			if problem.code != 0 {
 				status = "failed: " + problem.reason
 				if realFolder(r.home + "/osv") {
 					attempt(func() { p = previous(r.home + "/osv/" + e + ".json") })
 				}
 				msg := "OSV database for " + e + ": " + problem.reason
-				r.failed("osv-scanner", failure{3, msg + ". Run factory-scan update-db."})
 				failures = append(failures, msg)
 			}
 		} else {
@@ -374,6 +389,9 @@ func (r *run) update(force bool) {
 		}
 		r.stores = append(r.stores, storeLine(e, status, p.LastModified, p.Size))
 		trust(r.ctx.Err() == nil, "update interrupted")
+	}
+	if len(failures) > archiveStart && !r.updater {
+		r.failed("osv-scanner", failure{3, strings.Join(failures[archiveStart:], "; ") + ". Run factory-scan update-db."})
 	}
 	if len(failures) > 0 && r.updater {
 		fail(code, strings.Join(failures, "; "))

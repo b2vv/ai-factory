@@ -123,6 +123,7 @@ case "$6" in
  fi
  cat "$HOME/tv";;
  osv)
+ if [ -e "$HOME/finish" ];then touch "$HOME/finished";while [ -e "$HOME/finish" ];do sleep .02;done;fi
  SCAN_TEST_PROCESS=osv exec "$HOME/fake-osv" -test.run=^TestFakeOSV$;;
  semgrep)
  if [ -e "$HOME/both" ];then grep -q '"source":"[^"]*/src"' compose.json; [ ! -e src/p ] || exit 12; fi
@@ -140,7 +141,7 @@ case "$6" in
  if [ -e "$HOME/check-orphan" ];then [ ! -e src/sub/package.json ] || exit 4;fi
  if [ -e "$HOME/hang" ];then touch "$HOME/started";exec sleep 30;fi
  if [ -e "$HOME/fail" ];then echo private >&2;exit 7;fi
- if [ -e "$HOME/finish" ];then touch "$HOME/finished";while [ -e "$HOME/finish" ];do sleep .02;done;fi
+ if [ -f "$HOME/note" ]; then echo "0 findings" >&2; fi
  cat "$HOME/sg";;
  *) exit 6;;
 esac
@@ -270,7 +271,7 @@ func TestTrial(t *testing.T) {
 		t.Fatal(r)
 	}
 	f.scan(t, 0)
-	if string(read(f.home+"/events")) != "update\nfixture\ntrivy\nosv\nsemgrep\ntrivy\nosv\nsemgrep\n" {
+	if string(read(f.home+"/events")) != "semgrep\nupdate\nfixture\ntrivy\nosv\nsemgrep\ntrivy\nosv\n" {
 		t.Fatal("DB reuse/order")
 	}
 	must(os.Remove(f.home + "/db/complete"))
@@ -333,7 +334,9 @@ func TestRules(t *testing.T) {
 	f := newLab(t)
 	path := f.home + "/rules/" + inputs.Revision + "/"
 	write(path+"other", nil)
-	f.scan(t, 3)
+	if got := f.scan(t, 3).Engines["Semgrep"].Error; got != "rules missing or damaged, run factory-scan install" {
+		t.Fatal(got)
+	}
 	must(os.Remove(path + "other"))
 	write(path+"test.yaml", []byte("wrong"))
 	f.scan(t, 3)
@@ -480,7 +483,16 @@ func TestStale(t *testing.T) {
 func TestTimeout(t *testing.T) {
 	f := newLab(t)
 	write(f.home+"/hang", nil)
-	f.scan(t, 2, "--timeout", "2s")
+	r := f.scan(t, 2, "--timeout", "2s")
+	for _, e := range r.Engines {
+		if e.Status != "failed" || e.Error != "the run stopped before this check finished" {
+			t.Fatal(e)
+		}
+	}
+	line := (&run{result: r}).line(2)
+	if !strings.Contains(line, "code findings not checked") || !strings.Contains(line, "vulnerabilities not checked") {
+		t.Fatal(line)
+	}
 	ls, e := os.ReadDir(f.home + "/runs")
 	must(e)
 	if len(ls) != 0 {
@@ -538,8 +550,8 @@ func TestPreflightFailure(t *testing.T) {
 	f.scan(t, 0)
 	write(f.home+"/docker.log", nil)
 	must(os.WriteFile(f.home+"/compose", []byte("#!/no/such/interpreter\n"), 0700))
-	if execute([]string{"scan", "--project", f.repo}) != 2 {
-		t.Fatal("compose start")
+	if r := f.scan(t, 2); !strings.Contains(r.Engines["Semgrep"].Error, "no such file or directory") {
+		t.Fatal(r.Engines)
 	}
 	must(os.WriteFile(f.home+"/compose", []byte(composeStub), 0700))
 	write(f.home+"/offline", nil)
@@ -678,14 +690,18 @@ func TestPartialScan(t *testing.T) {
 		{"skip-sg", "Semgrep", 3}, {"skip-tv", "Trivy", 3}, {"skip-osv", "osv-scanner", 3},
 		{"crash-semgrep", "Semgrep", 2}, {"crash-trivy", "Trivy", 2}, {"crash-osv", "osv-scanner", 2},
 		{"sg", "Semgrep", 2}, {"tv", "Trivy", 2}, {"mutation", "osv-scanner", 2},
-		{"exit-update", "Trivy", 3}, {"mixed", "Trivy Semgrep", 3}, {"noimage", "Semgrep Trivy osv-scanner", 3},
+		{"missing-pair", "Trivy", 2}, {"omitted", "Semgrep", 2}, {"exit-update", "Trivy", 3}, {"mixed", "Trivy Semgrep", 3}, {"noimage", "Semgrep Trivy osv-scanner", 3},
 	} {
 		t.Run(tc.cause, func(t *testing.T) {
 			f := newLab(t)
 			write(f.home+"/sg", []byte(strings.Replace(sg, `"results":[]`, `"results":[{"check_id":"eval"}]`, 1)))
 			write(f.home+"/tv", []byte(strings.NewReplacer("yarn.lock", "p/yarn.lock", "minimist", "a", "1.2.0", "1").Replace(string(read(f.home+"/probe")))))
 			write(f.home+"/mutation", []byte("fallback"))
-			if tc.cause == "exit-update" {
+			if tc.cause == "missing-pair" {
+				write(f.home+"/tv", []byte(strings.Replace(string(read(f.home+"/tv")), `"Version":"1"`, `"Version":"2"`, 1)))
+			} else if tc.cause == "omitted" {
+				write(f.home+"/sg", []byte(strings.Replace(string(read(f.home+"/sg")), "a.js", "b.js", 1)))
+			} else if tc.cause == "exit-update" {
 				write(f.home+"/exit-update", nil)
 			} else if tc.cause == "mixed" {
 				write(f.home+"/skip-tv", nil)
@@ -737,6 +753,17 @@ func TestPartialScan(t *testing.T) {
 			} else if r.Files != 1 || r.Findings != 1 || !strings.Contains(lines[0], "1 code findings") {
 				t.Fatal(report, r)
 			}
+			if tc.cause == "skip-sg" {
+				if files, _ := filepath.Glob(f.home + "/report-*/semgrep.stderr"); len(files) != 1 || string(read(files[0])) != "image unavailable\n" {
+					t.Fatal(files)
+				}
+			}
+			if strings.HasPrefix(tc.cause, "skip-") && !strings.Contains(r.Engines[tc.failed].Error, "image missing, run docker pull ") {
+				t.Fatal(report)
+			}
+			if strings.Contains(tc.failed, "Trivy") && !strings.Contains(tc.failed, "osv-scanner") && !strings.Contains(report, "1 from OSV, Trivy did not run") {
+				t.Fatal(report)
+			}
 			if tc.cause == "noimage" {
 				if len(r.Dependencies) != 0 || !strings.Contains(lines[0], "vulnerabilities not checked") {
 					t.Fatal(report, r)
@@ -757,12 +784,87 @@ func TestPartialScan(t *testing.T) {
 	}
 }
 func TestServiceDiagnostic(t *testing.T) {
-	for _, line := range []string{"password=hunter2", "Bearer abc", "ghp_" + strings.Repeat("a", 21), "https://a:b@example.test"} {
+	for _, line := range []string{"password=hunter2", "Bearer abc", "ghp_" + strings.Repeat("a", 21), "PASSWD=abc"} {
 		if diagnostic("", tail(line)) != ": [redacted]" {
 			t.Fatal("secret exposed")
 		}
 	}
+	for line, want := range map[string]string{
+		"token": "token",
+		"\033[31merror\033[0m: password='two words' here": "error: [redacted] here",
+		"https://a:b@example.test":                        "https[redacted]example.test",
+		"https://user:pass@host/path":                     "https[redacted]host/path",
+		"https://host/token?scope=abc":                    "https://host/token?scope=abc",
+		"image@sha256:" + strings.Repeat("a", 64):         "image@sha256:aaaaaaaaaaaa…",
+		"/some/long/project/path/with/several/components": "/some/long/project/path/with/several/components",
+	} {
+		if got := diagnostic("error", tail(line)); got != "error: "+want {
+			t.Error(got)
+		}
+	}
 	if got := diagnostic("", tail("first\n"+strings.Repeat("é ", 170)+"\n  ")); len([]rune(got)) != 302 {
 		t.Fatal(got)
+	}
+}
+
+func TestStoppedReport(t *testing.T) {
+	f := newLab(t)
+	write(f.home+"/clash", nil)
+	write(f.home+"/compose", []byte(strings.Replace(composeStub, "result.json", "semgrep.json", 1)))
+	r := f.scan(t, 2)
+	if r.Engines["Semgrep"].Status != "failed" || r.Engines["Trivy"].Status != "failed" || r.Engines["osv-scanner"].Status != "failed" || string(read(f.home+"/events")) != "semgrep\n" {
+		t.Fatal(r.Engines)
+	}
+}
+
+func TestRejectedAnswer(t *testing.T) {
+	f := newLab(t)
+	write(f.home+"/note", nil)
+	answer := strings.Replace(sg, "a.js", "b.js", 1)
+	write(f.home+"/sg", []byte(strings.Replace(answer, `"errors":[]`, `"errors":[{"type":"Timeout","level":"warn","path":"tests/a.js"}]`, 1)))
+	r := f.scan(t, 2)
+	msg := r.Engines["Semgrep"].Error
+	if !strings.Contains(msg, "scan-exclude.json") || strings.Contains(msg, "0 findings") || r.Files != 0 || len(r.Partly) != 0 {
+		t.Fatal(msg, r.Files, r.Partly)
+	}
+}
+
+func TestMissingMatcherImages(t *testing.T) {
+	f := newLab(t)
+	write(f.home+"/skip-tv", nil)
+	write(f.home+"/skip-osv", nil)
+	must(os.Remove(f.home + "/osv/npm.json"))
+	sources["npm"] = "http://invalid"
+	r := f.scan(t, 3)
+	if string(read(f.home+"/events")) != "semgrep\n" || len(r.OSV) != 0 || !strings.Contains(r.Engines["osv-scanner"].Error, "image missing") {
+		t.Fatal(r.Engines, r.OSV)
+	}
+	report := updateOutput(t, 3)
+	if !strings.Contains(report, "npm failed: image missing, run docker pull") || strings.Contains(report, "invalid OSV address") || string(read(f.home+"/events")) != "semgrep\n" {
+		t.Fatal(report)
+	}
+}
+
+func TestArchiveFailures(t *testing.T) {
+	f := newLab(t)
+	write(f.repo+"/requirements.txt", []byte("jinja2==2.10\n"))
+	f.commit(t)
+	for _, name := range []string{"npm", "PyPI"} {
+		must(os.Remove(f.home + "/osv/" + name + ".json"))
+		sources[name] = "http://invalid"
+	}
+	r := f.scan(t, 3)
+	msg := r.Engines["osv-scanner"].Error
+	if !strings.Contains(msg, "for npm:") || !strings.Contains(msg, "for PyPI:") || strings.Count(msg, "factory-scan update-db") != 1 {
+		t.Fatal(msg)
+	}
+}
+
+func TestFailedAge(t *testing.T) {
+	r := sample()
+	r.Updated = time.Now().Add(-36 * time.Hour)
+	r.Engines = map[string]engineStatus{"Trivy": {Status: "failed"}}
+	if strings.Contains(r.line(3), "hours old") {
+		t.Fatal(r.line(3))
 	}
 }

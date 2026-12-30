@@ -218,6 +218,11 @@ func execute(args []string) (code int) {
 		code = 2
 		fmt.Fprintln(os.Stderr, "interrupted or timed out")
 	}
+	for name, e := range r.Engines {
+		if e.Status == "pending" {
+			r.Engines[name] = engineStatus{"failed", "the run stopped before this check finished"}
+		}
+	}
 	if code == 0 && r.Findings+r.Vulnerabilities+len(r.Credentials) > 0 {
 		code = 1
 	}
@@ -285,7 +290,7 @@ func (r *run) line(code int) string {
 		parts = []string{"0"}
 	}
 	age := ""
-	if !r.Updated.IsZero() && time.Since(r.Updated) > 24*time.Hour {
+	if r.Engines["Trivy"].Status != "failed" && !r.Updated.IsZero() && time.Since(r.Updated) > 24*time.Hour {
 		age = fmt.Sprintf("; DB %.0f hours old", time.Since(r.Updated).Hours())
 	}
 	codeFindings := fmt.Sprintf("%d code findings", r.Findings)
@@ -300,7 +305,11 @@ func (r *run) line(code int) string {
 				only++
 			}
 		}
-		count += fmt.Sprintf(" (%d only in OSV, %d packages known as malicious)", only, len(r.Malicious))
+		origin := "only in OSV"
+		if r.Engines["Trivy"].Status == "failed" {
+			origin = "from OSV, Trivy did not run"
+		}
+		count += fmt.Sprintf(" (%d %s, %d packages known as malicious)", only, origin, len(r.Malicious))
 	} else if r.Engines["Trivy"].Status == "failed" {
 		count = "vulnerabilities not checked"
 	}
@@ -494,7 +503,16 @@ func (r *run) sweep(updating bool) {
 		}
 	}
 }
+func imageHint(img string) string { return "image missing, run docker pull " + img }
 func (r *run) engines(scan bool) {
+	r.Engines = map[string]engineStatus{}
+	for name, label := range engineNames {
+		status := "not needed"
+		if scan && ((name == "semgrep" && len(r.Sources) > 0) || (name != "semgrep" && len(r.Locks) > 0)) {
+			status = "pending"
+		}
+		r.Engines[label] = engineStatus{Status: status}
+	}
 	info, ok := r.docker(r.ctx, "info", "--format", "{{.Architecture}} {{.NCPU}}")
 	var arch string
 	var n int
@@ -509,10 +527,8 @@ func (r *run) engines(scan bool) {
 		fail(3, "unsupported platform")
 	}
 	r.cpus = min(n, max(2, min(4, n/2)))
-	r.Engines = map[string]engineStatus{}
 	for name, pins := range inputs.Images {
-		r.Engines[engineNames[name]] = engineStatus{Status: "not needed"}
-		if name == "osv" && (!scan || len(r.Locks) == 0) || name == "semgrep" && (!scan || len(r.Sources) == 0) || name == "trivy" && scan && len(r.Locks) == 0 {
+		if scan && r.Engines[engineNames[name]].Status != "pending" {
 			continue
 		}
 		img := pins[r.platform]
@@ -525,7 +541,7 @@ func (r *run) engines(scan bool) {
 			if log != "" {
 				r.publish(name+".stderr", []byte(log))
 			}
-			r.failed(engineNames[name], failure{3, diagnostic("docker pull "+img, tail(log))})
+			r.failed(engineNames[name], failure{3, diagnostic(imageHint(img), tail(log))})
 		}
 	}
 }

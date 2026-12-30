@@ -437,7 +437,7 @@ func TestRetryAndLabels(t *testing.T) {
 	write(f.home+"/retry-rm", nil)
 	f.scan(t, 0)
 	log := string(read(f.home + "/docker.log"))
-	if strings.Count(log, "rm -f abandoned") != 2 || strings.Count(log, "ps -aq") != 11 {
+	if strings.Count(log, "rm -f abandoned") != 2 || strings.Count(log, "ps -aq") != 9 {
 		t.Fatal(log)
 	}
 	info, err := os.Stat(f.home)

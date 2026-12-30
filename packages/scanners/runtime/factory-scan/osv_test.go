@@ -326,19 +326,21 @@ func TestRustOSV(t *testing.T) {
 
 func TestOSVPreflight(t *testing.T) {
 	f := newLab(t)
+	must(os.Remove(f.home + "/osv/npm.json"))
 	write(f.home+"/skip-osv", nil)
-	if got := f.scan(t, 3); got.Only == nil || got.Related == nil || got.Malicious == nil || got.OSV == nil {
+	if got := f.scan(t, 3); got.Only == nil || got.Related == nil || got.Malicious == nil || got.OSV == nil || len(got.OSV) != 0 {
 		t.Fatal(got.osvReport)
 	}
-	if events := read(f.home + "/events"); string(events) != "update\nfixture\ntrivy\nsemgrep\n" {
+	if events := read(f.home + "/events"); string(events) != "semgrep\nupdate\nfixture\ntrivy\n" {
 		t.Fatal(string(events))
 	}
+	seedOSV(f.home, "npm")
 	must(os.Remove(f.home + "/skip-osv"))
 	f.scan(t, 0)
 	before := string(read(f.home + "/events"))
 	must(os.Remove(f.home + "/osv/npm.json"))
 	f.scan(t, 3)
-	if string(read(f.home+"/events")) != before+"trivy\nsemgrep\n" {
+	if string(read(f.home+"/events")) != before+"semgrep\ntrivy\n" {
 		t.Fatal("engine ran with missing OSV store")
 	}
 }

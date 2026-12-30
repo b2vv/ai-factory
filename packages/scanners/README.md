@@ -37,14 +37,15 @@ Install checks five stores, including Trivy’s database and four OSV archives. 
 on first install, the command exits with 3 and keeps the completed steps. Repeat `factory-scan install`
 when the archive is available.
 
-A scan with lock files needs Trivy and the OSV archives for those files.
-It refreshes each stale or missing store once. With daily scans, expect a full download of each used
-archive about once a day. A source-only scan needs just Semgrep. If a required database remains
-unusable, the scan reports BLOCKED (3). The other engines still run. Each failure
+Semgrep checks source files first. A scan with lock files needs Trivy’s database and the OSV archives
+for those files. Each matcher with a local image refreshes its stale or missing stores once.
+With daily scans, expect a full download of each used archive about once a day.
+A source-only scan needs just Semgrep. If a required database remains unusable, the scan reports BLOCKED (3). The other engines still run. Each failure
 appears below the summary and in `result.json` under `engines`. A missing prerequisite returns 3,
 a crash or invalid answer returns 2, and 3 takes precedence. Counts cover successful checks only.
-Run `factory-scan update-db` to force all five downloads.
-Use `--if-needed` to reuse current databases. The vulnerability total adds “only in OSV” to Trivy’s rows.
+Run `factory-scan update-db` to refresh all five stores. Each matcher needs its image for a download.
+Use `--if-needed` to reuse current databases. When both matchers succeed, the vulnerability total
+adds “only in OSV” to Trivy’s rows. If only OSV-Scanner succeeds, the summary labels the count “from OSV”.
 
 If an archive shrinks by more than a third or its pointer is damaged, check the source before
 deleting the named JSON file to accept the next download as a new baseline.

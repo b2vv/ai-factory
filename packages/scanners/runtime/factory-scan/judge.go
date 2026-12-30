@@ -268,7 +268,7 @@ func (r *run) semgrep(data []byte) {
 		}
 		json.Unmarshal(e.Type, &kind)
 		if e.Level != "warn" || !filled(e.Path) {
-			fmt.Fprintf(os.Stderr, "Semgrep %q at %q; see scan-exclude.json\n", kind, e.Path)
+			fmt.Fprintf(os.Stderr, "Semgrep %q at %q\n", kind, e.Path)
 			fail(2, "Semgrep error")
 		}
 		p := normalized(e.Path)

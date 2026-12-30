@@ -481,7 +481,7 @@ func TestMissingUpdateImage(t *testing.T) {
 		sources[e] = "http://invalid"
 	}
 	report := updateOutput(t, 3)
-	if !strings.Contains(report, "OSV database for npm: invalid OSV address") || !strings.Contains(report, "Trivy failed: docker pull") || !strings.Contains(string(read(f.home+"/docker.log")), "image inspect") || len(read(f.home+"/events")) != 0 {
+	if !strings.Contains(report, "OSV database for npm: invalid OSV address") || !strings.Contains(report, "Trivy failed: image missing, run docker pull") || !strings.Contains(string(read(f.home+"/docker.log")), "image inspect") || len(read(f.home+"/events")) != 0 {
 		t.Fatal("expected missing Trivy image")
 	}
 	if _, err := os.Stat(f.home + "/db/complete"); err != nil {
