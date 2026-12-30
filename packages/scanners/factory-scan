@@ -137,7 +137,7 @@ def install(home, binary, record, wanted):
                 print(image, "already done")
 
         images = json.loads((SRC / "inputs.json").read_bytes())["images"]
-        for name, size in (("semgrep", 440), ("trivy", 60)):
+        for name, size in (("semgrep", 440), ("trivy", 60), ("osv", 100)):
             pull(images[name][engine], size)
         if matches(binary, record, wanted):
             print("build already done")

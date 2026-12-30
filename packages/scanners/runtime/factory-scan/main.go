@@ -51,6 +51,7 @@ type run struct {
 	packages                                 inventoryOSV
 	osvAnswered                              bool
 	launched, updater, downloaded, acquiring bool
+	stores                                   []string
 	status                                   string
 	cleanupEnd                               time.Time
 	dbSize                                   int64
@@ -173,6 +174,9 @@ func execute(args []string) (code int) {
 		if scan {
 			r.scan()
 		} else {
+			for e := range sources {
+				r.OSV[e] = pointer{}
+			}
 			r.update(!lazy)
 		}
 	})
@@ -240,13 +244,10 @@ func (r *run) finishDB() {
 }
 func (r *run) line(code int) string {
 	if r.updater {
-		if code == 0 && r.status != "" {
-			return r.status
-		}
-		if code != 0 {
+		if len(r.stores) == 0 {
 			return "DB not updated"
 		}
-		return fmt.Sprintf("DB updated: UpdatedAt %s, %d MB", r.Updated.UTC().Format(time.RFC3339), r.dbSize/1000000)
+		return strings.Join(r.stores, "\n")
 	}
 	counts := map[string]int{}
 	for p, v := range r.Missed {
@@ -490,6 +491,9 @@ func (r *run) engines(scan bool) {
 		}
 		img := pins[r.platform]
 		r.Images[name] = img
+		if !scan {
+			continue
+		}
 		_, ok = r.docker(r.ctx, "image", "inspect", img)
 		need(ok, "docker pull "+img)
 	}

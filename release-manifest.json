@@ -282,8 +282,13 @@
       "component": "core"
     },
     {
+      "path": "docs/adr/0009-second-dependency-matcher.md",
+      "sha256": "15c91a01a766e8df356e684c66a56289dd2bceaa3829509e31dfbcb379ca9e8c",
+      "component": "core"
+    },
+    {
       "path": "docs/adr/README.md",
-      "sha256": "f30ee757bd41c81386d0e01fd08d1bfe2aa45a134b2b7d24dd6a2062acf6d960",
+      "sha256": "46444e6ebe9cb80d4cd409f488e9cb8249c59141bb07fb3ba0f87833c1124120",
       "component": "core"
     },
     {
@@ -2848,7 +2853,7 @@
     },
     {
       "path": "tests/packages/test_scanners.py",
-      "sha256": "fe7df8874e03bb633968fcd0d19de62fbb7a850b20cec90a388dc1963731b57c",
+      "sha256": "918bf1181b0ed28dd9abea96eb0eb07ffa9bbf695f376802e4a3359e871f3d7a",
       "component": "core"
     },
     {

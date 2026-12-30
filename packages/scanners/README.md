@@ -1,6 +1,6 @@
-# Security scanner package 2.0.0
+# Security scanner package 2.1.0
 
-The scanner reads a Git commit and runs Semgrep CE on JavaScript, TypeScript and Python and Trivy on locked dependencies.
+The scanner reads a Git commit and runs Semgrep CE on JavaScript, TypeScript and Python and both Trivy and OSV-Scanner on locked dependencies.
 It writes a private report with findings and coverage gaps. See [coverage](runtime/factory-scan/README.md) and [provenance](PROVENANCE.md).
 
 ## Start here
@@ -26,9 +26,17 @@ the kit and its packages. An empty value selects the default.
 
 Install checks pinned images, builds the native binary offline inside the pinned builder,
 downloads and verifies the selected rules for internal use, then prepares the vulnerability DB.
-It can pull about 440 MB for Semgrep, 60 MB for Trivy and 300 MB for Go. Use `factory-scan update-db`
-to force a download. When the upstream DB is over 24 hours old the updater may refuse it for
-a short time. Repeat `factory-scan install` after the next publication.
+Docker can pull about 440 MB for Semgrep, 60 MB for Trivy, 100 MB for OSV-Scanner and 300 MB for Go.
+Trivy downloads its database from `ghcr.io/aquasecurity/trivy-db:2`. The host downloads four archives
+(about 283 MB in total) from `https://osv-vulnerabilities.storage.googleapis.com/<ecosystem>/all.zip`.
+The OSV request reveals the ecosystem and the client's network address. Package names, versions,
+project paths and source files stay local.
+
+Install checks all five stores. A scan with lock files needs Trivy and the OSV archives for those files.
+It refreshes each stale or missing store once. With daily scans, expect a full download of each used
+archive about once a day. A source-only scan needs just Semgrep. If a required database remains
+unusable, the scan reports BLOCKED (3). Run `factory-scan update-db` to force all five downloads.
+Use `--if-needed` to reuse current databases. See [report fields and freshness](runtime/factory-scan/README.md).
 
 Run `factory-scan install` after any package change. Until then, changed source files block scans.
 A failed setup can reuse completed steps. In a project check use absolute paths for Python,
@@ -85,3 +93,8 @@ Only the owner should run this optional interactive cleanup after reviewing all 
   { test ! -d ./store || chmod -R u+w ./store; } &&
   rm -ri ./store ./db-pin.json ./resolved ./work ./update.lock )
 ```
+
+
+To return from 2.1.0 to 2.0.0, restore that package and run its `factory-scan install` to replace the binary.
+Both versions use the same settings. Version 2.0.0 ignores `SCANNER_HOME/osv`. You may delete that
+folder once all scans and updates have stopped.

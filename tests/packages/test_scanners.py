@@ -440,7 +440,8 @@ if sys.argv[1]=='scan':
         self.prepare()
         calls = self.root / 'calls'
         rows = [json.loads(row) for row in calls.read_text().splitlines()]
-        self.assertEqual([row[0] for row in rows].count('pull'), 3)
+        self.assertEqual([row[0] for row in rows].count('pull'), 4)
+        self.assertTrue(any(row[0] == 'pull' and 'osv-scanner:' in row[-1] for row in rows))
         self.assertEqual(self.home.stat().st_mode & 0o777, 0o700)
         self.assertEqual(self.settings.stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.binary.stat().st_mode & 0o777, 0o700)
@@ -451,7 +452,7 @@ if sys.argv[1]=='scan':
         output = self.call(0, 'install').stdout
         self.assertLess(output.index('build already done'), output.index('running rules'))
         self.assertLess(output.index('rules done'), output.index('running update-db'))
-        self.assertEqual([json.loads(line)[0] for line in calls.read_text().splitlines()], ['info','image','image'])
+        self.assertEqual([json.loads(line)[0] for line in calls.read_text().splitlines()], ['info','image','image','image'])
         src = self.package / 'runtime/factory-scan'
         (src / '.DS_Store').touch()
         (src / 'rules/.DS_Store').touch()

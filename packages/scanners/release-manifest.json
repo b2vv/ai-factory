@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "status": "ALPHA_EXPERIMENTAL",
   "license_status": "No identified blocker for user-directed private storage; limits in PROVENANCE.md",
   "platform": "Darwin arm64 or Linux amd64/arm64, Python >=3.9, Git and Docker with standalone Compose",
@@ -15,22 +15,22 @@
     {
       "path": "PROVENANCE.md",
       "component": "scanners",
-      "sha256": "b8e4870ebca6888a7ba2d012aeb9b604ffc5783e9bec1bb730b24e14c685b0ab"
+      "sha256": "2848aca4f341ed0351d35ea98883b89b565920c0e237efe07015baa67c0f98d1"
     },
     {
       "path": "README.md",
       "component": "scanners",
-      "sha256": "26f16602f0e11610da09af1fc518b2bdd4522d96115cfff44b7225bce1fa5dca"
+      "sha256": "0ac745bd8e21da62c7a44e71be3a123d547dc1523a2e16ad238eb420d6abfb74"
     },
     {
       "path": "factory-scan",
       "component": "scanners",
-      "sha256": "58253359e9ed4291a8097c748b3b2abd4e0e6bf58358de2a0b751d26d352f3f5"
+      "sha256": "0cde98db79f0f88f8fe5ada59636bbd42f4f0ec00d67b2ab150c9ea14ebb1da2"
     },
     {
       "path": "runtime/factory-scan/README.md",
       "component": "scanners",
-      "sha256": "0928295800196d4285f1bc871ce73f9d6e2f3968e597bdd55ccf20eb5f386646"
+      "sha256": "b87d2d13d06e26690687b9281cb16064fe5e2551704ac3756fa6bda392541aaf"
     },
     {
       "path": "runtime/factory-scan/compose.json",
@@ -40,7 +40,7 @@
     {
       "path": "runtime/factory-scan/engines.go",
       "component": "scanners",
-      "sha256": "8e4e0dd895aa084921d8b6072d4d3db0d78be84bf8eb458caa2471f30f4304ae"
+      "sha256": "bd8e99934a46932106de32673d0286697b762cc7091b799e523d07a84bab17cf"
     },
     {
       "path": "runtime/factory-scan/fixture/yarn.lock",
@@ -70,12 +70,12 @@
     {
       "path": "runtime/factory-scan/lifecycle_test.go",
       "component": "scanners",
-      "sha256": "b0558d867670709effd2152fa230654fcf4c58104774f7407cc0b8a6829a3f67"
+      "sha256": "a610cea4f5b4db757fab5456a85ce897f5fffd8843a10f0af337d8fd40f73ab8"
     },
     {
       "path": "runtime/factory-scan/main.go",
       "component": "scanners",
-      "sha256": "1e82e29534615e340379d81f25acf3f25c08b08ff84ddc8a22d9b53e6650f8c8"
+      "sha256": "2baf157c058d2e189633eff60e5ea42462a7a2ba0d8969c8ea4e79296be3b842"
     },
     {
       "path": "runtime/factory-scan/modules.go",
@@ -90,7 +90,17 @@
     {
       "path": "runtime/factory-scan/osv_test.go",
       "component": "scanners",
-      "sha256": "e2d2315f9f40ed6ed3433ea9679cee91300b50316eda216159de97fececa285b"
+      "sha256": "7683915a8d72dc757b3cf775a5136abc8c4da927bc44a7465dd4d0411b5b566b"
+    },
+    {
+      "path": "runtime/factory-scan/osvdb.go",
+      "component": "scanners",
+      "sha256": "eac2a6b87bc53fabb379f1f6a3c97957f2d9fb9a34f7008aec6210575772edf4"
+    },
+    {
+      "path": "runtime/factory-scan/osvdb_test.go",
+      "component": "scanners",
+      "sha256": "205085a2daad00bd5c6e47e78ad90c3c3244398cb02c6a22e90abe5df946a6ce"
     },
     {
       "path": "runtime/factory-scan/pip.go",
@@ -108,19 +118,19 @@
       "sha256": "ce4c030d9758de6f1e5551b224919085853eacdf7b3558f9252f642f863d2db6"
     },
     {
-      "path": "runtime/factory-scan/rules/baseline.yaml",
-      "component": "scanners",
-      "sha256": "1050ea7f9dbf17ef37b1b120b698516f6913b791693a53dac949dc1d924abf91"
-    },
-    {
       "path": "runtime/factory-scan/rules.go",
       "component": "scanners",
       "sha256": "fc44c31162b2096a7503b771e69a76872646643b88177f11a72829de994043f2"
     },
     {
+      "path": "runtime/factory-scan/rules/baseline.yaml",
+      "component": "scanners",
+      "sha256": "1050ea7f9dbf17ef37b1b120b698516f6913b791693a53dac949dc1d924abf91"
+    },
+    {
       "path": "runtime/factory-scan/scan_test.go",
       "component": "scanners",
-      "sha256": "ba0f809b89006400f70a4b54d1afebee14be0c5350f49c25f270e92cafb485d2"
+      "sha256": "2ede7a6c0715163050ded307caea25e5f9ecc7c5852fd1ffe14b8b154e38d115"
     }
   ]
 }

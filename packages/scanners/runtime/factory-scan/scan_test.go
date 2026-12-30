@@ -150,6 +150,12 @@ fi
 `
 
 func newLab(t *testing.T) lab {
+	oldSources := sources
+	sources = map[string]string{}
+	for name := range oldSources {
+		sources[name] = ""
+	}
+	t.Cleanup(func() { sources = oldSources })
 	t.Helper()
 	tmp, err := os.MkdirTemp("", "fs-")
 	must(err)
@@ -334,6 +340,7 @@ func TestRules(t *testing.T) {
 }
 func TestUpdate(t *testing.T) {
 	f := newLab(t)
+	serveOSV(t, goodOSV)
 	check := func(code int) {
 		if execute([]string{"update-db"}) != code {
 			t.Fatal(code)

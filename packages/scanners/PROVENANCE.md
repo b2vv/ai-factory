@@ -14,6 +14,18 @@ residual image risk for private offline use. Redistribution requires separate re
 
 The former kit component became a standalone package at 1.0.0. Earlier synthetic Docker
 acceptance covered classification, Yarn coverage, isolation and DB updates on a macOS
-host with linux/amd64 containers. Version 2.0.0 still needs independent runtime acceptance
+host with linux/amd64 containers. Version 2.1.0 still needs independent runtime acceptance
 on each target. The builder uses the dashboard setup image pin. Go builds with the standard
 library and module downloads disabled.
+
+## OSV-Scanner
+
+[OSV-Scanner 2.8.1](https://github.com/google/osv-scanner/tree/v2.8.1) uses the Apache-2.0 license.
+Docker pulls the following images from the Google project on GHCR.
+
+- `linux/amd64` uses `ghcr.io/google/osv-scanner:v2.8.1@sha256:1084f5dbd0581d266834c9aa2dcb0c02b7908f12e2c2d7c5e0fde52308c2aa82`
+- `linux/arm64` uses `ghcr.io/google/osv-scanner:v2.8.1@sha256:d54c8b417adc0332f8e4c56ce5022c334ff2a977b91390f8d3e8af3caeb162bf`
+
+The host downloads the public [OSV data](https://osv.dev/) from
+`https://osv-vulnerabilities.storage.googleapis.com/<ecosystem>/all.zip`.
+Each advisory retains its source license. The package distributes the pins and client code.

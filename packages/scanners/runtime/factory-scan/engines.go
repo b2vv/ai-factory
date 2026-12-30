@@ -211,6 +211,7 @@ func (r *run) usable() bool {
 	if e != nil || json.Unmarshal(b, &meta) != nil || meta.Version != 2 || !meta.UpdatedAt.Equal(last.UpdatedAt) {
 		return false
 	}
+	r.dbSize = last.Size
 	r.Updated = last.UpdatedAt
 	age := time.Since(last.UpdatedAt)
 	return age >= 0 && age <= 24*time.Hour
@@ -227,10 +228,7 @@ func (r *run) scan() {
 		covered := func() bool {
 			l := lock(r.ctx, r.home+"/db.lock", syscall.LOCK_SH)
 			defer l.Close()
-			for _, e := range slices.Sorted(maps.Keys(r.OSV)) {
-				r.OSV[e] = r.database(e)
-			}
-			if !r.usable() {
+			if !r.current() {
 				return false
 			}
 			defer r.finishDB()
@@ -261,18 +259,103 @@ func (r *run) update(force bool) {
 	scannerDir(r.home + "/db")
 	l := lock(r.ctx, r.home+"/db.lock", syscall.LOCK_EX)
 	defer l.Close()
-	if !force && r.usable() {
-		r.status = "DB is current"
-		return
-	}
 	need(!r.downloaded, "DB unusable after download")
 	r.downloaded = true
 	defer r.finishDB()
+	if !force && !r.updater && r.current() {
+		return
+	}
 	func() {
 		runs := lock(r.ctx, r.home+"/runs.lock", syscall.LOCK_EX)
 		defer runs.Close()
 		r.sweep(true)
 	}()
+	var failures []string
+	code := 3
+	for i, e := range slices.Sorted(maps.Keys(r.OSV)) {
+		p := r.OSV[e]
+		status := "current"
+		problem := attempt(func() {
+			if !force && r.ready(e) {
+				p = r.OSV[e]
+				return
+			}
+			status = "updated"
+			p = r.refresh(e, len(r.OSV)-i)
+		})
+		if problem.reason != "" {
+			status = "failed: " + problem.reason
+			if realFolder(r.home + "/osv") {
+				attempt(func() { p = previous(r.home + "/osv/" + e + ".json") })
+			}
+			failures = append(failures, e+": "+problem.reason)
+		}
+		r.stores = append(r.stores, storeLine(e, status, p.LastModified, p.Size))
+		trust(r.ctx.Err() == nil, "update interrupted")
+	}
+	status := "current"
+	problem := attempt(func() {
+		current := r.usable()
+		if force || !current {
+			if r.updater {
+				image := r.Images["trivy"]
+				_, ok := r.docker(r.ctx, "image", "inspect", image)
+				need(ok, "docker pull "+image)
+			}
+			status = "updated"
+			r.trivyUpdate()
+		}
+	})
+	if problem.reason != "" {
+		code = problem.code
+		status = "failed: " + problem.reason
+		failures = append(failures, "Trivy: "+problem.reason)
+	}
+	r.stores = append(r.stores, storeLine("Trivy", status, r.Updated, r.dbSize))
+	if len(failures) > 0 {
+		fail(code, strings.Join(failures, "; ")+". Run factory-scan update-db.")
+	}
+}
+
+func storeLine(name, status string, date time.Time, size int64) string {
+	if date.IsZero() {
+		return name + " " + status + ", date unknown, size unknown"
+	}
+	return fmt.Sprintf("%s %s, %s, %d bytes", name, status, date.UTC().Format(time.RFC3339), size)
+}
+
+// Capture only expected scanner failures so the other stores still get their turn.
+func attempt(fn func()) (result failure) {
+	defer func() {
+		if x := recover(); x != nil {
+			f, ok := x.(failure)
+			if !ok {
+				panic(x)
+			}
+			result = f
+		}
+	}()
+	fn()
+	return
+}
+
+func (r *run) ready(e string) bool {
+	return attempt(func() { r.OSV[e] = r.database(e) }).code == 0
+}
+
+func (r *run) current() bool {
+	if !r.usable() {
+		return false
+	}
+	for e := range r.OSV {
+		if !r.ready(e) {
+			return false
+		}
+	}
+	return true
+}
+
+func (r *run) trivyUpdate() {
 	d := r.home + "/db/"
 	const hint = "; deleting last.json accepts the next DB as a first one"
 	var old record

@@ -467,11 +467,13 @@ func TestRecheckOrphan(t *testing.T) {
 }
 func TestUpdateGuards(t *testing.T) {
 	f := newLab(t)
+	serveOSV(t, goodOSV)
 	r := sample()
 	r.updater = true
 	r.dbSize = 150000000
 	r.Updated = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	if r.line(0) != "DB updated: UpdatedAt 2026-01-02T03:04:05Z, 150 MB" || r.line(3) != "DB not updated" || r.line(2) != "DB not updated" {
+	r.stores = []string{storeLine("Trivy", "updated", r.Updated, r.dbSize)}
+	if r.line(0) != "Trivy updated, 2026-01-02T03:04:05Z, 150000000 bytes" || r.line(3) != r.line(0) || r.line(2) != r.line(0) {
 		t.Fatal(r.line(0))
 	}
 	update := func(want int) {

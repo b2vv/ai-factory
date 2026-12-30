@@ -324,11 +324,16 @@ func TestOSVPreflight(t *testing.T) {
 	if got := f.scan(t, 3); got.Only == nil || got.Related == nil || got.Malicious == nil || got.OSV == nil {
 		t.Fatal(got.osvReport)
 	}
-	must(os.Remove(f.home + "/skip-osv"))
-	must(os.Remove(f.home + "/osv/npm.json"))
-	f.scan(t, 3)
 	if events, _ := os.ReadFile(f.home + "/events"); len(events) > 0 {
 		t.Fatal(string(events))
+	}
+	must(os.Remove(f.home + "/skip-osv"))
+	f.scan(t, 0)
+	before := string(read(f.home + "/events"))
+	must(os.Remove(f.home + "/osv/npm.json"))
+	f.scan(t, 3)
+	if string(read(f.home+"/events")) != before {
+		t.Fatal("engine ran with missing OSV store")
 	}
 }
 
