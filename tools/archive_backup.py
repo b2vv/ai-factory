@@ -259,7 +259,7 @@ def stream_volume(engine, source, volume, path, copier=None):
                 engine.stream('cp', '-a', source, '-', writer=writer)
             finally:
                 writer.close()
-                metadata = task.result()
+            metadata = task.result()
         check_tar(volume, path)
         return metadata
 
@@ -320,7 +320,6 @@ def save(engine, record, states, dest, check, notes, legacy=None):
             legacy.confirm(provenance['imported_from'])
             check()
         partial.rename(final)
-        sync(dest)
         return str(final)
     finally:
         if partial.exists():
@@ -332,7 +331,9 @@ def apply(home, root, target, result, engine, record, states, legacy=None):
     signals = []
 
     def interrupted(number, frame):
-        signals.append(number)
+        # Once the set is committed, a late signal must not restart its source.
+        if not legacy or result.get('backup') != 'complete':
+            signals.append(number)
 
     def check():
         if signals:
@@ -343,15 +344,21 @@ def apply(home, root, target, result, engine, record, states, legacy=None):
     result.update(status='BLOCKED', backup='failed', restart='not needed')
     # A terminal interrupt must leave docker stop and the restart's fresh engine calls free to finish.
     token = init.detect.isolate_docker.set(True)
+    path = None
     try:
         try:
             path = save(engine, record, states, target, check, result['notes'], legacy)
+            sync(target)
+            result['backup'] = 'complete'
             if legacy:
                 check()
                 result['notes'].append('Next run restore. Start the original archive only if abandoning the restore.')
                 result['restart'] = 'left stopped'
-            result.update(status='APPLIED', backup='complete', path=path)
+            result.update(status='APPLIED', path=path)
         except Exception as exc:
+            if legacy and path:
+                result['backup'] = 'failed'
+                shutil.rmtree(path)
             if not legacy and not isinstance(exc, (ValueError, OSError)):
                 raise
             result['reason'] = host.why(exc) if isinstance(exc, (Blocked, OSError)) or not legacy else 'archive copy failed'

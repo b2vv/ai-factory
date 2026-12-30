@@ -14,6 +14,16 @@ import test_archive_backup as suite
 
 fixture = suite.fixture
 
+CLI = suite.CLI.replace("    record = json.loads((folder / m.RECORD).read_text())", """
+    if not (folder / m.RECORD).exists():
+        operator = folder / m.OPERATOR
+        assert operator.stat().st_mode & 0o777 == 0o600
+        expected = state['engines']['engine-1']['volumes']['old-' + m.PREFIX + '-server-config']
+        assert operator.read_text() == expected['files']['operator.json']['text']
+        assert port == 18900
+        return state.get('original_problem')
+    record = json.loads((folder / m.RECORD).read_text())""")
+
 
 class Import(unittest.TestCase):
     apply = suite.Backup.apply
@@ -67,7 +77,17 @@ class Import(unittest.TestCase):
         w = self.w
         if hasattr(self, 'source'):
             return suite.Backup.cli(self, *args, code=code)
-        cmd = [sys.executable, '-B', '-c', suite.CLI, str(fixture.REPO / 'tools'), 'import', '--home', str(w.home),
+        script = CLI
+        if getattr(self, 'fail_sync', False):
+            script = script.replace('sys.exit(m.host.main())', '''
+real_sync = backup.sync
+def sync(path):
+    if list(path.glob('*/set.json')) and not list(path.glob('*.partial')):
+        raise OSError('sync after rename')
+    real_sync(path)
+backup.sync = sync
+sys.exit(m.host.main())''')
+        cmd = [sys.executable, '-B', '-c', script, str(fixture.REPO / 'tools'), 'import', '--home', str(w.home),
                '--kit', str(w.kit), '--to', str(self.dest), '--compose-project', 'old', '--json', *args]
         r = subprocess.run(cmd, capture_output=True, text=True, start_new_session=True,
                            env={'PATH': str(w.base / 'bin'), 'HOME': str(w.home)}, timeout=120)
@@ -78,6 +98,49 @@ class Import(unittest.TestCase):
         for secret in (*self.saved_secrets, *self.app):
             self.assertNotIn(secret, r.stdout + (w.fake / 'calls').read_text())
         return json.loads(r.stdout)
+
+    def test_mount_order(self):
+        plan = self.cli()
+        self.w.edit_engine(lambda e: e['containers']['old-postgres']['mounts'].reverse())
+        self.assertEqual(self.cli()['preview_id'], plan['preview_id'])
+
+    def test_bind_size(self):
+        self.assertIn('Unknown size of factory data.', self.cli()['notes'])
+        folder = self.w.base / 'state'
+        folder.mkdir()
+        (folder / 'data').write_bytes(b'x' * 321)
+        (folder / 'link').symlink_to(self.w.fake)
+        def local(e):
+            e['volumes'][str(folder)] = e['volumes'].pop('/old/state')
+            for mount in e['containers']['old-factory']['mounts']:
+                if mount[0] == '/old/state':
+                    mount[0] = str(folder)
+        self.w.edit_engine(local)
+        self.assertEqual(self.cli()['volumes']['factory'], 321)
+        folder.rename(self.w.base / 'real-state')
+        folder.symlink_to(self.w.base / 'real-state')
+        self.assertIn('Unknown size of factory data.', self.cli()['notes'])
+
+    def test_sync_failure(self):
+        self.fail_sync = True
+        result = self.apply(self.cli(), code=1)
+        self.assertEqual((result['backup'], result['restart']), ('failed', 'started'))
+        self.assertEqual(list(self.dest.iterdir()), [])
+
+    def test_no_operator_answer(self):
+        plan = self.cli()
+        self.w.edit(lambda s: s.update(fail=['cp -a ' + self.ids['factory']], original_problem=['foreign', 'wrong operator']))
+        result = self.apply(plan, code=1)
+        self.assertEqual(result['restart'], 'failed')
+        self.assertIn('wrong operator', result['restart_reason'])
+        self.assertTrue(Path(result['start_file']).exists())
+
+    def test_databases_starting(self):
+        plan = self.cli()
+        self.w.edit(lambda s: s.update(fail=['cp -a ' + self.ids['factory']], starting=True))
+        result = self.apply(plan, code=1)
+        self.assertEqual(result['restart'], 'failed')
+        self.assertEqual(self.w.engine['containers']['old-factory']['state'], 'exited')
 
     def test_listener(self):
         self.assertEqual(self.cli()['status'], 'PREVIEW')
@@ -115,6 +178,8 @@ class Import(unittest.TestCase):
         result = self.apply(plan)
         self.source = Path(result['path'])
         self.assertTrue(Path(result['start_file']).is_file())
+        recovery = result['start_command']
+        self.assertEqual(Path(result['start_file']).read_text(), recovery + '\n')
         self.assertEqual(self.w.engine['volumes'], self.original['volumes'])
         self.assertTrue(all(c['state'] == 'exited' for c in self.w.engine['containers'].values()))
         for name, owner in [('state', 0), ('pgdata', 999), ('mongodata', 999)]:
@@ -175,6 +240,7 @@ class Import(unittest.TestCase):
         result = self.apply(self.cli())
         self.assertEqual(result['status'], 'APPLIED')
         self.assertIn('down', str(result['notes']))
+        self.assertIn(recovery, '\n'.join(result['notes']))
         self.assertNotIn('imported_from', self.w.record())
         self.assertEqual(self.w.record()['server_flags'], ['-session-extracts'])
         self.assertIn('-session-extracts', json.loads((self.w.folder / 'compose.json').read_bytes())['services']['factory']['command'])
@@ -255,7 +321,10 @@ class Import(unittest.TestCase):
                         'cp -a ' + self.ids['mongo']):
             with self.subTest(failure=failure):
                 self.w.edit(lambda s: s.update(fail=[failure]))
-                self.assertEqual(self.apply(plan, code=1)['restart'], 'started')
+                result = self.apply(plan, code=1)
+                if failure.startswith('cp'):
+                    self.assertIn('docker cp failed', result['reason'])
+                self.assertEqual(result['restart'], 'started')
                 self.assertTrue(all(c['state'] == 'running' for c in self.w.engine['containers'].values()))
                 self.assertEqual(list(self.dest.iterdir()), [])
                 self.w.edit(lambda s: s.update(fail=[]))
@@ -268,7 +337,7 @@ class Import(unittest.TestCase):
         self.assertEqual((result['backup'], result['restart']), ('failed', 'failed'))
         self.assertTrue(Path(result['start_file']).is_file())
         self.assertEqual(self.w.engine['containers']['old-postgres']['state'], 'running')
-        self.assertEqual(self.w.engine['containers']['old-factory']['state'], 'running')
+        self.assertEqual(self.w.engine['containers']['old-factory']['state'], 'exited')
 
     def test_killed(self):
         plan = self.cli()
@@ -276,7 +345,13 @@ class Import(unittest.TestCase):
         self.apply(plan, code=-signal.SIGKILL)
         recovery, = self.dest.glob('*.start.txt')
         self.assertEqual(recovery.stat().st_mode & 0o777, 0o600)
-        self.assertEqual(recovery.read_text().split()[-3:], [self.ids[k] for k in ('postgres', 'mongo', 'factory')])
+        databases, wait, server = recovery.read_text().splitlines()
+        self.assertEqual(databases.split()[-2:], [self.ids[k] for k in ('postgres', 'mongo')])
+        self.assertIn('Wait', wait)
+        self.assertEqual(server.split()[-1], self.ids['factory'])
+        reason = self.cli(code=1)['reason']
+        self.assertIn(str(recovery), reason)
+        self.assertIn(str(recovery.with_suffix('').with_suffix('.partial')), reason)
 
 
 if __name__ == '__main__':

@@ -17,6 +17,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[2]
 FAKE = Path(__file__).resolve().parent / 'docker_fake.py'
@@ -202,7 +203,7 @@ class World:
         for line in path.read_text().splitlines()[start:] if path.exists() else []:
             argv = json.loads(line)['argv']
             argv = argv[2:] if argv[0] == '--context' else argv
-            out.append((' '.join(argv[:2] if argv[0] in ('volume', 'network', 'image', 'buildx', 'compose') and argv[1][0] != '-' else argv[:1]), argv))
+            out.append((' '.join(argv[:2] if argv[0] in ('volume', 'network', 'image', 'buildx', 'compose', 'container') and argv[1][0] != '-' else argv[:1]), argv))
         return out
 
     def writes(self, start=0):
@@ -510,6 +511,16 @@ class Create(Case):
 
 
 class Health(Case):
+    def test_failed_compose_with_answer(self):
+        driver = DRIVER.replace('count = 0', 'm.port_problem = lambda port: None\nm.answer = lambda folder, port: None\ncount = 0')
+        module = sys.modules[__name__]
+        with patch.object(module, 'DRIVER', driver), patch.object(module, 'free_port', return_value=18900):
+            w = self.world()
+            w.edit(lambda s: s.update(deaf=True, fail=['compose -p']))
+            error = w.run()['error']
+        self.assertIn('docker compose up failed', error)
+        self.assertIn('another server', error)
+
     def test_answers_that_are_not_good(self):
         for body, text in (({'mode': 'file-only'}, 'reports mode file-only'), ({'registry_blocked': True}, 'registry blocked'),
                            ({'capture_enabled': False}, 'capture off'), ({'mongo_up': False}, 'mongo is down'),
@@ -578,7 +589,7 @@ class Finish(Case):
         w = self.world()
         steps = self.steps(lambda w: None)
         write = len(steps) - steps[::-1].index('before write archive-init.json')  # the write of HEALTHY
-        self.assertEqual(steps[write - 2], 'after compose')
+        self.assertIn('after compose', steps[write - 5:write - 1])
         w.run(kill=write)
         self.assertEqual(w.record()['state'], 'STARTED')
         run, start = w.record()['run'], len(w.calls())

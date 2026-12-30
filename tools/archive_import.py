@@ -9,6 +9,7 @@ import re
 import secrets
 import shlex
 import shutil
+import stat
 import tarfile
 import tempfile
 import time
@@ -125,14 +126,17 @@ def guard(engine, origin):
 
 
 def start_command(context, containers):
-    return shlex.join(['docker', '--context', context, 'start', *(containers[k]['id'] for k in init.SERVICES)])
+    start = ['docker', '--context', context, 'start']
+    databases = shlex.join(start + [containers[k]['id'] for k in ('postgres', 'mongo')])
+    server = shlex.join(start + [containers['factory']['id']])
+    return databases + '\n# Wait for both databases to be ready, then start the server.\n' + server
 
 
 def rollback(folder, record, origin):
     down = shlex.join(['docker', '--context', record['context'], 'compose', '-p', init.PREFIX, '-f', str(folder / init.COMPOSE), 'down'])
     context = record['context'] if record['engine_id'] == origin['engine_id'] else 'ORIGINAL_CONTEXT'
-    return ('To go back, run %s, move %s aside, then run %s. Turns recorded since restore stay only in the new volumes.'
-            % (down, shlex.quote(str(folder)), start_command(context, origin['containers'])))
+    return ('Turns recorded since restore stay only in the new volumes. To go back, run\n%s\n'
+            'Move %s aside, then run\n%s' % (down, shlex.quote(str(folder)), start_command(context, origin['containers'])))
 
 
 def flags(args):
@@ -220,10 +224,17 @@ def listen_port(address):
     return str(port) + '/tcp'
 
 
-def discover(engine, project):
+def discover(engine, project, dest):
     found, others = {}, []
     listed = engine.listed('container')
-    require(sum(label == project for _, label, _ in listed.values()) == 3, 'expected three Compose services')
+
+    def refuse(message):
+        leftovers = sorted(str(p) for p in dest.iterdir() if p.name.endswith(('.partial', '.start.txt')))
+        hint = '. Check the previous import: ' + ', '.join(leftovers) if leftovers else ''
+        raise Blocked(message + hint)
+
+    if sum(label == project for _, label, _ in listed.values()) != 3:
+        refuse('expected three Compose services')
     for name, (_, label, ident) in listed.items():
         if label != project:
             c = inspect(engine, ident, foreign_name=name)
@@ -235,7 +246,8 @@ def discover(engine, project):
         if c['Path'] == '/factory':
             roles.append('factory')
         require(len(roles) == 1 and roles[0] not in found, 'ambiguous or unexpected Compose service')
-        require(ready(c), 'all original services must be running and healthy')
+        if not ready(c):
+            refuse('all original services must be running and healthy')
         found[roles[0]] = c
     require(found.keys() == set(init.SERVICES), 'expected one running factory, postgres and mongo')
     factory = found['factory']
@@ -258,6 +270,32 @@ def discover(engine, project):
     return found, options, paths, sources, int(bindings[0]['HostPort'])
 
 
+def bind_size(factory, path):
+    mount = mounted(factory, path)
+    if mount['Type'] != 'bind':
+        return None
+    root = Path(mount['Source']) / PurePosixPath(path).relative_to(mount['Destination'])
+    try:
+        for parent in reversed(root.parents):
+            if parent.is_symlink():
+                return None
+        if not stat.S_ISDIR(root.lstat().st_mode):
+            return None
+        total = 0
+        pending = [root]
+        while pending:
+            with os.scandir(pending.pop()) as entries:
+                for entry in entries:
+                    info = entry.stat(follow_symlinks=False)
+                    if stat.S_ISDIR(info.st_mode):
+                        pending.append(entry.path)
+                    elif stat.S_ISREG(info.st_mode):
+                        total += info.st_size
+        return total
+    except OSError:
+        return None
+
+
 def preview(a, home, root):
     folder = init.folder_of(home)
     require(root.is_dir() and not os.path.lexists(folder / init.RECORD) and not init.without_record(folder),
@@ -267,7 +305,7 @@ def preview(a, home, root):
             'choose a different, valid Compose project')
     notes = [backup.WARNING, 'The original archive stays stopped on success.']
     engine, target = backup.select_engine(home, a.context, None, notes, ('Compose', 'buildx'))
-    found, options, paths, sources, port = discover(engine, a.compose_project)
+    found, options, paths, sources, port = discover(engine, a.compose_project, dest)
     config = init.projects.private_json(root / init.kit.STATE / init.archive.CONFIG)
     require(config and init.archive.check_endpoint(config) == 'http://127.0.0.1:%d' % port, 'archive.json missing or factory port differs')
     require(1024 <= port <= 65535, 'factory must use an unprivileged host port')
@@ -288,13 +326,18 @@ def preview(a, home, root):
         r = engine.run('exec', found[service]['Id'], 'du', '-sk', path)
         if r and not r.returncode and re.match(rb'^\d+\s', r.stdout):
             sizes[service] = int(r.stdout.split()[0]) * 1024
-        else:
+        elif service == 'factory':
+            size = bind_size(found[service], path)
+            if size is not None:
+                sizes[service] = size
+        if service not in sizes:
             notes.append('Unknown size of ' + service + ' data.')
     need = sum(sizes.values()) + backup.RESERVE
     free = shutil.disk_usage(dest).free
     require(free >= need, 'free at least %d bytes for the import' % need)
     notes.append('Allow extra space for the server image, tar headers and Docker build cache.')
-    facts = {k: [c['Id'], c['State']['StartedAt'], c['Mounts']] for k, c in found.items()}
+    facts = {k: [c['Id'], c['State']['StartedAt'], sorted(c['Mounts'], key=lambda m: m['Destination'])]
+             for k, c in found.items()}
     release = backup.checksum(init.detect.CLONE / 'packages/storage/release-manifest.json')
     approval = backup.host.preview_id(['import', str(home), str(root), str(dest), init.detect.same_folder(dest), target,
                                        a.compose_project, facts, options, port, release, setup_files])
@@ -371,18 +414,31 @@ class Source:
         guard(self.engine, origin)
 
     def restart(self):
-        failures = []
-        for service in init.SERVICES:
-            ident = self.origin['containers'][service]['id']
+        deadline = time.monotonic() + init.WAIT
+        containers = self.origin['containers']
+        databases = ('postgres', 'mongo')
+        failed = []
+        for service in databases:
+            ident = containers[service]['id']
             try:
                 if inspect(self.engine, ident)['State']['Status'] != 'running':
                     self.engine.do('start', ident, quote=False)
             except (OSError, ValueError):
-                failures.append(service)
-        require(not failures, 'could not restart ' + ', '.join(failures))
-        deadline = time.monotonic() + init.WAIT
-        while not all(ready(inspect(self.engine, v['id'])) for v in self.origin['containers'].values()):
-            require(time.monotonic() < deadline, 'check the original archive health')
+                failed.append(service)
+        require(not failed, 'could not restart ' + ', '.join(failed))
+        while not all(ready(inspect(self.engine, containers[k]['id'])) for k in databases):
+            require(time.monotonic() < deadline, 'check the original database health')
+            time.sleep(init.POLL)
+
+        factory = containers['factory']['id']
+        if inspect(self.engine, factory)['State']['Status'] != 'running':
+            self.engine.do('start', factory, quote=False)
+        init.kit.atomic(self.engine.folder / init.OPERATOR, self.operator.encode())
+        while True:
+            problem = init.answer(self.engine.folder, self.record['port'])
+            if problem is None and ready(inspect(self.engine, factory)):
+                break
+            require(time.monotonic() < deadline, problem[1] if problem else 'check the original server')
             time.sleep(init.POLL)
         self.start_file.unlink()
         self.result.pop('start_file', None)

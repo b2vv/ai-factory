@@ -149,6 +149,8 @@ def ask(folder, state, e, args, line):
     if args[0] == 'exec':
         c = e['containers'][named(e['containers'], args[1])]
         if args[2] == 'du':
+            if c.get('path') == '/factory' or c['labels'].get(SERVICE) == 'factory':
+                raise Failed('du is missing')
             return '32 ' + args[-1]
         return c['version']
     if args[:1] == ['info']:
@@ -257,6 +259,8 @@ def act(folder, state, name, args, data):
         for ident_value in args[1:]:
             c = e['containers'][named(e['containers'], ident_value)]
             c.update(state='running', started=ident('t'))
+            if state.get('starting'):
+                c['health'] = {'Status': 'starting'}
             if c.get('port') and not state['deaf']:
                 import subprocess
                 proc = subprocess.Popen([sys.executable, '-ISB', __file__, '--serve', str(folder), name, str(c['port'])],

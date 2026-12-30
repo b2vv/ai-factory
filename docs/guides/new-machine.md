@@ -209,6 +209,7 @@ after setting `ENGINE` to the chosen name.
 | Several engines answer | Choose one local engine with `--context`. |
 | Docker context not searched | Start that engine and preview again. If you know it holds no archive of yours, you can add `--new-archive`. |
 | New archive port busy | Free the port or choose a free one with `--archive-port` (1024–65535). |
+| EXTERNAL archive | To manage a local Compose archive with setup, [take over the archive](../managed-kit-connections.md#take-over-an-archive-you-built-yourself). |
 | Possible archive in another context | Inspect it first. To reuse it, connect it using the printed archive configuration step. Use `--new-archive` only to deliberately start a separate empty one on another engine. |
 | Your own entry files | Back them up and move them aside or use the [reviewed migration](../managed-kit-connections.md#exact-legacy-instruction-migration-in-normal-update). |
 | Your own capture hook | For EXTERNAL, keep your hook or remove it from the project to switch. For a conflict at home, remove the named hook from the reported settings file and preview again. |

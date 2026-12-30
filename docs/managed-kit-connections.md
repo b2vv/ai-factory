@@ -568,13 +568,57 @@ network for the images and the Go modules; Go and Node are not needed on the hos
 - An unfinished archive (PARTIAL) that you do not want to finish where it is can be removed by hand too. In its Docker context, remove
   the containers, then the networks, then the volumes that carry the label `ai-factory.archive=RUN` (RUN as above), then
   `~/.ai-factory-archive`. Setup never connects a project to an unfinished archive, so its next run can create one elsewhere.
-- A kit update does not change the archive. The whole `setup` command was run on a real Docker engine
+- A kit update leaves both managed and external archive servers as they are. The whole `setup` command was run on a real Docker engine
   in a virtual machine on macOS (arm64), without any worker; native Linux, WSL2 and amd64 were not tried yet.
+
+### Take over an archive you built yourself
+
+If setup reports EXTERNAL, you can use import and restore to manage your local
+Compose archive with setup. Import stops the three original containers and copies their
+data into a private restore set. It leaves the containers, mounts and files
+in place. Restore builds a separate archive on the same port with six new
+volumes. Both copies contain conversations and secrets.
+
+Close all agent sessions. Hooks send turns even when workers are paused.
+Stop workers and disable automatic starts, including at login. Keep them off
+until you have checked the result. Start with all three original services
+running and healthy. The kit's `archive.json` must point to the original port.
+The managed archive folder must be absent. Keep the old folder with the
+operator secret and both credential folders (`capture_dir` and `search_dir` in `archive.json`).
+Projects still use them.
+
+Use the source checkout for SOURCE, your home for FACTORY_HOME, the installed
+kit for KIT and the original Compose project name for PROJECT. Choose an absolute
+path for DEST, a private directory (0700) outside Git, the kit and archive data.
+Add `--context NAME` to both commands to select a local engine. Check the preview,
+including free space, and set PREVIEW to its ID before applying.
+
+```sh
+python3 -B "$SOURCE/tools/bootstrap_host.py" import --home "$FACTORY_HOME" --kit "$KIT" --compose-project "$PROJECT" --to "$DEST"
+python3 -B "$SOURCE/tools/bootstrap_host.py" import --home "$FACTORY_HOME" --kit "$KIT" --compose-project "$PROJECT" --to "$DEST" --apply --preview-id "$PREVIEW" --exclusive-window
+```
+
+Leave the original containers stopped. Assign the printed directory to SET
+and [restore it](#before-a-restore) with a fresh preview ID. An older kit refuses
+a record with `server_flags`. Compare projects, grants and a few conversations
+with your earlier records and check search before enabling workers and agents.
+
+To go back, run the printed Compose `down` command, move `~/.ai-factory-archive`
+aside and use the `.start.txt` file in DEST. Start both databases, wait until
+they are ready, then start the original server. Turns recorded since restore
+stay only in the new volumes. For another attempt, first save any new data.
+Use the record and Compose file from the folder you moved. Follow step 2 in
+[Before a restore](#before-a-restore) to check and remove the six labelled
+volumes. Run a fresh import once the originals are healthy.
+
+We tried import, restore, going back, a second attempt and a backup and restore
+on one arm64 engine on macOS with a small synthetic archive.
+**NOT_TESTED** with production sizes, Linux, WSL2, amd64 or another engine.
 
 ### Back up the archive
 
 Use the source checkout for SOURCE, your home for FACTORY_HOME and the installed
-kit for KIT. These commands work only for an archive created by setup.
+kit for KIT. You can back up an archive that setup created or that you restored.
 Use a private directory (0700) outside Git, the kit and the archive for DEST.
 Use the complete directory printed by backup for SET. Use absolute paths.
 Close agents and pause workers for the whole operation. Run one preview at a time.
@@ -589,7 +633,8 @@ Backup stops the archive while copying. Turns wait in local queues. Each project
 refuses new turns at 1,000 items or 32 MiB. Check the copy and restart results
 separately. If restart failed, use setup to start the archive.
 The set holds unencrypted conversations and secrets. It includes the six volumes,
-private files and server image. Keep separate copies of the kit, projects,
+private files and server image. Copy the credential folders listed in the
+preview separately if they live outside the archive. Keep copies of the kit, projects,
 queues and dashboard. Schedule and protect your own copies.
 
 Backup checks each volume’s tar index and end blocks. It requires `control.meta` in

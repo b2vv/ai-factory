@@ -356,8 +356,10 @@ def bring_up(engine, folder, record):
     while True:
         problem = answer(folder, record['port'])
         if problem is None:
+            if up is None or up.returncode:
+                raise Blocked('docker compose up %s; another server may be answering on port %d' % (said(up), record['port']))
             factory = engine.listed('container').get(named('factory'))
-            if (up is not None and not up.returncode and factory and factory[0] == record['run']
+            if (factory and factory[0] == record['run']
                     and engine.rows('container', 'inspect', '--format', '{{.State.Status}}', factory[2]) == [['running']]):
                 return
             problem = ('silent', 'cannot confirm this factory')
