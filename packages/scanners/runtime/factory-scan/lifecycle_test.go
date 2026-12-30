@@ -281,6 +281,12 @@ func TestRulesHash(t *testing.T) {
 	r.home = f.home
 	r.dir = t.TempDir()
 	r.rules()
+	parent := f.home + "/rules"
+	must(os.Rename(parent, parent+"-copy"))
+	must(os.Symlink(parent+"-copy", parent))
+	if guard(r.rules) != 3 {
+		t.Fatal("followed rules link")
+	}
 	for _, path := range []string{"baseline.yaml", "semgrep-rules/test.yaml"} {
 		if hash(read(r.dir+"/rules/"+path)) != inputs.Files[path] {
 			t.Fatal(path)
@@ -730,10 +736,11 @@ func TestRuleRestart(t *testing.T) {
 	t.Setenv("PATH", f.home+":"+os.Getenv("PATH"))
 	t.Setenv("FETCH_TEST", "1")
 	write(f.home+"/git", []byte(`#!/bin/sh
+case "$*" in *http.followRedirects=false*credential.helper=*) ;; *) touch "$HOME/bad-config"; exit 1;; esac
 test "$GIT_ALLOW_PROTOCOL" = https && test "$GIT_CONFIG_GLOBAL" = /dev/null && test "$GIT_TERMINAL_PROMPT" = 0 || exit 1
 case "$*" in
  *cat-file*)
- if test -e "$HOME/pause" && test -d store; then
+ if test -e "$HOME/pause" && test -d ../store; then
  touch "$HOME/written"
  exec sleep 2
  fi
@@ -743,7 +750,13 @@ esac
 	must(os.Chmod(f.home+"/git", 0700))
 	write(f.home+"/pause", nil)
 	cmd := f.child(t)
-	waitFor(t, func() bool { _, err := os.Stat(f.home + "/written"); return err == nil })
+	waitFor(t, func() bool {
+		if _, err := os.Stat(f.home + "/bad-config"); err == nil {
+			t.Fatal("unsafe git options")
+		}
+		_, err := os.Stat(f.home + "/written")
+		return err == nil
+	})
 	must(cmd.Process.Kill())
 	cmd.Wait()
 	must(os.Remove(f.home + "/pause"))
@@ -757,6 +770,11 @@ esac
 	t.Cleanup(func() { os.Chmod(dest, 0700) })
 	must(os.Chmod(dest, 0700))
 	must(os.Remove(f.home + "/git"))
+	held := lock(context.Background(), f.home+"/rules.lock", syscall.LOCK_EX)
+	if execute([]string{"rules", "--timeout", "300ms"}) != 2 {
+		t.Fatal("ignored rules lock")
+	}
+	held.Close()
 	if execute(args) != 0 {
 		t.Fatal("offline reuse")
 	}
@@ -765,9 +783,77 @@ esac
 		t.Fatal("unsealed")
 	}
 	must(os.Chmod(dest, 0700))
+	must(os.Chmod(dest+"/LICENSE", 0600))
+	if execute(args) != 3 {
+		t.Fatal("accepted writable license")
+	}
+	must(os.Chmod(dest+"/LICENSE", 0444))
 	write(dest+"/extra", nil)
 	if execute(args) != 3 || !realFolder(dest) {
 		t.Fatal("bad store accepted")
 	}
 	must(os.RemoveAll(f.home + "/rules"))
+}
+
+func TestLocalRules(t *testing.T) {
+	f := newLab(t)
+	must(os.RemoveAll(f.home))
+	must(os.Mkdir(f.home, 0700))
+	for _, key := range []string{"GIT_DIR", "GIT_WORK_TREE"} {
+		t.Setenv(key, "")
+		must(os.Unsetenv(key))
+	}
+	write(f.repo+"/test.yaml", []byte("test"))
+	write(f.repo+"/LICENSE", []byte("license"))
+	f.git(t, "add", "test.yaml", "LICENSE")
+	f.git(t, "-c", "user.name=b", "-c", "user.email=b@example.invalid", "commit", "-qm", "rules")
+	inputs.Revision = f.git(t, "rev-parse", "HEAD")
+	inputs.Upstream = f.repo
+	pins = encode(inputs)
+	git, e := exec.LookPath("git")
+	must(e)
+	bin := t.TempDir()
+	write(bin+"/git", []byte("#!/bin/sh\nexport GIT_ALLOW_PROTOCOL=file\nexec \""+git+"\" \"$@\"\n"))
+	must(os.Chmod(bin+"/git", 0700))
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	dest := f.home + "/rules/" + inputs.Revision
+	t.Cleanup(func() { os.Chmod(dest, 0700) })
+	for _, status := range []string{"rules installed", "rules already present"} {
+		r := run{ctx: context.Background(), acquiring: true}
+		r.setup()
+		r.start()
+		defer r.lock.Close()
+		original := os.Stdout
+		log, err := os.CreateTemp(t.TempDir(), "status")
+		must(err)
+		func() {
+			os.Stdout = log
+			defer func() { os.Stdout = original; log.Close() }()
+			r.acquire()
+		}()
+		output := string(read(log.Name()))
+		if r.status != status || (status == "rules installed" && !strings.Contains(output, "Semgrep Rules License v1.0, internal use only")) {
+			t.Fatal(r.status, output)
+		}
+		for path, mode := range map[string]os.FileMode{dest: 0555, dest + "/test.yaml": 0444, dest + "/LICENSE": 0444} {
+			if st, e := os.Stat(path); e != nil || st.Mode().Perm() != mode {
+				t.Fatal(path, st, e)
+			}
+		}
+	}
+}
+
+func TestGitReason(t *testing.T) {
+	dir := t.TempDir()
+	write(dir+"/git", []byte("#!/bin/sh\necho first >&2\necho 'fatal: local test failure' >&2\nexit 1\n"))
+	must(os.Chmod(dir+"/git", 0700))
+	t.Setenv("PATH", dir)
+	r := run{ctx: context.Background(), acquiring: true, project: dir}
+	defer func() {
+		err, ok := recover().(failure)
+		if !ok || err.code != 3 || err.reason != "Git fetch failed: fatal: local test failure" {
+			t.Fatal(err)
+		}
+	}()
+	r.query("fetch")
 }

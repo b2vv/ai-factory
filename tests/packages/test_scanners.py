@@ -5,7 +5,8 @@ the package. An exported core has no package folder and skips them.
 """
 from contextlib import redirect_stdout
 import re
-import stat
+import signal
+import time
 import io
 import json
 import os
@@ -37,82 +38,9 @@ if PRESENT:
     GO = PACKAGE / 'runtime/factory-scan'
 
 
-def git_env():
-    return dict({k: v for k, v in os.environ.items() if not k.startswith('GIT_')}, GIT_OPTIONAL_LOCKS='0')
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from scanner_lab import Fixture, git_env, invoke, launcher, prepare  # noqa: E402
 
-
-class Fixture(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name).resolve()
-        self.project = self.root / 'project'
-        self.project.mkdir()
-        self.git('init', '-q')
-        self.git('config', 'user.name', 'Fixture')
-        self.git('config', 'user.email', 'fixture@example.invalid')
-        (self.project / '.git/info/exclude').write_text('/.ai-factory/\n')
-        self.commit()
-
-    @staticmethod
-    def put(path, value):
-        path.write_bytes(kit.encode(value))
-
-    @staticmethod
-    def inventory(root):
-        entries = {}
-        for path in (root, *root.rglob('*')):
-            mode = path.lstat().st_mode
-            contents = (os.readlink(path) if stat.S_ISLNK(mode)
-                        else path.read_bytes() if stat.S_ISREG(mode) else None)
-            entries[str(path.relative_to(root))] = (mode, contents)
-        return entries
-
-    def git(self, *args, project=None):
-        return subprocess.run(['git', *args], cwd=project or self.project, env=git_env(),
-                              check=True, capture_output=True).stdout.strip()
-
-    def commit(self):
-        self.git('add', '-A')
-        self.git('commit', '-qm', 'fixture', '--allow-empty')
-        return self.git('rev-parse', 'HEAD').decode()
-
-    def markerless_checkout(self, directory, *tracked):
-        directory.mkdir(exist_ok=True)
-        self.git('init', '-q', '--bare', project=directory)
-        administrative = {path.name for path in directory.iterdir() if path.name not in tracked}
-        administrative.update(('COMMIT_EDITMSG', 'index', 'logs'))
-        (directory / 'info/exclude').write_text(''.join(f'/{name}\n' for name in sorted(administrative)))
-        self.git('config', 'core.bare', 'false', project=directory)
-        self.git('config', 'core.worktree', '.', project=directory)
-        if tracked:
-            self.git('add', '--', *tracked, project=directory)
-        self.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
-                 'commit', '-qm', 'nested fixture', '--allow-empty', project=directory)
-        self.assertFalse(os.path.lexists(directory / '.git'))
-        self.assertEqual(Path(os.fsdecode(self.git('rev-parse', '--show-toplevel', project=directory))),
-                         directory)
-        git_dir = self.git('rev-parse', '--absolute-git-dir', project=directory)
-        self.assertEqual(Path(os.fsdecode(git_dir)), directory)
-        self.assertNotEqual(git_dir, self.git('rev-parse', '--absolute-git-dir'))
-        for name in tracked:
-            self.assertEqual(self.git('show', f'HEAD:{name}', project=directory),
-                             (directory / name).read_bytes().strip())
-        self.assertEqual(self.git('status', '--porcelain', '-uall', project=directory), b'')
-        self.assertEqual(self.git('status', '--porcelain', '-uall'), b'')
-
-    def mock_git_directory(self, directory, response):
-        info = directory.stat()
-        run = subprocess.run
-
-        def dispatch(command, *args, **kwargs):
-            fds = kwargs.get('pass_fds', ())
-            if command[-2:] == ['rev-parse', '--absolute-git-dir'] and fds:
-                if os.path.samestat(os.fstat(fds[0]), info):
-                    return response
-            return run(command, *args, **kwargs)
-
-        return patch.object(subprocess, 'run', side_effect=dispatch)
 
 needs_package = unittest.skipUnless(PRESENT, 'the scanner package is not in this tree')
 
@@ -295,7 +223,8 @@ class WholeTree(Fixture):
                 shutil.copyfile(SOURCE / name, source / name)
 
         entries = kit.read_json(PACKAGE / 'release-manifest.json')['files']
-        for path in [SOURCE / 'Makefile', *(SOURCE / 'packages/scanners' / e['path'] for e in entries)]:
+        for path in [SOURCE / 'Makefile', SOURCE / '.env.example', SOURCE / 'tests/packages/scanner_lab.py',
+                     SOURCE / 'tests/packaging/test_make.py', *(SOURCE / 'packages/scanners' / e['path'] for e in entries)]:
             copy = source / path.relative_to(SOURCE)
             if path.is_file() and not copy.exists():
                 copy.parent.mkdir(parents=True, exist_ok=True)
@@ -309,6 +238,7 @@ class WholeTree(Fixture):
             self.assertEqual(exported.returncode, 0, exported.stderr.decode() + exported.stdout.decode())
             clean(output.rglob('*'))
             self.assertFalse((output / 'Makefile').exists())
+            self.assertFalse((output / '.env.example').exists())
             self.assertFalse((output / 'runtime/scanners').exists())
             self.assertEqual((output / 'factory-scan').exists(), package == 'scanners')
             self.assertEqual((output / 'runtime/factory-scan').exists(), package == 'scanners')
@@ -454,49 +384,6 @@ if sys.argv[1] == 'scan':
         self.assertEqual(result.stdout.strip(), str(project), result)
 
 
-def launcher(package):
-    return [sys.executable, '-I', '-B', str(package / 'factory-scan')]
-
-
-def invoke(package, home, *args):
-    return subprocess.run([*launcher(package), *map(str, args)], capture_output=True, text=True, timeout=25,
-                          env={**git_env(), 'SCANNER_HOME': str(home)})
-
-
-def prepare(case, package, home, program):
-    docker = home.parent / 'docker'
-    docker.write_text(f'#!{sys.executable}\n' + '''
-import json, os, pathlib, sys
-root = pathlib.Path(__file__).parent
-args = sys.argv[1:]
-assert os.environ['DOCKER_HOST']=='unix:///sock'
-assert not list(pathlib.Path(os.environ['DOCKER_CONFIG']).iterdir())
-with (root / 'calls').open('a') as log:
-    print(json.dumps(args),file=log)
-if args[0]=='info':
-    print('aarch64')
-elif args[0]=='image':
-    raise SystemExit(int(not (root/args[-1].split(':')[-1]).exists()))
-elif args[0]=='pull':
-    (root/args[-1].split(':')[-1]).touch()
-elif args[0]=='run':
-    assert '--network' in args and 'none' in args and '--pull' in args and 'never' in args
-    assert 'linux/arm64' in args and os.environ['GOOS']==sys.platform
-    out = pathlib.Path.cwd()/'factory-scan'
-    if (root / 'link').exists():
-        out.symlink_to(root / 'program')
-    elif not (root / 'empty').exists():
-        out.write_bytes((root / 'program').read_bytes())
-    raise SystemExit(int((root / 'fail').exists()))
-else:
-    raise SystemExit(2)
-''')
-    docker.chmod(0o700)
-    (home.parent / 'program').write_bytes(f'#!{sys.executable}\nimport os,sys\n'.encode() + program)
-    done = invoke(package, home, 'install', '--socket', '/sock', '--compose', '/compose', '--docker', docker)
-    case.assertEqual(done.returncode, 0, done)
-
-
 @needs_package
 class Launcher(unittest.TestCase):
     def setUp(self):
@@ -522,6 +409,20 @@ class Launcher(unittest.TestCase):
     def prepare(self):
         prepare(self, self.package, self.home, b'''
 from pathlib import Path
+root = Path(os.environ['SCANNER_HOME']).parent
+if sys.argv[1] in ('rules', 'update-db'):
+    with (root / 'steps').open('a') as log:
+        print(*sys.argv[1:], file=log)
+    if (root / 'wait').exists():
+        import signal,time
+        def stop(*args):
+            time.sleep(2)
+            (root / 'clean').touch()
+            sys.exit(2)
+        signal.signal(signal.SIGINT, stop)
+        (root / 'ready').touch()
+        time.sleep(15)
+    raise SystemExit(int((root / sys.argv[1]).exists()))
 if sys.argv[1]=='scan':
     Path(os.environ['SCANNER_HOME']).parent.joinpath('started').touch()
     raise SystemExit(1)
@@ -543,7 +444,13 @@ if sys.argv[1]=='scan':
         calls.write_text('')
         self.call(0, 'install')
         self.assertEqual([json.loads(line)[0] for line in calls.read_text().splitlines()], ['info','image','image'])
-        (self.package / 'runtime/factory-scan/extra').touch()
+        src = self.package / 'runtime/factory-scan'
+        (src / '.DS_Store').touch()
+        (src / 'rules/.DS_Store').touch()
+        self.call(0, 'install')
+        self.assertEqual((self.root / 'steps').read_text().splitlines(), ['rules', 'update-db --if-needed'] * 3)
+        with (src / 'main.go').open('a') as out:
+            out.write('// change')
         self.call(3, 'scan')
         for problem in ('fail','empty','link'):
             marker = self.root/problem
@@ -552,6 +459,78 @@ if sys.argv[1]=='scan':
             marker.unlink()
             self.assertEqual(before, (self.binary.read_bytes(), self.record.read_bytes()))
             self.assertEqual(self.settings.read_bytes(), settings)
+
+    def test_install_guards(self):
+        self.assertIn('SCANNER_HOME', invoke(self.package, self.package / 'sub', 'install').stderr)
+        self.home.mkdir(mode=0o755)
+        self.home.chmod(0o755)
+        self.assertIn('private home', self.call(3, 'install').stderr)
+        self.home.rmdir()
+        self.home.symlink_to(self.root)
+        self.assertIn('invalid home', self.call(3, 'install').stderr)
+        self.home.unlink()
+        (self.root / '.git').mkdir()
+        reason = invoke(self.package, self.home, 'install').stderr
+        self.assertIn('SCANNER_HOME', reason)
+        self.assertNotIn('repeat', reason)
+        (self.root / '.git').rmdir()
+        self.home.mkdir(mode=0o700)
+        (self.home / 'bin').symlink_to(self.root)
+        self.assertIn('unsafe bin', self.call(3, 'install').stderr)
+        (self.home / 'bin').unlink()
+        self.prepare()
+        for key in ('socket', 'compose', 'docker'):
+            reason = self.call(3, 'install', '--'+key, '/wrong').stderr
+            self.assertIn(str(self.settings), reason)
+            self.assertIn(key, reason)
+        original = self.settings.read_bytes()
+        for key in ('compose', 'socket'):
+            cfg = json.loads(original)
+            del cfg[key]
+            self.settings.write_bytes(kit.encode(cfg))
+            self.assertIn(key, self.call(3, 'install').stderr)
+        self.settings.write_bytes(original)
+        for step in ('rules', 'update-db'):
+            marker = self.root / step
+            marker.touch()
+            (self.root / 'steps').write_text('')
+            self.call(3, 'install')
+            self.assertEqual((self.root / 'steps').read_text().splitlines()[-1].split()[0], step)
+            marker.unlink()
+
+    def test_install_cleanup_and_info(self):
+        self.prepare()
+        old = self.binary.parent / 'tmpOld'
+        old.mkdir()
+        (old / 'nested').mkdir()
+        (old / 'nested' / 'partial').touch()
+        os.utime(old, (1, 1))
+        new = self.binary.parent / 'tmpNew'
+        new.mkdir()
+        for value in (None, ''):
+            self.settings.write_bytes(kit.encode(dict(json.loads(self.settings.read_bytes()), docker=value)))
+            self.call(0, 'install')
+        self.assertFalse(old.exists())
+        self.assertTrue(new.exists())
+        self.settings.write_bytes(kit.encode(dict(json.loads(self.settings.read_bytes()), docker=str(self.root / 'docker'))))
+        for problem in ('daemon', 'arch'):
+            (self.root / problem).touch()
+            self.assertIn(problem, self.call(3, 'install').stderr)
+            (self.root / problem).unlink()
+
+    def test_child_cleanup(self):
+        self.prepare()
+        (self.root / 'wait').touch()
+        with subprocess.Popen([*launcher(self.package), 'install'], env=dict(git_env(), SCANNER_HOME=str(self.home)),
+                              start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+            for _ in range(200):
+                if (self.root / 'ready').exists():
+                    break
+                time.sleep(.025)
+            self.assertTrue((self.root / 'ready').exists())
+            os.killpg(child.pid, signal.SIGINT)
+            self.assertEqual(child.wait(timeout=8), 2)
+            self.assertTrue((self.root / 'clean').exists())
 
     def test_refusals(self):
         self.call(3, 'scan')

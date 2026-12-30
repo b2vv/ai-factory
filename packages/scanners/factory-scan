@@ -7,7 +7,9 @@ from pathlib import Path
 import platform
 import shlex
 import shutil
+import signal
 import stat
+import time
 import subprocess
 import sys
 import tempfile
@@ -19,11 +21,9 @@ BUILDER = "golang@sha256:205c7636d74e0ffbe3d007162df7d74f859f5a8c8322dfb9f907977
 RETRY = shlex.join(["python3", "-I", "-B", str(ENTRY), "install"])
 ARCH = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "amd64", "amd64": "amd64"}
 
-
 def require(ok, reason):
     if not ok:
         raise ValueError(reason)
-
 
 def roots():
     raw = Path(os.path.abspath(os.getenv("SCANNER_HOME") or Path.home() / ".ai-factory/scanner"))
@@ -36,28 +36,25 @@ def roots():
         protected = [beside.parent]
     require(not os.path.lexists(PACKAGE / ".ai-factory-state/pending.json"), f"run kit.py rollback --root {shlex.quote(str(PACKAGE))}")
     for root in protected:
-        require(home != root and home not in root.parents and root not in home.parents, "roots overlap")
+        require(home != root and home not in root.parents and root not in home.parents, "roots overlap; choose another SCANNER_HOME")
     require(os.getuid() and home.name not in ("", "..") and not home.is_symlink(), "invalid home")
     if home.exists():
         info = home.stat()
         require(info.st_uid == os.getuid() and stat.S_ISDIR(info.st_mode)
                 and stat.S_IMODE(info.st_mode) == 0o700, "private home required")
     for folder in (home, *home.parents):
-        require(not os.path.lexists(folder / ".git"), "home inside Git")
+        require(not os.path.lexists(folder / ".git"), "home inside Git; choose another SCANNER_HOME")
     return home
-
 
 def digest(path):
     require(stat.S_ISREG(path.lstat().st_mode), f"invalid {path}")
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
-
 def receipt(target):
     rows = sorted((p.relative_to(SRC).as_posix(), digest(p)) for p in SRC.rglob("*")
-                  if not p.name.endswith("_test.go") and (p.is_symlink() or not p.is_dir()))
+                  if p.name != ".DS_Store" and not p.name.endswith("_test.go") and (p.is_symlink() or not p.is_dir()))
     require((SRC / "go.mod").is_file() and (SRC / "main.go").is_file(), "incomplete source")
     return dict(source=hashlib.sha256(json.dumps([rows, BUILDER, target]).encode()).hexdigest(), target=target)
-
 
 def matches(binary, record, wanted):
     try:
@@ -66,22 +63,29 @@ def matches(binary, record, wanted):
         return False
 
 
-def settings(home, args):
+def settings(home):
     path = home / "settings.json"
-    if os.path.lexists(path):
-        require(stat.S_ISREG(path.lstat().st_mode), "bad settings file")
-        print("settings already done")
-        return {k.lower(): v for k, v in json.loads(path.read_bytes()).items()}
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     for key in ("socket", "compose", "docker"):
         parser.add_argument("--" + key)
-    config = {k: v for k, v in vars(parser.parse_args(args)).items() if v}
+    config = {k: v for k, v in vars(parser.parse_args(sys.argv[2:])).items() if v is not None}
+    if os.path.lexists(path):
+        require(stat.S_ISREG(path.lstat().st_mode), "bad settings file")
+        saved = {k.lower(): v for k, v in json.loads(path.read_bytes()).items()}
+        for key, value in config.items():
+            require(saved.get(key) == value, f"{path} differs for {key}")
+        print("settings already done")
+        return saved
     if not {"socket", "compose"} <= config.keys():
         sock = next((p for p in (Path.home() / ".docker/run/docker.sock", Path("/var/run/docker.sock"))
                      if p.is_socket()), "/path/to/docker.sock")
         compose = shutil.which("docker-compose") or "/path/to/docker-compose"
         raise ValueError("settings missing — " + RETRY + " " + shlex.join(["--socket", str(sock), "--compose", compose]))
     require(all(os.path.isabs(v) for v in config.values()), "absolute settings required")
+    require(Path(config["socket"]).is_socket(), "--socket must name a socket")
+    for key in ("compose", "docker"):
+        if key in config:
+            require(Path(config[key]).is_file() and os.access(config[key], os.X_OK), f"--{key} must be executable")
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=home, delete=False) as f:
         f.write(json.dumps(config).encode())
@@ -92,11 +96,20 @@ def settings(home, args):
     print("settings done")
     return config
 
-
 def install(home, binary, record, wanted):
-    cfg = settings(home, sys.argv[2:])
-    require(all(os.path.isabs(cfg[k]) for k in ("socket", "compose")) and os.path.isabs(cfg.get("docker", "/")), "invalid settings")
+    cfg = settings(home)
+    for key in ("socket", "compose", "docker"):
+        value = cfg.get(key)
+        if key != "docker" or value not in (None, ""):
+            require(isinstance(value, str) and os.path.isabs(value), f"settings.json needs an absolute {key} path")
     binary.parent.mkdir(mode=0o700, exist_ok=True)
+    for old in binary.parent.glob("tmp*"):
+        try:
+            info = old.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISDIR(info.st_mode) and info.st_mtime < time.time() - 86400:
+            shutil.rmtree(old, ignore_errors=True)
     with tempfile.TemporaryDirectory(dir=binary.parent) as work:
         empty = Path(work) / "config"
         empty.mkdir()
@@ -107,6 +120,7 @@ def install(home, binary, record, wanted):
             return subprocess.run([cfg.get("docker") or "docker", *args], cwd=work, env=env, timeout=900, **opts)
 
         info = docker("info", "--format", "{{.Architecture}}", check=True, capture_output=True, text=True)
+        require(info.stdout.strip() in ARCH, "Docker returned an empty or unsupported architecture")
         engine = "linux/" + ARCH[info.stdout.strip()]
 
         def pull(image, size):
@@ -142,7 +156,20 @@ def install(home, binary, record, wanted):
             print("build done")
     for args in (["rules"], ["update-db", "--if-needed"]):
         require(matches(binary, record, wanted), "invalid build")
-        subprocess.run([binary, *args], check=True)
+        # The terminal also signals the child. Wait through its container cleanup.
+        interrupted = False
+
+        def interrupt(*_):
+            nonlocal interrupted
+            interrupted = True
+        previous = signal.signal(signal.SIGINT, interrupt)
+        try:
+            code = subprocess.call([binary, *args])
+        finally:
+            signal.signal(signal.SIGINT, previous)
+        if interrupted or code == -signal.SIGINT:
+            raise KeyboardInterrupt
+        require(code == 0, args[0] + " failed")
         print(args[0], "done")
 
 
@@ -150,20 +177,23 @@ def main():
     home = roots()
     binary, record = home / "bin/factory-scan", home / "bin/build.json"
     require(not binary.parent.is_symlink(), "unsafe bin")
-    target = sys.platform + "/" + ARCH[platform.machine()]
+    target = sys.platform + "/" + ARCH.get(platform.machine(), "unknown")
     require(target in ("darwin/arm64", "linux/arm64", "linux/amd64"), "unsupported host")
     wanted = receipt(target)
     if sys.argv[1:2] == ["install"]:
-        install(home, binary, record, wanted)
-    else:
-        require(matches(binary, record, wanted), "missing or stale build")
-        os.execv(binary, [str(binary), *sys.argv[1:]])
+        return install(home, binary, record, wanted)
+    require(matches(binary, record, wanted), "missing or stale build")
+    os.execv(binary, [str(binary), *sys.argv[1:]])
 
 
 try:
     main()
 except (OSError, ValueError, KeyError, AttributeError, TypeError, subprocess.SubprocessError, SystemExit) as exc:
-    print("BLOCKED", str(exc).splitlines()[0] if str(exc) else type(exc).__name__, "" if RETRY in str(exc) else "— repeat " + RETRY, file=sys.stderr)
+    reason = str(exc) or type(exc).__name__
+    if isinstance(exc, subprocess.CalledProcessError) and exc.stderr and exc.stderr.strip():
+        reason = exc.stderr.strip().splitlines()[-1]
+    hint = "" if RETRY in reason or "choose another" in reason else " — repeat " + RETRY
+    print("BLOCKED", reason.splitlines()[0] + hint, file=sys.stderr)
     sys.exit(3)
 except (Exception, KeyboardInterrupt) as exc:
     print("ERROR", type(exc).__name__, file=sys.stderr)

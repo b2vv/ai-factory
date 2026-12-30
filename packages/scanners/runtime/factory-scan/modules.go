@@ -73,7 +73,7 @@ func (l *lockfile) gomod(r *run, file string, data []byte) {
 				requires[name] = request{}
 				continue
 			}
-			requires[name] = request{pair{name, fields[1]}, line, strings.TrimSpace(s) == "// indirect"}
+			requires[name] = request{pair{name, fields[1]}, line, indirectComment(s)}
 		case "replace":
 			i := slices.Index(fields, "=>")
 			trust((i == 1 || i == 2 && goVersion.MatchString(fields[1])) && (len(fields) == i+2 || len(fields) == i+3 && goVersion.MatchString(fields[i+2])) && fields[i+1] != "=>", bad)
@@ -197,4 +197,9 @@ func (l *lockfile) cargo(r *run, file string, data []byte) {
 	}
 	trust(section != "" && !array, fmt.Sprintf("incomplete %q line %d", file, max(1, line)))
 	finish()
+}
+
+func indirectComment(s string) bool {
+	words := strings.Fields(strings.TrimPrefix(s, "//"))
+	return len(words) > 0 && (words[0] == "indirect" || words[0] == "indirect;")
 }

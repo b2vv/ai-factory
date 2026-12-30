@@ -113,7 +113,7 @@
     },
     {
       "path": ".gitignore",
-      "sha256": "08188b2f96cda7da190d6707c2edc0bb87ffd08e5ebd3df3b668c9eab86baa8b",
+      "sha256": "33bcb4a8cb48a0b88a1c6358332ba0b4878329734a4b82021644e9baf38152e3",
       "component": "core"
     },
     {
@@ -128,7 +128,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "ac0279f660ae175c2dd20d99d30d5468258844e680b788b5748d2b897d5cec42",
+      "sha256": "3d0021b82a7ecbc96deeedc243b044ccb7eeec581a0d2de1c66ee77f547a6e98",
       "component": "core"
     },
     {
@@ -2803,7 +2803,7 @@
     },
     {
       "path": "tests/modules.json",
-      "sha256": "cb2dd6d9580db05eef246ba796e280a23a29a058adb69ec9e32cbb95b879def6",
+      "sha256": "c98e455735534fdbedc9ecfe697473c9f24faeeb536cf72332a6f2e5ef5f876d",
       "component": "core"
     },
     {
@@ -2817,8 +2817,18 @@
       "component": "core"
     },
     {
+      "path": "tests/packages/scanner_lab.py",
+      "sha256": "a5b9af08270fa95ba4f66a64eb6e17cd9ce6bea9084cc7b113a7cd58ee6c24e1",
+      "component": "core"
+    },
+    {
       "path": "tests/packaging/test_export.py",
-      "sha256": "db9ccd746bd2ab35c533cfca5d15a7b809d55b800171a7f90b54325a6e0722fa",
+      "sha256": "e579a6afcb76e78a54af5b4c62d3495fc7da6de78681fc96fb1e58365216d67d",
+      "component": "core"
+    },
+    {
+      "path": "tests/packaging/test_make.py",
+      "sha256": "cb35a3324313bea546a2bdded5c0ed599cd8a34efb9461f3932ece2cdf426e1c",
       "component": "core"
     },
     {
@@ -2833,12 +2843,12 @@
     },
     {
       "path": "tests/packaging/test_run_tests.py",
-      "sha256": "40e6662dc574efa10bcb82992c4fdfd4e32b4d469d980141f10fbbd257d6fd09",
+      "sha256": "e934c5aa004f2789badd49278794554027b2bd0e36ff66a917eec97084c9d4cc",
       "component": "core"
     },
     {
       "path": "tests/packages/test_scanners.py",
-      "sha256": "ec9cda5fc836a22aa6c4ec04a422f683ff37e09862312dbc268e14efc729781d",
+      "sha256": "892017c5be1aab9868829ff02ce6cb7e39e996eefeb942df70f740297233c487",
       "component": "core"
     },
     {
@@ -2958,7 +2968,7 @@
     },
     {
       "path": "tools/export_release.py",
-      "sha256": "930f695b6ad8b836484abb2251726326e2c1c1b4a7f85b9d3b5d22cc2e056aaa",
+      "sha256": "267359585f3c2dd454351225212f9eaf7200480a8f989ce6631c7d26781fc668",
       "component": "core"
     },
     {

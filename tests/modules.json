@@ -322,6 +322,7 @@
    "about": "the security scanner, a package with its own release",
    "paths": [
     "packages/scanners/",
+    "tests/packages/scanner_lab.py",
     "tests/packages/test_scanners.py"
    ],
    "suites": [
@@ -391,6 +392,7 @@
     "tools/verify_collection.py",
     "tools/run_tests.py",
     "Makefile",
+    ".env.example",
     "tests/modules.json",
     "tests/packaging/"
    ],

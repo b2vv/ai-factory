@@ -33,7 +33,8 @@ func (r *run) acquire() {
 	r.status = "rules already present"
 	if os.IsNotExist(err) {
 		fmt.Println(inputs.Upstream, inputs.Revision, "Semgrep Rules License v1.0, internal use only")
-		r.project = r.dir
+		r.project = r.dir + "/git"
+		must(os.Mkdir(r.project, 0700))
 		r.query("init", "--bare")
 		r.query("fetch", "--depth", "1", "--no-tags", inputs.Upstream, inputs.Revision)
 		tmp := r.dir + "/store"

@@ -33,11 +33,12 @@ class ModuleMap(unittest.TestCase):
             for module in self.modules.values():
                 for entries in module['paths'], module['suites']:
                     entries[:] = [e for e in entries if not rt.split_suite(e)[1].startswith('packages/')]
-        if not (source / '.git').exists():
-            self.modules['release']['paths'].remove('Makefile')
+        for name in ('Makefile', '.env.example'):
+            if not (source / '.git').exists():
+                self.modules['release']['paths'].remove(name)
+            elif (source / name).is_file():
+                listed.add(name)
         tracked = rt.names(rt.git(source, 'ls-files', '-z')) if (source / '.git').exists() else set()
-        if (source / "Makefile").is_file():
-            listed.add("Makefile")
         self.paths = listed | {p for p in tracked if (source / p).is_file()}
 
     def suites_of(self, name):

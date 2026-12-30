@@ -93,6 +93,10 @@ installation/update contract. It supersedes historical per-project snapshot layo
 recommendations. The installer does not clean old project wiring, register hooks or
 prove that the agent actually invoked a skill.
 
+Run `make help` in the checkout to list commands. Copy `.env.example` to `.env` and set `KIT` once.
+Use `make setup` or `make update` to preview changes from this checkout.
+Review the preview, then run `make apply ID=<preview-id>` during an exclusive window.
+
 ## Optional archive and session continuity
 
 These solve different problems:

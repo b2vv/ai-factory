@@ -1,48 +1,26 @@
 # Security scanner package 2.0.0
 
-The scanner reads Git commit blobs and runs Semgrep CE and Trivy in Docker. See
-[coverage and report details](runtime/factory-scan/README.md) and [provenance](PROVENANCE.md).
-The package has a separate ledger and root. Installing the files leaves activation to the owner.
+The scanner reads a Git commit and runs Semgrep CE on JavaScript, TypeScript and Python and Trivy on locked dependencies.
+It writes a private report with findings and coverage gaps. See [coverage](runtime/factory-scan/README.md) and [provenance](PROVENANCE.md).
 
-## Install, update, roll back
+## Start here
 
-Run these from a checkout of the AI Factory repository. `KIT` is the root of the installed kit.
-
-```sh
-python3 -B tools/export_release.py --root "$PWD" --package scanners --destination "$EXPORT"
-python3 -I -B tools/kit.py plan --root "$KIT-packages/scanners" --package "$EXPORT"
-python3 -I -B tools/kit.py install --root "$KIT-packages/scanners" --package "$EXPORT" \
-  --execute --exclusive-window --plan-id "$PLAN_ID"
-```
-
-Update with `update` in the same way, and roll back with `rollback --transaction`. A rollback of the first install
-leaves no scanner. Install the package at `<kit>-packages/scanners`: from that place it finds the kit and refuses to
-write into it. `SCANNER_HOME` lies outside both roots; install, update and rollback never touch it.
-
-A kit from before this package had a `scanners` component. Install the package first, then update the kit without that
-component. Until the kit update both copies can exist together; point project checks at the package path.
-
-## Prepare the scanner
-
-Run the launcher from the package installed by the kit. Use native Python 3.9 or newer on Apple Silicon macOS or Linux amd64/arm64 as a regular user.
-Provide Git, a local Docker socket, Docker CLI and standalone Docker Compose. Use an absolute
-private directory outside Git, the kit and its packages. An empty SCANNER_HOME selects
-`~/.ai-factory/scanner`. The first install creates settings.json with mode 0600. Later installs
-reuse the bytes, including an optional absolute docker path. Supply absolute paths on first use.
+Use a regular account on Apple Silicon macOS or Linux amd64/arm64 with native Python 3.9+, Git,
+Docker and standalone Docker Compose. From the installed scanner package run
 
 ```sh
-P="$KIT-packages/scanners"
+P="$PWD"
 factory-scan() { python3 -I -B "$P/factory-scan" "$@"; }
-factory-scan install --socket "$SOCKET" --compose "$COMPOSE" --docker "$DOCKER"
-factory-scan rules
-factory-scan update-db --if-needed
-factory-scan scan --project "$PROJECT" --commit HEAD
+factory-scan install
 ```
 
-For an upgrade, export into a new folder, repeat the plan with `update` and apply that plan.
-Keep the transaction identifier for recovery. An existing settings file lets you repeat
-`factory-scan install` without arguments. The repository also offers `make scan KIT="$KIT"
-PROJECT="$PROJECT"` and `make update-db KIT="$KIT"`. Use the launcher directly for scanner exit codes.
+On first use this prints the full command to repeat. Check the local Docker socket and the
+Compose executable in that command. Add `--docker` with the absolute Docker executable path
+if Docker is outside PATH. The scanner saves these paths in a private `settings.json` and
+reuses it on later installs. To change a path, move that file aside first.
+
+`SCANNER_HOME` defaults to `~/.ai-factory/scanner`. Choose a private directory outside Git,
+the kit and its packages. An empty value selects the default.
 
 Install checks pinned images, builds the native binary offline inside the pinned builder,
 downloads and verifies the selected rules for internal use, then prepares the vulnerability DB.
@@ -50,13 +28,11 @@ It can pull about 440 MB for Semgrep, 60 MB for Trivy and 300 MB for Go. Use `fa
 to force a download. When the upstream DB is over 24 hours old the updater may refuse it for
 a short time. Repeat `factory-scan install` after the next publication.
 
-After each package update treat every scan as BLOCKED until you run `factory-scan install`.
-The launcher checks the actual source, target and executable hashes at each invocation.
+Run `factory-scan install` after any package change. Until then, changed source files block scans.
 A failed setup can reuse completed steps. In a project check use absolute paths for Python,
 the launcher and the project. Ignore `.ai-factory/` in Git. Review the selected commit and the
 omissions in the private report even on exit 0 (CLEAN). Findings return 1, runtime errors 2
-and blocked checks 3. Semgrep covers selected JS, TS and Python sources. Trivy checks supported
-locked dependencies. Other languages, unsupported locks and excluded paths leave gaps.
+and blocked checks 3. Other languages, unsupported locks and excluded paths leave gaps.
 
 A busy host can silently miss a finding. One commit produced 1,243 against 1,244 on repeat runs.
 Minified bundles can take a long time and may be only partly read. Document an approved exclusion
@@ -64,10 +40,31 @@ in `.ai-factory/scan-exclude.json` with the exact repository path and a reason. 
 paths and check the generated code separately. An example for a reviewed bundle is
 `{"schema":1,"paths":{"dist/app.min.js":"Generated from reviewed src/app.js"}}` in that ignored file.
 
+Run `factory-scan scan --project /absolute/path/to/project --commit HEAD` to check a commit.
+From the checkout you can also use `make scanner-install`, `make scan PROJECT=/absolute/path/to/project`
+and `make update-db` after setting `KIT` in `.env`. Use the launcher directly for scanner exit codes.
+
+## Install or upgrade the package
+
+From the Factory checkout set `KIT` to the installed kit root and `EXPORT` to a fresh export path.
+For an upgrade replace `kit.py install` with `kit.py update`. Read the plan and set
+`PLAN_ID` to its identifier before applying it. Keep the resulting transaction ID for rollback.
+
+```sh
+P="$KIT-packages/scanners"
+python3 -B tools/export_release.py --root "$PWD" --package scanners --destination "$EXPORT"
+python3 -I -B tools/kit.py plan --root "$P" --package "$EXPORT"
+python3 -I -B tools/kit.py install --root "$P" --package "$EXPORT" \
+  --execute --exclusive-window --plan-id "$PLAN_ID"
+```
+
+Run the launcher from the installed package as shown above. For a kit with the old scanners
+component, install the package first, redirect project checks, then update the kit without that component.
+
 ## Recovery and old data
 
-Stop invocations and restore any previous check commands. Preview the most recent update
-and use its rollback plan in an exclusive window.
+Stop invocations and restore any previous check commands. Preview the most recent update. Set `TX` to its transaction ID
+and `ROLLBACK_PLAN_ID` to the ID from the preview. Apply it in an exclusive window.
 
 ```sh
 python3 -I -B tools/kit.py rollback --root "$P" --transaction "$TX"
@@ -83,5 +80,6 @@ Only the owner should run this optional interactive cleanup after reviewing all 
 ```sh
 ( cd -P "${SCANNER_HOME:?set the verified absolute scanner home}" &&
   test "$PWD" != / && test -f ./settings.json && test -d ./bin &&
+  { test ! -d ./store || chmod -R u+w ./store; } &&
   rm -ri ./store ./db-pin.json ./resolved ./work ./update.lock )
 ```

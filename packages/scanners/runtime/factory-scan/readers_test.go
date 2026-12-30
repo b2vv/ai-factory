@@ -58,6 +58,7 @@ func TestGoReader(t *testing.T) {
 		{header + req + block, "example.invalid/alpha@v1.2.3 example.invalid/Bravo@v0.4.0 " + gamma, ""},
 		{header, "", "no external packages"},
 		{req + "\ngo 1.16", "example.invalid/alpha@v1.2.3", "indirect modules not checked (go below 1.17)"},
+		{req + "require b v1.0.0 //indirect; reason\nrequire c v2.0.0 // indirect note\nrequire d v1.0.0 // indirectly", "example.invalid/alpha@v1.2.3 d@v1.0.0", "indirect modules not checked (go below 1.17)"},
 		{req + block, "example.invalid/alpha@v1.2.3", "indirect modules not checked (go below 1.17)"},
 		{req + block + "\ngo 1.16.9", "example.invalid/alpha@v1.2.3", "indirect modules not checked (go below 1.17)"},
 		{block + "\ngo 1.17", "example.invalid/Bravo@v0.4.0 " + gamma, ""},

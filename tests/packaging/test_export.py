@@ -13,6 +13,22 @@ class Export(unittest.TestCase):
   (self.root/'hello.txt').write_text('payload');files=[{'path':n,'sha256':kit.digest((self.root/n).read_bytes()),'component':'core'} for n in ['hello.txt',e.ARCHIVE]]
   (self.root/'release-manifest.json').write_bytes(kit.encode({'schema_version':2,'components':{'core':{}},'files':files}))
   (self.root/'checksums.sha256').write_text(''.join(kit.digest((self.root/n).read_bytes())+'  '+n+'\n' for n in ['hello.txt',e.ARCHIVE,'release-manifest.json']))
+ def test_checkout_files(self):
+  for name in ('Makefile', '.env.example'):
+   (self.root/name).touch()
+   self.assertNotIn(name, e.inventory(self.root))
+   (self.root/'sub').mkdir(exist_ok=True)
+   nested=self.root/'sub'/name
+   nested.touch()
+   with self.assertRaises(ValueError): e.inventory(self.root)
+   nested.unlink()
+   manifest=self.root/'release-manifest.json'
+   original=manifest.read_bytes()
+   data=kit.read_json(manifest)
+   data['files'].append({'path':name})
+   manifest.write_bytes(kit.encode(data))
+   with self.assertRaisesRegex(ValueError, name): e.inventory(self.root)
+   manifest.write_bytes(original)
  def test_exact_export(self):
   out=self.base/'out';self.assertEqual(e.export(self.root,out)['files'],4);self.assertFalse((out/'work').exists());kit.payload(out,[])
  def test_strict_payload_unchanged(self):

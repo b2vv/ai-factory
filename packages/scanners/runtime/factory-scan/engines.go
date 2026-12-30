@@ -28,7 +28,10 @@ func (r *run) rules() {
 	r.verifyStore(r.home+"/rules/"+inputs.Revision, true)
 }
 func (r *run) verifyStore(store string, copyRules bool) {
-	msg := "check " + store + " with factory-scan install"
+	msg := "move " + store + " away, then repeat factory-scan install"
+	if copyRules {
+		msg = "run factory-scan install"
+	}
 	count := 0
 	need(filepath.WalkDir(store, func(p string, d fs.DirEntry, err error) error {
 		need(err == nil && (d.IsDir() || d.Type().IsRegular()), msg)

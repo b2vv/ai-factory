@@ -46,7 +46,17 @@ func (r *run) query(args ...string) string {
 	var out limited
 	c := r.git(args...)
 	c.Stdout = &out
-	need(c.Run() == nil, "Git "+args[0]+" failed")
+	var diag limited
+	if r.acquiring {
+		c.Stderr = &diag
+	}
+	if c.Run() != nil {
+		message := "Git " + args[0] + " failed"
+		if line := strings.TrimSpace(diag.String()); line != "" {
+			message += ": " + line[strings.LastIndexByte(line, '\n')+1:]
+		}
+		fail(3, message)
+	}
 	return out.String()
 }
 func (r *run) ignored(p string) {
