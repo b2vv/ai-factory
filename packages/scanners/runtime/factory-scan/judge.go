@@ -301,7 +301,10 @@ func (r *run) semgrep(data []byte) {
 type trivyResult struct {
 	Target, Type    string
 	Packages        []struct{ Name, Version, Relationship string }
-	Vulnerabilities []struct{ VulnerabilityID, PkgName, InstalledVersion string }
+	Vulnerabilities []struct {
+		VulnerabilityID, PkgName, InstalledVersion string
+		VendorIDs                                  []string
+	}
 }
 
 func filled(s string) bool { return strings.TrimSpace(s) != "" }
@@ -313,6 +316,7 @@ func (r *run) trivy(data []byte, fixture bool) {
 	trust(json.Unmarshal(data, &report) == nil && report.SchemaVersion == 2 && report.Results != nil, "invalid Trivy JSON")
 	found := false
 	groups := map[string]map[pair]bool{}
+	r.packages = inventoryOSV{}
 	for _, g := range report.Results {
 		t := normalized(g.Target)
 		trust(filled(t) && filled(g.Type) && g.Packages != nil, fmt.Sprintf("invalid Trivy inventory %q", t))
@@ -343,6 +347,9 @@ func (r *run) trivy(data []byte, fixture bool) {
 			}
 			if !fixture {
 				r.Vulnerabilities++
+				if staged && l != nil {
+					r.packages.add(tuple(g.Type, v.PkgName, v.InstalledVersion), lockPath, append(v.VendorIDs, v.VulnerabilityID)...)
+				}
 			}
 		}
 	}
@@ -353,6 +360,9 @@ func (r *run) trivy(data []byte, fixture bool) {
 	for file, l := range r.Locks {
 		for p := range l.required {
 			trust(groups[file][p], fmt.Sprintf("missing package %q in %q at version %q", p.name, file, p.version))
+		}
+		for p := range groups[file] {
+			r.packages.add(tuple(l.kind, p.name, p.version), file)
 		}
 		r.Dependencies = append(r.Dependencies, file)
 	}

@@ -40,7 +40,7 @@
     {
       "path": "runtime/factory-scan/engines.go",
       "component": "scanners",
-      "sha256": "bb3a84a7c43607f45068bbd106c4b48061b6c2e5e0a4696c20a5fd71e72b9ecf"
+      "sha256": "572ac6ab6598632561521389d7ebd79b9f7f73415ef9d07555f73b6b5d340e74"
     },
     {
       "path": "runtime/factory-scan/fixture/yarn.lock",
@@ -55,17 +55,17 @@
     {
       "path": "runtime/factory-scan/inputs.json",
       "component": "scanners",
-      "sha256": "3528dea923d584b479ad86c73dc46272eb499fa46c33a1928defbaada3bdf4b8"
+      "sha256": "5eabd12e0d51367f5743c70c5df5218267e3112459dcd9ba1b05be7aa7a51391"
     },
     {
       "path": "runtime/factory-scan/judge.go",
       "component": "scanners",
-      "sha256": "36f8697010518233d70ff22a2c576514531e0bae48ed51a8ad0eb9f13cc54b9b"
+      "sha256": "8fc0abefcd88e4b24b857ab4b2081a04ca6ba4c0ff52f94de1420a5e5b13d2cc"
     },
     {
       "path": "runtime/factory-scan/judge_test.go",
       "component": "scanners",
-      "sha256": "8ea932207c247386278ecef3e0f9cc65caa957614e4ee7498ac57f4559ef77f0"
+      "sha256": "1cd5da5632bd099bcdd9dab6a355db072ed69a97f9a5ca8f0d5afae497a9df60"
     },
     {
       "path": "runtime/factory-scan/lifecycle_test.go",
@@ -75,12 +75,22 @@
     {
       "path": "runtime/factory-scan/main.go",
       "component": "scanners",
-      "sha256": "489a5caa453be6d3d759cdfa95796f227041540c1e717963d2ac9f063397d03a"
+      "sha256": "0c0eae52b88da6d59e82b0f21e242906d9e86185a538c8744696fb66edba8f87"
     },
     {
       "path": "runtime/factory-scan/modules.go",
       "component": "scanners",
       "sha256": "85904dac33fd36189dae8b64c845c5497c6d7dcc13c9e91b9496fbcfb8327196"
+    },
+    {
+      "path": "runtime/factory-scan/osv.go",
+      "component": "scanners",
+      "sha256": "dcb87f64ce165f2f1e5f7cbde824d69597f04bdbab73ed7772f4a412e9719b9c"
+    },
+    {
+      "path": "runtime/factory-scan/osv_test.go",
+      "component": "scanners",
+      "sha256": "05225594cbd8910e2a5820ca6b5f295e8bdfae5a0f998095ddcee582ea77381f"
     },
     {
       "path": "runtime/factory-scan/pip.go",
@@ -95,7 +105,7 @@
     {
       "path": "runtime/factory-scan/readers_test.go",
       "component": "scanners",
-      "sha256": "1f0e8f576a6994bf4fa9e643b3ead9a11e644cc0ad10d065182944bcd187ee9d"
+      "sha256": "ce4c030d9758de6f1e5551b224919085853eacdf7b3558f9252f642f863d2db6"
     },
     {
       "path": "runtime/factory-scan/rules/baseline.yaml",
@@ -110,7 +120,7 @@
     {
       "path": "runtime/factory-scan/scan_test.go",
       "component": "scanners",
-      "sha256": "978a79d21374a35670e59064827eaabf82957256d3cd5504f5c6b3304e8ada6a"
+      "sha256": "45472dd43cf7a74d9d1c6ab16e80b959e13aa5f7f312340f0c55b1b9388eb9d1"
     }
   ]
 }

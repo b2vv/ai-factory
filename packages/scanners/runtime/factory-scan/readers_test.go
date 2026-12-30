@@ -223,7 +223,10 @@ func TestReaderStage(t *testing.T) {
 	b := reportFor(cargoFile, "cargo", `{"Name":"time","Version":"0.1.42"}`)
 	c := reportFor("dev/"+pipFile, "pip", `{"Name":"django","Version":"3.2.0"}`)
 	write(f.home+"/tv", []byte(combine(combine(a, b), c)))
-	r := f.scan(t, 0)
+	r := f.scan(t, 1)
+	if len(r.Only) != 1 || r.Only[0].Lock != cargoFile {
+		t.Fatal(r.Only)
+	}
 	if !slices.Equal(r.Dependencies, []string{cargoFile, "dev/" + pipFile, mod}) || r.Missed["poetry.lock"] != "unsupported lock" || r.Missed["other/go.mod"] != "no external packages" || len(r.Missed) != 4+len(locks) {
 		t.Fatal(r)
 	}

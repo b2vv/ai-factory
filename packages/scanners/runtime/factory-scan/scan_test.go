@@ -115,6 +115,8 @@ case "$6" in
  [ ! -e deps/p/p/package.json ] && [ ! -e deps/p/tests/a.js ] && [ ! -e deps/p/yarn.lock ] || exit 11
  fi
  cat "$HOME/tv";;
+ osv)
+ SCAN_TEST_PROCESS=osv exec "$HOME/fake-osv" -test.run=^TestFakeOSV$;;
  semgrep)
  if [ -e "$HOME/both" ];then grep -q '"source":"[^"]*/src"' compose.json; [ ! -e src/p ] || exit 12; fi
  grep -q '"cpus":3' compose.json
@@ -192,6 +194,10 @@ func newLab(t *testing.T) lab {
 	write(f.home+"/probe", []byte(`{"SchemaVersion":2,"Results":[{"Type":"yarn","Target":"yarn.lock","Packages":[{"Name":"minimist","Version":"1.2.0"}],"Vulnerabilities":[{"VulnerabilityID":"CVE-2020-7598","PkgName":"minimist","InstalledVersion":"1.2.0"}]}]}`))
 	f.metadata(1)
 	write(f.home+"/tv", []byte(tv("p/yarn.lock", pkgA)))
+	must(os.Symlink(os.Args[0], f.home+"/fake-osv"))
+	for _, eco := range ecosystems {
+		seedOSV(f.home, eco)
+	}
 	// Every lab starts with an independent copy of the same committed tree.
 	if _, err := os.Stat(templateRepo); os.IsNotExist(err) {
 		write(f.repo+"/yarn.lock", []byte("a@1:\n  version \"1\""))
@@ -246,7 +252,7 @@ func TestTrial(t *testing.T) {
 		t.Fatal(r)
 	}
 	f.scan(t, 0)
-	if string(read(f.home+"/events")) != "update\nfixture\ntrivy\nsemgrep\ntrivy\nsemgrep\n" {
+	if string(read(f.home+"/events")) != "update\nfixture\ntrivy\nosv\nsemgrep\ntrivy\nosv\nsemgrep\n" {
 		t.Fatal("DB reuse/order")
 	}
 	must(os.Remove(f.home + "/db/complete"))

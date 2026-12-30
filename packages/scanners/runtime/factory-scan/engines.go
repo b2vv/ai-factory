@@ -94,6 +94,8 @@ func (r *run) compose(name string) {
 	vols := []object{mount(src, "/src", true)}
 	db := mount(r.home+"/db", "/cache", true)
 	switch name {
+	case "osv":
+		vols = r.osvMounts(s)
 	case "update":
 		db["read_only"] = false
 		vols = []object{db}
@@ -131,7 +133,7 @@ func (r *run) engine(name string) (data []byte) {
 	cmd.Env = r.env
 	cmd.WaitDelay = 250 * time.Millisecond
 	var buf limited
-	var log tail
+	var log osvLog
 	cmd.Stdout = &buf
 	cmd.Stderr = &log
 	if err := cmd.Start(); err != nil {
@@ -145,16 +147,22 @@ func (r *run) engine(name string) (data []byte) {
 		if x := recover(); x != nil {
 			if name == "update" || name == "fixture" {
 				p := r.home + "/update-error.txt"
-				atomic(p, log)
+				atomic(p, log.tail)
 				fmt.Fprintln(os.Stderr, "DB service log:", p)
-			} else if r.out != nil && len(log) > 0 {
-				r.publish(name+".stderr", log)
+			} else if r.out != nil && len(log.tail) > 0 {
+				r.publish(name+".stderr", log.tail)
 			}
 			panic(x)
 		}
 	}()
 	trust(r.ctx.Err() == nil, "engine interrupted")
 	data = buf.Bytes()
+	if name == "osv" {
+		exit, ok := err.(*exec.ExitError)
+		trust(ok && exit.ExitCode() == 1 && !log.bad, "OSV engine failure")
+		r.checkOSV(data)
+		return data
+	}
 	switch name {
 	case "update":
 		need(err == nil, "DB service failed")
@@ -213,6 +221,7 @@ func (r *run) scan() {
 			}
 			defer r.finishDB()
 			r.publish("trivy.json", r.engine("trivy"))
+			r.publish("osv.json", r.engine("osv"))
 			return true
 		}()
 		if covered {

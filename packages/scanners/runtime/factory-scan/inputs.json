@@ -554,6 +554,10 @@
       "linux/amd64": "semgrep/semgrep:1.181.0@sha256:c47e426f7f0cfa19af6d7877560d0a7135f683b8090ad0efc97c4ec7810dc435",
       "linux/arm64": "semgrep/semgrep:1.181.0@sha256:db0579f992f6597840f96b249119f4999d44ffbc9e3f0a8854c367183e474c24"
     },
+    "osv": {
+      "linux/amd64": "ghcr.io/google/osv-scanner:v2.8.1@sha256:1084f5dbd0581d266834c9aa2dcb0c02b7908f12e2c2d7c5e0fde52308c2aa82",
+      "linux/arm64": "ghcr.io/google/osv-scanner:v2.8.1@sha256:d54c8b417adc0332f8e4c56ce5022c334ff2a977b91390f8d3e8af3caeb162bf"
+    },
     "trivy": {
       "linux/amd64": "aquasec/trivy:0.76.0@sha256:166061a4a15c64a94a3aab430659e2c166dc0815fbc54a222c6d56d64132f552",
       "linux/arm64": "aquasec/trivy:0.76.0@sha256:81cfe3e41d0be0627c0ba873b7880aea7b9f77435fd77d6dd504e4b78e1f4740"

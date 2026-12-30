@@ -30,6 +30,7 @@ var inputs struct {
 var grace, callLimit, quiet = 8 * time.Second, 3 * time.Second, time.Second / 2
 
 type result struct {
+	osvReport
 	Schema                    int                 `json:"schema"`
 	Code                      int                 `json:"code"`
 	Commit                    string              `json:"commit"`
@@ -47,6 +48,7 @@ type result struct {
 	Findings, Vulnerabilities int
 }
 type run struct {
+	packages                                 inventoryOSV
 	launched, updater, downloaded, acquiring bool
 	status                                   string
 	cleanupEnd                               time.Time
@@ -269,7 +271,11 @@ func (r *run) line(code int) string {
 	if !r.Updated.IsZero() && time.Since(r.Updated) > 24*time.Hour {
 		age = fmt.Sprintf("; DB %.0f hours old", time.Since(r.Updated).Hours())
 	}
-	return fmt.Sprintf("%s commit %.12s: %d files, %d lock files, %d code findings, %d vulnerabilities, %d credentials, %d excluded; not covered: %s; partly read: %d%s", []string{"CLEAN", "FINDINGS", "ERROR", "BLOCKED"}[code], r.Commit, r.Files, len(r.Dependencies), r.Findings, r.Vulnerabilities, len(r.Credentials), len(r.Exclusions)-counts["unused exclusion"], strings.Join(parts, ", "), len(r.Partly), age)
+	count := fmt.Sprintf("%d vulnerabilities", r.Vulnerabilities)
+	if len(r.Locks) > 0 {
+		count += fmt.Sprintf(" (%d only in OSV, %d packages known as malicious)", len(r.Only), len(r.Malicious))
+	}
+	return fmt.Sprintf("%s commit %.12s: %d files, %d lock files, %d code findings, %s, %d credentials, %d excluded; not covered: %s; partly read: %d%s", []string{"CLEAN", "FINDINGS", "ERROR", "BLOCKED"}[code], r.Commit, r.Files, len(r.Dependencies), r.Findings, count, len(r.Credentials), len(r.Exclusions)-counts["unused exclusion"], strings.Join(parts, ", "), len(r.Partly), age)
 }
 func private(p string) bool { return ownedDir(p, 0077) }
 func ownedDir(p string, forbidden os.FileMode) bool {
@@ -472,7 +478,7 @@ func (r *run) engines(scan bool) {
 	}
 	r.cpus = min(n, max(2, min(4, n/2)))
 	for name, pins := range inputs.Images {
-		if name == "semgrep" && !scan || name == "trivy" && scan && len(r.Locks) == 0 {
+		if name == "osv" && (!scan || len(r.Locks) == 0) || name == "semgrep" && !scan || name == "trivy" && scan && len(r.Locks) == 0 {
 			continue
 		}
 		img := pins[r.platform]

@@ -20,7 +20,7 @@ func sample() *run {
 }
 func TestPins(t *testing.T) {
 	must(json.Unmarshal(pins, &inputs))
-	if hash(pins) != "3528dea923d584b479ad86c73dc46272eb499fa46c33a1928defbaada3bdf4b8" || len(inputs.Files) != 543 || hash(baseline) != inputs.Files["baseline.yaml"] {
+	if hash(pins) != "5eabd12e0d51367f5743c70c5df5218267e3112459dcd9ba1b05be7aa7a51391" || len(inputs.Files) != 543 || hash(baseline) != inputs.Files["baseline.yaml"] {
 		t.Fatal("rules drift")
 	}
 }
