@@ -32,10 +32,13 @@ func checkArchive(ctx context.Context, path string) {
 	z, err := zip.OpenReader(path)
 	need(err == nil, "invalid zip")
 	defer z.Close()
-	remaining := int64(8 << 30)
+	checkMembers(ctx, z.File, 8<<30)
+}
+
+func checkMembers(ctx context.Context, members []*zip.File, remaining int64) {
 	found := false
-	need(len(z.File) <= 1000000, "too many zip members")
-	for _, member := range z.File {
+	need(len(members) <= 1000000, "too many zip members")
+	for _, member := range members {
 		need(ctx.Err() == nil, "verification timed out")
 		need(member.UncompressedSize64 <= uint64(min(remaining, 64<<20)), "zip expansion limit")
 		f, err := member.Open()
@@ -69,17 +72,21 @@ func checkMD5(headers []string, digest []byte) {
 	need(found, "missing MD5")
 }
 
+func resetHint(path string) string {
+	return "; deleting " + path + " accepts the next archive as the initial baseline"
+}
+
 // Keep the accepted baseline even when the check has expired or the zip is damaged.
 func previous(path string) (p pointer) {
 	st, err := os.Lstat(path)
 	if os.IsNotExist(err) {
 		return
 	}
-	need(err == nil && st.Mode().IsRegular() && st.Size() <= 4096, "unsafe pointer")
+	need(err == nil && st.Mode().IsRegular() && st.Size() <= 4096, "unsafe pointer"+resetHint(path))
 	b, err := os.ReadFile(path)
-	need(err == nil && json.Unmarshal(b, &p) == nil && p.Size > 0 && p.Size <= 1e9 && !p.LastModified.IsZero() && !p.Checked.IsZero() && !p.LastModified.After(p.Checked), "invalid pointer")
+	need(err == nil && json.Unmarshal(b, &p) == nil && p.Size > 0 && p.Size <= 1e9 && !p.LastModified.IsZero() && !p.Checked.IsZero() && !p.LastModified.After(p.Checked), "invalid pointer"+resetHint(path))
 	_, err = hex.DecodeString(p.SHA256)
-	need(err == nil && len(p.SHA256) == 64, "invalid archive hash")
+	need(err == nil && len(p.SHA256) == 64, "invalid archive hash"+resetHint(path))
 	return
 }
 
@@ -90,7 +97,6 @@ func (r *run) refresh(e string, left int) pointer {
 	scannerDir(dir)
 	path := dir + ".json"
 	old := previous(path)
-	need(!old.Checked.After(time.Now()), "local clock precedes previous check")
 	if err := os.Remove(path + ".tmp"); !os.IsNotExist(err) {
 		need(err == nil, "cannot clear temporary pointer")
 	}
@@ -108,7 +114,7 @@ func (r *run) refresh(e string, left int) pointer {
 		end = time.Now().Add(600 * time.Second)
 	}
 	// Reserve a share for each remaining store and time for cleanup.
-	ctx, cancel := context.WithTimeout(r.ctx, min(5*time.Minute, time.Until(end)*3/(4*time.Duration(left))))
+	ctx, cancel := context.WithTimeout(r.ctx, time.Until(end)*3/(4*time.Duration(left)))
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, sources[e], nil)
 	need(err == nil && req.URL.Scheme == "https", "invalid OSV address")
@@ -123,7 +129,8 @@ func (r *run) refresh(e string, left int) pointer {
 	defer resp.Body.Close()
 	need(resp.StatusCode == 200, fmt.Sprintf("HTTP %d", resp.StatusCode))
 	size := resp.ContentLength
-	need(size > 0 && size <= 1e9 && size >= old.Size-old.Size/3, "missing or unacceptable length")
+	need(size > 0 && size <= 1e9, "missing or unacceptable length")
+	need(size >= old.Size-old.Size/3, fmt.Sprintf("size %d, previous %d", size, old.Size)+resetHint(path))
 	modified, err := http.ParseTime(resp.Header.Get("Last-Modified"))
 	need(err == nil && !modified.Before(old.LastModified) && time.Since(modified) >= 0 && time.Since(modified) <= 7*24*time.Hour, "invalid Last-Modified")
 	f, err := os.CreateTemp(dir, "download-")

@@ -27,19 +27,28 @@ the kit and its packages. An empty value selects the default.
 Install checks pinned images, builds the native binary offline inside the pinned builder,
 downloads and verifies the selected rules for internal use, then prepares the vulnerability DB.
 Docker can pull about 440 MB for Semgrep, 60 MB for Trivy, 100 MB for OSV-Scanner and 300 MB for Go.
-Trivy downloads its database from `ghcr.io/aquasecurity/trivy-db:2`. The host downloads four archives
-(about 283 MB in total) from `https://osv-vulnerabilities.storage.googleapis.com/<ecosystem>/all.zip`.
-The OSV request reveals the ecosystem and the client's network address. Package names, versions,
-project paths and source files stay local.
+Trivy downloads its database from `ghcr.io/aquasecurity/trivy-db:2`. The host downloads the OSV archives it needs
+during installation and scans. The four archives total about 283 MB and come from
+`https://osv-vulnerabilities.storage.googleapis.com/<ecosystem>/all.zip`.
+The host respects `HTTPS_PROXY`. The OSV request reveals the ecosystem and the client's network
+address. Package names, versions, project paths and source files stay local.
 
-Install checks all five stores. A scan with lock files needs Trivy and the OSV archives for those files.
+Install checks five stores, including Trivy’s database and four OSV archives. If one archive is unavailable
+on first install, the command exits with 3 and keeps the completed steps. Repeat `factory-scan install`
+when the archive is available.
+
+A scan with lock files needs Trivy and the OSV archives for those files.
 It refreshes each stale or missing store once. With daily scans, expect a full download of each used
 archive about once a day. A source-only scan needs just Semgrep. If a required database remains
 unusable, the scan reports BLOCKED (3). Run `factory-scan update-db` to force all five downloads.
-Use `--if-needed` to reuse current databases. See [report fields and freshness](runtime/factory-scan/README.md).
+Use `--if-needed` to reuse current databases. The vulnerability total adds “only in OSV” to Trivy’s rows.
+
+If an archive shrinks by more than a third or its pointer is damaged, check the source before
+deleting the named JSON file to accept the next download as a new baseline.
+See [report fields and cache recovery](runtime/factory-scan/README.md).
 
 Run `factory-scan install` after any package change. Until then, changed source files block scans.
-A failed setup can reuse completed steps. In a project check use absolute paths for Python,
+In a project check use absolute paths for Python,
 the launcher and the project. Ignore `.ai-factory/` in Git. Review the selected commit and the
 omissions in the private report even on exit 0 (CLEAN). Findings return 1, runtime errors 2
 and blocked checks 3. Other languages, unsupported locks and excluded paths leave gaps.

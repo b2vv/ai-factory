@@ -67,22 +67,21 @@ func (r *run) database(e string) pointer {
 	const issue = "OSV database for %s %s. Run factory-scan update-db."
 	msg := fmt.Sprintf(issue, e, "is damaged")
 	missing := fmt.Sprintf(issue, e, "is missing")
+	need(realFolder(r.home+"/osv"), missing)
 	var p pointer
-	st, err := os.Lstat(d + e + ".json")
-	need(!os.IsNotExist(err), missing)
-	need(realFolder(r.home+"/osv") && realFolder(d+e) && err == nil && st.Mode().IsRegular() && st.Size() <= 4096, msg)
-	b, err := os.ReadFile(d + e + ".json")
-	need(err == nil && json.Unmarshal(b, &p) == nil && p.Size > 0 && p.Size <= 1e9, msg)
-	need(time.Since(p.Checked) >= 0 && !p.LastModified.After(p.Checked), msg)
+	if problem := attempt(func() { p = previous(d + e + ".json") }); problem.code != 0 {
+		fail(3, fmt.Sprintf(issue, e, "is damaged: "+problem.reason))
+	}
+	need(p.Size != 0, missing)
+	need(realFolder(d+e) && time.Since(p.Checked) >= 0, msg)
 	need(time.Since(p.Checked) <= 24*time.Hour, fmt.Sprintf(issue, e, "was checked more than 24 hours ago"))
 	need(time.Since(p.LastModified) <= 7*24*time.Hour, fmt.Sprintf(issue, e, "has a source older than 7 days"))
 	// A Trivy refresh releases db.lock. Reuse the hash only for the same pointer.
 	if r.OSV[e] == p {
 		return p
 	}
-	need(!strings.ContainsAny(p.SHA256, "/\x00"), msg)
 	path := d + e + "/" + p.SHA256 + ".zip"
-	st, err = os.Lstat(path)
+	st, err := os.Lstat(path)
 	need(!os.IsNotExist(err), missing)
 	need(err == nil && st.Mode().IsRegular() && st.Size() == p.Size, msg)
 	f, err := os.Open(path)

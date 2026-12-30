@@ -469,8 +469,9 @@ func TestOSVReasons(t *testing.T) {
 	} {
 		p := seedOSV(r.home, "npm")
 		p.SHA256 = tc.digest
-		p.Checked = time.Now().Add(-tc.age)
-		p.LastModified = time.Now().Add(-tc.source)
+		now := time.Now()
+		p.Checked = now.Add(-tc.age)
+		p.LastModified = now.Add(-tc.source)
 		atomic(r.home+"/osv/npm.json", encode(p))
 		func() {
 			defer func() {

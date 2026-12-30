@@ -379,7 +379,7 @@ func (r *run) start() {
 	r.lock = lock(r.ctx, d+"/lock", syscall.LOCK_EX)
 	must(os.Mkdir(d+"/config", 0700))
 	r.env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "DOCKER_HOST=unix://" + r.settings.Socket, "DOCKER_CONFIG=" + d + "/config", "COMPOSE_DISABLE_ENV_FILE=1"}
-	if !r.acquiring {
+	if !r.acquiring && !r.updater {
 		r.sweep(false)
 	}
 }

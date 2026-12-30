@@ -262,41 +262,18 @@ func (r *run) update(force bool) {
 	need(!r.downloaded, "DB unusable after download")
 	r.downloaded = true
 	defer r.finishDB()
-	if !force && !r.updater && r.current() {
+	current := !force && r.current()
+	if current && !r.updater {
 		return
 	}
-	func() {
-		runs := lock(r.ctx, r.home+"/runs.lock", syscall.LOCK_EX)
-		defer runs.Close()
-		r.sweep(true)
-	}()
+	if !current {
+		r.sweepDB()
+	}
 	var failures []string
 	code := 3
-	for i, e := range slices.Sorted(maps.Keys(r.OSV)) {
-		p := r.OSV[e]
-		status := "current"
-		problem := attempt(func() {
-			if !force && r.ready(e) {
-				p = r.OSV[e]
-				return
-			}
-			status = "updated"
-			p = r.refresh(e, len(r.OSV)-i)
-		})
-		if problem.reason != "" {
-			status = "failed: " + problem.reason
-			if realFolder(r.home + "/osv") {
-				attempt(func() { p = previous(r.home + "/osv/" + e + ".json") })
-			}
-			failures = append(failures, e+": "+problem.reason)
-		}
-		r.stores = append(r.stores, storeLine(e, status, p.LastModified, p.Size))
-		trust(r.ctx.Err() == nil, "update interrupted")
-	}
 	status := "current"
 	problem := attempt(func() {
-		current := r.usable()
-		if force || !current {
+		if force || (!current && !r.usable()) {
 			if r.updater {
 				image := r.Images["trivy"]
 				_, ok := r.docker(r.ctx, "image", "inspect", image)
@@ -312,9 +289,39 @@ func (r *run) update(force bool) {
 		failures = append(failures, "Trivy: "+problem.reason)
 	}
 	r.stores = append(r.stores, storeLine("Trivy", status, r.Updated, r.dbSize))
-	if len(failures) > 0 {
-		fail(code, strings.Join(failures, "; ")+". Run factory-scan update-db.")
+	trust(r.ctx.Err() == nil, "update interrupted")
+	for i, e := range slices.Sorted(maps.Keys(r.OSV)) {
+		var p pointer
+		status := "current"
+		if force || (!current && !r.ready(e)) {
+			status = "updated"
+			problem := attempt(func() { p = r.refresh(e, len(r.OSV)-i) })
+			if problem.code != 0 {
+				status = "failed: " + problem.reason
+				if realFolder(r.home + "/osv") {
+					attempt(func() { p = previous(r.home + "/osv/" + e + ".json") })
+				}
+				failures = append(failures, "OSV database for "+e+": "+problem.reason)
+			}
+		} else {
+			p = r.OSV[e]
+		}
+		r.stores = append(r.stores, storeLine(e, status, p.LastModified, p.Size))
+		trust(r.ctx.Err() == nil, "update interrupted")
 	}
+	if len(failures) > 0 {
+		msg := strings.Join(failures, "; ")
+		if !r.updater {
+			msg += ". Run factory-scan update-db."
+		}
+		fail(code, msg)
+	}
+}
+
+func (r *run) sweepDB() {
+	runs := lock(r.ctx, r.home+"/runs.lock", syscall.LOCK_EX)
+	defer runs.Close()
+	r.sweep(true)
 }
 
 func storeLine(name, status string, date time.Time, size int64) string {
@@ -379,8 +386,6 @@ func (r *run) trivyUpdate() {
 	st, e := os.Lstat(d + "db/trivy.db")
 	need(e == nil && st.Mode().IsRegular(), "no DB")
 	now.Size = st.Size()
-	r.dbSize = now.Size
-	r.Updated = now.UpdatedAt
 	need(!now.UpdatedAt.Before(old.UpdatedAt) && !now.UpdatedAt.After(time.Now()) && !now.UpdatedAt.IsZero(), fmt.Sprint("UpdatedAt ", now.UpdatedAt, " previous ", old.UpdatedAt, hint))
 	need(old.Size == 0 && now.Size >= 100000000 || old.Size > 0 && now.Size >= old.Size-old.Size/3, fmt.Sprint("size ", now.Size, " previous ", old.Size, hint))
 	write(r.dir+"/fixture/yarn.lock", fixture)
@@ -390,4 +395,5 @@ func (r *run) trivyUpdate() {
 	trust(r.ctx.Err() == nil, "DB check interrupted")
 	atomic(d+"last.json", encode(now))
 	atomic(d+"complete", nil)
+	r.dbSize, r.Updated = now.Size, now.UpdatedAt
 }

@@ -12,10 +12,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
+	"syscall"
+
 	"strings"
 	counters "sync/atomic"
-	"syscall"
+
 	"testing"
 	"time"
 )
@@ -151,6 +152,16 @@ func TestArchivePolicy(t *testing.T) {
 			}
 			requests.Store(0)
 			reason := attempt(func() { r.refresh("npm", 1) }).reason
+			files, err := os.ReadDir(f.home + "/osv/npm")
+			must(err)
+			for _, file := range files {
+				if strings.HasPrefix(file.Name(), "download-") {
+					t.Fatal(file.Name())
+				}
+			}
+			if mode == "shrink" && !strings.Contains(reason, "deleting "+path+" accepts") {
+				t.Fatal(reason)
+			}
 			if requests.Load() != want {
 				t.Fatalf("requests %d: %s", requests.Load(), reason)
 			}
@@ -191,7 +202,8 @@ func TestStoreRouting(t *testing.T) {
 		}
 		goodOSV(w, req)
 	})
-	if execute([]string{"update-db"}) != 3 || requests.Load() != 4 {
+	report := updateOutput(t, 3)
+	if !strings.Contains(report, "OSV database for PyPI: HTTP 503") || requests.Load() != 4 {
 		t.Fatal("partial update")
 	}
 	if execute([]string{"update-db", "--if-needed"}) != 0 || requests.Load() != 4 {
@@ -235,67 +247,96 @@ func TestStoreRouting(t *testing.T) {
 	}
 }
 
-func TestShortDownload(t *testing.T) {
+func TestDownloadShare(t *testing.T) {
 	f := newLab(t)
 	serveOSV(t, func(w http.ResponseWriter, req *http.Request) { <-req.Context().Done() })
 	r := sample()
 	r.home = f.home
-	ctx, cancel := context.WithTimeout(r.ctx, time.Second)
-	defer cancel()
-	r.ctx = ctx
-	if guard(func() { r.refresh("Go", 1) }) != 3 || ctx.Err() != nil {
-		t.Fatal("no cleanup reserve")
+	for _, left := range []int{4, 1} {
+		start := time.Now()
+		ctx, cancel := context.WithTimeout(r.ctx, 2*time.Second)
+		r.ctx = ctx
+		err := attempt(func() { r.refresh("Go", left) })
+		elapsed := time.Since(start)
+		cancel()
+		r.ctx = context.Background()
+		want := 1500 * time.Millisecond / time.Duration(left)
+		if err.code != 3 || err.reason != "download timed out" || elapsed < want-100*time.Millisecond || elapsed > want+300*time.Millisecond {
+			t.Fatal(left, elapsed, err)
+		}
+	}
+}
+
+func TestSlowTrivy(t *testing.T) {
+	f := newLab(t)
+	write(f.home+"/pause", nil)
+	go func() {
+		for range 150 {
+			if _, err := os.Stat(f.home + "/updating"); err == nil {
+				time.Sleep(time.Second)
+				os.Remove(f.home + "/pause")
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
+	serveOSV(t, func(w http.ResponseWriter, req *http.Request) {
+		if _, err := os.Stat(f.home + "/db/complete"); err != nil {
+			t.Error("OSV before Trivy")
+		}
+		<-req.Context().Done()
+	})
+	if execute([]string{"update-db", "--timeout", "6s"}) != 3 {
+		t.Fatal("expected blocked")
+	}
+	if !(&run{home: f.home}).usable() {
+		t.Fatal("lost Trivy database")
 	}
 }
 
 func TestCacheCrash(t *testing.T) {
-	if phase := os.Getenv("OSV_CRASH_PHASE"); phase != "" && os.Getenv("SCAN_TEST_PROCESS") == "run" {
-		home := os.Getenv("SCANNER_HOME")
-		l := lock(context.Background(), home+"/db.lock", syscall.LOCK_EX)
-		defer l.Close()
-		d := home + "/osv/npm"
-		b := archive("a.json", `{"id":"NEW"}`)
-		p := pointer{hash(b), int64(len(b)), time.Now().Add(-time.Hour), time.Now()}
-		write(d+"/"+p.SHA256+".zip", b)
-		write(d+"/download-lost", nil)
-		write(d+".json.tmp", encode(p))
-		if phase == "after" {
-			must(os.Rename(d+".json.tmp", d+".json"))
-		}
-		write(home+"/published", nil)
-		time.Sleep(30 * time.Second)
-		return
-	}
-	for _, phase := range []string{"before", "after"} {
-		t.Run(phase, func(t *testing.T) {
-			f := newLab(t)
-			old := seedOSV(f.home, "npm")
-			cmd := exec.Command(os.Args[0], "-test.run=^TestCacheCrash$")
-			cmd.Env = append(os.Environ(), "SCAN_TEST_PROCESS=run", "OSV_CRASH_PHASE="+phase)
-			must(cmd.Start())
-			waitFor(t, func() bool { _, err := os.Stat(f.home + "/published"); return err == nil })
-			must(cmd.Process.Kill())
-			cmd.Wait()
-			r := sample()
-			r.home = f.home
-			got := r.database("npm")
-			if (old.SHA256 == got.SHA256) != (phase == "before") {
-				t.Fatal(got)
+	f := newLab(t)
+	old := seedOSV(f.home, "npm")
+	path := f.home + "/osv/npm"
+	b := archive("a.json", `{"id":"NEW"}`)
+	r := sample()
+	r.home = f.home
+	l := lock(r.ctx, r.home+"/db.lock", syscall.LOCK_EX)
+	defer l.Close()
+	zipPath := path + "/" + hash(b) + ".zip"
+	// Obstruct each rename after refresh has cleared the temporary names.
+	for _, stop := range []struct{ target, reason string }{{zipPath, "cannot save zip"}, {path + ".json.tmp", "cannot publish pointer"}} {
+		serveOSV(t, func(w http.ResponseWriter, req *http.Request) {
+			if err := os.Mkdir(stop.target, 0700); err != nil {
+				t.Error(err)
 			}
-			serveOSV(t, goodOSV)
-			l := lock(r.ctx, r.home+"/db.lock", syscall.LOCK_EX)
-			defer l.Close()
-			r.refresh("npm", 1)
-			files, err := os.ReadDir(f.home + "/osv/npm")
-			if err != nil || len(files) != 2 {
-				t.Fatal(files, err)
-			}
-			for _, file := range files {
-				if file.Name() != got.SHA256+".zip" && file.Name() != r.database("npm").SHA256+".zip" {
-					t.Fatal(file.Name())
-				}
-			}
+			respond(w, b, time.Now().Add(-time.Minute), "")
 		})
+		if err := attempt(func() { r.refresh("npm", 1) }); err.reason != stop.reason {
+			t.Fatal(err)
+		}
+		if r.database("npm").SHA256 != old.SHA256 {
+			t.Fatal("lost old pointer")
+		}
+		must(os.Remove(stop.target))
+	}
+	if !bytes.Equal(read(zipPath), b) {
+		t.Fatal("wrong publication order")
+	}
+	write(path+"/download-lost", nil)
+	serveOSV(t, goodOSV)
+	p := r.refresh("npm", 1)
+	if p != r.database("npm") {
+		t.Fatal("restart failed")
+	}
+	files, err := os.ReadDir(path)
+	if err != nil || len(files) != 2 {
+		t.Fatal(files, err)
+	}
+	for _, file := range files {
+		if file.Name() != old.SHA256+".zip" && file.Name() != p.SHA256+".zip" {
+			t.Fatal(file.Name())
+		}
 	}
 }
 
@@ -337,7 +378,125 @@ func TestChangedClock(t *testing.T) {
 	atomic(f.home+"/osv/npm.json", encode(seed))
 	r := sample()
 	r.home = f.home
-	if reason := attempt(func() { r.refresh("npm", 1) }).reason; !strings.Contains(reason, "clock") {
-		t.Fatal(reason)
+	if attempt(func() { r.database("npm") }).code == 0 {
+		t.Fatal("accepted future check")
+	}
+	serveOSV(t, goodOSV)
+	if r.refresh("npm", 1) != r.database("npm") {
+		t.Fatal("clock did not recover")
+	}
+}
+
+func TestPointerRecovery(t *testing.T) {
+	f := newLab(t)
+	r := sample()
+	r.home = f.home
+	path := f.home + "/osv/npm.json"
+	for _, mode := range strings.Fields("empty half unsafe size hash chronology symlink") {
+		t.Run(mode, func(t *testing.T) {
+			p := seedOSV(f.home, "npm")
+			switch mode {
+			case "symlink":
+				must(os.Remove(path))
+				must(os.Symlink("npm", path))
+			case "empty":
+				write(path, nil)
+			case "half":
+				write(path, []byte("{"))
+			case "unsafe":
+				write(path, make([]byte, 4097))
+			case "size":
+				p.Size = 0
+				atomic(path, encode(p))
+			case "hash":
+				p.SHA256 = strings.Repeat("z", 64)
+				atomic(path, encode(p))
+			case "chronology":
+				p.LastModified = p.Checked.Add(time.Minute)
+				atomic(path, encode(p))
+			}
+			err := attempt(func() { r.refresh("npm", 1) })
+			if mode == "unsafe" && !strings.Contains(err.reason, "unsafe pointer") {
+				t.Fatal(err)
+			}
+			if err.code != 3 || !strings.Contains(err.reason, "deleting "+path+" accepts") {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestZipLimits(t *testing.T) {
+	b := archive("a.json", `{"id":"ok"}`)
+	z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	must(err)
+	check := func(files []*zip.File, limit int64, want string) {
+		t.Helper()
+		got := attempt(func() { checkMembers(context.Background(), files, limit) })
+		if got.reason != want {
+			t.Fatal(got)
+		}
+	}
+	check(make([]*zip.File, 1000001), 8<<30, "too many zip members")
+	check(z.File, 23, "zip expansion limit")
+	z.File[0].UncompressedSize64 = 64<<20 + 1
+	check(z.File, 8<<30, "zip expansion limit")
+}
+
+func updateOutput(t *testing.T, want int, args ...string) string {
+	t.Helper()
+	file, err := os.CreateTemp(t.TempDir(), "report")
+	must(err)
+	defer file.Close()
+	out, diagnostic := os.Stdout, os.Stderr
+	os.Stdout, os.Stderr = file, file
+	defer func() { os.Stdout, os.Stderr = out, diagnostic }()
+	code := execute(append([]string{"update-db"}, args...))
+	report := string(read(file.Name()))
+	if code != want || strings.Contains(report, "Run factory-scan update-db") {
+		t.Fatal(code, report)
+	}
+	return report
+}
+
+func TestCurrentInstall(t *testing.T) {
+	f := newLab(t)
+	f.scan(t, 0)
+	write(f.home+"/orphan", nil)
+	write(f.home+"/stuck", nil)
+	write(f.home+"/docker.log", nil)
+	report := updateOutput(t, 0, "--if-needed")
+	if strings.Count(report, " current, ") != 5 || strings.Contains(string(read(f.home+"/docker.log")), "ps ") {
+		t.Fatal("swept current stores")
+	}
+}
+
+func TestMissingUpdateImage(t *testing.T) {
+	f := newLab(t)
+	f.scan(t, 0)
+	write(f.home+"/skip-tv", nil)
+	write(f.home+"/docker.log", nil)
+	write(f.home+"/events", nil)
+	for e := range sources {
+		sources[e] = "http://invalid"
+	}
+	report := updateOutput(t, 3)
+	if !strings.Contains(report, "OSV database for npm: invalid OSV address") || !strings.Contains(report, "Trivy failed: docker pull") || !strings.Contains(string(read(f.home+"/docker.log")), "image inspect") || len(read(f.home+"/events")) != 0 {
+		t.Fatal("expected missing Trivy image")
+	}
+	if _, err := os.Stat(f.home + "/db/complete"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRejectedMetadata(t *testing.T) {
+	f := newLab(t)
+	write(f.home+"/small", nil)
+	for e := range sources {
+		sources[e] = "http://invalid"
+	}
+	report := updateOutput(t, 3)
+	if !strings.Contains(report, "Trivy failed:") || !strings.Contains(strings.Split(report, "\nGo failed")[0], "date unknown, size unknown") || strings.Contains(report, "50000001 bytes") {
+		t.Fatal(report)
 	}
 }
