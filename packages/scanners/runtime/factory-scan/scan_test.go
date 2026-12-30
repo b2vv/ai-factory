@@ -41,12 +41,16 @@ case "$1" in
  info)
  if [ -e "$HOME/require-sweep" ] && [ -e "$HOME/orphan" ]; then exit 7; fi
  echo "aarch64 6" ;;
- image) [ ! -e "$HOME/noimage" ] ;;
+ image) case "$*" in *trivy*) [ ! -e "$HOME/skip-tv" ] || exit 8;; esac; [ ! -e "$HOME/noimage" ] ;;
  ps)
  case "$*" in *"--filter label=factory-scan.home="*) ;; *) exit 4;; esac
+ if [ "$2" = "-aq" ] && [ -f service ] && [ -e "$HOME/hold-$(cat service)" ]; then
+ touch "$HOME/held"; while [ -e "$HOME/hold-$(cat service)" ]; do sleep .02; done
+ fi
  if [ -e "$HOME/cleanup" ];then sleep 0.25; fi
  if [ "$2" = "-aq" ] && [ -e "$HOME/retry" ]; then rm "$HOME/retry"; exit 1; fi
   if [ "$2" = "-a" ]; then
+ if [ -e "$HOME/gate" ] && [ -f waiting ]; then touch "$HOME/sweeping"; while [ -e "$HOME/gate" ]; do sleep .02; done; fi
  if [ -f "$HOME/orphan" ]; then echo scan-999; fi
  elif [ -e "$HOME/stuck" ]; then case "$*" in *factory-scan.run=scan-999) echo stuck;; *) [ -e "$HOME/orphan" ] || echo stuck;; esac
  elif [ -e "$HOME/orphan" ]; then
@@ -70,6 +74,7 @@ set -eu
 [ "$*" = "-f compose.json run --rm -T $6" ]
 [ ! -e .env ]
 echo "$6" >> "$HOME/events"
+if [ -f "$HOME/hold-$6" ];then echo "$6" > service;fi
 case "$6" in
  update)
  mkdir -p "$HOME/db/db"
@@ -86,8 +91,10 @@ case "$6" in
  cat "$HOME/tv";;
  semgrep)
  grep -q '"cpus":3' compose.json
+ if [ ! -e "$HOME/lock-only" ];then
  [ -f src/tests/a.js ]
  grep -q committed src/tests/a.js
+ fi
  for file in .env compose.yaml trivy.yaml .semgrepignore .trivyignore hidden.py omitted.js ignored.ts; do
  [ ! -e "src/$file" ] || exit 9
  done
@@ -97,6 +104,7 @@ case "$6" in
  if [ -e "$HOME/check-orphan" ];then [ ! -e src/sub/package.json ] || exit 4;fi
  if [ -e "$HOME/hang" ];then touch "$HOME/started";exec sleep 30;fi
  if [ -e "$HOME/fail" ];then echo private >&2;exit 7;fi
+ if [ -e "$HOME/finish" ];then touch "$HOME/finished";while [ -e "$HOME/finish" ];do sleep .02;done;fi
  cat "$HOME/sg";;
  *) exit 6;;
 esac
@@ -144,7 +152,7 @@ func newLab(t *testing.T) lab {
 	old := pins
 	pins = encode(inputs)
 	g := grace
-	grace = 400 * time.Millisecond
+	grace = 8 * time.Second
 	t.Cleanup(func() { grace = g })
 	q := quiet
 	quiet = 5 * time.Millisecond
@@ -331,7 +339,7 @@ func TestAge(t *testing.T) {
 	for _, tc := range []struct {
 		age  int
 		want bool
-	}{{-1, false}, {23, true}, {30, false}} {
+	}{{-1, false}, {23, true}, {25, false}, {30, false}} {
 		now := time.Now()
 		b := encode(record{UpdatedAt: now.Add(-time.Duration(tc.age) * time.Hour), Size: 1, Version: 2})
 		write(d+"db/metadata.json", b)
@@ -396,6 +404,7 @@ func TestStale(t *testing.T) {
 	if _, e := os.Stat(f.home + "/orphan"); !os.IsNotExist(e) {
 		t.Fatal("orphan")
 	}
+	grace = time.Second
 	write(f.home+"/stuck", nil)
 	f.scan(t, 2)
 	ls, e := os.ReadDir(base)
@@ -431,6 +440,8 @@ func TestNoRegistry(t *testing.T) {
 	write(f.repo+"/node_modules/p/yarn.lock", []byte("nested@1:"))
 	write(f.repo+"/sub/package.json", nil)
 	write(f.repo+"/package.json", []byte("{}"))
+	write(f.home+"/skip-tv", nil)
+	write(f.home+"/db", nil)
 	write(f.home+"/inspect", nil)
 	write(f.home+"/check-orphan", nil)
 	f.git(t, "rm", "yarn.lock")
@@ -440,6 +451,9 @@ func TestNoRegistry(t *testing.T) {
 	if r.Missed["old.js"] != "unused exclusion" || r.Missed[".PY"] != float64(1) || r.Missed["sub/package.json"] != "no yarn.lock" || r.Missed["node_modules/p/package.json"] != nil {
 		t.Fatal(r)
 	}
+	write(f.repo+"/yarn.lock", []byte("  version: 1"))
+	f.commit(t)
+	f.scan(t, 2)
 	write(f.repo+"/yarn.lock", []byte("app@workspace:.:\nx@file:../x:"))
 	f.commit(t)
 	r = f.scan(t, 0)
@@ -497,7 +511,7 @@ func TestEngineStatus(t *testing.T) {
 func TestAgeAfterDownload(t *testing.T) {
 	f := newLab(t)
 	f.metadata(30)
-	f.scan(t, 3, "--timeout", "4s")
+	f.scan(t, 3)
 	if strings.Count(string(read(f.home+"/events")), "update") != 1 {
 		t.Fatal("download count")
 	}
@@ -554,4 +568,25 @@ func TestDiagnostics(t *testing.T) {
 	}
 	write(f.home+"/db/last.json", nil)
 	capture(3, "last.json accepts", func() int { return execute([]string{"update-db"}) })
+}
+
+func TestActualCoverage(t *testing.T) {
+	f := newLab(t)
+	write(f.repo+"/tests/a.js", []byte("committed"))
+	write(f.repo+"/yarn.lock", []byte("? a@npm:1\n:\n"))
+	f.commit(t)
+	if r := f.scan(t, 0); r.Dirty || len(r.Dependencies) != 0 || r.Missed["yarn.lock#a"] != "entry not read by Trivy" {
+		t.Fatal(r)
+	}
+	f.git(t, "rm", "tests/a.js")
+	f.commit(t)
+	f.scan(t, 3)
+	write(f.repo+"/yarn.lock", []byte("a@1:"))
+	write(f.home+"/sg", []byte(strings.Replace(sg, `"/src/tests/a.js"`, "", 1)))
+	write(f.home+"/lock-only", nil)
+	f.commit(t)
+	f.scan(t, 0)
+	if strings.Count(string(read(f.home+"/events")), "semgrep") != 2 {
+		t.Fatal("Semgrep on locks")
+	}
 }

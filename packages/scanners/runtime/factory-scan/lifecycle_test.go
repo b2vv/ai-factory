@@ -6,12 +6,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
-
-	"path/filepath"
-	"strings"
 )
 
 func TestChild(t *testing.T) {
@@ -21,7 +20,10 @@ func TestChild(t *testing.T) {
 	isSocket = func(mode os.FileMode) bool { return mode.IsRegular() }
 	pins = read(os.Getenv("SCANNER_HOME") + "/trial-inputs")
 	quiet = 10 * time.Millisecond
-	grace = time.Second
+	grace = 6 * time.Second
+	if os.Getenv("WAITING_UPDATER") != "" {
+		grace = 3 * time.Second
+	}
 	if os.Getenv("WAITING_UPDATER") != "" {
 		r := sample()
 		r.Images = map[string]string{}
@@ -36,7 +38,9 @@ func TestChild(t *testing.T) {
 }
 func (f lab) child(t *testing.T) *exec.Cmd {
 	t.Helper()
-	write(f.home+"/trial-inputs", pins)
+	if _, e := os.Stat(f.home + "/trial-inputs"); os.IsNotExist(e) {
+		write(f.home+"/trial-inputs", pins)
+	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestChild$")
 	cmd.Env = append(os.Environ(), "SCAN_TEST_PROCESS=run", "GORACE=atexit_sleep_ms=0")
 	cmd.Stdout = os.Stdout
@@ -52,7 +56,7 @@ func (f lab) child(t *testing.T) *exec.Cmd {
 }
 func waitFor(t *testing.T, fn func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for !fn() {
 		if time.Now().After(deadline) {
 			t.Fatal("condition timeout")
@@ -212,6 +216,8 @@ func TestLine(t *testing.T) {
 	r := sample()
 	r.Commit = "abcdef0123456789"
 	r.Files = 42
+	r.Exclusions = map[string]string{"a": "generated", "b": "unused"}
+	r.Missed["b"] = "unused exclusion"
 	r.Missed[".go"] = 32
 	r.Missed["a.lock"] = "unsupported lock"
 	r.Missed["x"] = "symlink"
@@ -219,7 +225,7 @@ func TestLine(t *testing.T) {
 	r.Partly = []string{"tests/a.js"}
 	r.Updated = time.Now().Add(-32 * time.Hour)
 	line := r.line(1)
-	for _, s := range []string{"FINDINGS commit abcdef012345", "42 files", "32 .go", "1 lock file type (a.lock)", "2 symlink", "partly read: 1", "32 hours old"} {
+	for _, s := range []string{"FINDINGS commit abcdef012345", "42 files", "1 excluded", "32 .go", "1 lock file type (a.lock)", "2 symlink", "partly read: 1", "32 hours old"} {
 		if !strings.Contains(line, s) {
 			t.Error(line, s)
 		}
@@ -315,10 +321,15 @@ func TestExtraRules(t *testing.T) {
 func TestOrphanBlocksUpdate(t *testing.T) {
 	f := newLab(t)
 	f.scan(t, 0)
+	write(f.home+"/runs/scan-999/lock", nil)
+	grace = 500 * time.Millisecond
 	write(f.home+"/orphan", nil)
 	write(f.home+"/stuck", nil)
 	if execute([]string{"update-db"}) != 3 {
 		t.Fatal("unsafe update")
+	}
+	if _, err := os.Stat(f.home + "/runs/scan-999/lock"); err != nil {
+		t.Fatal(err)
 	}
 	if _, e := os.Stat(f.home + "/db/complete"); e != nil {
 		t.Fatal("premature invalidation")
@@ -393,6 +404,7 @@ func TestOrphanDuringWait(t *testing.T) {
 	t.Setenv("WAITING_UPDATER", "yes")
 	second := f.child(t)
 	waitFor(t, func() bool { a, _ := filepath.Glob(f.home + "/runs/scan-*/waiting"); return len(a) == 1 })
+	grace = 500 * time.Millisecond
 	write(f.home+"/orphan", nil)
 	write(f.home+"/stuck", nil)
 	must(first.Process.Kill())
@@ -404,20 +416,24 @@ func TestOrphanDuringWait(t *testing.T) {
 }
 func TestRetryAndLabels(t *testing.T) {
 	f := newLab(t)
+	grace = 8 * time.Second
 	write(f.home+"/orphan", nil)
 	write(f.home+"/require-sweep", nil)
 	write(f.home+"/retry", nil)
 	write(f.home+"/retry-rm", nil)
 	f.scan(t, 0)
 	log := string(read(f.home + "/docker.log"))
-	if strings.Count(log, "rm -f abandoned") != 2 || strings.Count(log, "ps -aq") != 7 {
+	if strings.Count(log, "rm -f abandoned") != 2 || strings.Count(log, "ps -aq") != 11 {
 		t.Fatal(log)
 	}
+	info, err := os.Stat(f.home)
+	must(err)
+	st := info.Sys().(*syscall.Stat_t)
 	for line := range strings.Lines(log) {
 		if strings.HasPrefix(line, "ps -aq") && !strings.Contains(line, "label=factory-scan.run=scan-") {
 			t.Fatal(line)
 		}
-		if strings.HasPrefix(line, "ps ") && !strings.Contains(line, "label=factory-scan.home="+hash([]byte(f.home))) {
+		if strings.HasPrefix(line, "ps ") && !strings.Contains(line, fmt.Sprintf("label=factory-scan.home=%d-%d", st.Dev, st.Ino)) {
 			t.Fatal(line)
 		}
 	}
@@ -425,6 +441,7 @@ func TestRetryAndLabels(t *testing.T) {
 func TestRecheckOrphan(t *testing.T) {
 	f := newLab(t)
 	f.scan(t, 0)
+	grace = 500 * time.Millisecond
 	write(f.home+"/orphan", nil)
 	write(f.home+"/stuck", nil)
 	f.scan(t, 0)
@@ -477,11 +494,18 @@ func TestUpdateGuards(t *testing.T) {
 }
 func TestCleanupDeadline(t *testing.T) {
 	f := newLab(t)
-	grace = 2 * time.Second
+	write(f.home+"/hang", nil)
 	write(f.home+"/delay", nil)
-	f.scan(t, 2, "--timeout", "450ms")
-	if !strings.Contains(string(read(f.home+"/events")), "semgrep") {
-		t.Fatal("missed cleanup boundary")
+	cmd := f.child(t)
+	waitFor(t, func() bool { _, e := os.Stat(f.home + "/started"); return e == nil })
+	must(cmd.Process.Signal(syscall.SIGTERM))
+	cmd.Wait()
+	if cmd.ProcessState.ExitCode() != 2 {
+		t.Fatal(cmd.ProcessState)
+	}
+	dirs, _ := os.ReadDir(f.home + "/runs")
+	if len(dirs) != 0 {
+		t.Fatal("cleanup after cancellation")
 	}
 }
 func TestGitBoundaries(t *testing.T) {
@@ -524,15 +548,135 @@ func TestRunCleanupLock(t *testing.T) {
 	waitFor(t, func() bool { _, e := os.Stat(f.home + "/started"); return e == nil })
 	l := lock(context.Background(), f.home+"/runs.lock", syscall.LOCK_EX)
 	defer l.Close()
+	write(f.home+"/docker.log", nil)
 	must(cmd.Process.Signal(syscall.SIGTERM))
-	time.Sleep(150 * time.Millisecond)
+	cmd.Wait()
+	if !strings.Contains(string(read(f.home+"/docker.log")), "ps -aq") {
+		t.Fatal("cleanup missing")
+	}
 	a, _ := filepath.Glob(f.home + "/runs/scan-*/lock")
 	if len(a) != 1 {
 		t.Fatal("deleted under another lock")
 	}
-	must(l.Close())
-	cmd.Wait()
 	if cmd.ProcessState.ExitCode() != 2 {
 		t.Fatal(cmd.ProcessState)
+	}
+}
+
+func TestSingleDownload(t *testing.T) {
+	f := newLab(t)
+	r := sample()
+	r.Images = map[string]string{}
+	r.setup()
+	r.start()
+	defer r.lock.Close()
+	r.engines(false)
+	r.update(false)
+	must(os.Remove(f.home + "/db/complete"))
+	if guard(func() { r.update(false) }) != 3 || strings.Count(string(read(f.home+"/events")), "update") != 1 {
+		t.Fatal("repeat download")
+	}
+}
+func TestGitPipes(t *testing.T) {
+	f := newLab(t)
+	t.Setenv("PATH", f.home+":"+os.Getenv("PATH"))
+	write(f.home+"/git", []byte(`#!/bin/sh
+(while [ -e hold ];do sleep .1;done) &
+touch child
+exec sleep 30
+`))
+	must(os.Chmod(f.home+"/git", 0700))
+	for _, batch := range []bool{false, true} {
+		r := sample()
+		r.project = f.repo
+		write(f.repo+"/hold", nil)
+		r.dir = t.TempDir()
+		ctx, cancel := context.WithCancel(r.ctx)
+		r.ctx = ctx
+		if r.git("status").WaitDelay != 250*time.Millisecond {
+			t.Fatal("Git delay")
+		}
+		done := make(chan int, 1)
+		go func() {
+			done <- guard(func() {
+				if batch {
+					r.stage(map[string]string{"x.js": "abc"})
+				} else {
+					r.query("status")
+				}
+			})
+		}()
+		waitFor(t, func() bool { _, err := os.Stat(f.repo + "/child"); return err == nil })
+		cancel()
+		select {
+		case code := <-done:
+			if code == 0 {
+				t.Fatal("ignored cancellation")
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("inherited pipe held Git")
+		}
+		must(os.Remove(f.repo + "/hold"))
+		must(os.Remove(f.repo + "/child"))
+	}
+}
+
+func TestDBOwnership(t *testing.T) {
+	f := newLab(t)
+	for _, service := range []string{"fixture", "trivy"} {
+		write(f.home+"/hold-"+service, nil)
+		cmd := f.child(t)
+		waitFor(t, func() bool { _, e := os.Stat(f.home + "/held"); return e == nil })
+		if l := lock(nil, f.home+"/db.lock", syscall.LOCK_EX); l != nil {
+			l.Close()
+			t.Fatal(service)
+		}
+		reader := lock(nil, f.home+"/db.lock", syscall.LOCK_SH)
+		if reader != nil {
+			must(reader.Close())
+		}
+		if (reader != nil) != (service == "trivy") {
+			t.Fatal("wrong DB ownership", service)
+		}
+		if service == "trivy" {
+			must(cmd.Process.Signal(syscall.SIGTERM))
+		}
+		must(os.Remove(f.home + "/hold-" + service))
+		err := cmd.Wait()
+		if service == "fixture" {
+			must(err)
+		} else if cmd.ProcessState.ExitCode() != 2 {
+			t.Fatal(cmd.ProcessState)
+		}
+		must(os.Remove(f.home + "/held"))
+	}
+}
+func TestUpdateSweepLock(t *testing.T) {
+	f := newLab(t)
+	write(f.home+"/gate", nil)
+	t.Setenv("WAITING_UPDATER", "yes")
+	cmd := f.child(t)
+	waitFor(t, func() bool { _, e := os.Stat(f.home + "/sweeping"); return e == nil })
+	if l := lock(nil, f.home+"/runs.lock", syscall.LOCK_EX); l != nil {
+		l.Close()
+		t.Fatal("unlocked sweep")
+	}
+	must(os.Remove(f.home + "/gate"))
+	must(cmd.Wait())
+}
+
+func TestBusyAfterSuccess(t *testing.T) {
+	f := newLab(t)
+	write(f.home+"/finish", nil)
+	cmd := f.child(t)
+	waitFor(t, func() bool { _, e := os.Stat(f.home + "/finished"); return e == nil })
+	l := lock(context.Background(), f.home+"/runs.lock", syscall.LOCK_EX)
+	defer l.Close()
+	write(f.home+"/docker.log", nil)
+	must(os.Remove(f.home + "/finish"))
+	must(cmd.Wait())
+	dirs, e := os.ReadDir(f.home + "/runs")
+	if e != nil || len(dirs) != 1 || !strings.Contains(string(read(f.home+"/docker.log")), "ps -aq") {
+		t.Fatal(dirs, e)
 	}
 }

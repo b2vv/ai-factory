@@ -1,15 +1,14 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
-	"strings"
-	"testing"
-
-	"context"
 	"maps"
 	"reflect"
+	"strings"
+	"testing"
 )
 
 func sample() *run {
@@ -84,6 +83,9 @@ func TestMounts(t *testing.T) {
 					continue
 				}
 			}
+			if name == "semgrep" && k == "command" {
+				v = append(v.([]any), "--timeout", "30")
+			}
 			if !reflect.DeepEqual(v, s[k]) {
 				t.Errorf("%s %s changed", name, k)
 			}
@@ -155,6 +157,12 @@ func TestTrivy(t *testing.T) {
 		code           int
 		reason         string
 	}{
+		{"a@:", tv("yarn.lock", pkgA), 0, ""},
+		{`"a@>=1, <2":`, tv("yarn.lock", pkgA), 0, ""},
+		{"l4@npm:a:", tv("yarn.lock", pkgA), 0, ""},
+		{"a@1:", tv("yarn.lock", `{"Relationship":"root"},{"Relationship":"workspace"},`+pkgA), 0, ""},
+		{"a@1:", tv("yarn.lock", `{"Name":"a","Relationship":"workspace","Version":"1"}`), 2, ""},
+		{"a@private/token:value:", emptyTV, 0, "other source"},
 		{"app@1:", tv("yarn.lock", rootPkg), 2, ""},
 		{"a@^1:", tv("yarn.lock", rootPkg), 2, ""},
 		{"a@~1:", tv("yarn.lock", rootPkg+","+pkgA), 0, ""},
@@ -222,16 +230,16 @@ func TestUnexpected(t *testing.T) {
 }
 
 func TestHeaders(t *testing.T) {
-	for _, h := range []string{"broken", "bad:", "a@:", "a@1, bad:", "a@1, :", "a@1", "? b@npm:1", "a@npm::", "@bad@1:", "a@npm:x@:", `"a@1:`, "a@1: {}"} {
+	for _, h := range []string{"broken", "bad:", "a", "a@1, bad:", "a@1, :", "a@1", "? b@npm:1", "? b@npm:1\na@2:", "a@npm::", "@bad@1:", "a@npm:x@:", `"a@1:`, "a@1: {}"} {
 		if guard(func() { headers([]byte("a@1:\n"+h), "app/yarn.lock") }) != 2 {
 			t.Error(h)
 		}
 	}
 	r := sample()
 	h := "__metadata:\n  version: 8\na@1:\n? \"" + strings.Repeat("b@npm:^1, ", 150) + "b@npm:2\"\n:\n"
-	r.Locks["yarn.lock"] = headers([]byte(h), "yarn.lock")
+	r.Locks["yarn.lock"] = headers([]byte(strings.Replace(h, "b@npm:2", "a@npm:2", 1)), "yarn.lock")
 	r.trivy([]byte(tv("yarn.lock", pkgA)), false)
-	if r.Missed["yarn.lock#b"] != "entry not read by Trivy" || len(r.Locks["yarn.lock"]) != 152 {
+	if r.Missed["yarn.lock#a"] != "entry not read by Trivy" || r.Missed["yarn.lock#b"] != "entry not read by Trivy" || len(r.Locks["yarn.lock"]) != 152 {
 		t.Fatal(r.Missed)
 	}
 	if guard(func() { sample().trivy([]byte(tv("yarn.lock", pkgA)), false) }) != 0 {
@@ -250,7 +258,7 @@ func TestHeaders(t *testing.T) {
 }
 func TestPartialPaths(t *testing.T) {
 	r := sample()
-	e := `{"type":"PartialParsing","level":"warn","path":"tests/a.js"}`
+	e := `{"type":"Timeout","level":"warn","path":"tests/a.js"}`
 	report := strings.Replace(sg, `"errors":[]`, `"errors":[`+e+","+e+"]", 1)
 	r.semgrep([]byte(report))
 	if len(r.Partly) != 1 {
@@ -258,5 +266,21 @@ func TestPartialPaths(t *testing.T) {
 	}
 	if guard(func() { r.semgrep([]byte(strings.ReplaceAll(report, `"path":"tests/a.js"`, `"path":""`))) }) != 2 {
 		t.Fatal("missing path")
+	}
+}
+
+func TestNonRegistryEvidence(t *testing.T) {
+	for _, rel := range []string{"root", "workspace"} {
+		r := sample()
+		r.Locks["yarn.lock"] = headers([]byte("a@1:"), "yarn.lock")
+		if guard(func() { r.trivy([]byte(tv("yarn.lock", fmt.Sprintf(`{"Relationship":%q}`, rel))), false) }) != 2 {
+			t.Fatal(rel)
+		}
+	}
+	r := sample()
+	r.Locks["yarn.lock"] = headers([]byte("a@1:\nb@file/private-fragment:local:"), "yarn.lock")
+	r.trivy([]byte(tv("yarn.lock", pkgA)), false)
+	if strings.Contains(r.line(0), "private-fragment") {
+		t.Fatal("range disclosed")
 	}
 }

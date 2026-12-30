@@ -9,7 +9,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-
 	"os"
 	"os/exec"
 	"os/signal"
@@ -49,8 +48,9 @@ type result struct {
 	Findings, Vulnerabilities int
 }
 type run struct {
-	launched, updater bool
-	dbSize            int64
+	launched, updater, downloaded bool
+	cleanupEnd                    time.Time
+	dbSize                        int64
 	result
 	inventory
 	ctx                                     context.Context
@@ -160,11 +160,17 @@ func execute(args []string) (code int) {
 	if r.lock != nil {
 		defer r.lock.Close()
 		if guard(func() {
-			clean, cancel := context.WithTimeout(context.Background(), grace)
+			clean, cancel := r.cleanupContext()
 			defer cancel()
-			l := lock(clean, r.home+"/runs.lock", syscall.LOCK_EX)
+			wait, stop := context.WithTimeout(clean, 3*time.Second)
+			defer stop()
+			l := tryLock(wait, r.home+"/runs.lock", syscall.LOCK_EX)
+			if l == nil {
+				r.confirm(clean)
+				return
+			}
 			defer l.Close()
-			trust(!r.launched || r.remove(clean, r.id), "container removal unconfirmed; keeping run folder")
+			r.confirm(clean)
 			must(os.RemoveAll(r.dir))
 		}) != 0 {
 			code = 2
@@ -186,6 +192,32 @@ func execute(args []string) (code int) {
 		}
 	}
 	return
+}
+func (r *run) cleanupContext() (context.Context, context.CancelFunc) {
+	if r.cleanupEnd.IsZero() {
+		r.cleanupEnd = time.Now().Add(grace)
+	}
+	return context.WithDeadline(context.Background(), r.cleanupEnd)
+}
+func (r *run) confirm(ctx context.Context) {
+	if r.launched {
+		trust(r.remove(ctx, r.id), "container removal unconfirmed; keeping run folder")
+		r.launched = false
+	}
+}
+
+// A failed cleanup must become visible to the next sweep before db.lock is released.
+func (r *run) finishDB() {
+	if !r.launched {
+		return
+	}
+	ctx, cancel := r.cleanupContext()
+	defer cancel()
+	if guard(func() { r.confirm(ctx) }) != 0 {
+		r.lock.Close()
+		r.lock = nil
+		fail(2, "DB container cleanup failed")
+	}
 }
 func (r *run) line(code int) string {
 	if r.updater {
@@ -218,7 +250,7 @@ func (r *run) line(code int) string {
 	if !r.Updated.IsZero() && time.Since(r.Updated) > 24*time.Hour {
 		age = fmt.Sprintf("; DB %.0f hours old", time.Since(r.Updated).Hours())
 	}
-	return fmt.Sprintf("%s commit %.12s: %d files, %d lock files, %d code findings, %d vulnerabilities, %d credentials; not covered: %s; partly read: %d%s", []string{"CLEAN", "FINDINGS", "ERROR", "BLOCKED"}[code], r.Commit, r.Files, len(r.Dependencies), r.Findings, r.Vulnerabilities, len(r.Credentials), strings.Join(parts, ", "), len(r.Partly), age)
+	return fmt.Sprintf("%s commit %.12s: %d files, %d lock files, %d code findings, %d vulnerabilities, %d credentials, %d excluded; not covered: %s; partly read: %d%s", []string{"CLEAN", "FINDINGS", "ERROR", "BLOCKED"}[code], r.Commit, r.Files, len(r.Dependencies), r.Findings, r.Vulnerabilities, len(r.Credentials), len(r.Exclusions)-counts["unused exclusion"], strings.Join(parts, ", "), len(r.Partly), age)
 }
 func private(p string) bool { return ownedDir(p, 0077) }
 func ownedDir(p string, forbidden os.FileMode) bool {
@@ -256,13 +288,21 @@ func (r *run) setup() {
 		i, e := os.Stat(p)
 		need(filepath.IsAbs(p) && e == nil && ((p == s.Socket && isSocket(i.Mode())) || (p != s.Socket && i.Mode().IsRegular() && i.Mode()&0111 != 0)), "invalid socket or binary")
 	}
-	r.label = "factory-scan.home=" + hash([]byte(r.home))
-	for _, d := range []string{"runs", "db"} {
-		p := r.home + "/" + d
-		need(os.MkdirAll(p, 0700) == nil && private(p), "unsafe scanner directory")
-	}
+	info, err := os.Stat(r.home)
+	must(err)
+	st := info.Sys().(*syscall.Stat_t)
+	r.label = fmt.Sprintf("factory-scan.home=%d-%d", st.Dev, st.Ino)
+	scannerDir(r.home + "/runs")
+}
+func scannerDir(p string) {
+	need(os.MkdirAll(p, 0700) == nil && private(p), "unsafe scanner directory")
 }
 func lock(ctx context.Context, p string, mode int) *os.File {
+	l := tryLock(ctx, p, mode)
+	trust(ctx == nil || l != nil, "lock interrupted")
+	return l
+}
+func tryLock(ctx context.Context, p string, mode int) *os.File {
 	f, e := os.OpenFile(p, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
 	if ctx == nil && os.IsNotExist(e) {
 		return nil
@@ -273,7 +313,7 @@ func lock(ctx context.Context, p string, mode int) *os.File {
 		if e == nil {
 			if ctx != nil && ctx.Err() != nil {
 				f.Close()
-				fail(2, "lock interrupted")
+				return nil
 			}
 			return f
 		}
@@ -288,7 +328,7 @@ func lock(ctx context.Context, p string, mode int) *os.File {
 		select {
 		case <-ctx.Done():
 			f.Close()
-			fail(2, "lock interrupted")
+			return nil
 		case <-time.After(50 * time.Millisecond):
 		}
 	}

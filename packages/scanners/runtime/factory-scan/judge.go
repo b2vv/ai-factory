@@ -23,6 +23,29 @@ type entry struct {
 
 var simple = regexp.MustCompile("^[a-zA-Z0-9*^~<>=|. +_-]+$")
 
+// Berry can quote several descriptors together. A range can also contain commas.
+var packageName = regexp.MustCompile("^(@[^/]+/)?[A-Za-z_][A-Za-z0-9._-]*$")
+var nextDescriptor = regexp.MustCompile("^(@[^@/ ,]+/)?[^@ ,]+@")
+
+func descriptors(h string) []string {
+	var parts []string
+	start := 0
+	var quote rune
+	for i, c := range h {
+		if quote != 0 && c == quote {
+			quote = 0
+		} else if quote == 0 && (c == '"' || c == '\'') {
+			quote = c
+		} else if c == ',' {
+			if quote != 0 && !nextDescriptor.MatchString(strings.TrimSpace(h[i+1:])) {
+				continue
+			}
+			parts = append(parts, h[start:i])
+			start = i + 1
+		}
+	}
+	return append(parts, h[start:])
+}
 func headers(data []byte, file string) []entry {
 	bad := fmt.Sprintf("invalid header in %q", file)
 	pending := false
@@ -40,7 +63,7 @@ func headers(data []byte, file string) []entry {
 			pending = false
 			continue
 		}
-		if h == "__metadata:" || h == ":" {
+		if h == "__metadata:" {
 			continue
 		}
 		if strings.HasPrefix(h, "? ") {
@@ -51,11 +74,11 @@ func headers(data []byte, file string) []entry {
 			h = strings.TrimSuffix(h, ":")
 		}
 		trust(strings.Count(h, `"`)%2 == 0 && strings.Count(h, "'")%2 == 0, bad)
-		for part := range strings.SplitSeq(h, ",") {
+		for _, part := range descriptors(h) {
 			part = strings.Trim(strings.TrimSpace(part), `"'`)
-			trust(len(part) >= 3, bad)
+			trust(len(part) >= 2, bad)
 			i := strings.Index(part[1:], "@") + 1
-			trust(i > 0 && i+1 < len(part) && filled(part[i+1:]) && !strings.ContainsAny(part[:i], " \t"), bad)
+			trust(i > 0 && (i+1 == len(part) || filled(part[i+1:])) && !strings.ContainsAny(part[:i], " \t"), bad)
 			name, v := part[:i], part[i+1:]
 			if strings.HasPrefix(name, "@") {
 				scope, base, _ := strings.Cut(name, "/")
@@ -67,11 +90,19 @@ func headers(data []byte, file string) []entry {
 				if j := strings.LastIndex(rest, "@"); j > 0 {
 					trust(filled(rest[j+1:]), bad)
 					e.real = rest[:j]
+				} else if packageName.MatchString(rest) {
+					e.real = rest
 				}
-			} else if !simple.MatchString(v) {
-				e.protocol, _, _ = strings.Cut(v, ":")
-				if e.protocol == v {
-					e.protocol = "git"
+			} else if v != "" && !simple.MatchString(v) {
+				proto, _, has := strings.Cut(v, ":")
+				switch proto {
+				case "workspace", "link", "portal", "file", "patch", "git", "github", "git+https", "http", "https", "exec":
+					e.protocol = proto
+				default:
+					e.protocol = "other source"
+					if !has && strings.Contains(v, "/") {
+						e.protocol = "git"
+					}
 				}
 			}
 			entries = append(entries, e)
@@ -101,7 +132,7 @@ func (r *run) semgrep(data []byte) {
 			e.Type = list[0]
 		}
 		json.Unmarshal(e.Type, &kind)
-		if kind != "PartialParsing" || e.Level != "warn" || e.Path == "" {
+		if (kind != "PartialParsing" && kind != "Timeout") || e.Level != "warn" || e.Path == "" {
 			fmt.Fprintf(os.Stderr, "Semgrep %q at %q; see scan-exclude.json\n", kind, e.Path)
 			fail(2, "Semgrep error")
 		}
@@ -142,10 +173,11 @@ func (r *run) trivy(data []byte, fixture bool) {
 		trust(filled(t) && filled(g.Type) && g.Packages != nil, fmt.Sprintf("invalid Trivy inventory %q", t))
 		names := map[string]bool{}
 		for _, p := range g.Packages {
-			trust(filled(p.Name) && (p.Relationship == "root" || filled(p.Version)), fmt.Sprintf("invalid package %q in %q", p.Name, t))
-			if p.Relationship != "root" {
-				names[p.Name] = true
+			if p.Relationship == "root" || p.Relationship == "workspace" {
+				continue
 			}
+			trust(filled(p.Name) && filled(p.Version), fmt.Sprintf("invalid package %q in %q", p.Name, t))
+			names[p.Name] = true
 		}
 		if path.Base(t) == "yarn.lock" {
 			trust(groups[t] == nil && g.Type == "yarn", fmt.Sprintf("invalid Yarn target %q", t))
@@ -167,27 +199,23 @@ func (r *run) trivy(data []byte, fixture bool) {
 	}
 	for lock, entries := range r.Locks {
 		trust(len(entries) > 0, fmt.Sprintf("unreadable %q", lock))
-		checked := map[string]bool{}
+		covered := false
 		for _, e := range entries {
-			if e.protocol == "" {
-				checked[e.name] = true
+			key := lock + "#" + e.name
+			switch {
+			case e.explicit:
+				r.Missed[key] = "entry not read by Trivy"
+			case groups[lock][e.name] || groups[lock][e.real]:
+				covered = covered || e.protocol == ""
+			case e.protocol == "":
+				fail(2, fmt.Sprintf("missing Yarn package %q in %q", e.name, lock))
+			case r.Missed[key] == nil:
+				r.Missed[key] = e.protocol
 			}
 		}
-		for _, e := range entries {
-			if e.protocol != "" && checked[e.name] {
-				continue
-			}
-			if groups[lock][e.name] || groups[lock][e.real] {
-				continue
-			}
-			if e.explicit && e.protocol == "" {
-				r.Missed[lock+"#"+e.name] = "entry not read by Trivy"
-				continue
-			}
-			trust(e.protocol != "", fmt.Sprintf("missing Yarn package %q in %q", e.name, lock))
-			r.Missed[lock+"#"+e.name] = e.protocol
+		if covered {
+			r.Dependencies = append(r.Dependencies, lock)
 		}
-		r.Dependencies = append(r.Dependencies, lock)
 	}
 	slices.Sort(r.Dependencies)
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -29,6 +31,7 @@ func (r *run) git(args ...string) *exec.Cmd {
 		}
 	}
 	c.Env = append(c.Env, "GIT_NO_REPLACE_OBJECTS=1", "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0", "GIT_ALLOW_PROTOCOL=", "GIT_CONFIG_NOSYSTEM=1")
+	c.WaitDelay = 250 * time.Millisecond
 	return c
 }
 func (r *run) query(args ...string) string {
@@ -222,12 +225,13 @@ func (r *run) stage(tree map[string]string) {
 	defer root.Close()
 	ctx := r.ctx
 	cmd := r.git("cat-file", "--batch-command")
-	cmd.Cancel = func() error { return cmd.Process.Kill() }
 	in, e := cmd.StdinPipe()
 	must(e)
 	stream, e := cmd.StdoutPipe()
 	must(e)
 	must(cmd.Start())
+	stop := context.AfterFunc(ctx, func() { in.Close(); stream.Close() })
+	defer stop()
 	defer func() {
 		if cmd.ProcessState == nil {
 			in.Close()
@@ -313,6 +317,7 @@ func (r *run) stage(tree map[string]string) {
 		b, e := root.ReadFile(p)
 		must(e)
 		entries := headers(b, p)
+		trust(len(entries) > 0, fmt.Sprintf("unreadable %q", p))
 		if !slices.ContainsFunc(entries, func(e entry) bool { return e.protocol == "" }) {
 			r.Missed[p] = "no registry packages"
 			must(root.Remove(p))

@@ -125,6 +125,7 @@ func (r *run) engine(name string) (data []byte) {
 		trust(r.ctx.Err() == nil, "engine interrupted")
 		fail(3, "cannot start Compose")
 	}
+	r.cleanupEnd = time.Time{}
 	r.launched = true
 	err := cmd.Wait()
 	defer func() {
@@ -187,6 +188,9 @@ func (r *run) usable() bool {
 }
 func (r *run) scan() {
 	r.rules()
+	if len(r.Locks) > 0 {
+		scannerDir(r.home + "/db")
+	}
 	for len(r.Locks) > 0 {
 		covered := func() bool {
 			l := lock(r.ctx, r.home+"/db.lock", syscall.LOCK_SH)
@@ -194,6 +198,7 @@ func (r *run) scan() {
 			if !r.usable() {
 				return false
 			}
+			defer r.finishDB()
 			r.publish("trivy.json", r.engine("trivy"))
 			return true
 		}()
@@ -202,6 +207,7 @@ func (r *run) scan() {
 		}
 		r.update(false)
 	}
+	need(len(r.Sources)+len(r.Dependencies) > 0, "nothing covered")
 	r.publish("semgrep.json", r.engine("semgrep"))
 }
 func atomic(p string, b []byte) {
@@ -216,11 +222,15 @@ var freeSpace = func(d string) int64 {
 }
 
 func (r *run) update(force bool) {
+	scannerDir(r.home + "/db")
 	l := lock(r.ctx, r.home+"/db.lock", syscall.LOCK_EX)
 	defer l.Close()
 	if !force && r.usable() {
 		return
 	}
+	need(!r.downloaded, "DB unusable after download")
+	r.downloaded = true
+	defer r.finishDB()
 	func() {
 		runs := lock(r.ctx, r.home+"/runs.lock", syscall.LOCK_EX)
 		defer runs.Close()
