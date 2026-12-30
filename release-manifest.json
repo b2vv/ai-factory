@@ -2798,7 +2798,7 @@
     },
     {
       "path": "tests/modules.json",
-      "sha256": "5bd2f314ac6db494409d6b73133aab487203f7f1141dd3f63c90603334f7d5af",
+      "sha256": "1534af73513f914edd6efedf45aad8fd24c0ca96691028d65811fae5fabeb6a7",
       "component": "core"
     },
     {
@@ -3203,7 +3203,7 @@
     },
     {
       "path": "tools/bootstrap_host.py",
-      "sha256": "b1672e4b70c0854b3543b474b9f244c2baf492085c38502821a73ff14a937404",
+      "sha256": "8bceabc134c8a47e92d64c226952b41d9e933a453abd4bdfd3b5f2bde279259c",
       "component": "core"
     },
     {
@@ -3233,12 +3233,17 @@
     },
     {
       "path": "tools/archive_init.py",
-      "sha256": "cee674df3d90cfbe7d519c5b437bcbf7a0514930a1b44f1cd7234d79bc042101",
+      "sha256": "c48f79fcab49e752a8e7cb1c34f077f06ebf5bc240c7c3df34ba6deb1c5ef913",
       "component": "core"
     },
     {
       "path": "tools/archive_backup.py",
-      "sha256": "7bad1982294f9b17275b8b21a9fe62cd3995a648315f906f3b6589cd47e70420",
+      "sha256": "eff1bee28a78681d50134af5f58c6ae79a0c44cf78bb1d0b7ef5ff1f2c29e5bd",
+      "component": "core"
+    },
+    {
+      "path": "tools/archive_import.py",
+      "sha256": "aa7bca8bfd810f5ed914324cf52d7cf6bac1e125601528f910a3affc323bfee8",
       "component": "core"
     },
     {
@@ -3268,7 +3273,7 @@
     },
     {
       "path": "tests/bootstrap/docker_fake.py",
-      "sha256": "bd5ae4e0708a6d634fbcc2189be785a2ca2901146aecdaf7a54418d18cec54e7",
+      "sha256": "c51111bf6ca5ba4d785db3548452960d627b45341b75aa7c098528f0dce5da38",
       "component": "core"
     },
     {
@@ -3279,6 +3284,11 @@
     {
       "path": "tests/bootstrap/test_archive_backup.py",
       "sha256": "04912eb7bee8147ac123cfababa948c74bbcfea85b08c43d839b5d81f96ae870",
+      "component": "core"
+    },
+    {
+      "path": "tests/bootstrap/test_archive_import.py",
+      "sha256": "cbd22cc12cf23d810dc1faa47ebc6162132bf8c032a1043be542c6cccadcb5e0",
       "component": "core"
     },
     {

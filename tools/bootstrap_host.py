@@ -1215,6 +1215,16 @@ def main(argv=None):
     p.add_argument('--apply', action='store_true')
     p.add_argument('--preview-id')
     p.add_argument('--exclusive-window', action='store_true')
+    p = sub.add_parser('import', help='save a running Compose archive for restore and leave it stopped')
+    p.add_argument('--home', required=True)
+    p.add_argument('--kit', required=True)
+    p.add_argument('--compose-project', required=True)
+    p.add_argument('--context')
+    p.add_argument('--to', required=True)
+    p.add_argument('--json', action='store_true')
+    p.add_argument('--apply', action='store_true')
+    p.add_argument('--preview-id')
+    p.add_argument('--exclusive-window', action='store_true')
     p = sub.add_parser('backup', help='save the local archive created by setup')
     p.add_argument('--home', required=True)
     p.add_argument('--kit', required=True)
@@ -1258,7 +1268,7 @@ def main(argv=None):
     p.add_argument('--exclusive-window', action='store_true')
     a = parser.parse_args(argv)
     try:
-        if a.command in ('backup', 'restore'):
+        if a.command in ('backup', 'restore', 'import'):
             import archive_backup
             return archive_backup.run(a)
         if a.command == 'check':

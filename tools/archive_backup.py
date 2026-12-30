@@ -153,6 +153,13 @@ def preview(home, root, target):
     init.check_volumes(engine, record)
     check_images(engine, record)
     notes = [WARNING]
+    config = init.projects.private_json(root / init.kit.STATE / init.archive.CONFIG) or {}
+    if not isinstance(config, dict):
+        raise Blocked('invalid archive configuration')
+    outside = [config[k] for k in ('capture_dir', 'search_dir')
+               if isinstance(config.get(k), str) and config[k] and not host.inside_same(Path(config[k]), folder)]
+    if outside:
+        notes.append('Project credentials outside the archive are absent from this set: ' + ', '.join(outside))
     states, seed = containers(engine, record, notes)
     volumes, unknown = sizes(engine)
     folder_bytes = sum(p.stat().st_size for p in files if p.is_file())
@@ -240,20 +247,24 @@ def check_tar(volume, path):
 
 def copy_volume(engine, record, volume, path):
     with init.seed(engine, record, volume, '/data:ro') as name:
-        read, write = os.pipe()
-        with ThreadPoolExecutor(1) as pool:
-            with os.fdopen(write, 'wb') as writer:
-                task = pool.submit(copy_file, os.fdopen(read, 'rb'), path)
-                try:
-                    engine.stream('cp', '-a', name + ':/data/.', '-', writer=writer)
-                finally:
-                    writer.close()
-                    metadata = task.result()
-            check_tar(volume, path)
-            return metadata
+        return stream_volume(engine, name + ':/data/.', volume, path)
 
 
-def save(engine, record, states, dest, check, notes):
+def stream_volume(engine, source, volume, path, copier=None):
+    read, write = os.pipe()
+    with ThreadPoolExecutor(1) as pool:
+        with os.fdopen(write, 'wb') as writer:
+            task = pool.submit(copier or copy_file, os.fdopen(read, 'rb'), path)
+            try:
+                engine.stream('cp', '-a', source, '-', writer=writer)
+            finally:
+                writer.close()
+                metadata = task.result()
+        check_tar(volume, path)
+        return metadata
+
+
+def save(engine, record, states, dest, check, notes, legacy=None):
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
     final = dest / ('ai-factory-archive-%s-%s' % (stamp, record['run'][:8]))
     partial = final.with_suffix('.partial')
@@ -261,25 +272,34 @@ def save(engine, record, states, dest, check, notes):
         raise Blocked('backup set already exists; repeat the backup')
     partial.mkdir(mode=0o700)
     try:
+        provenance = {}
+        if legacy:
+            legacy.recovery_file(final, dest)
+            check()
+            legacy.stopping = True
         clean = stop(engine, states, check, notes)
         check()
-        stopped, _ = containers(engine, record)
-        expected = {name: (ident, 'exited' if state == 'running' else state, started)
-                    for name, (ident, state, started) in states.items()}
-        if stopped != expected:
-            raise Blocked('the archive is running again; repeat backup in an exclusive window')
         files = {}
         (partial / 'volumes').mkdir(mode=0o700)
-        for volume in init.VOLUMES:
-            check()
-            name = 'volumes/' + volume + '.tar'
-            files[name] = copy_volume(engine, record, volume, partial / name)
-        init.check_volumes(engine, record)
-        if containers(engine, record)[0] != stopped:
-            raise Blocked('the archive ran or changed during backup; repeat in an exclusive window')
+        if legacy:
+            provenance['imported_from'] = legacy.copy(partial, files, check)
+        else:
+            stopped, _ = containers(engine, record)
+            expected = {name: (ident, 'exited' if state == 'running' else state, started)
+                        for name, (ident, state, started) in states.items()}
+            if stopped != expected:
+                raise Blocked('the archive is running again; repeat backup in an exclusive window')
+            for volume in init.VOLUMES:
+                check()
+                name = 'volumes/' + volume + '.tar'
+                files[name] = copy_volume(engine, record, volume, partial / name)
+            init.check_volumes(engine, record)
+            if containers(engine, record)[0] != stopped:
+                raise Blocked('the archive ran or changed during backup; repeat in an exclusive window')
         for directory in ('capture', 'search'):
             (partial / directory).mkdir(mode=0o700)
-        for source in sources(engine.folder):
+        local = () if legacy else sources(engine.folder)
+        for source in local:
             check()
             name = str(source.relative_to(engine.folder))
             if source.is_dir():
@@ -288,13 +308,17 @@ def save(engine, record, states, dest, check, notes):
                 files[name] = copy_file(source.open('rb'), partial / name)
         manifest = {k: record[k] for k in ('run', 'arch', 'release', 'images')}
         clean = clean and len(states) == len(init.SERVICES) and all(s[1] == 'running' for s in states.values())
-        init.write_json(partial / 'set.json', dict(manifest, schema=1, time=init.now(), files=files,
+        init.write_json(partial / 'set.json', dict(manifest, **provenance, schema=1, time=init.now(), files=files,
                                                    clean_stop='observed' if clean else 'not observed'))
         for directory, _, _ in os.walk(partial, topdown=False):
             sync(directory)
         check()
         if os.path.lexists(final):
             raise Blocked('backup set already exists; repeat the backup')
+        if legacy:
+            verify_set(partial)
+            legacy.confirm(provenance['imported_from'])
+            check()
         partial.rename(final)
         sync(dest)
         return str(final)
@@ -303,7 +327,7 @@ def save(engine, record, states, dest, check, notes):
             shutil.rmtree(partial)
 
 
-def apply(home, root, target, result, engine, record, states):
+def apply(home, root, target, result, engine, record, states, legacy=None):
     """Defer interruptions through cleanup. A stop can take effect even if the CLI fails."""
     signals = []
 
@@ -321,20 +345,28 @@ def apply(home, root, target, result, engine, record, states):
     token = init.detect.isolate_docker.set(True)
     try:
         try:
-            path = save(engine, record, states, target, check, result['notes'])
+            path = save(engine, record, states, target, check, result['notes'], legacy)
+            if legacy:
+                check()
+                result['notes'].append('Next run restore. Start the original archive only if abandoning the restore.')
+                result['restart'] = 'left stopped'
             result.update(status='APPLIED', backup='complete', path=path)
-        except (ValueError, OSError) as exc:
-            result['reason'] = host.why(exc)
+        except Exception as exc:
+            if not legacy and not isinstance(exc, (ValueError, OSError)):
+                raise
+            result['reason'] = host.why(exc) if isinstance(exc, (Blocked, OSError)) or not legacy else 'archive copy failed'
         finally:
-            if running:
+            if running and (not legacy or legacy.stopping and (signals or result['backup'] != 'complete')):
                 try:
-                    if len(running) == len(init.SERVICES):
+                    if legacy:
+                        legacy.restart()
+                    elif len(running) == len(init.SERVICES):
                         init.start_locked(home, engine.folder, record)
                     else:
                         engine.do('start', *running, quote=False)
                     result['restart'] = 'started'
                 except (ValueError, OSError) as exc:
-                    result.update(status='BLOCKED', restart='failed', restart_reason=host.why(exc) + '; run bootstrap_host.py setup')
+                    result.update(status='BLOCKED', restart='failed', restart_reason=host.why(exc) if legacy else host.why(exc) + '; run bootstrap_host.py setup')
     finally:
         init.detect.isolate_docker.reset(token)
         for sig, handler in previous.items():
@@ -362,7 +394,11 @@ def backup(a):
 
 def run(a):
     try:
-        result = restore(a) if a.command == 'restore' else backup(a)
+        if a.command == 'import':
+            import archive_import
+            result = archive_import.run(a)
+        else:
+            result = restore(a) if a.command == 'restore' else backup(a)
     except KeyboardInterrupt:
         result = dict(status='BLOCKED', reason=a.command + ' interrupted')
     except (ValueError, OSError) as exc:
@@ -374,7 +410,7 @@ def run(a):
     for line in result.get('notes', []):
         print(line)
     for key in ('target', 'volumes', 'folder_bytes', 'reserve', 'required', 'free', 'preview_id', 'backup', 'path', 'reason',
-                'restart', 'restart_reason'):
+                'restart', 'restart_reason', 'start_command', 'start_file'):
         if key in result:
             print('%s: %s' % (key, result[key]))
     return code
@@ -409,6 +445,8 @@ def compatible(path, record):
                 and all(services[db]['image'] == images[db] for db in ('postgres', 'mongo'))
                 and services['factory']['image'] == images['server']['tag']
                 and services['factory']['ports'] == ['127.0.0.1:%d:8777' % record['port']]
+                and [arg for arg in services['factory'].get('command', []) if isinstance(arg, str)
+                     and arg.lstrip('-').startswith('session-extracts')] == record.get('server_flags', [])
                 and model['volumes'] == {v: {'external': True, 'name': init.named(v)} for v in init.VOLUMES})
     except (TypeError, KeyError):
         return False
@@ -421,7 +459,7 @@ def verify_set(source):
     init.archive.private_file(manifest, 'set.json')
     digest = checksum(manifest)
     doc = init.projects.private_json(manifest)
-    if (not isinstance(doc, dict) or set(doc) != {'schema', 'time', 'clean_stop', 'files', 'run', 'arch', 'release', 'images'}
+    if (not isinstance(doc, dict) or doc.keys() - {'imported_from'} != {'schema', 'time', 'clean_stop', 'files', 'run', 'arch', 'release', 'images'}
             or type(doc['schema']) is not int or doc['schema'] != 1
             or not isinstance(doc['files'], dict) or not isinstance(doc['time'], str)
             or doc['clean_stop'] not in ('observed', 'not observed')):
@@ -430,6 +468,9 @@ def verify_set(source):
         datetime.datetime.strptime(doc['time'], '%Y-%m-%dT%H:%M:%SZ')
     except ValueError:
         raise Blocked('invalid backup time') from None
+    if 'imported_from' in doc:
+        import archive_import
+        archive_import.validate(doc['imported_from'])
     files = doc['files']
     required = set(CORE) | {'volumes/' + v + '.tar' for v in init.VOLUMES}
     directories = {'volumes', 'capture', 'search'}
@@ -463,6 +504,7 @@ def verify_set(source):
         init.archive.private_dir(source / name, name)
     record = init.read_record(source)
     if (not record or record['state'] != 'HEALTHY' or not 1024 <= record['port'] <= 65535
+            or ('imported_from' in doc and doc['imported_from']['engine_id'] != record['engine_id'])
             or any(doc[k] != record[k] for k in ('run', 'arch', 'release', 'images'))
             or not compatible(source / init.COMPOSE, record)):
         raise Blocked('the archive record, Compose file and set.json disagree')
@@ -536,7 +578,7 @@ def check_folder(folder, root, source, record, files, notes):
     return current
 
 
-def restore_engine(home, context, current, record, notes):
+def select_engine(home, context, current, notes, plugins):
     endpoints = init.endpoints(home)
     pending = current and current['state'] in init.RESTORING
     if pending and not context:
@@ -561,12 +603,18 @@ def restore_engine(home, context, current, record, notes):
     info = engine.info()
     if not info:
         raise Blocked('start Docker in the chosen context')
-    arch = init.engine_requirements(engine, info, notes, ('Compose',))
+    arch = init.engine_requirements(engine, info, notes, plugins)
+    return engine, dict(context=context, endpoint=endpoints[context], engine_id=info['id'], arch=arch)
+
+
+def restore_engine(home, context, current, record, notes):
+    engine, target = select_engine(home, context, current, notes, ('Compose',))
+    arch = target.pop('arch')
     if arch != record['arch']:
         raise Blocked('choose an engine of the backup architecture: ' + record['arch'])
-    target = dict(context=context, endpoint=endpoints[context], engine_id=info['id'])
-    if current and current['engine_id'] != info['id']:
-        for name, endpoint in endpoints.items():
+
+    if current and current['engine_id'] != target['engine_id']:
+        for name, endpoint in init.endpoints(home).items():
             if not init.detect.local_endpoint(endpoint):
                 continue
             other = init.Engine(home, name)
@@ -642,6 +690,17 @@ def restore_preview(home, root, source, context):
             notes.append('The engine changed. The restore will start over on %s. Nothing will be deleted.' % target['context'])
             if current.get('copy_credentials'):
                 record['copy_credentials'] = True
+    if pending and current.get('set_sha256') == digest and (
+            current.get('imported_from') != manifest.get('imported_from')
+            or current.get('server_flags') != saved.get('server_flags')):
+        raise Blocked(init.RESUME_RESTORE)
+    if 'imported_from' in manifest:
+        import archive_import
+        origin = manifest['imported_from']
+        if origin['engine_id'] == target['engine_id']:
+            archive_import.guard(engine, origin)
+        else:
+            notes.append('Another engine: cannot check the original containers or mounts.')
     owned = check_objects(engine, record)
     if record['state'] == 'FILLED':
         if not owned:
@@ -655,6 +714,10 @@ def restore_preview(home, root, source, context):
         record = dict(saved, **target, state='FILLING', restore=current['restore'], set_sha256=digest)
         if current.get('copy_credentials'):
             record['copy_credentials'] = True
+    if 'imported_from' in manifest:
+        record['imported_from'] = manifest['imported_from']
+    else:
+        record.pop('imported_from', None)
     filled = record['state'] == 'FILLED'
     if not filled or init.named('factory') not in engine.listed('container'):
         problem = init.port_problem(saved['port'])
@@ -764,6 +827,12 @@ def restore(a):
             if not server['id']:
                 raise Blocked('cannot confirm the restored server image')
             init.sweep(folder)
+            if 'imported_from' in record:
+                import archive_import
+                origin = record.pop('imported_from')
+                if origin['engine_id'] == record['engine_id']:
+                    archive_import.guard(engine, origin)
+                result['notes'].append(archive_import.rollback(folder, record, origin))
             init.healthy(folder, record)
         except (KeyboardInterrupt, ValueError, OSError) as exc:
             if not pending:

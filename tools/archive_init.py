@@ -234,9 +234,12 @@ def read_record(folder):
         return None
     pending = isinstance(doc, dict) and doc.get('state') in RESTORING
     required = KEYS | {'restore'} if pending else KEYS
-    optional = {'set_sha256', 'copy_credentials'} if pending else set()
+    optional = {'server_flags'}
+    if pending:
+        optional.update(('set_sha256', 'copy_credentials', 'imported_from'))
     if (not isinstance(doc, dict) or doc.get('schema') != 1
             or doc.get('state') not in ('STARTED', 'HEALTHY') + RESTORING
+            or ('server_flags' in doc and doc['server_flags'] != ['-session-extracts'])
             or not required <= doc.keys() <= required | optional
             or ('copy_credentials' in doc and doc['copy_credentials'] is not True)
             or ('set_sha256' in doc and not re.fullmatch('[0-9a-f]{64}', str(doc['set_sha256'])))
@@ -247,6 +250,9 @@ def read_record(folder):
             or {k: type(v) for k, v in doc['images']['server'].items()} != {'tag': str, 'id': str}
             or not all(isinstance(doc[k], str) for k in ('kit', 'context', 'endpoint', 'engine_id', 'release'))):
         raise Blocked(RECORD + ' is not a record of this command')
+    if 'imported_from' in doc:
+        import archive_import
+        archive_import.validate(doc['imported_from'])
     return doc
 
 
@@ -350,7 +356,11 @@ def bring_up(engine, folder, record):
     while True:
         problem = answer(folder, record['port'])
         if problem is None:
-            return
+            factory = engine.listed('container').get(named('factory'))
+            if (up is not None and not up.returncode and factory and factory[0] == record['run']
+                    and engine.rows('container', 'inspect', '--format', '{{.State.Status}}', factory[2]) == [['running']]):
+                return
+            problem = ('silent', 'cannot confirm this factory')
         if up is None or up.returncode or time.monotonic() > deadline:
             break
         time.sleep(POLL)
@@ -394,8 +404,8 @@ def images(engine, package, arch):
     release = hashlib.sha256((package / 'release-manifest.json').read_bytes()).hexdigest()
     tag, source = '%s:%s-%s' % (PREFIX, release[:12], arch), package / SERVER
     if not server_image(engine, tag, release, arch):
-        if not os.path.lexists(folder_of(engine.home) / 'buildx'):
-            os.mkdir(folder_of(engine.home) / 'buildx', 0o700)
+        if not os.path.lexists(engine.folder / 'buildx'):
+            os.mkdir(engine.folder / 'buildx', 0o700)
         engine.do('buildx', 'build', '--load', '--platform', 'linux/' + arch, '-f', source / 'deploy/oci/Dockerfile',
                   '--label', '%s=%s' % (SOURCE, release), '-t', tag, source, limit=FETCH)
     ident = server_image(engine, tag, release, arch)
@@ -438,7 +448,7 @@ def compose_model(record):
                 depends_on={db: {'condition': 'service_healthy'} for db in ('postgres', 'mongo')},
                 ports=['127.0.0.1:%d:8777' % record['port']],
                 command=['-state', '/state', '-config', '/config/config.json', '-operator-token', '/config/operator.json',
-                         '-listen', '0.0.0.0:8777', '-dev-allow-nonloopback']), 'networks': ['db', 'front']},
+                         '-listen', '0.0.0.0:8777', '-dev-allow-nonloopback', *record.get('server_flags', [])]), 'networks': ['db', 'front']},
         },
         'volumes': {v: {'external': True, 'name': named(v)} for v in VOLUMES},
         'networks': {'db': {'name': named('db'), 'internal': True, 'labels': label}, 'front': {'name': named('front'), 'labels': label}},

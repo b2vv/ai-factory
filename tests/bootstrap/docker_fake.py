@@ -146,6 +146,11 @@ def mount(e, spec):
 
 def ask(folder, state, e, args, line):
     """Read-only questions; None when it is not one."""
+    if args[0] == 'exec':
+        c = e['containers'][named(e['containers'], args[1])]
+        if args[2] == 'du':
+            return '32 ' + args[-1]
+        return c['version']
     if args[:1] == ['info']:
         return '\t'.join(e['info'])
     if args[:1] == ['version']:
@@ -185,8 +190,18 @@ def ask(folder, state, e, args, line):
             save(folder, state)
             raise Failed('container removed')
         c = e['containers'][name]
+        if args[3] in ('{{json .}}', '[{{json .Id}},{{json .State}},{{json .Mounts}}]'):
+            mounts = [dict(Type='bind' if v.startswith('/') else 'volume', Source=v, Destination=d,
+                           Name='' if v.startswith('/') else v) for v, d in c['mounts']]
+            details = dict(Status=c['state'], StartedAt=c.get('started', 'old'),
+                           FinishedAt=c.get('finished', 'never'), Health=c.get('health'))
+            if args[3] != '{{json .}}':
+                return json.dumps([c['id'], details, mounts])
+            return json.dumps(dict(Id=c['id'], Path=c.get('path'), Args=c.get('args', []), Mounts=mounts,
+                                   Config=dict(Env=c.get('env', [])), NetworkSettings=dict(Ports=c.get('ports', {})),
+                                   State=details))
         if args[3] == '{{.State.Status}}':
-            return c['state']
+            return 'exited' if state.get('false_answer') and name.endswith('-factory') else c['state']
         status = c['state']
         if '.State.Health' in args[3] and '(unhealthy)' in c.get('status', ''):
             status += ':unhealthy'
@@ -235,11 +250,21 @@ def act(folder, state, name, args, data):
         key = named(e['containers'], args[3])
         c = e['containers'][key]
         kill(c)
+        c['finished'] = '2026-01-01T00:00:00.%09dZ' % (time.time_ns() % 1000000000)
         code = 1 if key.endswith('-factory') else state.get('db_exit', 0)
         c.update(state='exited', status='Exited', exit=state.get('exit', code), oom=state.get('oom', False))
     elif verb == 'start':
         for ident_value in args[1:]:
-            e['containers'][named(e['containers'], ident_value)].update(state='running', started=ident('t'))
+            c = e['containers'][named(e['containers'], ident_value)]
+            c.update(state='running', started=ident('t'))
+            if c.get('port') and not state['deaf']:
+                import subprocess
+                proc = subprocess.Popen([sys.executable, '-ISB', __file__, '--serve', str(folder), name, str(c['port'])],
+                                        start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                        stderr=subprocess.DEVNULL, env={'FAKE_PREFIX': c['labels'][PROJECT]})
+                c['pid'] = proc.pid
+                save(folder, state)
+                wait(c['port'], True)
     elif verb == 'rm' and len(args) == 2:
         key = named(e['containers'], args[1])
         assert e['containers'][key]['state'] == 'created'
@@ -270,7 +295,14 @@ def act(folder, state, name, args, data):
     elif verb == 'cp' and args[2] == '-':
         container, _, path = args[1].partition(':')
         place, _, file = path.rpartition('/')
-        volume = {p: v for v, p in e['containers'][container]['mounts']}[place]
+        c = e['containers'][named(e['containers'], container)]
+        mounts = {p: v for v, p in c['mounts']}
+        if path in mounts:
+            volume, file = mounts[path], Path(path).name
+        else:
+            base = max((m for m in mounts if place == m or place.startswith(m + '/')), key=len)
+            volume = mounts[base]
+            file = path[len(base):].lstrip('/')
         if file == '.':
             out = io.BytesIO()
             with tarfile.open(fileobj=out, mode='w') as tar:

@@ -74,6 +74,7 @@
     "tools/setup_host.py",
     "tools/archive_init.py",
     "tools/archive_backup.py",
+    "tools/archive_import.py",
     "tools/dashboard_init.py",
     "tests/bootstrap/"
    ],
@@ -213,7 +214,8 @@
     "tests/bootstrap/test_setup_apply.py::Apply.test_archive_build_from_package",
     "tests/bootstrap/test_setup_apply.py::Apply.test_archive_preview_needs_checkout",
     "tests/bootstrap/test_setup_apply.py::Apply.test_new_host_with_a_new_archive_in_one_run",
-    "tests/bootstrap/test_archive_backup.py::Restore.test_other_engine_and_template"
+    "tests/bootstrap/test_archive_backup.py::Restore.test_other_engine_and_template",
+    "tests/bootstrap/test_archive_import.py"
    ]
   },
   "dashboard": {
