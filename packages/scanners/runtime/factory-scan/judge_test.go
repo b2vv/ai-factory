@@ -169,7 +169,7 @@ func TestTrivy(t *testing.T) {
 		{"a@file:../a:", emptyTV, 0, "file"},
 		{"a@git+https://example.invalid:", emptyTV, 0, "git+https"},
 		{"a@workspace:*, a@npm:1:", emptyTV, 2, ""},
-		{"broken", emptyTV, 2, ""},
+
 		{"a@1:", tv("yarn.lock", `{"Name":"a"}`), 2, ""},
 		{"a@1:", strings.Replace(tv("yarn.lock", pkgA), "]}", `],"Vulnerabilities":{}}`, 1), 2, ""},
 		{"a@1:", strings.Replace(tv("yarn.lock", pkgA), "Packages", "Other", 1), 2, ""},
@@ -177,7 +177,8 @@ func TestTrivy(t *testing.T) {
 		{"a@1:", emptyTV, 2, ""},
 	} {
 		r := sample()
-		r.dependencies("yarn.lock", []byte(tc.header), []byte(`{"dependencies":{"prod":"1"},"devDependencies":{"dev":"2"}}`))
+		r.Locks["yarn.lock"] = headers([]byte(tc.header), "yarn.lock")
+		r.dependencies("yarn.lock", []byte(`{"dependencies":{"prod":"1"},"devDependencies":{"dev":"2"}}`))
 		if guard(func() { r.trivy([]byte(tc.report), false) }) != tc.code {
 			t.Error(tc)
 		}
@@ -189,7 +190,8 @@ func TestTrivy(t *testing.T) {
 		}
 	}
 	r := sample()
-	r.dependencies("yarn.lock", []byte("a@1:"), nil)
+	r.Locks["yarn.lock"] = headers([]byte("a@1:"), "yarn.lock")
+	r.dependencies("yarn.lock", nil)
 	if r.Missed["package.json"] != "package.json not checked" {
 		t.Fatal("manifest")
 	}
@@ -216,5 +218,45 @@ func TestUnexpected(t *testing.T) {
 	log.Write([]byte("end"))
 	if len(log) != 4096 || !strings.HasSuffix(string(log), "end") {
 		t.Fatal("stderr tail")
+	}
+}
+
+func TestHeaders(t *testing.T) {
+	for _, h := range []string{"broken", "bad:", "a@:", "a@1, bad:", "a@1, :", "a@1", "? b@npm:1", "a@npm::", "@bad@1:", "a@npm:x@:", `"a@1:`, "a@1: {}"} {
+		if guard(func() { headers([]byte("a@1:\n"+h), "app/yarn.lock") }) != 2 {
+			t.Error(h)
+		}
+	}
+	r := sample()
+	h := "__metadata:\n  version: 8\na@1:\n? \"" + strings.Repeat("b@npm:^1, ", 150) + "b@npm:2\"\n:\n"
+	r.Locks["yarn.lock"] = headers([]byte(h), "yarn.lock")
+	r.trivy([]byte(tv("yarn.lock", pkgA)), false)
+	if r.Missed["yarn.lock#b"] != "entry not read by Trivy" || len(r.Locks["yarn.lock"]) != 152 {
+		t.Fatal(r.Missed)
+	}
+	if guard(func() { sample().trivy([]byte(tv("yarn.lock", pkgA)), false) }) != 0 {
+		t.Fatal("single target")
+	}
+	one := tv("yarn.lock", pkgA)
+	start := strings.Index(one, "[{") + 1
+	doubled := one[:len(one)-2] + "," + one[start:]
+	if guard(func() { sample().trivy([]byte(doubled), false) }) != 2 {
+		t.Fatal("duplicate target")
+	}
+	entries := headers([]byte("a@user/repo:"), "yarn.lock")
+	if entries[0].protocol != "git" {
+		t.Fatal(entries)
+	}
+}
+func TestPartialPaths(t *testing.T) {
+	r := sample()
+	e := `{"type":"PartialParsing","level":"warn","path":"tests/a.js"}`
+	report := strings.Replace(sg, `"errors":[]`, `"errors":[`+e+","+e+"]", 1)
+	r.semgrep([]byte(report))
+	if len(r.Partly) != 1 {
+		t.Fatal(r.Partly)
+	}
+	if guard(func() { r.semgrep([]byte(strings.ReplaceAll(report, `"path":"tests/a.js"`, `"path":""`))) }) != 2 {
+		t.Fatal("missing path")
 	}
 }

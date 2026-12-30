@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -20,6 +21,17 @@ func TestChild(t *testing.T) {
 	isSocket = func(mode os.FileMode) bool { return mode.IsRegular() }
 	pins = read(os.Getenv("SCANNER_HOME") + "/trial-inputs")
 	quiet = 10 * time.Millisecond
+	grace = time.Second
+	if os.Getenv("WAITING_UPDATER") != "" {
+		r := sample()
+		r.Images = map[string]string{}
+		must(json.Unmarshal(pins, &inputs))
+		r.setup()
+		r.start()
+		r.engines(false)
+		write(r.dir+"/waiting", nil)
+		os.Exit(guard(func() { r.update(false) }))
+	}
 	os.Exit(execute([]string{"scan", "--project", os.Getenv("GIT_WORK_TREE")}))
 }
 func (f lab) child(t *testing.T) *exec.Cmd {
@@ -52,9 +64,10 @@ func TestSharedUpdate(t *testing.T) {
 	f := newLab(t)
 	l := lock(context.Background(), f.home+"/db.lock", syscall.LOCK_EX)
 	defer l.Close()
+	t.Setenv("WAITING_UPDATER", "yes")
 	a, b, c := f.child(t), f.child(t), f.child(t)
 	waitFor(t, func() bool {
-		paths, _ := filepath.Glob(f.home + "/runs/scan-*/rules/baseline.yaml")
+		paths, _ := filepath.Glob(f.home + "/runs/scan-*/waiting")
 		return len(paths) == 3
 	})
 	must(l.Close())
@@ -64,7 +77,7 @@ func TestSharedUpdate(t *testing.T) {
 		}
 	}
 	events := string(read(f.home + "/events"))
-	if strings.Count(events, "update") != 1 || strings.Count(events, "trivy") != 3 || strings.Count(events, "semgrep") != 3 {
+	if strings.Count(events, "update") != 1 || strings.Count(events, "fixture") != 1 {
 		t.Fatal(events)
 	}
 }
@@ -182,7 +195,7 @@ func TestDBInterrupted(t *testing.T) {
 }
 func TestCheckReportErrors(t *testing.T) {
 	r := sample()
-	r.Locks["yarn.lock"] = headers([]byte("a@1:"))
+	r.Locks["yarn.lock"] = headers([]byte("a@1:"), "yarn.lock")
 	for _, v := range []string{"{}", `[{}]`, `[{"VulnerabilityID":"X","PkgName":"a"}]`, `[null]`} {
 		b := strings.Replace(tv("yarn.lock", pkgA), "]}", `],"Vulnerabilities":`+v+"}", 1)
 		if guard(func() { r.trivy([]byte(b), false) }) != 2 {
@@ -200,11 +213,13 @@ func TestLine(t *testing.T) {
 	r.Commit = "abcdef0123456789"
 	r.Files = 42
 	r.Missed[".go"] = 32
-	r.Missed["a.lock"] = "unknown"
+	r.Missed["a.lock"] = "unsupported lock"
+	r.Missed["x"] = "symlink"
+	r.Missed["y"] = "symlink"
 	r.Partly = []string{"tests/a.js"}
 	r.Updated = time.Now().Add(-32 * time.Hour)
 	line := r.line(1)
-	for _, s := range []string{"FINDINGS commit abcdef012345", "42 files", "32 .go", "1 a.lock", "partly read: 1", "32 hours old"} {
+	for _, s := range []string{"FINDINGS commit abcdef012345", "42 files", "32 .go", "1 lock file type (a.lock)", "2 symlink", "partly read: 1", "32 hours old"} {
 		if !strings.Contains(line, s) {
 			t.Error(line, s)
 		}
@@ -345,6 +360,7 @@ func TestHomeIsolation(t *testing.T) {
 }
 func TestSoleCredential(t *testing.T) {
 	f := newLab(t)
+	f.git(t, "rm", "yarn.lock")
 	write(f.repo+"/tests/a.js", []byte("ghp_"+strings.Repeat("a", 24)))
 	f.commit(t)
 	r := f.scan(t, 3)
@@ -366,5 +382,157 @@ func TestFixtureTail(t *testing.T) {
 		} else if ok != 2 {
 			t.Fatal("invalid probe")
 		}
+	}
+}
+
+func TestOrphanDuringWait(t *testing.T) {
+	f := newLab(t)
+	write(f.home+"/pause", nil)
+	first := f.child(t)
+	waitFor(t, func() bool { _, e := os.Stat(f.home + "/updating"); return e == nil })
+	t.Setenv("WAITING_UPDATER", "yes")
+	second := f.child(t)
+	waitFor(t, func() bool { a, _ := filepath.Glob(f.home + "/runs/scan-*/waiting"); return len(a) == 1 })
+	write(f.home+"/orphan", nil)
+	write(f.home+"/stuck", nil)
+	must(first.Process.Kill())
+	first.Wait()
+	must(os.Remove(f.home + "/pause"))
+	if second.Wait() == nil || second.ProcessState.ExitCode() != 3 || strings.Count(string(read(f.home+"/events")), "update") != 1 {
+		t.Fatal("updated over abandoned container")
+	}
+}
+func TestRetryAndLabels(t *testing.T) {
+	f := newLab(t)
+	write(f.home+"/orphan", nil)
+	write(f.home+"/require-sweep", nil)
+	write(f.home+"/retry", nil)
+	write(f.home+"/retry-rm", nil)
+	f.scan(t, 0)
+	log := string(read(f.home + "/docker.log"))
+	if strings.Count(log, "rm -f abandoned") != 2 || strings.Count(log, "ps -aq") != 7 {
+		t.Fatal(log)
+	}
+	for line := range strings.Lines(log) {
+		if strings.HasPrefix(line, "ps -aq") && !strings.Contains(line, "label=factory-scan.run=scan-") {
+			t.Fatal(line)
+		}
+		if strings.HasPrefix(line, "ps ") && !strings.Contains(line, "label=factory-scan.home="+hash([]byte(f.home))) {
+			t.Fatal(line)
+		}
+	}
+}
+func TestRecheckOrphan(t *testing.T) {
+	f := newLab(t)
+	f.scan(t, 0)
+	write(f.home+"/orphan", nil)
+	write(f.home+"/stuck", nil)
+	f.scan(t, 0)
+	must(os.Remove(f.home + "/db/complete"))
+	f.scan(t, 3)
+	if strings.Count(string(read(f.home+"/events")), "update") != 1 {
+		t.Fatal("unsafe download")
+	}
+}
+func TestUpdateGuards(t *testing.T) {
+	f := newLab(t)
+	r := sample()
+	r.updater = true
+	r.dbSize = 150000000
+	r.Updated = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	if r.line(0) != "DB updated: UpdatedAt 2026-01-02T03:04:05Z, 150 MB" || r.line(3) != "DB not updated" || r.line(2) != "DB not updated" {
+		t.Fatal(r.line(0))
+	}
+	update := func(want int) {
+		t.Helper()
+		if execute([]string{"update-db"}) != want {
+			t.Fatal("wanted", want)
+		}
+	}
+	orig := freeSpace
+	defer func() { freeSpace = orig }()
+	freeSpace = func(string) int64 { return 4999999999 }
+	update(3)
+	freeSpace = func(string) int64 { return 5000000000 }
+	update(0)
+	d := f.home + "/db/"
+	for _, v := range []record{{Size: 160000000, UpdatedAt: time.Now().Add(-2 * time.Hour)}, {Size: 100000000, UpdatedAt: time.Now()}} {
+		write(d+"last.json", encode(v))
+		update(3)
+	}
+	write(d+"last.json", nil)
+	update(3)
+	must(os.Remove(d + "last.json"))
+	write(f.home+"/meta", encode(record{Version: 1, UpdatedAt: time.Now()}))
+	update(3)
+	if _, e := os.Stat(d + "complete"); !os.IsNotExist(e) {
+		t.Fatal("invalid DB accepted")
+	}
+	f.metadata(1)
+	must(os.Mkdir(d+"last.json.tmp", 0700))
+	update(2)
+	if _, e := os.Stat(d + "complete"); !os.IsNotExist(e) {
+		t.Fatal("complete before last")
+	}
+}
+func TestCleanupDeadline(t *testing.T) {
+	f := newLab(t)
+	grace = 2 * time.Second
+	write(f.home+"/delay", nil)
+	f.scan(t, 2, "--timeout", "450ms")
+	if !strings.Contains(string(read(f.home+"/events")), "semgrep") {
+		t.Fatal("missed cleanup boundary")
+	}
+}
+func TestGitBoundaries(t *testing.T) {
+	f := newLab(t)
+	for _, p := range []string{".git/x.js", "foo/.Git/y.py", "x/.git"} {
+		if safeName(p) {
+			t.Fatal(p)
+		}
+	}
+	other := t.TempDir()
+	head := f.git(t, "rev-parse", "HEAD")
+	write(f.repo+"/tests/a.js", nil)
+	f.commit(t)
+	f.git(t, "replace", head, "HEAD")
+	must(os.Unsetenv("GIT_DIR"))
+	must(os.Unsetenv("GIT_WORK_TREE"))
+	cmd := exec.Command("git", "init", "-q", other)
+	must(cmd.Run())
+	t.Setenv("GIT_DIR", other+"/.git")
+	f.scan(t, 0, "--commit", head)
+}
+
+func TestCollisionRemoval(t *testing.T) {
+	dir := t.TempDir()
+	root, e := os.OpenRoot(dir)
+	must(e)
+	defer root.Close()
+	write(dir+"/x.js", nil)
+	if retainExact(root, "x.js", map[string]map[string]bool{".": {"X.js": true}}) {
+		t.Fatal("spelling")
+	}
+	if _, e := root.Stat("x.js"); !os.IsNotExist(e) {
+		t.Fatal("collision still staged")
+	}
+}
+func TestRunCleanupLock(t *testing.T) {
+	f := newLab(t)
+	write(f.home+"/hang", nil)
+	cmd := f.child(t)
+	waitFor(t, func() bool { _, e := os.Stat(f.home + "/started"); return e == nil })
+	l := lock(context.Background(), f.home+"/runs.lock", syscall.LOCK_EX)
+	defer l.Close()
+	must(cmd.Process.Signal(syscall.SIGTERM))
+	time.Sleep(150 * time.Millisecond)
+	a, _ := filepath.Glob(f.home + "/runs/scan-*/lock")
+	if len(a) != 1 {
+		t.Fatal("deleted under another lock")
+	}
+	must(l.Close())
+	cmd.Wait()
+	if cmd.ProcessState.ExitCode() != 2 {
+		t.Fatal(cmd.ProcessState)
 	}
 }

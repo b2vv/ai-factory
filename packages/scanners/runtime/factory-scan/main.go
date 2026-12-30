@@ -6,11 +6,10 @@ import (
 	"crypto/sha256"
 	_ "embed"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"math"
+
 	"os"
 	"os/exec"
 	"os/signal"
@@ -50,6 +49,8 @@ type result struct {
 	Findings, Vulnerabilities int
 }
 type run struct {
+	launched, updater bool
+	dbSize            int64
 	result
 	inventory
 	ctx                                     context.Context
@@ -119,9 +120,16 @@ func execute(args []string) (code int) {
 		}
 		fmt.Println(r.line(code))
 	}()
+	var cancel context.CancelFunc
+	defer func() {
+		if cancel != nil {
+			cancel()
+		}
+	}()
 	code = guard(func() {
 		need(len(args) > 0, "expected scan or update-db")
 		scan := args[0] == "scan"
+		r.updater = args[0] == "update-db"
 		need(scan || args[0] == "update-db", "unknown command")
 		flags := flag.NewFlagSet("", flag.ContinueOnError)
 		flags.SetOutput(io.Discard)
@@ -134,9 +142,7 @@ func execute(args []string) (code int) {
 		}
 		flags.DurationVar(&timeout, "timeout", timeout, "")
 		need(flags.Parse(args[1:]) == nil && flags.NArg() == 0 && timeout > 0 && (!scan || r.project != ""), "bad arguments")
-		var cancel context.CancelFunc
 		r.ctx, cancel = context.WithTimeout(ctx, timeout)
-		defer cancel()
 		must(json.Unmarshal(pins, &inputs))
 		r.Revision = inputs.Revision
 		r.setup()
@@ -156,13 +162,15 @@ func execute(args []string) (code int) {
 		if guard(func() {
 			clean, cancel := context.WithTimeout(context.Background(), grace)
 			defer cancel()
-			trust(r.remove(clean, r.id), "container removal unconfirmed; keeping run folder")
+			l := lock(clean, r.home+"/runs.lock", syscall.LOCK_EX)
+			defer l.Close()
+			trust(!r.launched || r.remove(clean, r.id), "container removal unconfirmed; keeping run folder")
 			must(os.RemoveAll(r.dir))
 		}) != 0 {
 			code = 2
 		}
 	}
-	if ctx.Err() != nil || r.ctx != nil && errors.Is(r.ctx.Err(), context.DeadlineExceeded) {
+	if ctx.Err() != nil || r.ctx != nil && r.ctx.Err() != nil {
 		code = 2
 		fmt.Fprintln(os.Stderr, "interrupted or timed out")
 	}
@@ -180,13 +188,27 @@ func execute(args []string) (code int) {
 	return
 }
 func (r *run) line(code int) string {
-	var parts []string
+	if r.updater {
+		if code != 0 {
+			return "DB not updated"
+		}
+		return fmt.Sprintf("DB updated: UpdatedAt %s, %d MB", r.Updated.UTC().Format(time.RFC3339), r.dbSize/1000000)
+	}
+	counts := map[string]int{}
 	for p, v := range r.Missed {
 		if n, ok := v.(int); ok {
-			parts = append(parts, fmt.Sprint(n, " ", p))
-		} else {
-			parts = append(parts, "1 "+p)
+			counts[p] += n
+			continue
 		}
+		reason := fmt.Sprint(v)
+		if reason == "unsupported lock" {
+			reason = "lock file type (" + filepath.Base(p) + ")"
+		}
+		counts[reason]++
+	}
+	var parts []string
+	for reason, n := range counts {
+		parts = append(parts, fmt.Sprint(n, " ", reason))
 	}
 	slices.Sort(parts)
 	if len(parts) == 0 {
@@ -198,9 +220,11 @@ func (r *run) line(code int) string {
 	}
 	return fmt.Sprintf("%s commit %.12s: %d files, %d lock files, %d code findings, %d vulnerabilities, %d credentials; not covered: %s; partly read: %d%s", []string{"CLEAN", "FINDINGS", "ERROR", "BLOCKED"}[code], r.Commit, r.Files, len(r.Dependencies), r.Findings, r.Vulnerabilities, len(r.Credentials), strings.Join(parts, ", "), len(r.Partly), age)
 }
-func private(p string) bool {
+func private(p string) bool { return ownedDir(p, 0077) }
+func ownedDir(p string, forbidden os.FileMode) bool {
 	st, e := os.Lstat(p)
-	return e == nil && st.IsDir() && st.Mode().Perm() == 0700 && int(st.Sys().(*syscall.Stat_t).Uid) == os.Getuid()
+	return e == nil && st.IsDir() && st.Mode().Perm()&forbidden == 0 && st.Mode().Perm()&0700 == 0700 &&
+		int(st.Sys().(*syscall.Stat_t).Uid) == os.Getuid()
 }
 
 var isSocket = func(m os.FileMode) bool { return m&os.ModeSocket != 0 }
@@ -279,7 +303,7 @@ func (r *run) start() {
 	r.lock = lock(r.ctx, d+"/lock", syscall.LOCK_EX)
 	must(os.Mkdir(d+"/config", 0700))
 	r.env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "DOCKER_HOST=unix://" + r.settings.Socket, "DOCKER_CONFIG=" + d + "/config", "COMPOSE_DISABLE_ENV_FILE=1"}
-	r.sweep()
+	r.sweep(false)
 }
 
 // A named field keeps io.Copy from bypassing Write via bytes.Buffer.ReadFrom.
@@ -310,18 +334,13 @@ func (r *run) remove(ctx context.Context, id string) bool {
 	empty := false
 	for ctx.Err() == nil {
 		out, ok := r.docker(ctx, "ps", "-aq", "--filter", "label="+r.label, "--filter", "label=factory-scan.run="+id)
-		if !ok {
-			return false
-		}
 		ids := strings.Fields(out)
-		if len(ids) == 0 && empty {
+		if ok && len(ids) == 0 && empty {
 			return true
 		}
-		empty = len(ids) == 0
-		if !empty {
-			if _, ok = r.docker(ctx, append([]string{"rm", "-f"}, ids...)...); !ok {
-				return false
-			}
+		empty = ok && len(ids) == 0
+		if ok && len(ids) > 0 {
+			r.docker(ctx, append([]string{"rm", "-f"}, ids...)...)
 		}
 		select {
 		case <-ctx.Done():
@@ -331,7 +350,7 @@ func (r *run) remove(ctx context.Context, id string) bool {
 	}
 	return false
 }
-func (r *run) sweep() {
+func (r *run) sweep(updating bool) {
 	base := r.home + "/runs/"
 	dirs, e := os.ReadDir(base)
 	must(e)
@@ -359,7 +378,15 @@ func (r *run) sweep() {
 			}
 			defer f.Close()
 		}
-		need(r.remove(r.ctx, id), "stale containers")
+		ctx, cancel := context.WithTimeout(r.ctx, grace)
+		removed := r.remove(ctx, id)
+		cancel()
+		if !removed {
+			msg := "stale containers for " + id
+			need(!updating, msg)
+			fmt.Fprintln(os.Stderr, msg)
+			continue
+		}
 		if exists {
 			must(os.RemoveAll(base + id))
 		}
@@ -379,9 +406,9 @@ func (r *run) engines(scan bool) {
 	default:
 		fail(3, "unsupported platform")
 	}
-	r.cpus = min(n, max(2, min(4, int(math.Floor(float64(n)/2)))))
+	r.cpus = min(n, max(2, min(4, n/2)))
 	for name, pins := range inputs.Images {
-		if name == "semgrep" && !scan {
+		if name == "semgrep" && !scan || name == "trivy" && scan && len(r.Locks) == 0 {
 			continue
 		}
 		img := pins[r.platform]

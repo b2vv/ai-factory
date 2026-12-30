@@ -121,29 +121,37 @@ func (r *run) engine(name string) (data []byte) {
 	var log tail
 	cmd.Stdout = &buf
 	cmd.Stderr = &log
-	err := cmd.Run()
+	if err := cmd.Start(); err != nil {
+		trust(r.ctx.Err() == nil, "engine interrupted")
+		fail(3, "cannot start Compose")
+	}
+	r.launched = true
+	err := cmd.Wait()
 	defer func() {
 		if x := recover(); x != nil {
-			if r.out != nil && len(log) > 0 {
+			if name == "update" || name == "fixture" {
+				p := r.home + "/update-error.txt"
+				atomic(p, log)
+				fmt.Fprintln(os.Stderr, "DB service log:", p)
+			} else if r.out != nil && len(log) > 0 {
 				r.publish(name+".stderr", log)
 			}
 			panic(x)
 		}
 	}()
 	trust(r.ctx.Err() == nil, "engine interrupted")
-	if name == "update" || name == "fixture" {
-		need(err == nil, "DB service failed")
-	}
-	trust(err == nil, "engine failure: "+name+"; see scan-exclude.json")
 	data = buf.Bytes()
 	switch name {
+	case "update":
+		need(err == nil, "DB service failed")
 	case "semgrep":
 		r.semgrep(data)
 	case "trivy":
 		r.trivy(data, false)
 	case "fixture":
-		need(guard(func() { r.trivy(data, true) }) == 0, "DB fixture failed")
+		need(guard(func() { r.trivy(data, true) }) == 0 && err == nil, "DB fixture failed")
 	}
+	trust(err == nil, "engine failure: "+name+"; see scan-exclude.json")
 	return data
 }
 
@@ -151,14 +159,13 @@ type record struct {
 	Version   int
 	UpdatedAt time.Time
 	Size      int64
-	Checked   time.Time `json:"checked_at"`
 }
 
 func (r *run) usable() bool {
 	d := r.home + "/db/"
 	var last record
 	b, e := os.ReadFile(d + "last.json")
-	if e != nil || json.Unmarshal(b, &last) != nil {
+	if e != nil || json.Unmarshal(b, &last) != nil || last.Version != 2 {
 		return false
 	}
 	st, e := os.Lstat(d + "complete")
@@ -175,12 +182,12 @@ func (r *run) usable() bool {
 		return false
 	}
 	r.Updated = last.UpdatedAt
-	age, checked := time.Since(last.UpdatedAt), time.Since(last.Checked)
-	return age >= 0 && (age <= 24*time.Hour || age <= 72*time.Hour && checked >= 0 && checked <= 6*time.Hour)
+	age := time.Since(last.UpdatedAt)
+	return age >= 0 && age <= 24*time.Hour
 }
 func (r *run) scan() {
 	r.rules()
-	for {
+	for len(r.Locks) > 0 {
 		covered := func() bool {
 			l := lock(r.ctx, r.home+"/db.lock", syscall.LOCK_SH)
 			defer l.Close()
@@ -201,24 +208,36 @@ func atomic(p string, b []byte) {
 	write(p+".tmp", b)
 	must(os.Rename(p+".tmp", p))
 }
+
+var freeSpace = func(d string) int64 {
+	var stat syscall.Statfs_t
+	must(syscall.Statfs(d, &stat))
+	return int64(stat.Bavail) * int64(stat.Bsize)
+}
+
 func (r *run) update(force bool) {
 	l := lock(r.ctx, r.home+"/db.lock", syscall.LOCK_EX)
 	defer l.Close()
 	if !force && r.usable() {
 		return
 	}
+	func() {
+		runs := lock(r.ctx, r.home+"/runs.lock", syscall.LOCK_EX)
+		defer runs.Close()
+		r.sweep(true)
+	}()
 	d := r.home + "/db/"
+	const hint = "; deleting last.json accepts the next DB as a first one"
 	var old record
 	if b, e := os.ReadFile(d + "last.json"); !os.IsNotExist(e) {
-		need(e == nil && json.Unmarshal(b, &old) == nil && old.Size > 0 && !old.UpdatedAt.IsZero(), "invalid last.json")
+		need(e == nil && json.Unmarshal(b, &old) == nil && old.Size > 0 && !old.UpdatedAt.IsZero(), "invalid last.json"+hint)
 	}
-	var stat syscall.Statfs_t
-	must(syscall.Statfs(d, &stat))
+	available := freeSpace(d)
 	var size int64
 	if st, e := os.Lstat(d + "db/trivy.db"); e == nil && st.Mode().IsRegular() {
 		size = st.Size()
 	}
-	need(int64(stat.Bavail)*int64(stat.Bsize)+size >= 5000000000, "need 5 GB free")
+	need(available+size >= 5000000000, "need 5 GB free")
 	trust(r.ctx.Err() == nil, "update interrupted")
 	if e := os.Remove(d + "complete"); !os.IsNotExist(e) {
 		must(e)
@@ -230,15 +249,14 @@ func (r *run) update(force bool) {
 	st, e := os.Lstat(d + "db/trivy.db")
 	need(e == nil && st.Mode().IsRegular(), "no DB")
 	now.Size = st.Size()
-	now.Checked = time.Now()
+	r.dbSize = now.Size
 	r.Updated = now.UpdatedAt
-	const hint = "; deleting last.json accepts the next DB as a first one"
-	need(!now.UpdatedAt.Before(old.UpdatedAt) && !now.UpdatedAt.After(now.Checked) && !now.UpdatedAt.IsZero(), fmt.Sprint("UpdatedAt ", now.UpdatedAt, " previous ", old.UpdatedAt, hint))
+	need(!now.UpdatedAt.Before(old.UpdatedAt) && !now.UpdatedAt.After(time.Now()) && !now.UpdatedAt.IsZero(), fmt.Sprint("UpdatedAt ", now.UpdatedAt, " previous ", old.UpdatedAt, hint))
 	need(old.Size == 0 && now.Size >= 100000000 || old.Size > 0 && now.Size >= old.Size-old.Size/3, fmt.Sprint("size ", now.Size, " previous ", old.Size, hint))
 	write(r.dir+"/fixture/yarn.lock", fixture)
 	r.engine("fixture")
 	age := time.Since(now.UpdatedAt)
-	need(age <= 72*time.Hour, fmt.Sprintf("upstream DB is %d hours old", int(age.Hours())))
+	need(age <= 24*time.Hour, fmt.Sprintf("upstream DB is %d hours old", int(age.Hours())))
 	trust(r.ctx.Err() == nil, "DB check interrupted")
 	atomic(d+"last.json", encode(now))
 	atomic(d+"complete", nil)

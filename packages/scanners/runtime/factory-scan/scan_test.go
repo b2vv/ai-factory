@@ -36,17 +36,24 @@ set -eu
 [ -z "${PRIVATE_MARKER-}" ]
 [ ! -e .env ]
 echo "$*" >> "$HOME/docker.log"
+[ ! -e "$HOME/offline" ] || exit 8
 case "$1" in
- info) echo "aarch64 6" ;;
+ info)
+ if [ -e "$HOME/require-sweep" ] && [ -e "$HOME/orphan" ]; then exit 7; fi
+ echo "aarch64 6" ;;
  image) [ ! -e "$HOME/noimage" ] ;;
  ps)
- if [ "$2" = "-a" ]; then
+ case "$*" in *"--filter label=factory-scan.home="*) ;; *) exit 4;; esac
+ if [ -e "$HOME/cleanup" ];then sleep 0.25; fi
+ if [ "$2" = "-aq" ] && [ -e "$HOME/retry" ]; then rm "$HOME/retry"; exit 1; fi
+  if [ "$2" = "-a" ]; then
  if [ -f "$HOME/orphan" ]; then echo scan-999; fi
  elif [ -e "$HOME/stuck" ]; then case "$*" in *factory-scan.run=scan-999) echo stuck;; *) [ -e "$HOME/orphan" ] || echo stuck;; esac
  elif [ -e "$HOME/orphan" ]; then
  case "$*" in *factory-scan.run=scan-999) echo abandoned;; esac
  fi;;
  rm)
+ if [ -e "$HOME/retry-rm" ]; then rm "$HOME/retry-rm"; exit 1; fi
  [ "$2" = "-f" ] && [ "$3" = abandoned ] || exit 1
  rm "$HOME/orphan";;
  *) exit 5;;
@@ -69,7 +76,8 @@ case "$6" in
  n=100000001
  [ ! -f "$HOME/small" ] || n=50000000
  dd if=/dev/zero of="$HOME/db/db/trivy.db" bs=1 count=1 seek="$n" 2>/dev/null
- cp "$HOME/meta" "$HOME/db/db/metadata.json";;
+ cp "$HOME/meta" "$HOME/db/db/metadata.json"
+ if [ -e "$HOME/pause" ]; then touch "$HOME/updating"; while [ -e "$HOME/pause" ]; do sleep .02; done; fi;;
  fixture)
  grep -q 'minimist' fixture/yarn.lock
  cat "$HOME/probe";;
@@ -77,16 +85,26 @@ case "$6" in
  [ -f "$HOME/db/complete" ]
  cat "$HOME/tv";;
  semgrep)
+ grep -q '"cpus":3' compose.json
  [ -f src/tests/a.js ]
  grep -q committed src/tests/a.js
  for file in .env compose.yaml trivy.yaml .semgrepignore .trivyignore hidden.py omitted.js ignored.ts; do
  [ ! -e "src/$file" ] || exit 9
  done
+ if [ -e "$HOME/delay" ];then touch "$HOME/cleanup";fi
+ if [ -e "$HOME/clash" ];then for dir in "$HOME"/../repo/.ai-factory/scans/*; do touch "$dir/result.json"; done;fi
+ if [ -e "$HOME/inspect" ];then [ ! -e src/yarn.lock ] && [ ! -e src/package.json ] || exit 8; fi
+ if [ -e "$HOME/check-orphan" ];then [ ! -e src/sub/package.json ] || exit 4;fi
  if [ -e "$HOME/hang" ];then touch "$HOME/started";exec sleep 30;fi
  if [ -e "$HOME/fail" ];then echo private >&2;exit 7;fi
  cat "$HOME/sg";;
  *) exit 6;;
 esac
+if [ -e "$HOME/exit-$6" ]; then
+ [ "$6" != update ] || cat "$HOME/probe"
+ echo "$6 failed" >&2
+ exit 7
+fi
 `
 
 func newLab(t *testing.T) lab {
@@ -125,6 +143,9 @@ func newLab(t *testing.T) lab {
 	inputs.Notices = map[string]string{"LICENSE": hash([]byte("license"))}
 	old := pins
 	pins = encode(inputs)
+	g := grace
+	grace = 400 * time.Millisecond
+	t.Cleanup(func() { grace = g })
 	q := quiet
 	quiet = 5 * time.Millisecond
 	t.Cleanup(func() { pins = old; quiet = q })
@@ -132,9 +153,11 @@ func newLab(t *testing.T) lab {
 	write(store+"/test.yaml", []byte("test"))
 	write(store+"/LICENSE", []byte("license"))
 	write(f.home+"/sg", []byte(sg))
-	write(f.home+"/tv", []byte(emptyTV))
+
 	write(f.home+"/probe", []byte(`{"SchemaVersion":2,"Results":[{"Type":"yarn","Target":"yarn.lock","Packages":[{"Name":"minimist","Version":"1.2.0"}],"Vulnerabilities":[{"VulnerabilityID":"CVE-2020-7598","PkgName":"minimist","InstalledVersion":"1.2.0"}]}]}`))
-	f.metadata(30)
+	f.metadata(1)
+	write(f.repo+"/yarn.lock", []byte("a@1:"))
+	write(f.home+"/tv", []byte(tv("yarn.lock", pkgA)))
 	write(f.repo+"/.gitignore", []byte("/.ai-factory/\n"))
 	write(f.repo+"/tests/a.js", []byte("committed"))
 	for _, p := range []string{".env", "compose.yaml", "trivy.yaml", ".semgrepignore", ".trivyignore"} {
@@ -197,7 +220,7 @@ func TestTrial(t *testing.T) {
 		{"sg", sg + "{}", 2}, {"sg", sg[:5], 2}, {"sg", strings.Replace(sg, "a.js", "b.js", 1), 2},
 		{"sg", strings.Replace(sg, `"results":[]`, `"results":[{"check_id":"eval"}]`, 1), 1},
 		{"sg", sg, 0}, {"tv", emptyTV + "[]", 2}, {"tv", emptyTV[:6], 2},
-		{"tv", string(read(f.home + "/probe")), 1}, {"tv", emptyTV, 0}, {"fail", "", 2}, {"noimage", "", 3},
+		{"tv", strings.Replace(string(read(f.home+"/probe")), "minimist", "a", 1), 1}, {"tv", tv("yarn.lock", pkgA), 0}, {"fail", "", 2}, {"noimage", "", 3},
 	} {
 		write(f.home+"/"+tc.file, []byte(tc.data))
 		f.scan(t, tc.code)
@@ -236,6 +259,8 @@ func TestSelection(t *testing.T) {
 }
 func TestNoCoverage(t *testing.T) {
 	f := newLab(t)
+	f.git(t, "rm", "yarn.lock")
+	f.commit(t)
 	write(f.repo+"/.ai-factory/scan-exclude.json", []byte(`{"schema":1,"paths":{"tests/a.js":"generated"}}`))
 	f.scan(t, 3)
 }
@@ -269,9 +294,34 @@ func TestUpdate(t *testing.T) {
 	check(3)
 	f.metadata(-1)
 	check(3)
-	f.metadata(20)
+	f.metadata(0)
 	write(f.home+"/probe", []byte(emptyTV))
 	check(3)
+}
+func TestDBConsistency(t *testing.T) {
+	r := sample()
+	r.home = t.TempDir()
+	d := r.home + "/db/"
+	good := record{UpdatedAt: time.Now().Add(-time.Hour), Size: 1, Version: 2}
+	write(d+"complete", nil)
+	write(d+"db/trivy.db", []byte("a"))
+	write(d+"last.json", encode(good))
+	for _, item := range []record{
+		{Version: 1, UpdatedAt: good.UpdatedAt},
+		{Version: 2, UpdatedAt: good.UpdatedAt.Add(time.Minute)},
+	} {
+		write(d+"db/metadata.json", encode(item))
+		if r.usable() {
+			t.Fatal(item)
+		}
+	}
+	write(d+"db/metadata.json", encode(good))
+	for _, bad := range []record{{Version: 1, UpdatedAt: good.UpdatedAt, Size: 1}, {Version: 2, UpdatedAt: good.UpdatedAt, Size: 2}} {
+		write(d+"last.json", encode(bad))
+		if r.usable() {
+			t.Fatal(bad)
+		}
+	}
 }
 func TestAge(t *testing.T) {
 	r := sample()
@@ -279,11 +329,11 @@ func TestAge(t *testing.T) {
 	d := r.home + "/db/"
 	write(d+"db/trivy.db", []byte("a"))
 	for _, tc := range []struct {
-		age, checked int
-		want         bool
-	}{{-1, 1, false}, {23, 7, true}, {30, 1, true}, {30, 7, false}, {73, 1, false}} {
+		age  int
+		want bool
+	}{{-1, false}, {23, true}, {30, false}} {
 		now := time.Now()
-		b := encode(record{UpdatedAt: now.Add(-time.Duration(tc.age) * time.Hour), Checked: now.Add(-time.Duration(tc.checked) * time.Hour), Size: 1, Version: 2})
+		b := encode(record{UpdatedAt: now.Add(-time.Duration(tc.age) * time.Hour), Size: 1, Version: 2})
 		write(d+"db/metadata.json", b)
 		write(d+"last.json", b)
 		write(d+"complete", nil)
@@ -317,6 +367,9 @@ func TestCheckPaths(t *testing.T) {
 	scan(3)
 	must(os.Remove(out))
 	must(os.Mkdir(out, 0700))
+	must(os.Chmod(out, 0755))
+	scan(3)
+	must(os.Chmod(out, 0700))
 	scan(0)
 	must(os.RemoveAll(out))
 	write(out+"/tracked", nil)
@@ -368,4 +421,137 @@ func TestSocketMode(t *testing.T) {
 	if isSocket(0600) || !isSocket(os.ModeSocket|0600) {
 		t.Error("socket validation")
 	}
+}
+
+func TestNoRegistry(t *testing.T) {
+	f := newLab(t)
+	write(f.repo+"/tests/a.js", []byte("committed"))
+	write(f.repo+"/X.PY", nil)
+	write(f.repo+"/node_modules/p/package.json", nil)
+	write(f.repo+"/node_modules/p/yarn.lock", []byte("nested@1:"))
+	write(f.repo+"/sub/package.json", nil)
+	write(f.repo+"/package.json", []byte("{}"))
+	write(f.home+"/inspect", nil)
+	write(f.home+"/check-orphan", nil)
+	f.git(t, "rm", "yarn.lock")
+	f.commit(t)
+	write(f.repo+"/.ai-factory/scan-exclude.json", []byte(`{"schema":1,"paths":{"old.js":"old"}}`))
+	r := f.scan(t, 0)
+	if r.Missed["old.js"] != "unused exclusion" || r.Missed[".PY"] != float64(1) || r.Missed["sub/package.json"] != "no yarn.lock" || r.Missed["node_modules/p/package.json"] != nil {
+		t.Fatal(r)
+	}
+	write(f.repo+"/yarn.lock", []byte("app@workspace:.:\nx@file:../x:"))
+	f.commit(t)
+	r = f.scan(t, 0)
+	if r.Missed["yarn.lock"] != "no registry packages" || len(r.Dependencies) != 0 {
+		t.Fatal(r)
+	}
+	f.git(t, "rm", "tests/a.js")
+	f.commit(t)
+	f.scan(t, 3)
+	if _, e := os.Stat(f.home + "/db.lock"); !os.IsNotExist(e) || string(read(f.home+"/events")) != "semgrep\nsemgrep\n" {
+		t.Fatal("unneeded DB service")
+	}
+}
+func TestPreflightFailure(t *testing.T) {
+	f := newLab(t)
+	must(os.WriteFile(f.home+"/compose", []byte("#!/no/such/interpreter\n"), 0700))
+	if execute([]string{"scan", "--project", f.repo}) != 3 {
+		t.Fatal("compose start")
+	}
+	must(os.WriteFile(f.home+"/compose", []byte(composeStub), 0700))
+	write(f.home+"/offline", nil)
+	if execute([]string{"scan", "--project", f.repo}) != 3 {
+		t.Fatal("docker down")
+	}
+	dirs, e := os.ReadDir(f.home + "/runs")
+	must(e)
+	if len(dirs) != 0 || strings.Contains(string(read(f.home+"/docker.log")), "-aq") {
+		t.Fatal("preflight cleanup")
+	}
+}
+func TestEngineStatus(t *testing.T) {
+	f := newLab(t)
+	for _, name := range []string{"update", "fixture", "trivy", "semgrep"} {
+		p := f.home + "/exit-" + name
+		write(p, nil)
+		if name == "fixture" || name == "update" {
+			if execute([]string{"update-db"}) != 3 {
+				t.Fatal(name)
+			}
+			info, e := os.Stat(f.home + "/update-error.txt")
+			must(e)
+			if info.Mode().Perm() != 0600 || string(read(f.home+"/update-error.txt")) != name+" failed\n" {
+				t.Fatal(name)
+			}
+		} else {
+			f.scan(t, 2)
+		}
+		must(os.Remove(p))
+	}
+	write(f.home+"/clash", nil)
+	if execute([]string{"scan", "--project", f.repo}) != 2 {
+		t.Fatal("result publication failed open")
+	}
+}
+func TestAgeAfterDownload(t *testing.T) {
+	f := newLab(t)
+	f.metadata(30)
+	f.scan(t, 3, "--timeout", "4s")
+	if strings.Count(string(read(f.home+"/events")), "update") != 1 {
+		t.Fatal("download count")
+	}
+}
+func TestDirectoryModes(t *testing.T) {
+	f := newLab(t)
+	base := f.repo + "/.ai-factory/scans"
+	must(os.MkdirAll(base, 0755))
+	for _, mode := range []os.FileMode{0755, 0775} {
+		must(os.Chmod(base, mode))
+		if mode == 0755 {
+			f.scan(t, 0)
+		} else if execute([]string{"scan", "--project", f.repo}) != 3 {
+			t.Fatal("writable parent")
+		}
+	}
+}
+
+func TestDiagnostics(t *testing.T) {
+	f := newLab(t)
+	capture := func(want int, part string, fn func() int) {
+		t.Helper()
+		file, e := os.CreateTemp(t.TempDir(), "stderr")
+		must(e)
+		defer file.Close()
+		prev := os.Stderr
+		os.Stderr = file
+		defer func() { os.Stderr = prev }()
+		code := fn()
+		msg := string(read(file.Name()))
+		if code != want || !strings.Contains(msg, part) {
+			t.Fatal(code, part, msg)
+		}
+	}
+	scan := func() int { return execute([]string{"scan", "--project", f.repo}) }
+	write(f.home+"/exit-semgrep", nil)
+	write(f.home+"/sg", []byte(strings.Replace(sg, `"errors":[]`, `"errors":[{"type":"Syntax","path":"a.py","message":"secret"}]`, 1)))
+	capture(3, "project root required", func() int { return execute([]string{"scan", "--project", f.repo + "/tests"}) })
+	capture(2, `"Syntax" at "a.py"`, scan)
+	must(os.Remove(f.home + "/exit-semgrep"))
+	capture(2, "tests/a.js", func() int { return guard(func() { sample().semgrep([]byte(strings.Replace(sg, "a.js", "b.js", 1))) }) })
+	capture(2, "pkg/yarn.lock", func() int { return guard(func() { headers([]byte("broken"), "pkg/yarn.lock") }) })
+	r := sample()
+	r.Locks["pkg/yarn.lock"] = headers([]byte("missing@1:"), "pkg/yarn.lock")
+	capture(2, `"missing" in "pkg/yarn.lock"`, func() int { return guard(func() { r.trivy([]byte(emptyTV), false) }) })
+	file := f.repo + "/.ai-factory/scan-exclude.json"
+	for _, p := range []string{"unsupported.txt", "../bad.ts", "nested/.git/f.js", "a.py"} {
+		reason := "generated"
+		if p == "a.py" {
+			reason = " "
+		}
+		write(file, encode(map[string]any{"schema": 1, "paths": map[string]string{p: reason}}))
+		capture(3, p, scan)
+	}
+	write(f.home+"/db/last.json", nil)
+	capture(3, "last.json accepts", func() int { return execute([]string{"update-db"}) })
 }

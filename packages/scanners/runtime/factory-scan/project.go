@@ -59,7 +59,7 @@ func (r *run) output() {
 			e := os.Mkdir(p, 0700)
 			need(e == nil || os.IsExist(e) && p != r.project+"/"+rel, "output exists")
 		}
-		need(private(p), "unsafe output directory")
+		need(ownedDir(p, 0022) && (p != r.project+"/"+rel || private(p)), "unsafe output directory")
 	}
 	root, e := os.OpenRoot(p)
 	need(e == nil, "cannot open output")
@@ -88,6 +88,13 @@ var other = regexp.MustCompile(`^(package-lock\.json|pnpm-lock\.yaml|go\.mod|Car
 var secret = regexp.MustCompile("-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:ghp_|github_pat_|AKIA)[A-Za-z0-9]{16,}")
 
 func sibling(p, name string) string { return filepath.Join(filepath.Dir(p), name) }
+
+var nested = regexp.MustCompile(`(^|/)(node_modules|\.yarn)/`)
+
+func safeName(p string) bool {
+	return utf8.ValidString(p) && strings.IndexFunc(p, unicode.IsControl) < 0 && filepath.IsLocal(p) &&
+		filepath.Clean(p) == p && p != "." && !strings.Contains("/"+strings.ToLower(p)+"/", "/.git/")
+}
 func (r *run) checkout(rev string) {
 	p, e := filepath.EvalSymlinks(r.project)
 	need(e == nil, "invalid project")
@@ -106,7 +113,7 @@ func (r *run) checkout(rev string) {
 		fields := strings.Fields(meta)
 		need(ok && len(fields) == 3, "bad tree")
 		switch {
-		case !utf8.ValidString(p) || strings.IndexFunc(p, unicode.IsControl) >= 0 || !filepath.IsLocal(p) || filepath.Clean(p) != p || strings.Contains("/"+p+"/", "/../") || strings.Contains("/"+strings.ToLower(p)+"/", "/.git/"):
+		case !safeName(p):
 			r.Missed[fmt.Sprintf("%q", p)] = "unsafe name"
 		case fields[0] == "120000":
 			r.Missed[p] = "symlink"
@@ -121,10 +128,10 @@ func (r *run) checkout(rev string) {
 		switch {
 		case source.MatchString(p):
 			continue
-		case base == "package.json" && tree[sibling(p, "yarn.lock")] == "":
+		case base == "package.json" && !nested.MatchString(p) && tree[sibling(p, "yarn.lock")] == "":
 			r.Missed[p] = "no yarn.lock"
 		case base == "package.json" || base == "yarn.lock":
-			if !regexp.MustCompile(`(^|/)(node_modules|\.yarn)/`).MatchString(p) {
+			if !nested.MatchString(p) {
 				continue
 			}
 			if base == "yarn.lock" {
@@ -132,7 +139,7 @@ func (r *run) checkout(rev string) {
 			}
 		case other.MatchString(base):
 			r.Missed[p] = "unsupported lock"
-		case language.MatchString(base):
+		case language.MatchString(base) || source.MatchString(strings.ToLower(base)):
 			ext := filepath.Ext(p)
 			n, _ := r.Missed[ext].(int)
 			r.Missed[ext] = n + 1
@@ -151,7 +158,12 @@ func (r *run) checkout(rev string) {
 		d.DisallowUnknownFields()
 		need(d.Decode(&x) == nil && d.Decode(new(any)) == io.EOF && x.Schema == 1 && x.Paths != nil, "invalid scan-exclude.json")
 		for p, reason := range x.Paths {
-			need(tree[p] != "" && filled(reason), "invalid exclusion")
+			base := filepath.Base(p)
+			selectable := source.MatchString(p) || (base == "package.json" || base == "yarn.lock") && !nested.MatchString(p)
+			need(safeName(p) && selectable && filled(reason), fmt.Sprintf("invalid exclusion %q", p))
+			if tree[p] == "" {
+				r.Missed[p] = "unused exclusion"
+			}
 			delete(tree, p)
 		}
 		r.Exclusions = x.Paths
@@ -176,6 +188,13 @@ func create(root *os.Root, p string, b []byte) bool {
 	must(e)
 	must(end)
 	return true
+}
+func retainExact(root *os.Root, p string, dirs map[string]map[string]bool) bool {
+	if exact(root, p, dirs) {
+		return true
+	}
+	must(root.Remove(p))
+	return false
 }
 func exact(root *os.Root, p string, dirs map[string]map[string]bool) bool {
 	d := "."
@@ -278,8 +297,7 @@ func (r *run) stage(tree map[string]string) {
 	must(in.Close())
 	must(cmd.Wait())
 	for _, p := range staged {
-		if !exact(root, p, dirs) {
-			must(root.Remove(p))
+		if !retainExact(root, p, dirs) {
 			r.Missed[p] = "name collides on this disk"
 			continue
 		}
@@ -291,21 +309,30 @@ func (r *run) stage(tree map[string]string) {
 		}
 	}
 
-	for p := range tree {
-		if filepath.Base(p) != "package.json" {
-			continue
-		}
-		if _, ok := r.Locks[sibling(p, "yarn.lock")]; !ok {
-			if err := root.Remove(p); err == nil {
-				r.Missed[p] = "no usable yarn.lock"
-			}
-		}
-	}
 	for p := range r.Locks {
 		b, e := root.ReadFile(p)
 		must(e)
+		entries := headers(b, p)
+		if !slices.ContainsFunc(entries, func(e entry) bool { return e.protocol == "" }) {
+			r.Missed[p] = "no registry packages"
+			must(root.Remove(p))
+			delete(r.Locks, p)
+			continue
+		}
+		r.Locks[p] = entries
+	}
+	for _, p := range staged {
+		if filepath.Base(p) != "package.json" || r.Missed[p] != nil {
+			continue
+		}
+		if _, ok := r.Locks[sibling(p, "yarn.lock")]; !ok {
+			must(root.Remove(p))
+			r.Missed[p] = "no usable yarn.lock"
+		}
+	}
+	for p := range r.Locks {
 		pkg, _ := root.ReadFile(sibling(p, "package.json"))
-		r.dependencies(p, b, pkg)
+		r.dependencies(p, pkg)
 	}
 	r.Files = len(r.Sources)
 	need(r.Files+len(r.Locks) > 0, "nothing covered")
