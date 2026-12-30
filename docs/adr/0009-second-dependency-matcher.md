@@ -1,6 +1,6 @@
 ---
-Status: Proposed
-Date: 2026-12-30
+Status: Accepted
+Date: 2026-12-31
 ---
 
 # Use OSV-Scanner alongside Trivy

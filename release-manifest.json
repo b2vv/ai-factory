@@ -283,12 +283,12 @@
     },
     {
       "path": "docs/adr/0009-second-dependency-matcher.md",
-      "sha256": "aa74e092ff4e8982b0d08ee34c456c8c8d0564eaf6db69c698e09d8d86000394",
+      "sha256": "c8d71def08f7320034ff73d7155461058dbf5ee3d6d0c649892c0618cc40b390",
       "component": "core"
     },
     {
       "path": "docs/adr/README.md",
-      "sha256": "46444e6ebe9cb80d4cd409f488e9cb8249c59141bb07fb3ba0f87833c1124120",
+      "sha256": "89b9a9303b57593434d39c6db7d2c2ade1f13d020482b6eb64a679ec0f8e144a",
       "component": "core"
     },
     {

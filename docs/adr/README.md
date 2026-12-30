@@ -8,4 +8,4 @@
 - [0006 · Superseded by 0008 · Security checks use commit blobs and a private local store](0006-scanner-inputs-and-private-store.md)
 - [0007 · One repository holds separately released packages](0007-separately-released-packages.md)
 - [0008 · The security scanner is one Go program with simpler rules](0008-scanner-as-one-go-program.md)
-- [0009 · Proposed · Use OSV-Scanner alongside Trivy](0009-second-dependency-matcher.md)
+- [0009 · Use OSV-Scanner alongside Trivy](0009-second-dependency-matcher.md)
