@@ -111,7 +111,7 @@ func guard(fn func()) (code int) {
 func main() { os.Exit(execute(os.Args[1:])) }
 func execute(args []string) (code int) {
 	start := time.Now()
-	r := &run{result: result{Schema: 2, Dependencies: []string{}, Partly: []string{}, Credentials: []map[string]string{}, Missed: map[string]any{}, Exclusions: map[string]string{}, Images: map[string]string{}}, inventory: inventory{map[string]bool{}, map[string][]entry{}}}
+	r := &run{result: result{Schema: 2, Dependencies: []string{}, Partly: []string{}, Credentials: []map[string]string{}, Missed: map[string]any{}, Exclusions: map[string]string{}, Images: map[string]string{}}, inventory: inventory{map[string]bool{}, map[string]*lockfile{}}}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	defer func() {

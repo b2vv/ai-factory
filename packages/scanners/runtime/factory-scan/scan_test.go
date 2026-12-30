@@ -88,8 +88,14 @@ case "$6" in
  cat "$HOME/probe";;
  trivy)
  [ -f "$HOME/db/complete" ]
+ if [ -e "$HOME/both" ];then
+ grep -q '/deps"' compose.json
+ [ -f deps/p/p/yarn.lock ] && [ -f deps/p/p/package-lock.json ] || exit 10
+ [ ! -e deps/p/p/package.json ] && [ ! -e deps/p/tests/a.js ] && [ ! -e deps/p/yarn.lock ] || exit 11
+ fi
  cat "$HOME/tv";;
  semgrep)
+ if [ -e "$HOME/both" ];then grep -q '"source":"[^"]*/src"' compose.json; [ ! -e src/p ] || exit 12; fi
  grep -q '"cpus":3' compose.json
  if [ ! -e "$HOME/lock-only" ];then
  [ -f src/tests/a.js ]
@@ -164,8 +170,8 @@ func newLab(t *testing.T) lab {
 
 	write(f.home+"/probe", []byte(`{"SchemaVersion":2,"Results":[{"Type":"yarn","Target":"yarn.lock","Packages":[{"Name":"minimist","Version":"1.2.0"}],"Vulnerabilities":[{"VulnerabilityID":"CVE-2020-7598","PkgName":"minimist","InstalledVersion":"1.2.0"}]}]}`))
 	f.metadata(1)
-	write(f.repo+"/yarn.lock", []byte("a@1:"))
-	write(f.home+"/tv", []byte(tv("yarn.lock", pkgA)))
+	write(f.repo+"/yarn.lock", []byte("a@1:\n  version \"1\""))
+	write(f.home+"/tv", []byte(tv("p/yarn.lock", pkgA)))
 	write(f.repo+"/.gitignore", []byte("/.ai-factory/\n"))
 	write(f.repo+"/tests/a.js", []byte("committed"))
 	for _, p := range []string{".env", "compose.yaml", "trivy.yaml", ".semgrepignore", ".trivyignore"} {
@@ -228,7 +234,7 @@ func TestTrial(t *testing.T) {
 		{"sg", sg + "{}", 2}, {"sg", sg[:5], 2}, {"sg", strings.Replace(sg, "a.js", "b.js", 1), 2},
 		{"sg", strings.Replace(sg, `"results":[]`, `"results":[{"check_id":"eval"}]`, 1), 1},
 		{"sg", sg, 0}, {"tv", emptyTV + "[]", 2}, {"tv", emptyTV[:6], 2},
-		{"tv", strings.Replace(string(read(f.home+"/probe")), "minimist", "a", 1), 1}, {"tv", tv("yarn.lock", pkgA), 0}, {"fail", "", 2}, {"noimage", "", 3},
+		{"tv", strings.NewReplacer("yarn.lock", "p/yarn.lock", `{"Name":"minimist","Version":"1.2.0"}`, pkgA).Replace(string(read(f.home + "/probe"))), 1}, {"tv", tv("p/yarn.lock", pkgA), 0}, {"fail", "", 2}, {"noimage", "", 3},
 	} {
 		write(f.home+"/"+tc.file, []byte(tc.data))
 		f.scan(t, tc.code)
@@ -239,7 +245,7 @@ func TestTrial(t *testing.T) {
 }
 func TestSelection(t *testing.T) {
 	f := newLab(t)
-	for _, p := range []string{".hidden/$a.py", "ignored.ts", "lib.mjs", "lib2.mjs", "go.mod", "node_modules/yarn.lock", "pkg/package.json", "yarn.lock", "bad\nname.js"} {
+	for _, p := range []string{".hidden/$a.py", "ignored.ts", "lib.mjs", "lib2.cjs", "lib.mts", "lib.cts", "go.mod", "node_modules/yarn.lock", "pkg/package.json", "yarn.lock", "bad\nname.js"} {
 		write(f.repo+"/"+p, nil)
 	}
 	write(f.repo+"/tests/a.js", []byte("committed"))
@@ -250,9 +256,9 @@ func TestSelection(t *testing.T) {
 	f.git(t, "-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "-qm", "submodule")
 	file := f.repo + "/.ai-factory/scan-exclude.json"
 	write(file, []byte(`{"schema":1,"paths":{"ignored.ts":"generated"}}`))
-	write(f.home+"/sg", []byte(strings.Replace(sg, `"scanned":[`, `"scanned":[".hidden/$a.py",`, 1)))
+	write(f.home+"/sg", []byte(strings.Replace(sg, `"scanned":[`, `"scanned":[".hidden/$a.py","lib.mjs","lib2.cjs",`, 1)))
 	r := f.scan(t, 1)
-	if len(r.Credentials) != 1 || r.Files != 2 || r.Exclusions["ignored.ts"] != "generated" || r.Missed[".mjs"] != float64(2) {
+	if len(r.Credentials) != 1 || r.Files != 4 || r.Exclusions["ignored.ts"] != "generated" || r.Missed[".mts"] != float64(1) || r.Missed[".cts"] != float64(1) {
 		t.Fatal(r)
 	}
 	for _, p := range []string{"link.js", "sub", "go.mod", "node_modules/yarn.lock", "pkg/package.json", "yarn.lock"} {
@@ -448,13 +454,13 @@ func TestNoRegistry(t *testing.T) {
 	f.commit(t)
 	write(f.repo+"/.ai-factory/scan-exclude.json", []byte(`{"schema":1,"paths":{"old.js":"old"}}`))
 	r := f.scan(t, 0)
-	if r.Missed["old.js"] != "unused exclusion" || r.Missed[".PY"] != float64(1) || r.Missed["sub/package.json"] != "no yarn.lock" || r.Missed["node_modules/p/package.json"] != nil {
+	if r.Missed["old.js"] != "unused exclusion" || r.Missed[".PY"] != float64(1) || r.Missed["sub/package.json"] != "no lock file" || r.Missed["node_modules/p/package.json"] != nil {
 		t.Fatal(r)
 	}
 	write(f.repo+"/yarn.lock", []byte("  version: 1"))
 	f.commit(t)
 	f.scan(t, 2)
-	write(f.repo+"/yarn.lock", []byte("app@workspace:.:\nx@file:../x:"))
+	write(f.repo+"/yarn.lock", []byte("app@workspace:.:\n  version: 1\nx@file:../x:\n  version: 1"))
 	f.commit(t)
 	r = f.scan(t, 0)
 	if r.Missed["yarn.lock"] != "no registry packages" || len(r.Dependencies) != 0 {
@@ -553,9 +559,9 @@ func TestDiagnostics(t *testing.T) {
 	capture(2, `"Syntax" at "a.py"`, scan)
 	must(os.Remove(f.home + "/exit-semgrep"))
 	capture(2, "tests/a.js", func() int { return guard(func() { sample().semgrep([]byte(strings.Replace(sg, "a.js", "b.js", 1))) }) })
-	capture(2, "pkg/yarn.lock", func() int { return guard(func() { headers([]byte("broken"), "pkg/yarn.lock") }) })
+	capture(2, "pkg/yarn.lock", func() int { return guard(func() { sample().readLock("pkg/yarn.lock", []byte("broken")) }) })
 	r := sample()
-	r.Locks["pkg/yarn.lock"] = headers([]byte("missing@1:"), "pkg/yarn.lock")
+	r.Locks["pkg/yarn.lock"] = r.readLock("pkg/yarn.lock", []byte("missing@1:\n  version \"1\""))
 	capture(2, `"missing" in "pkg/yarn.lock"`, func() int { return guard(func() { r.trivy([]byte(emptyTV), false) }) })
 	file := f.repo + "/.ai-factory/scan-exclude.json"
 	for _, p := range []string{"unsupported.txt", "../bad.ts", "nested/.git/f.js", "a.py"} {
@@ -573,15 +579,15 @@ func TestDiagnostics(t *testing.T) {
 func TestActualCoverage(t *testing.T) {
 	f := newLab(t)
 	write(f.repo+"/tests/a.js", []byte("committed"))
-	write(f.repo+"/yarn.lock", []byte("? a@npm:1\n:\n"))
+	write(f.repo+"/yarn.lock", []byte("? a@npm:1\n:\n  version: 1\n"))
 	f.commit(t)
-	if r := f.scan(t, 0); r.Dirty || len(r.Dependencies) != 0 || r.Missed["yarn.lock#a"] != "entry not read by Trivy" {
+	if r := f.scan(t, 0); r.Dirty || len(r.Dependencies) != 0 || r.Missed["yarn.lock#1#a"] != "entry not read by Trivy" {
 		t.Fatal(r)
 	}
 	f.git(t, "rm", "tests/a.js")
 	f.commit(t)
 	f.scan(t, 3)
-	write(f.repo+"/yarn.lock", []byte("a@1:"))
+	write(f.repo+"/yarn.lock", []byte("a@1:\n  version \"1\""))
 	write(f.home+"/sg", []byte(strings.Replace(sg, `"/src/tests/a.js"`, "", 1)))
 	write(f.home+"/lock-only", nil)
 	f.commit(t)

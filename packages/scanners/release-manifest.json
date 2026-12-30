@@ -44,7 +44,7 @@
     },
     {
       "path": "runtime/factory-scan/README.md",
-      "sha256": "af35da74ea46ae47362c6cc9219e7e590393a65b88e60aa7882239522f34a0b4",
+      "sha256": "dc4474884cdffb904af17219a3eb8371f2128064fe7eff4359e9fd10506d60a7",
       "component": "scanners"
     },
     {
@@ -54,7 +54,7 @@
     },
     {
       "path": "runtime/factory-scan/engines.go",
-      "sha256": "128a2aa22832c7fce8fa997e8d09f776b4483c31b0d23095e880a7fddfd4c566",
+      "sha256": "7589907d0e5466987cea3cb16044486b9ba93fb11857e57f509b15cf146b45ad",
       "component": "scanners"
     },
     {
@@ -74,27 +74,27 @@
     },
     {
       "path": "runtime/factory-scan/judge.go",
-      "sha256": "82a14698e9a3b52f2aa123d76b89f1a5268c3996993c070bfb9513f8372148b7",
+      "sha256": "caea3fe205f6782702bc5fc0fe2f05a79878ab930b7ff4667cef1aee0ea5968d",
       "component": "scanners"
     },
     {
       "path": "runtime/factory-scan/judge_test.go",
-      "sha256": "504e3a279f66f2603f238f69b6073f4ad23e0cd85364bc2e569129e1927891e5",
+      "sha256": "0714ddf6ec69f2308be775858b3874fdf00a23154c4085b950a626e163b56bca",
       "component": "scanners"
     },
     {
       "path": "runtime/factory-scan/lifecycle_test.go",
-      "sha256": "b4fd1c2d38e43472c75e26e17c626a5f8c35d0181b62c001daeab02067d00fbf",
+      "sha256": "2c075737e05f34c01d8d5a188fd91791b85300b8469b4e8b573b902d33b7d009",
       "component": "scanners"
     },
     {
       "path": "runtime/factory-scan/main.go",
-      "sha256": "b3da8784b7eb9e34516f6aac1da0bdb2427585efe1c97eb1215a2b6dc17649ac",
+      "sha256": "be52392c8b30e9e8404c7696e40f7e6520d4a3f9f5e04874afd1b5d2e6cda801",
       "component": "scanners"
     },
     {
       "path": "runtime/factory-scan/project.go",
-      "sha256": "e9bf940df3e3e002ba837369ad6ac612cd3bbe07f5f9e9da2926dcba72f89a47",
+      "sha256": "002a6b1e0bb491ddfd9d55c6a060d5a9295e883866bb2fb0ef00e481edee7ca9",
       "component": "scanners"
     },
     {
@@ -104,7 +104,7 @@
     },
     {
       "path": "runtime/factory-scan/scan_test.go",
-      "sha256": "3ded63b50cad0b92b5a34093bc919070479420e5f921566460fe2d6d09a6dc2e",
+      "sha256": "1d0842b5fe84ad594f8b3117692a5648ee2c7e89b6a205cc4e988c6fa6d84dba",
       "component": "scanners"
     },
     {

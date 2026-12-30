@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+
 	"os"
 	"path"
 	"regexp"
@@ -14,11 +15,10 @@ import (
 
 type inventory struct {
 	Sources map[string]bool
-	Locks   map[string][]entry
+	Locks   map[string]*lockfile
 }
 type entry struct {
 	name, real, protocol string
-	explicit             bool
 }
 
 var simple = regexp.MustCompile("^[a-zA-Z0-9*^~<>=|. +_-]+$")
@@ -46,70 +46,205 @@ func descriptors(h string) []string {
 	}
 	return append(parts, h[start:])
 }
-func headers(data []byte, file string) []entry {
-	bad := fmt.Sprintf("invalid header in %q", file)
-	pending := false
+
+type pair struct{ name, version string }
+type lockfile struct {
+	kind         string
+	required     map[pair]bool
+	names, links map[string]bool
+}
+
+func (r *run) readLock(file string, data []byte) *lockfile {
+	l := &lockfile{"yarn", map[pair]bool{}, map[string]bool{}, map[string]bool{}}
+	if path.Base(file) == "package-lock.json" {
+		l.kind = "npm"
+		l.npm(r, file, data)
+	} else if emptyLock(data) {
+		r.Missed[file] = "empty yarn.lock"
+	} else {
+		l.yarn(r, file, data)
+	}
+	return l
+}
+func (r *run) gap(file, pos, name, reason string) {
+	key := file + "#" + strings.ReplaceAll(strings.ReplaceAll(pos, "%", "%25"), "#", "%23")
+	if packageName.MatchString(name) {
+		key += "#" + name
+	}
+	r.Missed[key] = reason
+}
+func (l *lockfile) npm(r *run, file string, data []byte) {
+	var doc struct {
+		LockfileVersion int
+		Packages        map[string]struct {
+			Name, Version, Resolved string
+			Link                    bool
+		}
+	}
+	trust(json.Unmarshal(data, &doc) == nil, fmt.Sprintf("invalid %q", file))
+	if doc.LockfileVersion == 1 {
+		r.Missed[file] = "old lock format"
+		return
+	}
+	trust((doc.LockfileVersion == 2 || doc.LockfileVersion == 3) && doc.Packages != nil, fmt.Sprintf("invalid packages in %q", file))
+	for key, p := range doc.Packages {
+		if key == "" {
+			continue
+		}
+		idx := strings.LastIndex("/"+key, "/node_modules/")
+		installed := idx >= 0
+		name := p.Name
+		if installed {
+			tail := key[idx+len("node_modules/"):]
+			id, rest, _ := strings.Cut(tail, "/")
+			if strings.HasPrefix(id, "@") {
+				base, _, _ := strings.Cut(rest, "/")
+				id += "/" + base
+			}
+			trust(filled(id) && !strings.HasSuffix(id, "/"), fmt.Sprintf("invalid package path %q in %q", key, file))
+			if idx == 0 && tail == id {
+				l.names[id] = true
+			}
+			if name == "" {
+				name = id
+			}
+		}
+		if p.Link || !installed {
+			l.links[name] = true
+			if p.Link && strings.HasPrefix(key, "node_modules/") {
+				l.links[strings.TrimPrefix(key, "node_modules/")] = true
+			}
+		}
+		if p.Link || !installed || !filled(p.Version) || strings.HasPrefix(p.Resolved, "file:") || strings.HasPrefix(p.Resolved, "git") {
+			r.gap(file, key, name, "local or git package")
+			continue
+		}
+		trust(filled(name), fmt.Sprintf("invalid name in %q at %q", file, key))
+		l.required[pair{name, p.Version}] = true
+	}
+}
+func parseDescriptors(h, bad string) []entry {
 	var entries []entry
-	for line := range strings.Lines(string(data)) {
-		if strings.TrimSpace(line) == "" || strings.HasPrefix(strings.TrimSpace(line), "#") {
+	trust(strings.Count(h, `"`)%2 == 0 && strings.Count(h, "'")%2 == 0, bad)
+	for _, part := range descriptors(h) {
+		part = strings.Trim(strings.TrimSpace(part), `"'`)
+		trust(len(part) >= 2, bad)
+		i := strings.Index(part[1:], "@") + 1
+		trust(i > 0 && (i+1 == len(part) || filled(part[i+1:])) && !strings.ContainsAny(part[:i], " \t"), bad)
+		name, v := part[:i], part[i+1:]
+		if strings.HasPrefix(name, "@") {
+			scope, base, _ := strings.Cut(name, "/")
+			trust(len(scope) > 1 && filled(base) && !strings.Contains(base, "/"), bad)
+		}
+		e := entry{name: name}
+		if rest, ok := strings.CutPrefix(v, "npm:"); ok {
+			trust(filled(rest), bad)
+			if j := strings.LastIndex(rest, "@"); j > 0 {
+				trust(filled(rest[j+1:]), bad)
+				e.real = rest[:j]
+			} else if packageName.MatchString(rest) {
+				e.real = rest
+			}
+		} else if v != "" && !simple.MatchString(v) {
+			proto, _, has := strings.Cut(v, ":")
+			switch proto {
+			case "workspace", "link", "portal", "file", "patch", "git", "github", "git+https", "http", "https", "exec":
+				e.protocol = proto
+			default:
+				e.protocol = "other source"
+				if !has && strings.Contains(v, "/") {
+					e.protocol = "git"
+				}
+			}
+		}
+		entries = append(entries, e)
+	}
+	return entries
+}
+
+var versionLine = regexp.MustCompile(`^  version(?:[ \t]+"([^"\r\n]+)"|:[ \t]+("[^"]+"|'[^']+'|[^ \t"']+))[ \t]*$`)
+
+func (l *lockfile) yarn(r *run, file string, data []byte) {
+	var block []entry
+	var version string
+	var start, line int
+	pending, explicit := false, false
+	aliases := map[int]pair{}
+	finish := func() {
+		if block == nil {
+			return
+		}
+		trust(!pending && filled(version), fmt.Sprintf("missing version or incomplete header in %q line %d", file, start))
+		reason := block[0].protocol
+		for _, e := range block {
+			if e.protocol == "" {
+				reason = ""
+				break
+			}
+		}
+		switch {
+		case explicit:
+			reason = "entry not read by Trivy"
+		case reason == "":
+			l.required[pair{block[0].name, version}] = true
+			for _, e := range block {
+				if e.protocol == "" && (e.real == "" || e.real == e.name) {
+					return
+				}
+			}
+			aliases[start] = pair{block[0].real, version}
+			return
+		}
+		r.gap(file, fmt.Sprint(start), block[0].name, reason)
+	}
+	for raw := range strings.Lines(string(data)) {
+		line++
+		h := strings.TrimSpace(raw)
+		if h == "" || strings.HasPrefix(h, "#") {
 			continue
 		}
-		if strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
-			continue
-		}
-		h := strings.TrimSpace(line)
+		bad := fmt.Sprintf("invalid header or version in %q line %d", file, line)
 		if pending {
-			trust(h == ":", bad)
+			trust(h == ":" && raw[0] == ':', bad)
 			pending = false
 			continue
 		}
+		if raw[0] == ' ' || raw[0] == '\t' {
+			if block != nil && (raw == "  version" || strings.HasPrefix(raw, "  version:") || strings.HasPrefix(raw, "  version ") || strings.HasPrefix(raw, "  version\t")) {
+				v := versionLine.FindStringSubmatch(strings.TrimRight(raw, "\r\n"))
+				trust(v != nil && version == "", bad)
+				version = strings.Trim(v[1]+v[2], "'\"")
+				trust(filled(version) && !strings.ContainsAny(version, " \t"), bad)
+			}
+			continue
+		}
+		finish()
+		block = nil
 		if h == "__metadata:" {
 			continue
 		}
-		if strings.HasPrefix(h, "? ") {
-			pending = true
+		start = line
+		version = ""
+		explicit = strings.HasPrefix(h, "? ")
+		pending = explicit
+		if explicit {
 			h = strings.TrimSpace(h[2:])
 		} else {
 			trust(strings.HasSuffix(h, ":"), bad)
 			h = strings.TrimSuffix(h, ":")
 		}
-		trust(strings.Count(h, `"`)%2 == 0 && strings.Count(h, "'")%2 == 0, bad)
-		for _, part := range descriptors(h) {
-			part = strings.Trim(strings.TrimSpace(part), `"'`)
-			trust(len(part) >= 2, bad)
-			i := strings.Index(part[1:], "@") + 1
-			trust(i > 0 && (i+1 == len(part) || filled(part[i+1:])) && !strings.ContainsAny(part[:i], " \t"), bad)
-			name, v := part[:i], part[i+1:]
-			if strings.HasPrefix(name, "@") {
-				scope, base, _ := strings.Cut(name, "/")
-				trust(len(scope) > 1 && filled(base) && !strings.Contains(base, "/"), bad)
-			}
-			e := entry{name: name, explicit: pending}
-			if rest, ok := strings.CutPrefix(v, "npm:"); ok {
-				trust(filled(rest), bad)
-				if j := strings.LastIndex(rest, "@"); j > 0 {
-					trust(filled(rest[j+1:]), bad)
-					e.real = rest[:j]
-				} else if packageName.MatchString(rest) {
-					e.real = rest
-				}
-			} else if v != "" && !simple.MatchString(v) {
-				proto, _, has := strings.Cut(v, ":")
-				switch proto {
-				case "workspace", "link", "portal", "file", "patch", "git", "github", "git+https", "http", "https", "exec":
-					e.protocol = proto
-				default:
-					e.protocol = "other source"
-					if !has && strings.Contains(v, "/") {
-						e.protocol = "git"
-					}
-				}
-			}
-			entries = append(entries, e)
+		block = parseDescriptors(h, bad)
+		for _, e := range block {
+			l.names[e.name] = true
 		}
 	}
-	trust(!pending, bad)
-	return entries
+	finish()
+	trust(len(l.names) > 0, fmt.Sprintf("unreadable %q", file))
+	for pos, p := range aliases {
+		if !l.required[p] {
+			r.gap(file, fmt.Sprint(pos), p.name, "alias")
+		}
+	}
 }
 func normalized(p string) string { return strings.TrimPrefix(strings.TrimPrefix(p, "/src/"), "./") }
 func (r *run) semgrep(data []byte) {
@@ -167,21 +302,29 @@ func (r *run) trivy(data []byte, fixture bool) {
 	}
 	trust(json.Unmarshal(data, &report) == nil && report.SchemaVersion == 2 && report.Results != nil, "invalid Trivy JSON")
 	found := false
-	groups := map[string]map[string]bool{}
+	groups := map[string]map[pair]bool{}
 	for _, g := range report.Results {
-		t := normalized(g.Target)
+		t := strings.TrimPrefix(g.Target, "/src/")
+		if t == g.Target {
+			t = strings.TrimPrefix(t, "./")
+		}
 		trust(filled(t) && filled(g.Type) && g.Packages != nil, fmt.Sprintf("invalid Trivy inventory %q", t))
-		names := map[string]bool{}
+		pairs := map[pair]bool{}
+		lockPath, staged := strings.CutPrefix(t, "p/")
+		l := r.Locks[lockPath]
+		if staged && l != nil {
+			trust(groups[lockPath] == nil && g.Type == l.kind, fmt.Sprintf("invalid target %q", t))
+			groups[lockPath] = pairs
+		}
 		for _, p := range g.Packages {
 			if p.Relationship == "root" || p.Relationship == "workspace" {
 				continue
 			}
+			if p.Version == "" && staged && l != nil && l.kind == "npm" && filled(p.Name) && l.links[p.Name] {
+				continue
+			}
 			trust(filled(p.Name) && filled(p.Version), fmt.Sprintf("invalid package %q in %q", p.Name, t))
-			names[p.Name] = true
-		}
-		if path.Base(t) == "yarn.lock" {
-			trust(groups[t] == nil && g.Type == "yarn", fmt.Sprintf("invalid Yarn target %q", t))
-			groups[t] = names
+			pairs[pair{p.Name, p.Version}] = true
 		}
 		for _, v := range g.Vulnerabilities {
 			trust(filled(v.VulnerabilityID) && filled(v.PkgName) && filled(v.InstalledVersion), fmt.Sprintf("invalid vulnerability for %q in %q", v.PkgName, t))
@@ -197,44 +340,24 @@ func (r *run) trivy(data []byte, fixture bool) {
 		trust(found, "fixture CVE missing")
 		return
 	}
-	for lock, entries := range r.Locks {
-		trust(len(entries) > 0, fmt.Sprintf("unreadable %q", lock))
-		covered := false
-		for _, e := range entries {
-			key := lock + "#" + e.name
-			switch {
-			case e.explicit:
-				r.Missed[key] = "entry not read by Trivy"
-			case groups[lock][e.name] || groups[lock][e.real]:
-				covered = covered || e.protocol == ""
-			case e.protocol == "":
-				fail(2, fmt.Sprintf("missing Yarn package %q in %q", e.name, lock))
-			case r.Missed[key] == nil:
-				r.Missed[key] = e.protocol
-			}
+	for file, l := range r.Locks {
+		for p := range l.required {
+			trust(groups[file][p], fmt.Sprintf("missing package %q in %q at version %q", p.name, file, p.version))
 		}
-		if covered {
-			r.Dependencies = append(r.Dependencies, lock)
-		}
+		r.Dependencies = append(r.Dependencies, file)
 	}
 	slices.Sort(r.Dependencies)
 }
-func (r *run) dependencies(lock string, pkg []byte) {
-	entries := r.Locks[lock]
-	names := map[string]bool{}
-	for _, e := range entries {
-		names[e.name] = true
-	}
-	var m struct{ Dependencies, DevDependencies map[string]string }
-	p := path.Join(path.Dir(lock), "package.json")
+func (r *run) dependencies(file string, l *lockfile, pkg []byte) {
+	var m struct{ Dependencies, DevDependencies, OptionalDependencies map[string]string }
 	if json.Unmarshal(pkg, &m) != nil || bytes.Equal(bytes.TrimSpace(pkg), []byte("null")) {
-		r.Missed[p] = "package.json not checked"
+		r.gap(file, "package.json", "", "package.json not checked")
 		return
 	}
-	for _, deps := range []map[string]string{m.Dependencies, m.DevDependencies} {
+	for _, deps := range []map[string]string{m.Dependencies, m.DevDependencies, m.OptionalDependencies} {
 		for n := range deps {
-			if !names[n] {
-				r.Missed[p+"#"+n] = "not in yarn.lock"
+			if !l.names[n] {
+				r.gap(file, "package.json/"+n, "", "not in "+path.Base(file))
 			}
 		}
 	}

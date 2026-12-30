@@ -75,6 +75,9 @@ func (r *run) compose(name string) {
 	s["user"] = fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())
 	s["labels"] = []string{r.label, "factory-scan.run=" + r.id}
 	src := r.dir + "/src"
+	if name == "trivy" {
+		src = r.dir + "/deps"
+	}
 	if name == "fixture" {
 		src = r.dir + "/fixture"
 	}

@@ -199,9 +199,9 @@ func TestDBInterrupted(t *testing.T) {
 }
 func TestCheckReportErrors(t *testing.T) {
 	r := sample()
-	r.Locks["yarn.lock"] = headers([]byte("a@1:"), "yarn.lock")
+	r.Locks["yarn.lock"] = r.readLock("yarn.lock", []byte("a@1:\n  version \"1\""))
 	for _, v := range []string{"{}", `[{}]`, `[{"VulnerabilityID":"X","PkgName":"a"}]`, `[null]`} {
-		b := strings.Replace(tv("yarn.lock", pkgA), "]}", `],"Vulnerabilities":`+v+"}", 1)
+		b := strings.Replace(tv("p/yarn.lock", pkgA), "]}", `],"Vulnerabilities":`+v+"}", 1)
 		if guard(func() { r.trivy([]byte(b), false) }) != 2 {
 			t.Fatal(v)
 		}

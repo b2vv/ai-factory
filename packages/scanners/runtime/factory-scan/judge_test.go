@@ -15,7 +15,7 @@ func sample() *run {
 	r := &run{ctx: context.Background()}
 	r.Missed = map[string]any{}
 	r.Sources = map[string]bool{"tests/a.js": true}
-	r.Locks = map[string][]entry{}
+	r.Locks = map[string]*lockfile{}
 	return r
 }
 func TestPins(t *testing.T) {
@@ -157,50 +157,50 @@ func TestTrivy(t *testing.T) {
 		code           int
 		reason         string
 	}{
-		{"a@:", tv("yarn.lock", pkgA), 0, ""},
-		{`"a@>=1, <2":`, tv("yarn.lock", pkgA), 0, ""},
-		{"l4@npm:a:", tv("yarn.lock", pkgA), 0, ""},
-		{"a@1:", tv("yarn.lock", `{"Relationship":"root"},{"Relationship":"workspace"},`+pkgA), 0, ""},
-		{"a@1:", tv("yarn.lock", `{"Name":"a","Relationship":"workspace","Version":"1"}`), 2, ""},
+		{"a@:", tv("p/yarn.lock", pkgA), 0, ""},
+		{`"a@>=1, <2":`, tv("p/yarn.lock", pkgA), 0, ""},
+		{"l4@npm:a:", tv("p/yarn.lock", strings.Replace(pkgA, `"a"`, `"l4"`, 1)), 0, ""},
+		{"a@1:", tv("p/yarn.lock", `{"Relationship":"root"},{"Relationship":"workspace"},`+pkgA), 0, ""},
+		{"a@1:", tv("p/yarn.lock", `{"Name":"a","Relationship":"workspace","Version":"1"}`), 2, ""},
 		{"a@private/token:value:", emptyTV, 0, "other source"},
-		{"app@1:", tv("yarn.lock", rootPkg), 2, ""},
-		{"a@^1:", tv("yarn.lock", rootPkg), 2, ""},
-		{"a@~1:", tv("yarn.lock", rootPkg+","+pkgA), 0, ""},
-		{"a@^1:\ndev@latest:", tv("yarn.lock", pkgA), 2, ""},
-		{"a@^1:\nprod@1:", tv("yarn.lock", pkgA), 2, ""},
-		{"a@^1:", tv("sub/yarn.lock", pkgA), 2, ""},
-		{`"a@^1", "a@~1":`, tv("yarn.lock", pkgA), 0, ""},
-		{`"@app/a@npm:^1":`, tv("yarn.lock", strings.Replace(pkgA, `"a"`, `"@app/a"`, 1)), 0, ""},
-		{"alias@npm:a@2:", tv("yarn.lock", pkgA), 0, ""},
-		{"alias@npm:a@2:", tv("yarn.lock", strings.Replace(pkgA, `"a"`, `"alias"`, 1)), 0, ""},
+		{"app@1:", tv("p/yarn.lock", rootPkg), 2, ""},
+		{"a@^1:", tv("p/yarn.lock", rootPkg), 2, ""},
+		{"a@~1:", tv("p/yarn.lock", rootPkg+","+pkgA), 0, ""},
+		{"a@^1:\ndev@latest:", tv("p/yarn.lock", pkgA), 2, ""},
+		{"a@^1:\nprod@1:", tv("p/yarn.lock", pkgA), 2, ""},
+		{"a@^1:", tv("p/sub/yarn.lock", pkgA), 2, ""},
+		{`"a@^1", "a@~1":`, tv("p/yarn.lock", pkgA), 0, ""},
+		{`"@app/a@npm:^1":`, tv("p/yarn.lock", strings.Replace(pkgA, `"a"`, `"@app/a"`, 1)), 0, ""},
+		{"alias@npm:a@2:", tv("p/yarn.lock", pkgA), 2, ""},
+		{"alias@npm:a@2:", tv("p/yarn.lock", strings.Replace(pkgA, `"a"`, `"alias"`, 1)), 0, ""},
 		{"a@workspace:*:", emptyTV, 0, "workspace"},
 		{"a@file:../a:", emptyTV, 0, "file"},
 		{"a@git+https://example.invalid:", emptyTV, 0, "git+https"},
 		{"a@workspace:*, a@npm:1:", emptyTV, 2, ""},
 
-		{"a@1:", tv("yarn.lock", `{"Name":"a"}`), 2, ""},
-		{"a@1:", strings.Replace(tv("yarn.lock", pkgA), "]}", `],"Vulnerabilities":{}}`, 1), 2, ""},
-		{"a@1:", strings.Replace(tv("yarn.lock", pkgA), "Packages", "Other", 1), 2, ""},
-		{"a@1:", tv("yarn.lock", pkgA) + "{}", 2, ""},
+		{"a@1:", tv("p/yarn.lock", `{"Name":"a"}`), 2, ""},
+		{"a@1:", strings.Replace(tv("p/yarn.lock", pkgA), "]}", `],"Vulnerabilities":{}}`, 1), 2, ""},
+		{"a@1:", strings.Replace(tv("p/yarn.lock", pkgA), "Packages", "Other", 1), 2, ""},
+		{"a@1:", tv("p/yarn.lock", pkgA) + "{}", 2, ""},
 		{"a@1:", emptyTV, 2, ""},
 	} {
 		r := sample()
-		r.Locks["yarn.lock"] = headers([]byte(tc.header), "yarn.lock")
-		r.dependencies("yarn.lock", []byte(`{"dependencies":{"prod":"1"},"devDependencies":{"dev":"2"}}`))
+		r.Locks["yarn.lock"] = r.readLock("yarn.lock", []byte(strings.ReplaceAll(tc.header, "\n", "\n  version: 1\n")+"\n  version: 1"))
+		r.dependencies("yarn.lock", r.Locks["yarn.lock"], []byte(`{"dependencies":{"prod":"1"},"devDependencies":{"dev":"2"}}`))
 		if guard(func() { r.trivy([]byte(tc.report), false) }) != tc.code {
 			t.Error(tc)
 		}
-		if tc.reason != "" && r.Missed["yarn.lock#a"] != tc.reason {
+		if tc.reason != "" && r.Missed["yarn.lock#1#a"] != tc.reason {
 			t.Error(tc)
 		}
-		if !strings.Contains(tc.header, "dev@") && r.Missed["package.json#dev"] != "not in yarn.lock" {
+		if !strings.Contains(tc.header, "dev@") && r.Missed["yarn.lock#package.json/dev"] != "not in yarn.lock" {
 			t.Fatal("dev coverage")
 		}
 	}
 	r := sample()
-	r.Locks["yarn.lock"] = headers([]byte("a@1:"), "yarn.lock")
-	r.dependencies("yarn.lock", nil)
-	if r.Missed["package.json"] != "package.json not checked" {
+	r.Locks["yarn.lock"] = r.readLock("yarn.lock", []byte("a@1:\n  version \"1\""))
+	r.dependencies("yarn.lock", r.Locks["yarn.lock"], nil)
+	if r.Missed["yarn.lock#package.json"] != "package.json not checked" {
 		t.Fatal("manifest")
 	}
 	if !emptyLock([]byte("# comment\n__metadata:\n  version: 8\n")) {
@@ -231,29 +231,29 @@ func TestUnexpected(t *testing.T) {
 
 func TestHeaders(t *testing.T) {
 	for _, h := range []string{"broken", "bad:", "a", "a@1, bad:", "a@1, :", "a@1", "? b@npm:1", "? b@npm:1\na@2:", "a@npm::", "@bad@1:", "a@npm:x@:", `"a@1:`, "a@1: {}"} {
-		if guard(func() { headers([]byte("a@1:\n"+h), "app/yarn.lock") }) != 2 {
+		if guard(func() { sample().readLock("app/yarn.lock", []byte("a@1:\n  version: 1\n"+h+"\n  version: 1")) }) != 2 {
 			t.Error(h)
 		}
 	}
 	r := sample()
-	h := "__metadata:\n  version: 8\na@1:\n? \"" + strings.Repeat("b@npm:^1, ", 150) + "b@npm:2\"\n:\n"
-	r.Locks["yarn.lock"] = headers([]byte(strings.Replace(h, "b@npm:2", "a@npm:2", 1)), "yarn.lock")
-	r.trivy([]byte(tv("yarn.lock", pkgA)), false)
-	if r.Missed["yarn.lock#a"] != "entry not read by Trivy" || r.Missed["yarn.lock#b"] != "entry not read by Trivy" || len(r.Locks["yarn.lock"]) != 152 {
+	h := "__metadata:\n  version: 8\na@1:\n  version: 1\n? \"" + strings.Repeat("b@npm:^1, ", 150) + "b@npm:2\"\n:\n  version: 2\n"
+	r.Locks["yarn.lock"] = r.readLock("yarn.lock", []byte(strings.Replace(h, "b@npm:2", "a@npm:2", 1)))
+	r.trivy([]byte(tv("p/yarn.lock", pkgA)), false)
+	if r.Missed["yarn.lock#5#b"] != "entry not read by Trivy" || !r.Locks["yarn.lock"].names["a"] || len(r.Locks["yarn.lock"].required) != 1 {
 		t.Fatal(r.Missed)
 	}
-	if guard(func() { sample().trivy([]byte(tv("yarn.lock", pkgA)), false) }) != 0 {
+	if guard(func() { sample().trivy([]byte(tv("p/yarn.lock", pkgA)), false) }) != 0 {
 		t.Fatal("single target")
 	}
-	one := tv("yarn.lock", pkgA)
+	one := tv("p/yarn.lock", pkgA)
 	start := strings.Index(one, "[{") + 1
 	doubled := one[:len(one)-2] + "," + one[start:]
-	if guard(func() { sample().trivy([]byte(doubled), false) }) != 2 {
+	if guard(func() { r.trivy([]byte(doubled), false) }) != 2 {
 		t.Fatal("duplicate target")
 	}
-	entries := headers([]byte("a@user/repo:"), "yarn.lock")
-	if entries[0].protocol != "git" {
-		t.Fatal(entries)
+	r.readLock("yarn.lock", []byte("a@user/repo:\n  version: 1"))
+	if r.Missed["yarn.lock#1#a"] != "git" {
+		t.Fatal(r.Missed)
 	}
 }
 func TestPartialPaths(t *testing.T) {
@@ -272,15 +272,141 @@ func TestPartialPaths(t *testing.T) {
 func TestNonRegistryEvidence(t *testing.T) {
 	for _, rel := range []string{"root", "workspace"} {
 		r := sample()
-		r.Locks["yarn.lock"] = headers([]byte("a@1:"), "yarn.lock")
-		if guard(func() { r.trivy([]byte(tv("yarn.lock", fmt.Sprintf(`{"Relationship":%q}`, rel))), false) }) != 2 {
+		r.Locks["yarn.lock"] = r.readLock("yarn.lock", []byte("a@1:\n  version \"1\""))
+		if guard(func() {
+			r.trivy([]byte(tv("p/yarn.lock", fmt.Sprintf(`{"Name":"a","Version":"1","Relationship":%q}`, rel))), false)
+		}) != 2 {
 			t.Fatal(rel)
 		}
 	}
 	r := sample()
-	r.Locks["yarn.lock"] = headers([]byte("a@1:\nb@file/private-fragment:local:"), "yarn.lock")
-	r.trivy([]byte(tv("yarn.lock", pkgA)), false)
+	r.Locks["yarn.lock"] = r.readLock("yarn.lock", []byte("a@1:\n  version: 1\nb@file/private-fragment:local:\n  version: 2"))
+	r.trivy([]byte(tv("p/yarn.lock", pkgA)), false)
 	if strings.Contains(r.line(0), "private-fragment") {
 		t.Fatal("range disclosed")
+	}
+}
+
+func TestYarnBlocks(t *testing.T) {
+	for _, tc := range []struct{ data, name, version, gap string }{
+		{"\"mini@npm:minimist@1.2.0\":\n  version \"1.2.0\"", "mini", "1.2.0", "alias"},
+		{"__metadata:\n  version: 8\n\"mini@npm:minimist@1.2.0\":\n  version: 1.2.0\n  resolution: \"minimist@npm:1.2.0\"", "mini", "1.2.0", "alias"},
+		{"a@npm:b@1:\n  version: 1\nb@^1:\n  version: 1", "a", "1", ""},
+		{"a@npm:b@1:\n  version: 1\nb@^2:\n  version: 2", "a", "1", "alias"},
+		{"\"lodash@\":\n  version \"4.17.20\"", "lodash", "4.17.20", ""},
+		{"\"lodash@patch:lodash@npm%3A4.17.20#x\":\n  version: 4.17.20", "", "", "patch"},
+		{"a@1:\n  version: 1\n? a@npm:1\n:\n  version: 1", "a", "1", "entry not read by Trivy"},
+		{"a@workspace:^:\n  version: 1", "", "", "workspace"},
+	} {
+		r := sample()
+		l := r.readLock("yarn.lock", []byte(tc.data))
+		if tc.name != "" && !l.required[pair{tc.name, tc.version}] || tc.name == "" && len(l.required) != 0 || tc.gap == "" && len(r.Missed) != 0 || tc.gap != "" && !strings.Contains(r.line(0), "1 "+tc.gap) {
+			t.Error(tc, l, r.Missed)
+		}
+	}
+	for _, tail := range []string{"", "    version: 2", "  version: 1\n  version: 2", "  version \"\"", "  version: ", "  version: 1\nbroken"} {
+		if guard(func() { sample().readLock("yarn.lock", []byte("a@1:\n  version: 1\nb@1:\n"+tail)) }) != 2 {
+			t.Error(tail)
+		}
+	}
+}
+
+func TestNpmPackages(t *testing.T) {
+	for _, tc := range []struct{ key, fields, name, gap string }{
+		{"node_modules/a", `"version":"1","dev":true`, "a", ""},
+		{"node_modules/a/node_modules/@s/b", `"version":"1","optional":true`, "@s/b", ""},
+		{"lib/node_modules/a", `"version":"1","peer":true`, "a", ""},
+		{"node_modules/mini", `"name":"minimist","version":"1","inBundle":true`, "minimist", ""},
+		{"node_modules/lib", `"link":true,"resolved":"lib"`, "", "local or git package"},
+		{"lib", `"name":"lib","version":"1"`, "", "local or git package"},
+		{"node_modules/a", `"resolved":"file:x","version":"1"`, "", "local or git package"},
+		{"node_modules/a", `"resolved":"git+https://example.invalid","version":"1"`, "", "local or git package"},
+		{"node_modules/a", `"resolved":"https://example.invalid"`, "", "local or git package"},
+	} {
+		r := sample()
+		data := fmt.Sprintf(`{"lockfileVersion":3,"packages":{"":{},%q:{%s}}}`, tc.key, tc.fields)
+		l := r.readLock("package-lock.json", []byte(data))
+		if tc.name != "" && !reflect.DeepEqual(l.required, map[pair]bool{{tc.name, "1"}: true}) || tc.name == "" && (len(l.required) > 0 || !strings.Contains(r.line(0), tc.gap)) {
+			t.Error(tc, l, r.Missed)
+		}
+	}
+	for _, data := range []string{`{}`, `{"lockfileVersion":2}`, `{"lockfileVersion":4,"packages":{}}`, `{"lockfileVersion":3,"packages":{}}x`} {
+		if guard(func() { sample().readLock("package-lock.json", []byte(data)) }) != 2 {
+			t.Fatal(data)
+		}
+	}
+	r := sample()
+	r.readLock("package-lock.json", []byte(`{"lockfileVersion":1}`))
+	if r.Missed["package-lock.json"] != "old lock format" {
+		t.Fatal(r.Missed)
+	}
+}
+
+const npmFile = "package-lock.json"
+const twoVersions = `{"lockfileVersion":2,"packages":{"node_modules/a":{"version":"1"},"lib/node_modules/a":{"version":"2"},"node_modules/lib":{"link":true},"lib":{"name":"lib"}}}`
+const pkgB = `{"Name":"a","Version":"2"}`
+
+func npmReport(target, rows string) string {
+	return strings.Replace(tv(target, rows), `"Type":"yarn"`, `"Type":"npm"`, 1)
+}
+func combine(a, b string) string { return a[:len(a)-2] + "," + b[strings.Index(b, "[{")+1:] }
+func TestLockComparison(t *testing.T) {
+	both := pkgA + "," + pkgB
+	valid := npmReport("p/"+npmFile, both)
+	for _, tc := range []struct {
+		report string
+		want   int
+	}{
+		{valid, 0}, {npmReport("/src/p/"+npmFile, both), 0}, {npmReport("./p/"+npmFile, both), 0},
+		{npmReport("/src/./p/"+npmFile, both), 2}, {emptyTV, 2}, {npmReport(npmFile, both), 2}, {npmReport("p/p/"+npmFile, both), 2}, {tv("p/"+npmFile, both), 2},
+		{npmReport("p/"+npmFile, pkgA), 2}, {npmReport("p/"+npmFile, pkgB), 2},
+		{npmReport("p/"+npmFile, pkgA+","+pkgA), 2}, {npmReport("p/"+npmFile, strings.Replace(both, `"2"`, `"3"`, 1)), 2},
+		{npmReport("p/"+npmFile, both+`,"dummy"`), 2},
+		{npmReport("p/"+npmFile, both+`,{"Name":"lib"}`), 0},
+		{npmReport("p/"+npmFile, both+`,{"Name":"a"}`), 2},
+		{npmReport("p/"+npmFile, pkgA+`,{"Name":"a","Version":"2","Relationship":"root"}`), 2},
+		{npmReport("p/"+npmFile, both+`,{"Name":"extra","Version":"3"}`), 0},
+		{combine(valid, valid), 2},
+	} {
+		r := sample()
+		r.Locks[npmFile] = r.readLock(npmFile, []byte(twoVersions))
+		if guard(func() { r.trivy([]byte(tc.report), false) }) != tc.want {
+			t.Error(tc)
+		}
+	}
+}
+func TestSiblingLocks(t *testing.T) {
+	f := newLab(t)
+	f.git(t, "rm", "yarn.lock")
+	write(f.repo+"/p/yarn.lock", []byte("a@1:\n  version: 1"))
+	write(f.repo+"/p/"+npmFile, []byte(twoVersions))
+	write(f.repo+"/p/package.json", []byte(`{"dependencies":{"a":"1"},"optionalDependencies":{"lib":"*","z":"1"}}`))
+	write(f.repo+"/dev/"+npmFile, []byte(`{"lockfileVersion":1}`))
+	write(f.home+"/both", nil)
+	write(f.repo+"/tests/a.js", []byte("committed"))
+	f.commit(t)
+	y := tv("p/p/yarn.lock", pkgA)
+	n := npmReport("p/p/"+npmFile, pkgA+","+pkgB)
+	write(f.home+"/tv", []byte(combine(y, n)))
+	r := f.scan(t, 0)
+	if !reflect.DeepEqual(r.Dependencies, []string{"p/package-lock.json", "p/yarn.lock"}) || r.Missed["p/yarn.lock#package.json/lib"] != "not in yarn.lock" || r.Missed["p/package-lock.json#package.json/lib"] != nil || r.Missed["p/package-lock.json#package.json/z"] != "not in package-lock.json" || r.Missed["p/yarn.lock#package.json/z"] != "not in yarn.lock" {
+		t.Fatal(r)
+	}
+	write(f.home+"/tv", []byte(n))
+	f.scan(t, 2)
+}
+
+func TestManifestPositions(t *testing.T) {
+	r := sample()
+	l := r.readLock(npmFile, []byte(twoVersions))
+	r.dependencies(npmFile, l, []byte(`{"devDependencies":{"a":"1","@s/x":"1","@s/y":"1"},"optionalDependencies":{"@s/x":"1"}}`))
+	if len(r.Missed) != 4 || !strings.Contains(r.line(0), "2 not in package-lock.json") || !strings.Contains(r.line(0), "2 local or git package") {
+		t.Fatal(r.Missed)
+	}
+	for _, bad := range []string{"", "{", "null", `{"dependencies":1}`} {
+		r.dependencies(npmFile, l, []byte(bad))
+		if r.Missed[npmFile+"#package.json"] != "package.json not checked" {
+			t.Fatal(bad)
+		}
 	}
 }

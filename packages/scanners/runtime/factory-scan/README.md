@@ -10,6 +10,7 @@ Preload the pinned images for the Docker host. Use a private SCANNER_HOME outsid
 A scan reads commit blobs. Check the coverage line and the private result.json for omissions.
 Exit codes are 0 CLEAN, 1 FINDINGS, 2 ERROR and 3 BLOCKED. Only the DB updater has network access.
 
-Only scans with registry packages in a selected yarn.lock use Trivy. The DB must be at most
+Semgrep reads source files, including .mjs and .cjs. Trivy reads only yarn.lock and package-lock.json
+files with required packages. The scanner checks each required name and version against the report. The DB must be at most
 24 hours old. If a download fails, check the last 4 KiB of service stderr in
 `SCANNER_HOME/update-error.txt`. The updater prints the accepted DB timestamp and size on success.
