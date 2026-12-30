@@ -47,9 +47,10 @@ type result struct {
 	Findings, Vulnerabilities int
 }
 type run struct {
-	launched, updater, downloaded bool
-	cleanupEnd                    time.Time
-	dbSize                        int64
+	launched, updater, downloaded, acquiring bool
+	status                                   string
+	cleanupEnd                               time.Time
+	dbSize                                   int64
 	result
 	inventory
 	ctx                                     context.Context
@@ -117,7 +118,14 @@ func execute(args []string) (code int) {
 		if recover() != nil {
 			code = 2
 		}
-		fmt.Println(r.line(code))
+		if r.acquiring {
+			if code != 0 {
+				r.status = "rules unavailable"
+			}
+			fmt.Println(r.status)
+		} else {
+			fmt.Println(r.line(code))
+		}
 	}()
 	var cancel context.CancelFunc
 	defer func() {
@@ -126,13 +134,18 @@ func execute(args []string) (code int) {
 		}
 	}()
 	code = guard(func() {
-		need(len(args) > 0, "expected scan or update-db")
+		need(len(args) > 0, "expected scan, rules or update-db")
 		scan := args[0] == "scan"
 		r.updater = args[0] == "update-db"
-		need(scan || args[0] == "update-db", "unknown command")
+		r.acquiring = args[0] == "rules"
+		need(scan || r.acquiring || r.updater, "unknown command")
 		flags := flag.NewFlagSet("", flag.ContinueOnError)
 		flags.SetOutput(io.Discard)
 		timeout := 600 * time.Second
+		var lazy bool
+		if r.updater {
+			flags.BoolVar(&lazy, "if-needed", false, "")
+		}
 		rev := "HEAD"
 		if scan {
 			timeout = 1500 * time.Second
@@ -146,6 +159,10 @@ func execute(args []string) (code int) {
 		r.Revision = inputs.Revision
 		r.setup()
 		r.start()
+		if r.acquiring {
+			r.acquire()
+			return
+		}
 		if scan {
 			r.checkout(rev)
 		}
@@ -153,7 +170,7 @@ func execute(args []string) (code int) {
 		if scan {
 			r.scan()
 		} else {
-			r.update(true)
+			r.update(!lazy)
 		}
 	})
 	if r.lock != nil {
@@ -220,6 +237,9 @@ func (r *run) finishDB() {
 }
 func (r *run) line(code int) string {
 	if r.updater {
+		if code == 0 && r.status != "" {
+			return r.status
+		}
 		if code != 0 {
 			return "DB not updated"
 		}
@@ -277,6 +297,10 @@ func (r *run) setup() {
 		_, err := os.Lstat(d + "/.git")
 		need(os.IsNotExist(err), "scanner home inside Git")
 	}
+	scannerDir(r.home + "/runs")
+	if r.acquiring {
+		return
+	}
 	s := &r.settings
 	need(json.Unmarshal(read(r.home+"/settings.json"), s) == nil, "bad settings")
 	if s.Docker == "" {
@@ -291,7 +315,6 @@ func (r *run) setup() {
 	must(err)
 	st := info.Sys().(*syscall.Stat_t)
 	r.label = fmt.Sprintf("factory-scan.home=%d-%d", st.Dev, st.Ino)
-	scannerDir(r.home + "/runs")
 }
 func scannerDir(p string) {
 	need(os.MkdirAll(p, 0700) == nil && private(p), "unsafe scanner directory")
@@ -342,7 +365,9 @@ func (r *run) start() {
 	r.lock = lock(r.ctx, d+"/lock", syscall.LOCK_EX)
 	must(os.Mkdir(d+"/config", 0700))
 	r.env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "DOCKER_HOST=unix://" + r.settings.Socket, "DOCKER_CONFIG=" + d + "/config", "COMPOSE_DISABLE_ENV_FILE=1"}
-	r.sweep(false)
+	if !r.acquiring {
+		r.sweep(false)
+	}
 }
 
 // A named field keeps io.Copy from bypassing Write via bytes.Buffer.ReadFrom.

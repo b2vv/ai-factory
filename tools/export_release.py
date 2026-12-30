@@ -77,6 +77,9 @@ def inventory(root):
     root = kit.absolute(root)
     manifest = kit.read_json(root / 'release-manifest.json')
     release = [e['path'] for e in manifest['files']]
+    makefile = root / 'Makefile'
+    if 'Makefile' in release or makefile.is_symlink() or makefile.exists() and not makefile.is_file():
+        raise ValueError('Makefile is checkout only and must be a regular file')
     if len(set(release)) != len(release): raise ValueError('duplicate release path')
     expected = set(release) | {'release-manifest.json', 'checksums.sha256'}
     if ARCHIVE not in release: raise ValueError('missing archive inventory binding')
@@ -94,7 +97,7 @@ def inventory(root):
     # Only a package whose own inventory validates is left out; the core release does not distribute it.
     packaged = {f'{PACKAGES}/{name}/{path}' for name in package_names(root)
                 for path in collect_package(root, name) if path != SHARED}
-    check_files(tree_files(root, git=True), expected | set(entries) | packaged, 'repository')
+    check_files(tree_files(root, git=True) - {'Makefile'}, expected | set(entries) | packaged, 'repository')
     payload = {}
     for name in sorted(expected):
         kit.relative(name)

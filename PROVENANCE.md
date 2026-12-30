@@ -46,7 +46,9 @@ The security adapter and scanner declaration are authored workflow guidance deri
 
 ## Scanner milestone and release candidate
 
-The scanner runner, DB updater, isolated Compose template, two direct-eval rules and synthetic fixtures are original additions for this owner-authorized task. No product source, external ruleset, image or database is bundled. Exact engine/DB pins and scoped private-use decisions are recorded in the scanner package (`packages/scanners/runtime/scanners/manifest.json` in the repository). Independent Docker-only runtime evidence covers synthetic scan classifications, Yarn dependency coverage, isolation, updater and synthetic publication NOOP on the tested macOS host with linux/amd64 containers. Native Linux host portability is NOT_TESTED. Public CLI documentation and three Semgrep notice samples do not establish image-wide source/rights closure. The owner accepted the recorded residual provenance risk for private offline use; this is not redistribution clearance. The original rules are for private owner-directed use; no public redistribution license is inferred. Final release packaging and product integration have separate review gates.
+The earlier Python scanner passed scoped Docker fixture checks on macOS with linux/amd64 containers.
+The owner accepted residual image provenance risk for internal use. The Go package records current
+pins and license limits in `packages/scanners/PROVENANCE.md` in the repository.
 
 ## Proposed 0.7.0-rc.3 session guard package
 

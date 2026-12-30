@@ -57,15 +57,16 @@ func TestGoReader(t *testing.T) {
 	checkReader(t, mod, "gomod", []lockCase{
 		{header + req + block, "example.invalid/alpha@v1.2.3 example.invalid/Bravo@v0.4.0 " + gamma, ""},
 		{header, "", "no external packages"},
+		{req + "\ngo 1.16", "example.invalid/alpha@v1.2.3", "indirect modules not checked (go below 1.17)"},
 		{req + block, "example.invalid/alpha@v1.2.3", "indirect modules not checked (go below 1.17)"},
 		{req + block + "\ngo 1.16.9", "example.invalid/alpha@v1.2.3", "indirect modules not checked (go below 1.17)"},
 		{block + "\ngo 1.17", "example.invalid/Bravo@v0.4.0 " + gamma, ""},
-		{req + "require example.invalid/alpha v1.4.0", "", "duplicate require"},
-		{"module x y\ntoolchain x\ntool\ngodebug key\nignore\nexclude a\nretract [v1,\n" + req, "example.invalid/alpha@v1.2.3", ""},
+		{header + req + "require example.invalid/alpha v1.4.0", "", "duplicate require"},
+		{header + "module x y\ntoolchain x\ntool\ngodebug key\nignore\nexclude a\nretract [v1,\n" + req, "example.invalid/alpha@v1.2.3", ""},
 		{header + req + "replace example.invalid/alpha => ../local", "", "replaced module"},
 		{header + req + block + "\nreplace (\n example.invalid/alpha => ../local\n example.invalid/Bravo v0.4.0 => example.invalid/fork v0.5.0\n)", gamma, "replaced module,replaced module"},
-		{"replace a v1.2.1 => ./b\nrequire a v1.2.0", "a@v1.2.0", ""},
-		{"replace a v1.2.0 => ./b\nrequire a v1.2.0", "", "replaced module"},
+		{header + "replace a v1.2.1 => ./b\nrequire a v1.2.0", "a@v1.2.0", ""},
+		{header + "replace a v1.2.0 => ./b\nrequire a v1.2.0", "", "replaced module"},
 		{`module "x.invalid/q"
 go 1.24
 toolchain go1.24.1
@@ -81,7 +82,7 @@ retract [v0.1.0, v0.2.0]`, "x.invalid/a@v1.0.0 x.invalid/b@v1.2.0 x.invalid/t@v1
 		{"go 1.17\n// comment\nrequire `a` \"v1.0.0\" // indirect\nretract v1.1.0\ngodebug default=go1.23\nignore ./test", "a@v1.0.0", ""},
 	})
 	for op, value := range map[string]string{"tool": "a/b", "godebug": "x=1", "ignore": "./out", "retract": "[v1.0.0,v1.1.0]", "exclude": "a v2.0.0"} {
-		checkReader(t, mod, "gomod", []lockCase{{req + op + " (\n" + value + "\n)", "example.invalid/alpha@v1.2.3", ""}})
+		checkReader(t, mod, "gomod", []lockCase{{header + req + op + " (\n" + value + "\n)", "example.invalid/alpha@v1.2.3", ""}})
 	}
 }
 func TestCargoReader(t *testing.T) {
@@ -204,7 +205,7 @@ func TestReaderStage(t *testing.T) {
 	must(os.Remove(f.repo + "/yarn.lock"))
 	must(os.Remove(f.repo + "/tests/a.js"))
 	write(f.home+"/lock-only", nil)
-	write(f.repo+"/go.mod", []byte("require a v1.0.0"))
+	write(f.repo+"/go.mod", []byte("go 1.17\nrequire a v1.0.0"))
 	write(f.repo+"/go.sum", []byte("broken"))
 	write(f.repo+"/Cargo.lock", []byte("version=3\n"+crate+registry))
 	write(f.repo+"/Cargo.toml", []byte("broken"))

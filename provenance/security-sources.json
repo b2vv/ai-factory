@@ -371,7 +371,7 @@
     "evidence": "Upstream URL and full commit resolved read-only 2026-12-16 and confirmed by the owner; LICENSE at the commit is a pointer to Semgrep Rules License v1.0 (replaced LGPL-2.1 + Commons Clause on 2024-05-20); owner accepted v1.0 for internal use 2026-12-16.",
     "selection": "542 rule YAML (javascript 173, typescript 32, python 337) with a top-level rules: list; LICENSE as notice",
     "selection_digest_sha256": "0230598d4ee9f6bdc44f7b7b78168c556c6b75197774da65fb455d3562ce954b",
-    "required_before_vendor": "None remaining once the manifest rules block is applied; rule bytes stay in the private store.",
-    "activation": "Manifest rules block binds revision, file hashes and notice hash; scans require the sealed private selection."
+    "required_before_vendor": "The owner accepted internal use. Keep external rules in the private store.",
+    "activation": "factory-scan rules verifies the revision, file hashes and LICENSE against runtime/factory-scan/inputs.json. Each scan verifies the store again."
   }
 }

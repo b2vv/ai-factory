@@ -90,14 +90,15 @@ func (l *lockfile) gomod(r *run, file string, data []byte) {
 	if len(requires) == 0 {
 		r.Missed[file] = "no external packages"
 	}
+	if !modern && len(requires) > 0 {
+		r.gap(file, "go", "", "indirect modules not checked (go below 1.17)")
+	}
 	for _, req := range requires {
 		p := req.pkg
-		if req.line == 0 {
+		if req.line == 0 || !modern && req.indirect {
 			continue
 		}
-		if !modern && req.indirect {
-			r.gap(file, "go", "", "indirect modules not checked (go below 1.17)")
-		} else if replacements[p] || replacements[pair{p.name, ""}] {
+		if replacements[p] || replacements[pair{p.name, ""}] {
 			r.gap(file, fmt.Sprint(req.line), p.name, "replaced module")
 		} else {
 			l.required[p] = true

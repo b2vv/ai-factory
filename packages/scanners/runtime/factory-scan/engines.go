@@ -24,14 +24,21 @@ var baseline []byte
 var fixture []byte
 
 func (r *run) rules() {
-	store := r.home + "/rules/" + inputs.Revision
-	msg := "verify store with security_scan.py rules-fetch --verify"
+	need(realFolder(r.home+"/rules"), "run factory-scan install")
+	r.verifyStore(r.home+"/rules/"+inputs.Revision, true)
+}
+func (r *run) verifyStore(store string, copyRules bool) {
+	msg := "check " + store + " with factory-scan install"
 	count := 0
 	need(filepath.WalkDir(store, func(p string, d fs.DirEntry, err error) error {
-		need(err == nil && d.Type()&os.ModeSymlink == 0, msg)
+		need(err == nil && (d.IsDir() || d.Type().IsRegular()), msg)
 		if d.IsDir() {
 			ls, e := os.ReadDir(p)
 			need(e == nil && len(ls) > 0, msg)
+			if !copyRules {
+				info, e := d.Info()
+				need(e == nil && (info.Mode().Perm() == 0700 || info.Mode().Perm() == 0555), msg)
+			}
 		} else {
 			count++
 		}
@@ -44,12 +51,12 @@ func (r *run) rules() {
 			if p != "baseline.yaml" {
 				file := store + "/" + strings.TrimPrefix(p, "semgrep-rules/")
 				st, e := os.Lstat(file)
-				need(e == nil && st.Mode().IsRegular() && st.Size() <= 10<<20, msg)
+				need(e == nil && st.Mode().IsRegular() && (copyRules || st.Mode().Perm() == 0444) && st.Size() <= 10<<20, msg)
 				b, e = os.ReadFile(file)
 				need(e == nil, msg)
 			}
 			need(hash(b) == digest, msg)
-			if inputs.Files[p] != "" {
+			if copyRules && inputs.Files[p] != "" {
 				write(r.dir+"/rules/"+p, b)
 				must(os.Chmod(r.dir+"/rules/"+p, 0400))
 			}
@@ -229,6 +236,7 @@ func (r *run) update(force bool) {
 	l := lock(r.ctx, r.home+"/db.lock", syscall.LOCK_EX)
 	defer l.Close()
 	if !force && r.usable() {
+		r.status = "DB is current"
 		return
 	}
 	need(!r.downloaded, "DB unusable after download")

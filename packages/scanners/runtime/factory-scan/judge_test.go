@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"maps"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -19,26 +19,9 @@ func sample() *run {
 	return r
 }
 func TestPins(t *testing.T) {
-	var old struct {
-		Rules struct {
-			Revision, Upstream string
-			Files, Notices     map[string]string
-		}
-		Engines map[string]struct{ Image, Version string }
-	}
-	must(json.Unmarshal(read("../scanners/manifest.json"), &old))
 	must(json.Unmarshal(pins, &inputs))
-	rules := old.Rules
-	if inputs.Revision != rules.Revision || inputs.Upstream != rules.Upstream || !maps.Equal(inputs.Files, rules.Files) || !maps.Equal(inputs.Notices, rules.Notices) || hash(baseline) != rules.Files["baseline.yaml"] {
+	if hash(pins) != "3528dea923d584b479ad86c73dc46272eb499fa46c33a1928defbaada3bdf4b8" || len(inputs.Files) != 543 || hash(baseline) != inputs.Files["baseline.yaml"] {
 		t.Fatal("rules drift")
-	}
-	for n, e := range old.Engines {
-		for _, platform := range []string{"linux/amd64", "linux/arm64"} {
-			img := inputs.Images[n][platform]
-			if !strings.HasPrefix(img, strings.Split(e.Image, "@")[0]+":"+e.Version+"@sha256:") || len(strings.Split(img, "sha256:")[1]) != 64 {
-				t.Error(n, platform)
-			}
-		}
 	}
 }
 func TestMounts(t *testing.T) {
@@ -48,66 +31,16 @@ func TestMounts(t *testing.T) {
 	r.id = "scan-123"
 	r.cpus = 4
 	r.Images = map[string]string{"semgrep": "sg", "trivy": "tv"}
-	var base struct{ Services map[string]object }
-	must(json.Unmarshal(read("../scanners/compose.yaml"), &base))
-	for _, name := range []string{"trivy", "semgrep", "update", "fixture"} {
+	for name, want := range map[string]string{
+		"semgrep": `{"name":"scan-123","services":{"semgrep":{"cap_drop":["ALL"],"command":["scan","--oss-only","--disable-nosem","--config","/rules","--metrics","off","--disable-version-check","--no-git-ignore","--x-ignore-semgrepignore-files","--max-target-bytes","10485760","--json","/src","--timeout","30"],"cpus":4,"entrypoint":["semgrep"],"environment":{"DD_SERVICE":"","DOCKER_OTEL_RESOURCE_ATTRIBUTES":"","HOME":"/tmp","PYTHONIOENCODING":"utf8","SEMGREP_ENABLE_VERSION_CHECK":"0","SEMGREP_IN_DOCKER":"1","SEMGREP_SEND_METRICS":"off","SEMGREP_USER_AGENT_APPEND":"Docker","TSAN_OPTIONS":""},"image":"sg","labels":["","factory-scan.run=scan-123"],"mem_limit":"4g","memswap_limit":"4g","network_mode":"none","pids_limit":128,"platform":"","pull_policy":"never","read_only":true,"security_opt":["no-new-privileges:true"],"tmpfs":["/tmp:rw,noexec,nosuid,size=256m"],"user":"UID:GID","volumes":[{"bind":{"create_host_path":false},"read_only":true,"source":"RUN/src","target":"/src","type":"bind"},{"bind":{"create_host_path":false},"read_only":true,"source":"RUN/rules","target":"/rules","type":"bind"}],"working_dir":"/src"}}}`,
+		"trivy":   `{"name":"scan-123","services":{"trivy":{"cap_drop":["ALL"],"command":["fs","--scanners","vuln","--pkg-types","library","--include-dev-deps","--list-all-pkgs","--skip-db-update","--skip-java-db-update","--offline-scan","--disable-telemetry","--cache-dir","/cache","--cache-backend","memory","--format","json","--exit-code","0","/src"],"cpus":2,"entrypoint":["trivy"],"environment":{"HOME":"/tmp","TRIVY_DISABLE_TELEMETRY":"true"},"image":"tv","labels":["","factory-scan.run=scan-123"],"mem_limit":"2g","memswap_limit":"2g","network_mode":"none","pids_limit":128,"platform":"","pull_policy":"never","read_only":true,"security_opt":["no-new-privileges:true"],"tmpfs":["/tmp:rw,noexec,nosuid,size=256m"],"user":"UID:GID","volumes":[{"bind":{"create_host_path":false},"read_only":true,"source":"RUN/deps","target":"/src","type":"bind"},{"bind":{"create_host_path":false},"read_only":true,"source":"/db$$dir/db","target":"/cache","type":"bind"}],"working_dir":"/src"}}}`,
+		"fixture": `{"name":"scan-123","services":{"fixture":{"cap_drop":["ALL"],"command":["fs","--scanners","vuln","--pkg-types","library","--include-dev-deps","--list-all-pkgs","--skip-db-update","--skip-java-db-update","--offline-scan","--disable-telemetry","--cache-dir","/cache","--cache-backend","memory","--format","json","--exit-code","0","/src"],"cpus":2,"entrypoint":["trivy"],"environment":{"HOME":"/tmp","TRIVY_DISABLE_TELEMETRY":"true"},"image":"tv","labels":["","factory-scan.run=scan-123"],"mem_limit":"2g","memswap_limit":"2g","network_mode":"none","pids_limit":128,"platform":"","pull_policy":"never","read_only":true,"security_opt":["no-new-privileges:true"],"tmpfs":["/tmp:rw,noexec,nosuid,size=256m"],"user":"UID:GID","volumes":[{"bind":{"create_host_path":false},"read_only":true,"source":"RUN/fixture","target":"/src","type":"bind"},{"bind":{"create_host_path":false},"read_only":true,"source":"/db$$dir/db","target":"/cache","type":"bind"}],"working_dir":"/src"}}}`,
+		"update":  `{"name":"scan-123","services":{"update":{"cap_drop":["ALL"],"command":["image","--download-db-only","--disable-telemetry","--cache-dir","/cache","--db-repository","ghcr.io/aquasecurity/trivy-db:2"],"cpus":2,"entrypoint":["trivy"],"environment":{"HOME":"/tmp","TRIVY_DISABLE_TELEMETRY":"true"},"image":"tv","labels":["","factory-scan.run=scan-123"],"mem_limit":"2g","memswap_limit":"2g","network_mode":"bridge","pids_limit":128,"platform":"","pull_policy":"never","read_only":true,"security_opt":["no-new-privileges:true"],"tmpfs":["/tmp:rw,noexec,nosuid,size=512m"],"user":"UID:GID","volumes":[{"bind":{"create_host_path":false},"read_only":false,"source":"/db$$dir/db","target":"/cache","type":"bind"}],"working_dir":"/tmp"}}}`,
+	} {
+		want = strings.ReplaceAll(want, "UID:GID", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()))
 		r.compose(name)
-		raw := read(r.dir + "/compose.json")
-		var doc struct{ Services map[string]object }
-		must(json.Unmarshal(raw, &doc))
-		s := doc.Services[name]
-		if len(doc.Services) != 1 || !strings.Contains(string(raw), "$$") || strings.Contains(string(raw), "/reports") || strings.Contains(string(raw), "--output") {
-			t.Fatal(name)
-		}
-		engine := "trivy"
-		if name == "semgrep" {
-			engine = name
-		}
-		for k, v := range base.Services[engine] {
-			switch k {
-			case "user", "platform", "image", "volumes", "cpus", "mem_limit", "memswap_limit":
-				continue
-			case "command":
-				if name == "update" {
-					continue
-				}
-				a := append([]any(nil), v.([]any)...)
-				for i, x := range a {
-					if x == "--output" {
-						v = append(a[:i], a[i+2:]...)
-						break
-					}
-				}
-			case "tmpfs", "network_mode", "working_dir":
-				if name == "update" {
-					continue
-				}
-			}
-			if name == "semgrep" && k == "command" {
-				v = append(v.([]any), "--timeout", "30")
-			}
-			if !reflect.DeepEqual(v, s[k]) {
-				t.Errorf("%s %s changed", name, k)
-			}
-		}
-		if s["image"] != r.Images[engine] || s["pull_policy"] != "never" || s["read_only"] != true || len(s["labels"].([]any)) != 2 {
-			t.Fatal(name)
-		}
-		if name == "update" {
-			if s["network_mode"] != "bridge" || !strings.Contains(string(raw), "512m") || !strings.Contains(string(raw), "ghcr.io/aquasecurity/trivy-db:2") {
-				t.Error(name)
-			}
-		} else if s["network_mode"] != "none" {
-			t.Fatal(name)
-		}
-		for _, m := range s["volumes"].([]any) {
-			v := m.(map[string]any)
-			if v["type"] != "bind" || v["read_only"] != (name != "update") || v["bind"].(map[string]any)["create_host_path"] != false {
-				t.Fatal(m)
-			}
-		}
-		if name == "semgrep" && (s["cpus"] != float64(4) || s["mem_limit"] != "4g") {
-			t.Fatal(name)
+		if got := strings.ReplaceAll(string(read(r.dir+"/compose.json")), strings.ReplaceAll(r.dir, "$", "$$"), "RUN"); got != want {
+			t.Errorf("%s: %s", name, got)
 		}
 	}
 }

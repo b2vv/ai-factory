@@ -123,7 +123,7 @@
     },
     {
       "path": "PROVENANCE.md",
-      "sha256": "6408461b63698b672b0ac55bd2523013d21160aeae35d2799d5667b5ef622186",
+      "sha256": "dc3f51b310bd31fbefad8781c115f7687eaea121d18723cf970e0e51404da2e5",
       "component": "core"
     },
     {
@@ -268,7 +268,7 @@
     },
     {
       "path": "docs/adr/0006-scanner-inputs-and-private-store.md",
-      "sha256": "ef6ff39fe61818d4e70dc9d01bbacf9666f92b902bea79908cea1175cc358d43",
+      "sha256": "8dba4089ede3d75327dedd5f4e213a3bca2183a173e2a6f592fe340858c198f0",
       "component": "core"
     },
     {
@@ -283,7 +283,7 @@
     },
     {
       "path": "docs/adr/README.md",
-      "sha256": "eecdfccced5ffcc797ec269b4ed1016c87e14dd20e1d084cf5462c5bea1a2a68",
+      "sha256": "f30ee757bd41c81386d0e01fd08d1bfe2aa45a134b2b7d24dd6a2062acf6d960",
       "component": "core"
     },
     {
@@ -493,7 +493,7 @@
     },
     {
       "path": "examples/security/scanner-profile.json",
-      "sha256": "62bb9e772e79377857524f6d66cd680592e7c41e9624c7bd78095bf667441de2",
+      "sha256": "66edb1fc40a69f24a67d6dfa2bc25da2e5cb0dae0020c41bc8484bcbb6fa4487",
       "component": "core"
     },
     {
@@ -568,7 +568,7 @@
     },
     {
       "path": "provenance/security-sources.json",
-      "sha256": "b3a5468dacf6b14b802bb49a5c7fddfcd24511d89526820f5e513f10b8afaa60",
+      "sha256": "f3170f191a199e8031d9dbf57d306b67853ed6d9dccdb75084317284021503cb",
       "component": "core"
     },
     {
@@ -2803,7 +2803,7 @@
     },
     {
       "path": "tests/modules.json",
-      "sha256": "bcb398640c99bca3869318cf3dd0941a4b3bfe63c689520d4afe13a381066175",
+      "sha256": "cb2dd6d9580db05eef246ba796e280a23a29a058adb69ec9e32cbb95b879def6",
       "component": "core"
     },
     {
@@ -2833,12 +2833,12 @@
     },
     {
       "path": "tests/packaging/test_run_tests.py",
-      "sha256": "cc8c45693db4e09b4cd5d37176b7d2d140ccec6a0b211e952bd2c0aa313fc779",
+      "sha256": "40e6662dc574efa10bcb82992c4fdfd4e32b4d469d980141f10fbbd257d6fd09",
       "component": "core"
     },
     {
       "path": "tests/packages/test_scanners.py",
-      "sha256": "957cd89083d74b22a5aedc5fd020252e309a1eb7b0185e872c8f27f0ed12dbc4",
+      "sha256": "ec9cda5fc836a22aa6c4ec04a422f683ff37e09862312dbc268e14efc729781d",
       "component": "core"
     },
     {
@@ -2958,7 +2958,7 @@
     },
     {
       "path": "tools/export_release.py",
-      "sha256": "fc50d6f3fdc93159fe7e9dbcd9ccb7ac06c2d0689d610a12057179c489347742",
+      "sha256": "930f695b6ad8b836484abb2251726326e2c1c1b4a7f85b9d3b5d22cc2e056aaa",
       "component": "core"
     },
     {

@@ -325,7 +325,6 @@
     "tests/packages/test_scanners.py"
    ],
    "suites": [
-    "packages/scanners/tests/scanners/",
     "go:packages/scanners/runtime/factory-scan",
     "tests/packages/test_scanners.py"
    ]
@@ -391,6 +390,7 @@
     "tools/verify_release.py",
     "tools/verify_collection.py",
     "tools/run_tests.py",
+    "Makefile",
     "tests/modules.json",
     "tests/packaging/"
    ],

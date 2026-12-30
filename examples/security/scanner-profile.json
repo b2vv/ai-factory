@@ -88,12 +88,12 @@
   "done_rule": "declaration validity and exit 0 are not security PASS; missing required fixture/runtime evidence blocks DONE",
   "implementation": {
     "package": "scanners; its files are not part of the core, the paths below are relative to the package root",
-    "runner": "runtime/scanners/scanner.py",
-    "compose": "runtime/scanners/compose.yaml",
-    "manifest": "runtime/scanners/manifest.json",
-    "db_updater": "runtime/scanners/update_db.py",
-    "documentation": "runtime/scanners/README.md",
-    "activation": "explicit only; shipped unresolved pins block before Docker",
+    "runner": "factory-scan",
+    "compose": "runtime/factory-scan/compose.json",
+    "manifest": "runtime/factory-scan/inputs.json",
+    "db_updater": "factory-scan update-db",
+    "documentation": "runtime/factory-scan/README.md",
+    "activation": "explicit factory-scan install required",
     "independent_review": "PENDING",
     "runtime_acceptance": "NOT_RUN"
   }

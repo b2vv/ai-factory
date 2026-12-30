@@ -1,0 +1,170 @@
+"""Build the scanner on demand and check its local receipt before every handoff."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import shlex
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+
+ENTRY = Path(__file__).resolve()
+PACKAGE = ENTRY.parent
+SRC = PACKAGE / "runtime/factory-scan"
+BUILDER = "golang@sha256:205c7636d74e0ffbe3d007162df7d74f859f5a8c8322dfb9f907977686c126cf"
+RETRY = shlex.join(["python3", "-I", "-B", str(ENTRY), "install"])
+ARCH = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "amd64", "amd64": "amd64"}
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def roots():
+    raw = Path(os.path.abspath(os.getenv("SCANNER_HOME") or Path.home() / ".ai-factory/scanner"))
+    home = raw.parent.resolve() / raw.name
+    beside = PACKAGE.parent
+    protected = [PACKAGE]
+    if beside.name.endswith("-packages") and beside.name != "-packages":
+        protected = [beside, beside.with_name(beside.name[:-9]).resolve()]
+    elif beside.name == "packages" and (beside.parent / "release-manifest.json").exists():
+        protected = [beside.parent]
+    require(not os.path.lexists(PACKAGE / ".ai-factory-state/pending.json"), f"run kit.py rollback --root {shlex.quote(str(PACKAGE))}")
+    for root in protected:
+        require(home != root and home not in root.parents and root not in home.parents, "roots overlap")
+    require(os.getuid() and home.name not in ("", "..") and not home.is_symlink(), "invalid home")
+    if home.exists():
+        info = home.stat()
+        require(info.st_uid == os.getuid() and stat.S_ISDIR(info.st_mode)
+                and stat.S_IMODE(info.st_mode) == 0o700, "private home required")
+    for folder in (home, *home.parents):
+        require(not os.path.lexists(folder / ".git"), "home inside Git")
+    return home
+
+
+def digest(path):
+    require(stat.S_ISREG(path.lstat().st_mode), f"invalid {path}")
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def receipt(target):
+    rows = sorted((p.relative_to(SRC).as_posix(), digest(p)) for p in SRC.rglob("*")
+                  if not p.name.endswith("_test.go") and (p.is_symlink() or not p.is_dir()))
+    require((SRC / "go.mod").is_file() and (SRC / "main.go").is_file(), "incomplete source")
+    return dict(source=hashlib.sha256(json.dumps([rows, BUILDER, target]).encode()).hexdigest(), target=target)
+
+
+def matches(binary, record, wanted):
+    try:
+        return stat.S_ISREG(record.lstat().st_mode) and json.loads(record.read_bytes()) == dict(wanted, binary=digest(binary))
+    except (OSError, ValueError, RecursionError, OverflowError):
+        return False
+
+
+def settings(home, args):
+    path = home / "settings.json"
+    if os.path.lexists(path):
+        require(stat.S_ISREG(path.lstat().st_mode), "bad settings file")
+        print("settings already done")
+        return {k.lower(): v for k, v in json.loads(path.read_bytes()).items()}
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    for key in ("socket", "compose", "docker"):
+        parser.add_argument("--" + key)
+    config = {k: v for k, v in vars(parser.parse_args(args)).items() if v}
+    if not {"socket", "compose"} <= config.keys():
+        sock = next((p for p in (Path.home() / ".docker/run/docker.sock", Path("/var/run/docker.sock"))
+                     if p.is_socket()), "/path/to/docker.sock")
+        compose = shutil.which("docker-compose") or "/path/to/docker-compose"
+        raise ValueError("settings missing — " + RETRY + " " + shlex.join(["--socket", str(sock), "--compose", compose]))
+    require(all(os.path.isabs(v) for v in config.values()), "absolute settings required")
+    home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=home, delete=False) as f:
+        f.write(json.dumps(config).encode())
+    try:
+        os.link(f.name, path)
+    finally:
+        os.unlink(f.name)
+    print("settings done")
+    return config
+
+
+def install(home, binary, record, wanted):
+    cfg = settings(home, sys.argv[2:])
+    require(all(os.path.isabs(cfg[k]) for k in ("socket", "compose")) and os.path.isabs(cfg.get("docker", "/")), "invalid settings")
+    binary.parent.mkdir(mode=0o700, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=binary.parent) as work:
+        empty = Path(work) / "config"
+        empty.mkdir()
+        env = dict(PATH=os.environ["PATH"], HOME=str(Path.home()), DOCKER_HOST="unix://" + cfg["socket"],
+                   DOCKER_CONFIG=str(empty), COMPOSE_DISABLE_ENV_FILE="1")
+
+        def docker(*args, **opts):
+            return subprocess.run([cfg.get("docker") or "docker", *args], cwd=work, env=env, timeout=900, **opts)
+
+        info = docker("info", "--format", "{{.Architecture}}", check=True, capture_output=True, text=True)
+        engine = "linux/" + ARCH[info.stdout.strip()]
+
+        def pull(image, size):
+            if docker("image", "inspect", image, capture_output=True).returncode:
+                print(f"Pulling {image}, about {size} MB", flush=True)
+                docker("pull", "--platform", engine, image, check=True)
+                print(image, "done")
+            else:
+                print(image, "already done")
+
+        images = json.loads((SRC / "inputs.json").read_bytes())["images"]
+        for name, size in (("semgrep", 440), ("trivy", 60)):
+            pull(images[name][engine], size)
+        if matches(binary, record, wanted):
+            print("build already done")
+        else:
+            pull(BUILDER, 300)
+            require("," not in work + str(SRC), "comma in mount path")
+            env["GOOS"], env["GOARCH"] = wanted["target"].split("/")
+            docker("run", "--rm", "--network", "none", "--pull", "never", "--platform", engine,
+                   "--user", f"{os.getuid()}:{os.getgid()}", "--mount", f"type=bind,src={SRC},dst=/src,readonly",
+                   "--mount", f"type=bind,src={work},dst=/out", "-w", "/src",
+                   "-e", "HOME=/tmp", "-e", "GOCACHE=/tmp/cache", "-e", "GOTOOLCHAIN=local",
+                   "-e", "GOPROXY=off", "-e", "CGO_ENABLED=0", "-e", "GOOS", "-e", "GOARCH",
+                   BUILDER, "go", "build", "-trimpath", "-buildvcs=false", "-o", "/out/factory-scan", ".", check=True)
+            built = Path(work) / binary.name
+            require(built.lstat().st_size > 0, "empty build")
+            stamp = Path(work) / record.name
+            stamp.write_text(json.dumps(dict(wanted, binary=digest(built))))
+            built.chmod(0o700)
+            built.replace(binary)
+            stamp.replace(record)
+            print("build done")
+    for args in (["rules"], ["update-db", "--if-needed"]):
+        require(matches(binary, record, wanted), "invalid build")
+        subprocess.run([binary, *args], check=True)
+        print(args[0], "done")
+
+
+def main():
+    home = roots()
+    binary, record = home / "bin/factory-scan", home / "bin/build.json"
+    require(not binary.parent.is_symlink(), "unsafe bin")
+    target = sys.platform + "/" + ARCH[platform.machine()]
+    require(target in ("darwin/arm64", "linux/arm64", "linux/amd64"), "unsupported host")
+    wanted = receipt(target)
+    if sys.argv[1:2] == ["install"]:
+        install(home, binary, record, wanted)
+    else:
+        require(matches(binary, record, wanted), "missing or stale build")
+        os.execv(binary, [str(binary), *sys.argv[1:]])
+
+
+try:
+    main()
+except (OSError, ValueError, KeyError, AttributeError, TypeError, subprocess.SubprocessError, SystemExit) as exc:
+    print("BLOCKED", str(exc).splitlines()[0] if str(exc) else type(exc).__name__, "" if RETRY in str(exc) else "— repeat " + RETRY, file=sys.stderr)
+    sys.exit(3)
+except (Exception, KeyboardInterrupt) as exc:
+    print("ERROR", type(exc).__name__, file=sys.stderr)
+    sys.exit(2)

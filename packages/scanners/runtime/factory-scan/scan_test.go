@@ -329,6 +329,10 @@ func TestUpdate(t *testing.T) {
 	}
 	check(0)
 	write(f.home+"/small", nil)
+	if execute([]string{"update-db", "--if-needed"}) != 0 {
+		t.Fatal("current DB")
+	}
+	write(f.home+"/small", nil)
 	check(3)
 	must(os.Remove(f.home + "/small"))
 	f.metadata(40)

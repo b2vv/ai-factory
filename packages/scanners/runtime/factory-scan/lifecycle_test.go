@@ -34,6 +34,9 @@ func TestChild(t *testing.T) {
 		write(r.dir+"/waiting", nil)
 		os.Exit(guard(func() { r.update(false) }))
 	}
+	if os.Getenv("FETCH_TEST") != "" {
+		os.Exit(execute([]string{"rules"}))
+	}
 	os.Exit(execute([]string{"scan", "--project", os.Getenv("GIT_WORK_TREE")}))
 }
 func (f lab) child(t *testing.T) *exec.Cmd {
@@ -141,6 +144,11 @@ func TestOutputGuards(t *testing.T) {
 		t.Fatal("symlink followed")
 	}
 	must(os.Remove(path))
+	write(path+"/.git", nil)
+	if execute(args) != 3 {
+		t.Fatal("nested .git accepted")
+	}
+	must(os.Remove(path + "/.git"))
 	write(path+"/scan-exclude.json", []byte(`{"schema":1,"paths":{}}`))
 	f.git(t, "add", "-f", path+"/scan-exclude.json")
 	f.scan(t, 3)
@@ -712,4 +720,54 @@ func TestEngineCleanupState(t *testing.T) {
 		t.Fatal("still locked")
 	}
 	next.Close()
+}
+
+func TestRuleRestart(t *testing.T) {
+	f := newLab(t)
+	dest := f.home + "/rules/" + inputs.Revision
+	must(os.RemoveAll(dest))
+	must(os.Remove(f.home + "/settings.json"))
+	t.Setenv("PATH", f.home+":"+os.Getenv("PATH"))
+	t.Setenv("FETCH_TEST", "1")
+	write(f.home+"/git", []byte(`#!/bin/sh
+test "$GIT_ALLOW_PROTOCOL" = https && test "$GIT_CONFIG_GLOBAL" = /dev/null && test "$GIT_TERMINAL_PROMPT" = 0 || exit 1
+case "$*" in
+ *cat-file*)
+ if test -e "$HOME/pause" && test -d store; then
+ touch "$HOME/written"
+ exec sleep 2
+ fi
+ case "$*" in *:LICENSE) printf license;; *:test.yaml) printf test;; *) exit 1;; esac;;
+esac
+`))
+	must(os.Chmod(f.home+"/git", 0700))
+	write(f.home+"/pause", nil)
+	cmd := f.child(t)
+	waitFor(t, func() bool { _, err := os.Stat(f.home + "/written"); return err == nil })
+	must(cmd.Process.Kill())
+	cmd.Wait()
+	must(os.Remove(f.home + "/pause"))
+	args := []string{"rules"}
+	if execute(args) != 0 {
+		t.Fatal("retry failed")
+	}
+	if ls, err := os.ReadDir(f.home + "/runs"); err != nil || len(ls) != 0 {
+		t.Fatal("dead run retained")
+	}
+	t.Cleanup(func() { os.Chmod(dest, 0700) })
+	must(os.Chmod(dest, 0700))
+	must(os.Remove(f.home + "/git"))
+	if execute(args) != 0 {
+		t.Fatal("offline reuse")
+	}
+	st, e := os.Stat(dest)
+	if e != nil || st.Mode().Perm() != 0555 {
+		t.Fatal("unsealed")
+	}
+	must(os.Chmod(dest, 0700))
+	write(dest+"/extra", nil)
+	if execute(args) != 3 || !realFolder(dest) {
+		t.Fatal("bad store accepted")
+	}
+	must(os.RemoveAll(f.home + "/rules"))
 }

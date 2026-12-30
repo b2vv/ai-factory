@@ -23,6 +23,9 @@ import (
 )
 
 func (r *run) git(args ...string) *exec.Cmd {
+	if r.acquiring {
+		args = append([]string{"-c", "http.followRedirects=false", "-c", "credential.helper=", "-c", "core.hooksPath=/dev/null", "-c", "gc.auto=0", "-c", "maintenance.auto=false"}, args...)
+	}
 	c := exec.CommandContext(r.ctx, "git", append([]string{"-c", "core.fsmonitor=false"}, args...)...)
 	c.Dir = r.project
 	for _, v := range os.Environ() {
@@ -30,7 +33,12 @@ func (r *run) git(args ...string) *exec.Cmd {
 			c.Env = append(c.Env, v)
 		}
 	}
-	c.Env = append(c.Env, "GIT_NO_REPLACE_OBJECTS=1", "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0", "GIT_ALLOW_PROTOCOL=", "GIT_CONFIG_NOSYSTEM=1")
+	c.Env = append(c.Env, "GIT_NO_REPLACE_OBJECTS=1", "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0", "GIT_CONFIG_NOSYSTEM=1")
+	if r.acquiring {
+		c.Env = append(c.Env, "GIT_ALLOW_PROTOCOL=https", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0")
+	} else {
+		c.Env = append(c.Env, "GIT_ALLOW_PROTOCOL=")
+	}
 	c.WaitDelay = 250 * time.Millisecond
 	return c
 }
@@ -62,7 +70,8 @@ func (r *run) output() {
 			e := os.Mkdir(p, 0700)
 			need(e == nil || os.IsExist(e) && p != r.project+"/"+rel, "output exists")
 		}
-		need(ownedDir(p, 0022) && (p != r.project+"/"+rel || private(p)), "unsafe output directory")
+		_, marker := os.Lstat(p + "/.git")
+		need(os.IsNotExist(marker) && ownedDir(p, 0022) && (p != r.project+"/"+rel || private(p)), "unsafe output directory")
 	}
 	root, e := os.OpenRoot(p)
 	need(e == nil, "cannot open output")
