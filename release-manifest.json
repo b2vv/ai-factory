@@ -308,7 +308,7 @@
     },
     {
       "path": "docs/guides/new-machine.md",
-      "sha256": "f81cdea50e57a3684ac534a173c8f339391ed3b35b5c3ddc8b2bbd1792cecbdc",
+      "sha256": "20bd4f026d0738063a20f47fd11134e1df757aca58ce605f9b876647a13067d3",
       "component": "core"
     },
     {
@@ -349,7 +349,7 @@
     {
       "path": "docs/reference/managed-kit-connections/check.md",
       "component": "core",
-      "sha256": "935c56d8c6890903310ba5e1ec6338aac0a3d39e9ea292dd801f028ce19f9678"
+      "sha256": "80d03c575b7c4049af5a020562cba35173d291e610af8606cb838bf39cd62f21"
     },
     {
       "path": "docs/reference/managed-kit-connections/dashboard.md",
@@ -2159,7 +2159,7 @@
     {
       "path": "tests/install/test_capture_update.py",
       "component": "core",
-      "sha256": "1e786d544a7ef86bb119a1f2c5a0cceb5406cebea9757571a9da950623e04715"
+      "sha256": "607d49dc2c4d2755d4c58a307f328a2eb730c28fed04e96ec1c368a0f356c0fd"
     },
     {
       "path": "tests/install/test_components.py",
@@ -2169,7 +2169,7 @@
     {
       "path": "tests/install/test_instruction_update.py",
       "component": "core",
-      "sha256": "50840ba6411bb01b21d04fdb4dabcbe0be4fe767aaaf02d00f3221a65b083b34"
+      "sha256": "399a974d943f13a958792557d3547234ffd14df15a9ea94ae7835ae95f63fc91"
     },
     {
       "path": "tests/install/test_kit.py",
@@ -2253,7 +2253,7 @@
     },
     {
       "path": "tests/projects/test_capture_worker.py",
-      "sha256": "3bea32cc24b46efc7c2d37f2178adea821552935227f8438650b190ef86d83e3",
+      "sha256": "52d5f8e1e4934a387f9c0ea3ec59a60e87f462619cfe5b51553cb9b0ec1eba00",
       "component": "core"
     },
     {
@@ -2373,7 +2373,7 @@
     },
     {
       "path": "tools/kit.py",
-      "sha256": "95bdfd04fc4fe547dea7e786ea2ad73f0efba096643d2c3c651d92f7f80b9b7b",
+      "sha256": "bf9d9e6397f1de537b6a1c12a2ba24d82a59168d68edf812db2fbaa78f6691fb",
       "component": "core"
     },
     {
@@ -2393,7 +2393,7 @@
     },
     {
       "path": "tools/projects.py",
-      "sha256": "c91d709bfccdd7316ccd735e224a485f0cb0f104c5c2f4fea0ffef9d4d2b154b",
+      "sha256": "7de0fd219f21efdbbbf7a72698550684c01da6dd155771eb25c00e26d61db785",
       "component": "core"
     },
     {
@@ -2613,7 +2613,7 @@
     },
     {
       "path": "tools/bootstrap_host.py",
-      "sha256": "44a392a1ad576a739f9579abbfc2a84023baa013271b15d53c78d2f9c414628a",
+      "sha256": "331f28d7a1414fa98f57419e4ff83d0524b6594d4e772b314ebfc6a57428d053",
       "component": "core"
     },
     {
@@ -2628,7 +2628,7 @@
     },
     {
       "path": "tests/bootstrap/test_removed_handoff.py",
-      "sha256": "e6ac7133303429fafe4c41d44333f3447076128fd26d1e2e5e1b56122c1be05d",
+      "sha256": "f4cb6755eb3fa1caee2877cd7cf50a81babee9d78d01406a7c2619113f97c255",
       "component": "core"
     },
     {
@@ -2643,7 +2643,7 @@
     },
     {
       "path": "tools/archive_init.py",
-      "sha256": "573c42e58e0df83ce9584f798c349072f61632bfec017f925b9dd45bfa29bacb",
+      "sha256": "5d6d30c704d287080b006622846ceb8c90af530d130bb0820fd40b9bc126194e",
       "component": "core"
     },
     {
@@ -2668,7 +2668,7 @@
     },
     {
       "path": "tests/bootstrap/test_setup_table.py",
-      "sha256": "a0d8ff4caef317e80b74328fa044e9ff4d318963dca2c04286b4c00de12c596d",
+      "sha256": "42b4180fc4f0ae45dbc13d72bf9e8110ec6d65b086c5da67ff32e441ed8eef0f",
       "component": "core"
     },
     {
@@ -2683,12 +2683,12 @@
     },
     {
       "path": "tests/bootstrap/docker_fake.py",
-      "sha256": "82b97f8af1d74dfe7a4a4a4e67b4107dc5050ec9de716d6d709e7b00f989349f",
+      "sha256": "0449b93ab45e34e525ca7feb9640b7770161944dad5019ff0597acffd10eb606",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/test_archive_init.py",
-      "sha256": "544ab71b04e83349aa82c6a80762cba5d220752f9c7d60520dfc2f09e65450a7",
+      "sha256": "4686e679b23b99ee866c250a783529c7ef96c2e6e5963abdd3daccd9e1db75ff",
       "component": "core"
     },
     {
@@ -2709,7 +2709,7 @@
     {
       "path": "tests/packages/test_storage.py",
       "component": "core",
-      "sha256": "9cc9092d6399dace8ac6b0be143b8261027d6b887536a1c80b6fbed95a9e1a48"
+      "sha256": "a0681148564d8ec6fd877d7210189d61110613ee721aeaab2f522f01044a036f"
     },
     {
       "path": "tests/storage_source.py",
