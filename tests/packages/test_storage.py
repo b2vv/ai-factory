@@ -80,13 +80,13 @@ class Storage(unittest.TestCase):
             (abandoned / 'partial').touch()
             self.assertIsNone(command.base_problem())
 
-            def finish(home, root, package, target):
+            def finish(home, folder, root, package, target):
                 self.assertFalse(abandoned.exists())
                 self.assertEqual(package.parent.stat().st_mode & 0o777, 0o700)
                 self.assertTrue((package / SERVER / 'go.mod').is_file())
                 return {'notes': []}
 
-            with patch.object(setup.archive_init, 'finish', finish):
+            with patch.object(setup.archive_init, 'finish_locked', finish):
                 command.do_archive(target)
             self.assertEqual([], list(command.base.iterdir()))
 
@@ -113,7 +113,7 @@ class Storage(unittest.TestCase):
                 source.write_bytes(original)
                 self.assertEqual(before, identity())
 
-            def create(home, root, package, target):
+            def create(home, folder, root, package, target):
                 engine = Mock(home=home)
                 engine.image.return_value = ('arm64', 'id', {server.SOURCE: expected})
                 images, release = server.images(engine, package, 'arm64')
@@ -121,7 +121,7 @@ class Storage(unittest.TestCase):
                 tags.append(images['server']['tag'])
                 return {'notes': []}
 
-            with patch.object(setup.detect, 'CLONE', clone), patch.object(server, 'create', create):
+            with patch.object(setup.detect, 'CLONE', clone), patch.object(server, 'create_locked', create):
                 for version in ('old', 'new'):
                     manifest.write_text('{"version":"%s","files":[]}' % version)
                     command.do_archive({'kind': 'create', 'target': {}})

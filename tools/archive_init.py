@@ -369,12 +369,15 @@ def bring_up(engine, folder, record):
     options = ['--no-recreate'] if preserve else []
     up = engine.run('compose', '-p', PREFIX, '-f', folder / COMPOSE, 'up', '-d', '--pull', 'never', *options, limit=UP)
     success = up is not None and not up.returncode
+    try:
+        containers = only_ours(engine, record['run'])
+    except Unavailable:
+        if success or record['state'] != 'HEALTHY':
+            raise
     recovery = ''
     if not success and record['state'] == 'HEALTHY':
         stop = shlex.join(['docker', '--context', engine.context, 'compose', '-p', PREFIX, '-f', str(folder / COMPOSE), 'down'])
         recovery = '; stop the archive with %s (the data stays in the volumes), then run setup again' % stop
-    if not recovery:
-        containers = only_ours(engine, record['run'])
     if success:
         for service in SERVICES:
             name = named(service)

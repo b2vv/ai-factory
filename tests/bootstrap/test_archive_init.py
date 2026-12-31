@@ -368,6 +368,15 @@ class Create(Case):
             self.assertIn('container somebody-db exists', error)
             self.assertEqual(w.record()['state'], 'STARTED')
 
+    def test_failed_restart_names_foreign_container_without_suggesting_down(self):
+        w = self.created()
+        w.edit_engine(lambda e: e['containers'].pop(P + '-postgres'))
+        w.edit(lambda s: s.update(at_up={'somebody-db': self.stranger()}, sick={'mongo': ['running', 'Up 1 second (unhealthy)']}))
+        error = w.run('start', start=0)['error']
+        self.assertEqual(w.engine['containers'].get('somebody-db'), self.stranger())
+        self.assertIn('container somebody-db exists', error)
+        self.assertNotIn('down', error)
+
     def test_a_foreign_container_that_appears_before_compose_up(self):
         w = self.world(); target = w.run('probe')['probes'][0]['target']
         (w.fake / 'stranger').write_text(json.dumps(self.stranger()))
