@@ -155,6 +155,7 @@ func TestPathParts(t *testing.T) {
 		{"звіти", "/дані/звіти/рік.md", true},
 		{"звіт", "/дані/звіти/рік.md", false},
 		{"foo bar", "/x/foo/y /z/bar/w", true},
+		{"foo bar", "/x/foo/y", false},
 		{"foo/bar", "/x/foo /bar/w", false},
 		{"...", "a/b.c", false},
 		{"users", "c:\\users\\foo\\bar.txt", true},

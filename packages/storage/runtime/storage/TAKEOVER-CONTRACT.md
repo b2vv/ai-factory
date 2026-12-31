@@ -513,6 +513,8 @@ vectors exceed 300,000 distinct words summed across records or 3 MiB of
 stored vector bytes. The server always processes at least one candidate when available. A timeout returns
 HTTP 503. Retry from the last completed page. Restart saved searches without
 a cursor after changing server versions because earlier pages can gain hits.
+Switching between servers before 0.11.0 and servers on 0.11.0 or later in either
+direction causes HTTP 400 for saved ordinary and document search cursors.
 Ordinary search orders candidates by identity hash. Always follow a nonempty `next_cursor`,
 even after an empty or short `hits` array; stop only when the cursor is absent/empty.
 A bounded client that stops early must report incomplete traversal. Preserve project,

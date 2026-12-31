@@ -80,6 +80,8 @@ PostgreSQL skips words of 2,047 bytes or more in both text and queries.
 Try another indexed word if a long path disappears. A snippet may show the start
 of a record when the literal query is absent. After a server upgrade or rollback,
 restart saved searches without a cursor to include rows already passed.
+Switching between servers before 0.11.0 and servers on 0.11.0 or later in either
+direction causes HTTP 400 for saved ordinary and document search cursors.
 
 For a recent search, save the JSON to a private file and read selected fields.
 Dense text can expand to about 90 MB in JSON.

@@ -704,7 +704,7 @@
     {
       "path": "rules/archive-search.md",
       "component": "core",
-      "sha256": "3f94c16c0c65b811bffbc4911d11c43c883e19cf3415caaf92fc2caa2c2e79d8"
+      "sha256": "59b5ef2bc47c0be7645f2fa740258961c9d7b27e5c09d0fedc43e87af2ac5bd1"
     },
     {
       "path": "rules/assurance.md",
@@ -1059,7 +1059,7 @@
     {
       "path": "runtime/storage/deploy/search-client/README.md",
       "component": "search-client",
-      "sha256": "5d0763ef8e8826d442df1e361e2afcb131e4b8a8b926755668a24bea8fbe72f8"
+      "sha256": "01c420af3d4be28fa2c4163c7c2579ec8374a8a159605dacf47f2e01800d0dcf"
     },
     {
       "path": "runtime/storage/deploy/search-client/archive_search.py",
@@ -2464,7 +2464,7 @@
     {
       "path": "work/CTO-RESEARCH.md",
       "component": "core",
-      "sha256": "764a3c21a58a2063d088b4f64857e2942cc2f074a1a291d7b6fdc7d629cb52e1"
+      "sha256": "6880a28f290afa9b5170240427cd6b8ab2cdf579d55080590087f83976dbf53e"
     },
     {
       "path": "tests/collection/test_review_loop_and_handoff.py",

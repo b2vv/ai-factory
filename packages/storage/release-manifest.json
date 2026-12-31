@@ -30,7 +30,7 @@
     {
       "path": "runtime/storage/TAKEOVER-CONTRACT.md",
       "component": "storage",
-      "sha256": "468ae8c54666de5b9e6019c14dfb1d74522af330f39a8276f2b674bfd63b9b2d"
+      "sha256": "3aadbdecbf82e01f14c88075d61b5113e20917e0afa6cf9876756187f1187753"
     },
     {
       "path": "runtime/storage/THIRD-PARTY/THIRD-PARTY-NOTICES.md",
@@ -1550,7 +1550,7 @@
     {
       "path": "runtime/storage/internal/search/store_integration_test.go",
       "component": "storage",
-      "sha256": "5948e152a6cc6eaf7b7f7f685abbb27956af01b2a2ae78f11e04b6fb0e534220"
+      "sha256": "5417126284a84acd69a25f561936919b7e787a899e926f1e93c522b9e87afcd0"
     },
     {
       "path": "runtime/storage/internal/search/summary_cancel.go",
