@@ -1,7 +1,10 @@
 # Ways to break it
 
 For tests at agreed seams and for review, choose lines that fit the change.
-An audit covers every line, including the final six questions. Read each case on a line before marking it clean.
+An audit covers every line, including the final six questions.
+Use Prediction, Sensitivity and Reach as methods on the other lines without separate audit rows.
+For Deviations and Combinations, name the cases tried and leave the rest not checked.
+Read each case on a line before marking it clean.
 Keep separate outcomes for unread cases and reasons for exclusions.
 These ideas give no permission to run checks or change files.
 Follow the calling procedure for access, evidence, verdicts and delivery.
@@ -26,7 +29,7 @@ Keep the [coverage and mutation rules](behavior-coverage.md). There is no target
 - Empty. Try an empty input. Example. A scan reads the first element of an empty list.
 - Absent. Trace a missing value. Example. A missing reading becomes zero.
 - Counts. Try zero, one, many and values just inside and outside each limit for outputs too. Where does the rule switch? [Test strategy](https://developsense.com/htsm)
-- Deviations. Vary each input, output and step. What if it is missing, extra, larger, smaller, partial, different, reversed, early, late, misplaced, brief or prolonged? [Guide words](https://ntnu.edu/documents/624876/1277591044/chapt09-hazop.pdf)
+- Deviations. Vary each input, output and step. What if it is missing, extra, larger, smaller, partial, different, reversed, early, late, misplaced, brief or prolonged? [Guide words](https://ntnu.edu/documents/624876/1277591044/chapt09-hazop.pdf) [Duration](https://arxiv.org/html/2503.12043)
 - Combinations. Change one factor at a time, then in pairs and in threes for serious risks. Which interaction defeats a check? [NIST](https://nvlpubs.nist.gov/nistpubs/legacy/sp/nistspecialpublication800-142.pdf)
 
 ## Events and shared state
@@ -44,7 +47,7 @@ Keep the [coverage and mutation rules](behavior-coverage.md). There is no target
 - Partial success. Check what survives and what the caller learns. Example. A batch skips its unfinished tail.
 - Repeat. Trace the same input twice after success and after partial success. Example. A retry adds the same amount twice.
 - Recovery. Force the error for each important handler within allowed tests. Does recovery finish or merely log the error? [Error handling](https://files.usenix.org/s3fs-public/cdn/osdi14-paper-yuan.pdf)
-- Timeout. Assume the outcome is unknown. What if the work finished but the reply was lost? [Faults](https://jepsen.io/services/analysis)
+- Timeout. Assume the outcome is unknown. What if the work finished but the reply was lost? [Timeouts](https://builder.aws.com/content/3EumjoZascWd1oZiEgL8ORlv3qE/timeouts-retries-and-backoff-with-jitter)
 - Restart. Stop between lasting changes at each possible gap. Who repairs the incomplete state on restart? [Crash recovery](https://files.usenix.org/s3fs-public/cdn/osdi14-paper-pillai.pdf)
 - Storage. Read the program’s own old, damaged or half-written records. Which values does it trust too soon? [Write failures](https://files.usenix.org/s3fs-public/cdn/osdi14-paper-pillai.pdf)
 - Duration. Follow a long sequence without a reset. What accumulates or leaks into later steps? [Strategy](https://developsense.com/htsm)
@@ -73,5 +76,6 @@ A test, snapshot or old version records an expectation. It cannot establish corr
 An accepted decision counts as an independent source. Without an independent source, the case is neither clean nor a bug.
 Keep it unclear or refer it to the owner through the calling procedure.
 
-Look for a guard elsewhere first. State the reachable trigger, wrong result, who suffers and the source that rules it out.
+Look for a guard elsewhere first. State the reachable trigger, wrong result, who suffers and the source that says it is wrong.
+A broken contract harms its caller.
 If any part is missing, keep it unclear and name the gap.

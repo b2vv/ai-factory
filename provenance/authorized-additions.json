@@ -454,7 +454,7 @@
     },
     {
       "destination": "skills/bug-audit/SKILL.md",
-      "sha256": "55504c226f1b43fd08da729989e16e7297dd0a23f8dd1e41cb412386897d14e6",
+      "sha256": "2010d4cad7163e1e30e8010448daed29058d715e8baa6ae2105229193830286f",
       "kind": "Owner-authorized first-party bug audit guidance. See PROVENANCE.md."
     },
     {
@@ -464,7 +464,7 @@
     },
     {
       "destination": "skills/arch/code-review/references/break-it.md",
-      "sha256": "f3a6996f6a0e690e8423b826a41f1c914457508f912b4fd2a6ac521270a75ca0",
+      "sha256": "752783f8b57369a71feb15cf1be4b190c9baf77f44de09babb696a7ed023b048",
       "kind": "Owner-authorized first-party test and review guidance. See PROVENANCE.md."
     }
   ],

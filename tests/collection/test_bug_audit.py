@@ -45,10 +45,13 @@ class BugAudit(unittest.TestCase):
     def test_search(self):
         self.anchors(section(SKILL, 'Search'), 'one fresh reader per chosen area',
                      'at most three at once', '../arch/code-review/references/break-it.md',
-                     'same [search list]', 'Keep every line', 'cannot apply', 'give the reason',
+                     'same [search list]', 'Keep every other line.',
+                     'Use Prediction, Sensitivity and Reach as methods on the other lines without separate audit rows.',
+                     'For Deviations and Combinations, name the cases tried and leave the rest not checked.', 'cannot apply', 'give the reason',
                      'project risks', 'language references', 'languages/index.md',
                      'files and cases read', 'found, clean or not checked', 'clean only after reading the whole case', 'every part of the line',
                      'A test alone cannot make a case clean', 'independent source',
+                     'Without one, keep the case unclear even if a test records the result.',
                      'List every unread file and case', 'partial return covers only what the reader read',
                      'place, steps, effect',
                      'expected behavior', 'Cite its source', 'Without a source',
@@ -90,16 +93,19 @@ class BugAudit(unittest.TestCase):
                      'snapshot', 'independent source', 'odd result', 'neither clean nor a bug')
         # Pin full clauses too. A negation can leave every topic word intact.
         self.assertEqual(hashlib.sha256(' '.join(text.split()).encode()).hexdigest(),
-                         '5d7c714f80e2825220dfbb009395590bf470e30f83501fe7da3d61e99e8282a9')
+                         '9f4cbebb80ae9fdbfb509982a46d4acdfc11e28323b79b4393296eb8223d1749')
 
     def test_break_routes(self):
         review = (ROOT / 'skills/arch/code-review/SKILL.md').read_text()
         standards, spec = review.split('**Spec sub-agent prompt**')
         self.assertIn('[test ideas](references/break-it.md)', standards.split('**Standards sub-agent prompt**')[1])
-        self.assertIn('[test ideas](references/break-it.md)', spec.split('### ')[0])
-        self.assertIn('[test ideas](../code-review/references/break-it.md)',
+        self.assertIn('For changed behavior, use [test ideas](references/break-it.md) '
+                      'to challenge the expected result against the request.', spec.split('### ')[0])
+        self.assertIn('Pick [test ideas](../code-review/references/break-it.md) for the changed behavior at agreed seams.',
                       section('skills/arch/tdd/SKILL.md', 'Required coverage reference'))
-        self.assertIn('[test ideas](../code-review/references/break-it.md)',
+        self.assertIn('Run the loop. Watch it go red as the bug appears. '
+                      'If the bug does not reproduce, vary one condition at a time with these '
+                      '[test ideas](../code-review/references/break-it.md).',
                       section('skills/arch/diagnosing-bugs/SKILL.md', 'Phase 2: Reproduce + minimise'))
         prompt = (ROOT / 'prompts/coder.md').read_text()
         self.assertIn('If installed, use [test ideas](../skills/arch/code-review/references/break-it.md).',

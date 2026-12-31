@@ -30,7 +30,9 @@ Wait for the owner to choose.
 
 Send one fresh reader per chosen area. Run at most three at once.
 Use the same [search list](../arch/code-review/references/break-it.md) everywhere.
-Keep every line. If a line cannot apply, give the reason.
+Use Prediction, Sensitivity and Reach as methods on the other lines without separate audit rows.
+For Deviations and Combinations, name the cases tried and leave the rest not checked.
+Keep every other line. If a line cannot apply, give the reason.
 Add project risks and checks from the relevant
 [language references](../arch/code-review/references/languages/index.md).
 

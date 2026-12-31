@@ -1102,7 +1102,7 @@
       "source": "~/.agents/skills/arch/diagnosing-bugs/SKILL.md",
       "destination": "skills/arch/diagnosing-bugs/SKILL.md",
       "source_sha256": "8778ed54406ac7c591173f68ae79a530e8a6eda463f9188791400cdd993f42e3",
-      "sha256": "47925d4385965a95959532ac42909d94106cf9a20d15b3ee8cb6c4362d11bc76",
+      "sha256": "63d24af24169c4743a7d28fa2af38134c9f9e8e99986e6f0c6a69ed12b792fb4",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -4535,7 +4535,7 @@
       "source": "~/.agents/ai-factory/review-handoff.md",
       "destination": "ai-factory/review-handoff.md",
       "source_sha256": "d8dd6d8fbabac2e80f02a4525af328a6711b448ad756eee318af1b12fc5d8a6c",
-      "sha256": "81925265139a52da3bd39dfbcea926decbab0e9bff3eb3749567e336dbe89108",
+      "sha256": "70999091b336a206a436c17a838f03cd0b6b0542c9b0195aa2888ec2fe5eb63c",
       "source_mode": "0o644",
       "transformations": [
         "0.4 layout relocation: package links/test imports updated; see layout migration map",

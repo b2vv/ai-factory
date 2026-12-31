@@ -67,9 +67,8 @@ If you catch yourself reading code to build a theory before this command exists,
 
 ## Phase 2: Reproduce + minimise
 
-For a smaller reproducer, vary one condition at a time with these [test ideas](../code-review/references/break-it.md).
-
 Run the loop. Watch it go red as the bug appears.
+If the bug does not reproduce, vary one condition at a time with these [test ideas](../code-review/references/break-it.md).
 
 Confirm:
 

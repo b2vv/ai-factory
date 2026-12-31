@@ -228,7 +228,7 @@
     },
     {
       "path": "ai-factory/review-handoff.md",
-      "sha256": "81925265139a52da3bd39dfbcea926decbab0e9bff3eb3749567e336dbe89108",
+      "sha256": "70999091b336a206a436c17a838f03cd0b6b0542c9b0195aa2888ec2fe5eb63c",
       "component": "core"
     },
     {
@@ -608,7 +608,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "3822e5a807737d1ebdcd61799aacce3df79dcb2e0425e4e34e4adb0980b4babd",
+      "sha256": "b4c83d88e23b0274ac75f5cc98d712da95127d79a28c333a553ab4a62fdefdc1",
       "component": "core"
     },
     {
@@ -678,7 +678,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "87055f6e77c48a6f3d566157e33f50c565914490ca8b73953caef93d2d362a1a",
+      "sha256": "897112de16b788b47f6a54837c479f613eb9b6c0b8b27b987ac0c2e97d6f8125",
       "component": "core"
     },
     {
@@ -1153,7 +1153,7 @@
     },
     {
       "path": "skills/arch/code-review/references/break-it.md",
-      "sha256": "f3a6996f6a0e690e8423b826a41f1c914457508f912b4fd2a6ac521270a75ca0",
+      "sha256": "752783f8b57369a71feb15cf1be4b190c9baf77f44de09babb696a7ed023b048",
       "component": "skills"
     },
     {
@@ -1258,7 +1258,7 @@
     },
     {
       "path": "skills/arch/diagnosing-bugs/SKILL.md",
-      "sha256": "47925d4385965a95959532ac42909d94106cf9a20d15b3ee8cb6c4362d11bc76",
+      "sha256": "63d24af24169c4743a7d28fa2af38134c9f9e8e99986e6f0c6a69ed12b792fb4",
       "component": "skills"
     },
     {
@@ -1333,7 +1333,7 @@
     },
     {
       "path": "skills/bug-audit/SKILL.md",
-      "sha256": "55504c226f1b43fd08da729989e16e7297dd0a23f8dd1e41cb412386897d14e6",
+      "sha256": "2010d4cad7163e1e30e8010448daed29058d715e8baa6ae2105229193830286f",
       "component": "skills"
     },
     {
@@ -2078,12 +2078,12 @@
     },
     {
       "path": "tests/collection/test_bug_audit.py",
-      "sha256": "45edad6995faf99e4f330e91e20907a281ab6ba204deae14b4c7d96d62de7a09",
+      "sha256": "1a273c5f1df132eade2578dd03ebfc84c453813a675c455f393f3355f0f86ffe",
       "component": "core"
     },
     {
       "path": "tests/collection/test_closing_check.py",
-      "sha256": "e5b4c75122acde21c12599107ca423835f821f7a5cc6c656876cbe8965018292",
+      "sha256": "72585ef8d814a3881e7bf0b40c2ed44a2cd759d8f853d8d267c69001e1a634b2",
       "component": "core"
     },
     {

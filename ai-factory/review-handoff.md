@@ -135,12 +135,13 @@ in the owner message. Apply the [final review](#final-review-coverage-and-adr-de
 
 **Delivery.** The corrected request, agreed plan, acceptance criteria, contracts, decisions,
 adopted rules and anything the change breaks or newly exposes define required work.
-Return NEEDS CHANGES for any required gap, however old. A documented valid boundary counts.
+Return NEEDS CHANGES for any required gap, however old. A documented valid boundary is a supported path. So is input that a supported entry point accepts by contract.
 List unrelated faults and inputs without a supported path separately for the owner. Neither blocks delivery.
 Lead with credible unresolved risks of irreversible harm to data, safety or security.
-Ask the owner to decide before releasing the affected part. Risk alone proves no bug. Other work may ship.
+Ask the owner to decide before releasing the affected part. Risk alone proves no bug. Hold only that part. The verdict on the rest stands.
 
-The active contract, plan, CI rules and review route define required proof.
+The request, acceptance criteria, active contract, plan, CI rules and review route define required proof.
+A required item left not checked also lacks required proof.
 Reuse current shared evidence only where allowed for this revision, scope and property. Honor mandatory reruns. If required proof is missing, stale or about the wrong property,
 return NOT VERIFIED. Both verdicts keep the gate BLOCKED.
 For unavailable optional checks report “not checked” and “Not proven” without blocking.
