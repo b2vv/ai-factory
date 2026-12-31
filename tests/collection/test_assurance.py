@@ -42,7 +42,7 @@ class AssuranceTests(unittest.TestCase):
         row = read(CHECKPOINT).split("| Scope and acceptance |")[1].splitlines()[0]
         self.anchors(row, "reachable path", "money", "balances", "access", "secrets",
                      "permanent data loss", "irreversible", "shared state", "untrusted input",
-                     "new impact", "assurance.md")
+                     "new impact", "a category word alone does not count", "assurance.md")
 
     def test_claim_limits_and_question(self):
         rule = read(RULE)
@@ -51,23 +51,35 @@ class AssuranceTests(unittest.TestCase):
                      "four facts", "only the coordinator", "main checkout", "git must ignore",
                      "blocked", "installing", "asked", "searched", "named harm",
                      "before sending", "never went out", "if unsure", "public names",
-                     "explicit approval", "unanswered", "without asking")
+                     "explicit approval", "unanswered", "without asking",
+                     "“later” stay `asked`", "a different harm needs its own entry",
+                     "a match in any state (`asked`, `yes`, `no`, `searched` with result) prevents a repeat",
+                     "never send project content", "a narrower pass leaves the original open",
+                     "failing test at an agreed seam before the fix", "4. what kind of check is missing?",
+                     "only consider a tool search if no available project check",
+                     "if the file is missing, check the current task record",
+                     "continue permitted work while waiting")
         self.assertNotRegex(rule.lower(), r"\b(?:install|run|use|requires?)\s+`[a-z0-9_-]+`")
 
     def test_coder_and_review(self):
         self.anchors(read("ai-factory/models.md"), "version 4", "planned properties", "coordinator")
         prompt = read("prompts/coder.md")
         self.anchors(prompt, "version 4", "coordinator", "owner", "r10", "property the plan names",
-                     "no extra output if it names none")
+                     "no extra output if it names none", "any evidence gap, planned or new",
+                     "[listed harm](../ai-factory/pre-code-checkpoint.md)")
         contract = read("ai-factory/review-handoff.md").split("## Reviewer contract")[1].split("### Fix round")[0]
         self.anchors(contract, "assurance.md", "without a property", "wider than", "r6", "r10")
 
     def test_delivery(self):
         tickets = read("skills/deliver/to-tickets/SKILL.md")
+        guidance = tickets.split("<local-ticket-template>")[0]
+        self.anchors(guidance, "before publishing", "[assurance trigger](../../../ai-factory/pre-code-checkpoint.md)",
+                     "only when it applies", "acceptance item", "property, harm and evidence",
+                     "plain words", "without a link")
         for tag in ("local-ticket-template", "issue-template"):
             with self.subTest(tag=tag):
                 body = tickets.split(f"<{tag}>")[1].split(f"</{tag}>")[0]
-                self.assertRegex(body, r"- \[ \] .*property.*harm.*evidence")
+                self.assertNotIn("assurance", body.lower())
         for route in ("implement/SKILL.md", "triage/AGENT-BRIEF.md"):
             self.anchors(read("skills/deliver/" + route), "pre-code-checkpoint.md", "trigger")
         risks = read("skills/ship/ship-report/SKILL.md").split("### 6.")[1].split("## Completion")[0]

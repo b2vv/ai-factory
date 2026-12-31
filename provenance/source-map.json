@@ -1438,7 +1438,7 @@
       "source": "~/.agents/skills/deliver/to-tickets/SKILL.md",
       "destination": "skills/deliver/to-tickets/SKILL.md",
       "source_sha256": "918b36d4ff0e797eaead9bfdddabdfc0d3767d0f8f6a0e6c594ef014a0e0c06f",
-      "sha256": "9394e9bfb9243f7d15dd04c1394344a3dae6c5b57df593665ed64582202bf236",
+      "sha256": "277284fba6c1fcb30c3f37eeccc8263294c215638064dc645797cd92e20c85b2",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",

@@ -9,7 +9,7 @@ No tool is required by this rule.
 
 In the existing promise row, write one sentence from the request or contract.
 Say what must hold and who or what could suffer if it fails. Mark any property
-you infer and confirm it with the owner or against the contract.
+you infer and confirm it against the contract or with the owner through the coordinator.
 
 ## Choose evidence
 
@@ -44,7 +44,9 @@ An agent's opinion cannot supply a run result. Never write just “verified”.
 
 Reopen the claim if the code, property, assumptions, bounds, configuration or
 tool version changes. A narrower pass leaves the original open. Closing it requires
-independent review and [explicit approval from the contract owner](../ai-factory/constraint-adoption.md).
+independent review and explicit approval from the contract owner.
+
+See also [constraint adoption](../ai-factory/constraint-adoption.md).
 
 ## Explain the gap and ask once
 

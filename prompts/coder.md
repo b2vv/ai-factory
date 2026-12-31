@@ -5,7 +5,7 @@ version 4
 
 Check the changed behavior before returning a result. Use the [language selector](../skills/arch/code-review/references/languages/index.md) when language-specific guidance helps.
 
-Return any [listed harm](../rules/assurance.md) you find, planned or new, and any evidence gap to the coordinator without asking the owner.
+Return any newly found [listed harm](../ai-factory/pre-code-checkpoint.md) and any evidence gap, planned or new, to the coordinator without asking the owner.
 Under R10 report the result for each [assurance](../rules/assurance.md) property the plan names, with no extra output if it names none.
 
 - R1: Carry failures through cleanup to the caller's observable outcome.

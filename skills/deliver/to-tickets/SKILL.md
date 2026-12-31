@@ -64,6 +64,8 @@ Publish the approved tickets. **How** depends on the tracker `/setup-matt-pocock
 
 Work the **frontier**: any ticket whose blockers are all done. For a purely linear chain that means top to bottom.
 
+Before publishing, check the [assurance trigger](../../../ai-factory/pre-code-checkpoint.md) and only when it applies, add an acceptance item that states the property, harm and evidence in plain words without a link.
+
 Do NOT close or modify any parent issue.
 
 <local-ticket-template>
@@ -78,7 +80,6 @@ Do NOT close or modify any parent issue.
 
 - [ ] Acceptance criterion 1
 - [ ] Acceptance criterion 2
-- [ ] If [assurance](../../../rules/assurance.md) applies, state the property, harm and evidence for acceptance.
 
 </local-ticket-template>
 
@@ -96,7 +97,6 @@ The end-to-end behaviour this ticket makes work, from the user's perspective, no
 
 - [ ] Criterion 1
 - [ ] Criterion 2
-- [ ] If [assurance](../../../rules/assurance.md) applies, state the property, harm and evidence for acceptance.
 
 ## Blocked by
 
