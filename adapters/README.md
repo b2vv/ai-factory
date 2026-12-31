@@ -1,6 +1,6 @@
 # Explicit portable policy adapters
 
-The 72 kit skill definitions live only under `skills/`. Four legacy planning profiles are retained as `.md` documents in `legacy-planning/`, not a second `SKILL.md` tree. Their original frontmatter/body and policy differences remain; these documents are opt-in exact-file adapters, not native-discovered alternatives.
+The 73 kit skill definitions live only under `skills/`. Four legacy planning profiles are retained as `.md` documents in `legacy-planning/`, not a second `SKILL.md` tree. Their original frontmatter/body and policy differences remain; these documents are opt-in exact-file adapters, not native-discovered alternatives.
 
 - acceptance-spec-portable.md: conditional local TDD contract differs from original TDD skill requirement.
 - cto-research-portable.md: explicit write scope, contract priority, optional CRG.

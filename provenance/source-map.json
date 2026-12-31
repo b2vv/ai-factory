@@ -1852,7 +1852,7 @@
       "source": "~/.agents/skills/plan/ask-matt/SKILL.md",
       "destination": "skills/plan/ask-factory/SKILL.md",
       "source_sha256": "3322c8a6efca04a193a933093c7d7d0c2a802b1b87edd73b2a70212846aa48c0",
-      "sha256": "d8df55afdaa6c04112056c4497d7be3ae8ccd7b8ac9e2d7da1d6edb9d7faf9ec",
+      "sha256": "65ab154592282e226428c6392cfc674a27ceabb9e87174b85d0b0277c68e196b",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -1865,7 +1865,8 @@
         "Owner-authorized documentation validation: route document and corpus validation to the new skill.",
         "Owner-authorized owner request and promises: Route planning to the owner request in the existing record.",
         "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it.",
-        "T57 B: Extracted Standalone bullets from skills/plan/ask-factory/SKILL.md (pre-split SHA-256 cbc362fabc3a61f3ac50cc487a4e3be10faf211ba000a68d4ae0b066ae708ce3, lines 135-138) verbatim into skills/plan/ask-factory/references/standalone.md. Retained route cues and a comparison pointer in the router."
+        "T57 B: Extracted Standalone bullets from skills/plan/ask-factory/SKILL.md (pre-split SHA-256 cbc362fabc3a61f3ac50cc487a4e3be10faf211ba000a68d4ae0b066ae708ce3, lines 135-138) verbatim into skills/plan/ask-factory/references/standalone.md. Retained route cues and a comparison pointer in the router.",
+        "Route requests to discover bugs across a project to bug-audit."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/ask-matt/SKILL.md"

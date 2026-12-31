@@ -19,7 +19,7 @@ class FullCollectionTests(unittest.TestCase):
         report=verify_collection.verify(ROOT)
         self.assertEqual(report['accounted_shared'],84)
         self.assertEqual(report['included_skills'],62)
-        self.assertEqual(report['authorized_added_skills'],10)
+        self.assertEqual(report['authorized_added_skills'],11)
     def test_restricted_and_external_not_present(self):
         m=json.loads((ROOT/'provenance/source-map.json').read_text())
         self.assertEqual({'shared'},{b['group'] for b in m['bundles']})

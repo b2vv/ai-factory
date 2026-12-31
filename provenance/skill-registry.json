@@ -444,6 +444,13 @@
       "path": "skills/ui-audit/SKILL.md",
       "status": "INCLUDED",
       "provenance": "authorized-additions.json"
+    },
+    {
+      "id": "bug-audit",
+      "name": "bug-audit",
+      "path": "skills/bug-audit/SKILL.md",
+      "status": "INCLUDED",
+      "provenance": "authorized-additions.json"
     }
   ],
   "policy_adapters": [

@@ -597,3 +597,8 @@ source and its attribution limits. The source map records the pre-split digest.
 ## Assurance guidance
 
 The shared assurance rule, workflow and skill pointers, coder prompt revision and collection tests are first-party work based on the owner’s requirements. The source map records changes to inherited files.
+
+## Staged bug audit
+
+The kit authors wrote the bug-audit skill, search list and audit template
+from the owner's requirements. They added the route to Ask Factory.

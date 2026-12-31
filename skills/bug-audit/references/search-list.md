@@ -1,0 +1,21 @@
+# Search list
+
+- Decision. Does the code follow the latest decision? Example. A retired option still takes effect.
+- Design. Does the code follow the design? Example. Two stages share a buffer meant for one.
+- Contract. Does the result match the promise? Example. A read changes its input.
+- Siblings. Follow the [Reviewer contract](../../../ai-factory/review-handoff.md#reviewer-contract). Example. Only one of two callers checks the limit.
+- Units. Do units agree? Example. A delay in ticks becomes seconds.
+- Limits. Check both ends of the range. Example. The last slot is unreachable.
+- Rounding. Where does precision drop? Example. Rounded parts exceed the total.
+- Time. Check the clock and the boundary. Example. A counter wraps during a wait.
+- Empty. Try an empty input. Example. A scan reads the first element of an empty list.
+- Absent. Trace a missing value. Example. A missing reading becomes zero.
+- Late. Trace a delayed result. Example. An old answer overwrites a newer one.
+- Failure. Follow the error to the caller. Example. A failed write reports success.
+- Partial success. Check what survives. Example. A batch skips its unfinished tail.
+- Repeat. Trace the same input twice. Example. A retry adds the same amount twice.
+- Races. Vary the order of competing steps. Example. Two writers claim the last slot.
+- Roles. Check who may act. Example. A reader can replace a value.
+- Duplicate calculation. Compare both results. Example. Two paths compute different offsets.
+- After change. Trace dependent state. Example. A lookup returns the old size.
+- After removal. Follow remaining references. Example. A timer still calls a removed handler.
