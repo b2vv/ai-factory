@@ -403,6 +403,17 @@ def skill_problems(root, home):
     return len(dirs), len(aliases), problems
 
 
+def diagnostic_tail(text, limit=500):
+    """Keep complete words so the display filter can recognise private paths."""
+    start = len(text) - limit
+    if start <= 0:
+        return text
+    if not text[start - 1].isspace():
+        while start < len(text) and not text[start].isspace():
+            start += 1
+    return text[start:]
+
+
 def apply_skills(kit, root, home, python):
     import subprocess
     p = plan_skills(kit, root, home)
@@ -427,7 +438,7 @@ def apply_skills(kit, root, home, python):
                           text=True, timeout=120)
     if proc.returncode != 0:
         raise ValueError('connect-skills.sh failed (rc=%d): %s'
-                         % (proc.returncode, (proc.stderr or '')[-500:]))
+                         % (proc.returncode, diagnostic_tail(proc.stderr or '')))
     problems = []
     for line in proc.stdout.splitlines():
         if line.startswith('CONFLICT') or line.startswith('IDENTICAL'):

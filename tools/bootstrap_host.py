@@ -51,7 +51,7 @@ def run_child(argv, home, extra_env=None):
     try:
         data = json.loads(proc.stdout)
     except ValueError:
-        data = {'status': 'BLOCKED', 'reason': (proc.stderr or proc.stdout)[-500:]}
+        data = {'status': 'BLOCKED', 'reason': bootstrap_steps.diagnostic_tail(proc.stderr or proc.stdout)}
     return proc.returncode, data
 
 
@@ -145,6 +145,19 @@ def note_stop(record, step, reason):
                          'after': preview_id(record.get('attempts', []))}
 
 
+def previous_stop(attempts, step):
+    """An interrupted retry may already have moved the last stop into history."""
+    if not isinstance(attempts, list) or not attempts or not isinstance(attempts[-1], dict):
+        return ''
+    entry = attempts[-1].get('stopped')
+    if not isinstance(entry, dict) or entry.get('step') != step:
+        return ''
+    time, reason = entry.get('time'), entry.get('reason')
+    if not all(isinstance(value, str) and value.strip() for value in (time, reason)):
+        return ''
+    return '. The previous attempt stopped %s: %s' % (one_line(time), one_line(reason))
+
+
 def stopped_step(record):
     """(step, sentence) for the step an unfinished run stopped in, or None. Steps run in order, so it is the first one."""
     step = next((s for s in STEPS if record['steps'].get(s) in ('FAILED', 'APPLYING')), None)
@@ -154,7 +167,10 @@ def stopped_step(record):
         return step, 'stopped without a result in step ' + step
     entry = stopped_entry(record)
     if entry is None or entry.get('step') != step:
-        return step, 'step %s failed, its reason was not recorded' % step
+        message = 'step %s failed, its reason was not recorded' % step
+        if 'stopped' not in record:
+            message += previous_stop(record.get('attempts'), step)
+        return step, message
     return step, 'step %s stopped %s: %s' % (step, one_line(entry.get('time')), one_line(entry.get('reason')))
 
 
@@ -773,6 +789,14 @@ def load_run(k):
 class StepError(Exception):
     pass
 
+
+def child_error(out):
+    """Cut the JSON before a partial word so the path filter sees whole paths."""
+    text = json.dumps(out)
+    if len(text) > 500 and text[500] != ' ':
+        return StepError(text[:500].rpartition(' ')[0])
+    return StepError(text[:500])
+
 def two_phase(argv_plan, home, execute=False, extra_env=None, ctx=None, step=None, baseline=None, child=None):
     rc, out = run_child(argv_plan, home, extra_env)
     if ctx is not None and 'projects' in out:
@@ -780,7 +804,7 @@ def two_phase(argv_plan, home, execute=False, extra_env=None, ctx=None, step=Non
     if out.get('status') == 'NOOP':
         return ('NOOP', out.get('plan_id'), out.get('transaction'))
     if rc != 0 or out.get('status') != 'PLANNED' or not out.get('plan_id'):
-        raise StepError(json.dumps(out)[:500])
+        raise child_error(out)
     if ctx is not None and step is not None:
         ctx['children'][step] = {'plan_id': out['plan_id'], 'transaction': None, 'baseline': baseline, 'child': child}
         if 'save' in ctx:
@@ -796,7 +820,7 @@ def two_phase(argv_plan, home, execute=False, extra_env=None, ctx=None, step=Non
         if ctx is not None and step is not None and out.get('transaction'):
             ctx['children'][step]['transaction'] = out.get('transaction')
             ctx['save']()
-        raise StepError(json.dumps(out)[:500])
+        raise child_error(out)
     if ctx is not None and step is not None:
         ctx['children'][step]['transaction'] = out.get('transaction')
         if 'save' in ctx:
@@ -860,7 +884,7 @@ def step_install(a, ctx):
         if out.get('status') == 'NOOP' and kit.pending(a.kit) == rs['id']:
             rc, out = run_child(argv + ['--execute', '--plan-id', out.get('plan_id') or 'noop', '--exclusive-window'], a.home)
         if out.get('status') not in ('ROLLED_BACK', 'NOOP'):
-            raise StepError(json.dumps(out)[:500])
+            raise child_error(out)
         if kit.pending(a.kit) is not None:
             raise StepError('kit rollback left its pending marker')
         note_recovered(ctx, 'install', rs['id'], out.get('status'))
@@ -891,7 +915,7 @@ def step_python(a, ctx):
     plan_argv = [kp, 'python', 'set', '--root', a.kit, a.python]
     rc, out = run_child(plan_argv, a.home)
     if out.get('status') not in ('NOOP', 'PLANNED'):
-        raise StepError(json.dumps(out)[:500])
+        raise child_error(out)
     approved = ctx['inputs']['python']
     after = out.get('after') or {}
     if any(after.get(k) != approved.get(k) for k in ('path', 'resolved', 'sha256')):
@@ -903,7 +927,7 @@ def step_python(a, ctx):
     apply_argv = plan_argv + ['--plan-id', out['plan_id'], '--exclusive-window']
     rc, out = run_child(apply_argv, a.home)
     if rc != 0 or out.get('status') != 'APPLIED':
-        raise StepError(json.dumps(out)[:500])
+        raise child_error(out)
     ctx['children']['python']['pin'] = out.get('after')
     ctx['save']()
     return 'DONE'
@@ -935,7 +959,7 @@ def roll_back(kp, a, ident, marker):
         # A NOOP plan with the marker still present is a finished rollback: the child clears its own marker.
         rc, out = run_child(argv + ['--execute', '--plan-id', out.get('plan_id') or 'noop', '--exclusive-window'], a.home, env)
     if out.get('status') not in ('ROLLED_BACK', 'NOOP') or marker.exists():
-        raise StepError(json.dumps(out)[:500])
+        raise child_error(out)
     return out['status']
 
 

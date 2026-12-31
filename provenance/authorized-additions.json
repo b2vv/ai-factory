@@ -405,7 +405,7 @@
     },
     {
       "destination": "docs/reference/managed-capture/dashboard.md",
-      "sha256": "2ab0f52beac7ddcae4972a113f24443eb6f6df35a82d61659d3fa902e95a341d",
+      "sha256": "50d24813fdd3b4b45c3887ab3d96d6e92d260fe7cea6c0a6503e4be4106f64c5",
       "kind": "Owner-authorized internal reference",
       "derived_from": "docs/managed-capture.md",
       "transformation": "Extracted supporting material and rebased links."

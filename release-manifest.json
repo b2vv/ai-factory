@@ -308,7 +308,7 @@
     },
     {
       "path": "docs/guides/new-machine.md",
-      "sha256": "09cdaa09699a3b07425841a0e308168b2fe9e6435bde94ec278a3a7f6ef51d4b",
+      "sha256": "f81cdea50e57a3684ac534a173c8f339391ed3b35b5c3ddc8b2bbd1792cecbdc",
       "component": "core"
     },
     {
@@ -354,7 +354,7 @@
     {
       "path": "docs/reference/managed-kit-connections/dashboard.md",
       "component": "core",
-      "sha256": "c242f1728c9bdc39f0946e22dd8d90059c98162a7fdcc621ed82eb1041006abd"
+      "sha256": "a972de269e2595bbc29eee29add4c455da3b0adf7a93c5da026380705005cc90"
     },
     {
       "path": "docs/reference/managed-kit-connections/edits.md",
@@ -404,7 +404,7 @@
     {
       "path": "docs/reference/managed-kit-connections/restore.md",
       "component": "core",
-      "sha256": "93f1a42b37a0c7c0625da6f098d35588842a4a106377303e4beee9909e4a870e"
+      "sha256": "9c4c7c62cd403349a639b564581bd088898167c3b6cfa1d6576d193fefd4ef15"
     },
     {
       "path": "docs/reference/managed-kit-connections/setup.md",
@@ -608,7 +608,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "d07fb265587d1881a1520650e5d3c249ffd44c06020e67b62c762292ad0bee26",
+      "sha256": "353c1b74b06b214b7dc9894125cbe9fdb0316d7502dd3ca9f6ca61209ebcec80",
       "component": "core"
     },
     {
@@ -2143,7 +2143,7 @@
     },
     {
       "path": "tests/connect/test_connect_project.py",
-      "sha256": "de519a0c43dc702e85aa663929d379816bed897c527b115a7b1464fa7365a901",
+      "sha256": "94696f9e46f555084e4331718593c7590ba80bf44bbbd6de41845d5039f19dbc",
       "component": "core"
     },
     {
@@ -2159,7 +2159,7 @@
     {
       "path": "tests/install/test_capture_update.py",
       "component": "core",
-      "sha256": "7056815ca1dfae1bd7ad7695f8845398dc09349fb9b6c6e7fd2d691439b946f7"
+      "sha256": "1e786d544a7ef86bb119a1f2c5a0cceb5406cebea9757571a9da950623e04715"
     },
     {
       "path": "tests/install/test_components.py",
@@ -2169,7 +2169,7 @@
     {
       "path": "tests/install/test_instruction_update.py",
       "component": "core",
-      "sha256": "ca5664aaa527cfa5912e890131264438fa13643e7ec274cfc0978b7ddfddad7f"
+      "sha256": "50840ba6411bb01b21d04fdb4dabcbe0be4fe767aaaf02d00f3221a65b083b34"
     },
     {
       "path": "tests/install/test_kit.py",
@@ -2223,7 +2223,7 @@
     },
     {
       "path": "tests/packaging/test_make.py",
-      "sha256": "f93f660b62a37b05547fed3ee217091e5a71bb3b6e915f85cf3bff5b4c675776",
+      "sha256": "4db59ceacfe6e1a508abb768527300258e0b145735e0bb8a8ecb442a8836e633",
       "component": "core"
     },
     {
@@ -2253,7 +2253,7 @@
     },
     {
       "path": "tests/projects/test_capture_worker.py",
-      "sha256": "1e1323ebba51771164e05a1553229158be8810e19afb2b5f6a68020fe34d066e",
+      "sha256": "3bea32cc24b46efc7c2d37f2178adea821552935227f8438650b190ef86d83e3",
       "component": "core"
     },
     {
@@ -2283,7 +2283,7 @@
     },
     {
       "path": "tests/projects/test_project_dashboard_list.py",
-      "sha256": "84264f89dc8e6c10aad6d4e6e5b19e17447fe778bd38329164656863307f72a9",
+      "sha256": "ddcb46063237192731dbfb636b9312b75542b25ac0dc9d6e90fff2b685604faa",
       "component": "core"
     },
     {
@@ -2343,7 +2343,7 @@
     },
     {
       "path": "tools/connect-project.py",
-      "sha256": "bd8bcbf1efc2146b824c749f2487d9303eae9ec666be2cc75962759245ccc41a",
+      "sha256": "61dab70ba0d78cd58ac95e5670b3df2f83bd40cddb2d7f01c4a0bbd2dad84ac4",
       "component": "core"
     },
     {
@@ -2369,11 +2369,11 @@
     {
       "path": "tools/instruction_update.py",
       "component": "core",
-      "sha256": "c2abac1fa3976d8c70d345b5e4a8f14b810e1210cfb2845185c6bdef469a6b89"
+      "sha256": "4b71ae977478f2ac6684de026575082199ca1b934d5924df750a6d4699606b45"
     },
     {
       "path": "tools/kit.py",
-      "sha256": "4a05ed6110c681bbc47ad221a14bd441ae295b47186f9d5ce814e9c2b862c728",
+      "sha256": "95bdfd04fc4fe547dea7e786ea2ad73f0efba096643d2c3c651d92f7f80b9b7b",
       "component": "core"
     },
     {
@@ -2383,7 +2383,7 @@
     },
     {
       "path": "tools/project_archive.py",
-      "sha256": "62192fd5418361d4800b3f3d1ffc0bc478d3df5ada0721a1580bd2f9dd478871",
+      "sha256": "53b3f3b33300baf2c886f7465a44647351f28912a89ee40fe1e600fde467d7bd",
       "component": "core"
     },
     {
@@ -2393,7 +2393,7 @@
     },
     {
       "path": "tools/projects.py",
-      "sha256": "100dadca7d5774755d2b66f6f4307eef570ce74d001becb2906d38e7a72968fb",
+      "sha256": "c91d709bfccdd7316ccd735e224a485f0cb0f104c5c2f4fea0ffef9d4d2b154b",
       "component": "core"
     },
     {
@@ -2593,7 +2593,7 @@
     },
     {
       "path": "tools/bootstrap_steps.py",
-      "sha256": "c948b16734a8da16aed4b8d780dd9566ffbb8fa7f0b880bd31b1027a1112b5ee",
+      "sha256": "26b384f9a7a023b4b508deca9edb03dcccbac10796b766cc63e3532578aa118c",
       "component": "core"
     },
     {
@@ -2613,7 +2613,7 @@
     },
     {
       "path": "tools/bootstrap_host.py",
-      "sha256": "8bceabc134c8a47e92d64c226952b41d9e933a453abd4bdfd3b5f2bde279259c",
+      "sha256": "44a392a1ad576a739f9579abbfc2a84023baa013271b15d53c78d2f9c414628a",
       "component": "core"
     },
     {
@@ -2628,22 +2628,22 @@
     },
     {
       "path": "tests/bootstrap/test_removed_handoff.py",
-      "sha256": "aaa165bd999f21c5985d99d8677defec41c2c593df9c1a5712012758c7eeb10e",
+      "sha256": "e6ac7133303429fafe4c41d44333f3447076128fd26d1e2e5e1b56122c1be05d",
       "component": "core"
     },
     {
       "path": "tools/host_detect.py",
-      "sha256": "13a870481147240a509197b5ae5564c349d7293040e4d12142811738ca6bfee2",
+      "sha256": "bcc2c5564c4226346c64935cbeb56a0f979cc5f6ab73f77ed348d694d0ceb98a",
       "component": "core"
     },
     {
       "path": "tools/host_check.py",
-      "sha256": "3002e849cc0c1f77772d6c2ac09dca38034e15c835b8bf937e9c092469683d0a",
+      "sha256": "dc6c85ee169b91f8413af620bda45da784608626a7ac53bcf02bab5e4d98e2d6",
       "component": "core"
     },
     {
       "path": "tools/archive_init.py",
-      "sha256": "c94173b7ea2d1080550d14e7463537879e43851ddab825fb1fcecca35ff450ae",
+      "sha256": "573c42e58e0df83ce9584f798c349072f61632bfec017f925b9dd45bfa29bacb",
       "component": "core"
     },
     {
@@ -2663,32 +2663,32 @@
     },
     {
       "path": "tools/setup_host.py",
-      "sha256": "92b8f2d594c0861b28bc34297da57dc088e8d8a46a921106cb168b38ee707cba",
+      "sha256": "9ba5dff4801442cffb4a5233021fbdd35211aa03b108e68ed929cbe9856d2843",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/test_setup_table.py",
-      "sha256": "b541a6366a1d65e80e0e511da8f862c528bb13e122caad9290d975bba8619ed0",
+      "sha256": "a0d8ff4caef317e80b74328fa044e9ff4d318963dca2c04286b4c00de12c596d",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/test_host_check.py",
-      "sha256": "46a20694ce2bb72d14251ff4796a25d0e232bd4e8186dd61edebdc9d0336c599",
+      "sha256": "9be8fce217225de2ce561ef0b5520b53504070a323be3f81f6987cfb04a43d13",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/test_setup_apply.py",
-      "sha256": "a76976b398143524c1e7292bf72a814f883e134adabc07bb3249170cdf3fc65f",
+      "sha256": "595a6b54dfb16682b8b344a5fcb70a99dafc1258930b911c072197e6831ef465",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/docker_fake.py",
-      "sha256": "1b687780323e65b4f007f1493c972b5be8287aa8717d225c51de8b41bedc0131",
+      "sha256": "82b97f8af1d74dfe7a4a4a4e67b4107dc5050ec9de716d6d709e7b00f989349f",
       "component": "core"
     },
     {
       "path": "tests/bootstrap/test_archive_init.py",
-      "sha256": "8859bf5746c7d6f4f992a2e2c719a034291a2e59f4e970b8af96ef50c53ba15e",
+      "sha256": "544ab71b04e83349aa82c6a80762cba5d220752f9c7d60520dfc2f09e65450a7",
       "component": "core"
     },
     {
@@ -2799,7 +2799,7 @@
     {
       "path": "docs/reference/managed-capture/dashboard.md",
       "component": "core",
-      "sha256": "2ab0f52beac7ddcae4972a113f24443eb6f6df35a82d61659d3fa902e95a341d"
+      "sha256": "50d24813fdd3b4b45c3887ab3d96d6e92d260fe7cea6c0a6503e4be4106f64c5"
     },
     {
       "path": "docs/reference/managed-capture/projects.md",

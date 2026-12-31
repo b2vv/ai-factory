@@ -34,9 +34,10 @@ restore ID. It leaves the old engine alone.
 Tried on 2026-12-27 on macOS with one arm64 engine (Docker 27.5, containerd
 image store). We tried backup, Ctrl-C and a kill during backup, restore with
 and without the archive folder, kills while filling and once filled, and a
-project added after the copy.
+project added after the copy. On the same host, a backup of a stopped archive
+completed. The archive stayed stopped and `clean_stop` was "not observed".
 
-**NOT_TESTED**: another engine or image store, a backup of a stopped archive,
+**NOT_TESTED**: another engine or image store,
 volumes of several GB, native Linux, WSL2 and amd64.
 
 1. Use a trusted set. Preview verifies its checksums before reporting conflicts.

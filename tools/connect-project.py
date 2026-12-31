@@ -153,7 +153,7 @@ def route_reference(project, value):
     return path, before
 
 
-def select_route(project, explicit, candidates, label, baseline):
+def select_route(project, explicit, candidates, label, baseline, *, retained=False):
     value = explicit
     if value is None:
         for candidate in candidates:
@@ -165,7 +165,12 @@ def select_route(project, explicit, candidates, label, baseline):
         try:
             path, signature = route_reference(project, value)
         except (ValueError, OSError, UnicodeError) as exc:
-            raise ValueError(f"{label}: invalid, missing or unreadable route ({type(exc).__name__})") from exc
+            message = f"{label}: invalid, missing or unreadable route ({type(exc).__name__})"
+            if retained:
+                message += (". The managed block retains a previous search contract. Restore it or use "
+                            "connect-project.py with --search-contract PATH to replace it or "
+                            "--clear-search-contract to remove the pointer.")
+            raise ValueError(message) from exc
         if path in baseline and baseline[path] != signature:
             raise ValueError(f"{label}: route changed since destination snapshot")
         baseline[path] = signature
@@ -946,7 +951,8 @@ def main(argv=None):
                                    "adapter", baseline)
         search_rel = select_route(project, search_explicit,
                                   () if a.clear_search_contract else SEARCH_ROUTES,
-                                  "search-contract", baseline)
+                                  "search-contract", baseline,
+                                  retained=a.search_contract is None and search_explicit is not None)
         if global_only:
             installed = installer.current(Path(kit['managed_root']))
             for name in GLOBAL_ROUTES:
