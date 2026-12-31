@@ -83,13 +83,13 @@ Each finding: `file:line`, specific consequence, evidence/reproduction or verifi
 
 Before reporting work ready, check it once, inside the final review. Skip one-step work.
 
-1. Give a fresh checker the owner's exact words, plan, decisions and result. Hold back the author's reports until it has listed every requested item.
-2. Mark each item done with evidence, not done, deferred by the owner or not checked. Anything an agent postponed is not done.
+1. Give a fresh checker the owner's exact words, plan, decisions and result. Hold back the author's reports until it lists every requested item.
+2. Mark each item done with evidence, not done, owner-deferred or not checked. Re-mark affected items after fixes. Anything an agent postponed is not done.
 3. Check other entry points and actions the changed rule covers. After partial success, check what remains and what the user learns.
-4. A required item not done or not checked holds delivery. List unrelated old faults and unsupported inputs separately. The owner decides on credible risks of irreversible harm.
+4. A required item not done or not checked holds delivery. List unrelated faults and unsupported inputs separately. The owner decides on credible risks of irreversible harm.
 5. Start the owner message with everything not done.
 
-Without a fresh final review, a separate plan, children or several requirements need one fresh agent, if project rules or the owner allow it. Otherwise ask once. Check smaller work yourself and say so.
+Without a fresh final review, a separate plan, children or several requirements need one fresh agent, if project rules or the owner allow. Otherwise ask once. Check smaller work yourself and say so.
 
 ### Fix round
 

@@ -19,12 +19,12 @@ def skill(name):
 
 
 ROUTES = {
-    "deliver/implement": "Before calling",
-    "deliver/implement-spec": "Before step 7",
-    "deliver/spec-flow": "Before dispatch",
-    "arch/diagnosing-bugs": "Before reporting",
-    "step-back-review": "For delivery",
-    "plan/ask-factory": "Before reporting ready",
+    "deliver/implement": "Before calling code-review, assign the [closing check](../../../ai-factory/review-handoff.md#closing-check) to Spec.",
+    "deliver/implement-spec": "Before step 7, assign the [closing check](../../../ai-factory/review-handoff.md#closing-check) to Spec.",
+    "deliver/spec-flow": "Before dispatch, assign Spec the [closing check](../../../ai-factory/review-handoff.md#closing-check).",
+    "arch/diagnosing-bugs": "Before reporting the fix, follow the [closing check](../../../ai-factory/review-handoff.md#closing-check).",
+    "step-back-review": "For delivery, follow the [closing check](../../ai-factory/review-handoff.md#closing-check).",
+    "plan/ask-factory": "Before reporting ready, follow the [closing check](../../../ai-factory/review-handoff.md#closing-check).",
 }
 
 
@@ -69,12 +69,12 @@ class ClosingCheckTests(unittest.TestCase):
         self.assertLessEqual(len(heading.split()) + len(body.split()), 170)
         self.assertEqual(" ".join(body.split()), " ".join("""
             Before reporting work ready, check it once, inside the final review. Skip one-step work.
-            1. Give a fresh checker the owner's exact words, plan, decisions and result. Hold back the author's reports until it has listed every requested item.
-            2. Mark each item done with evidence, not done, deferred by the owner or not checked. Anything an agent postponed is not done.
+            1. Give a fresh checker the owner's exact words, plan, decisions and result. Hold back the author's reports until it lists every requested item.
+            2. Mark each item done with evidence, not done, owner-deferred or not checked. Re-mark affected items after fixes. Anything an agent postponed is not done.
             3. Check other entry points and actions the changed rule covers. After partial success, check what remains and what the user learns.
-            4. A required item not done or not checked holds delivery. List unrelated old faults and unsupported inputs separately. The owner decides on credible risks of irreversible harm.
+            4. A required item not done or not checked holds delivery. List unrelated faults and unsupported inputs separately. The owner decides on credible risks of irreversible harm.
             5. Start the owner message with everything not done.
-            Without a fresh final review, a separate plan, children or several requirements need one fresh agent, if project rules or the owner allow it. Otherwise ask once. Check smaller work yourself and say so.
+            Without a fresh final review, a separate plan, children or several requirements need one fresh agent, if project rules or the owner allow. Otherwise ask once. Check smaller work yourself and say so.
         """.split()))
 
     def test_inspector(self):
@@ -89,7 +89,8 @@ class ClosingCheckTests(unittest.TestCase):
         checkpoint = (ROOT / "ai-factory/pre-code-checkpoint.md").read_text()
         self.assertIn(
             ". If the request leaves the choice unclear, "
-            "ask before spawning/sending unless the [closing check](review-handoff.md#closing-check) applies",
+            "ask before spawning/sending; for a closing checker follow the [closing check]"
+            "(review-handoff.md#closing-check). Independent safe inventory/planning is allowed.",
             workflow)
         self.assertIn(
             ". No implicit new reviewer, duplicate session or contact. See the [closing check]"
@@ -99,6 +100,7 @@ class ClosingCheckTests(unittest.TestCase):
         path = skill("arch/code-review")
         source = section(path, "### 2. Identify the spec source").splitlines()
         packet = section(path, "### 4. Spawn both sub-agents in parallel").splitlines()
+        self.require(" ".join(packet), "the step 3a reference and evidence")
         self.assertIn(
             '4. For final review without a spec, use the pinned request and proceed to step 3 of the '
             'process.', source)
@@ -121,10 +123,10 @@ class ClosingCheckTests(unittest.TestCase):
             section("ai-factory/review-handoff.md", "### Closing check"),
             section(skill("inspector-review"), "## Closing without a final review"),
         ]
-        for name, start in ROUTES.items():
+        for name, sentence in ROUTES.items():
             for line in (ROOT / skill(name)).read_text().splitlines():
-                if start in line and HANDOFF in line:
-                    blocks.append(line[line.index(start):].split(").", 1)[0])
+                if sentence in line:
+                    blocks.append(sentence)
         review = (ROOT / skill("arch/code-review")).read_text()
         blocks.extend(line for line in review.splitlines() if line.startswith(
             ("4. For final review", "   For standalone review", "For final review,", "Only for a standalone")))
@@ -139,11 +141,13 @@ class ClosingCheckTests(unittest.TestCase):
             self.assertNotRegex(block, specific)
 
     def test_routes(self):
-        for name, start in ROUTES.items():
+        for name, sentence in ROUTES.items():
             with self.subTest(name=name):
                 lines = (ROOT / skill(name)).read_text().splitlines()
-                pointer, = [line for line in lines if start in line and HANDOFF in line]
-                self.assertIn("closing check", pointer)
+                pointer, = [line for line in lines if HANDOFF in line]
+                if name == "plan/ask-factory":
+                    pointer = pointer.split("/inspector-review`**. ", 1)[1].split(". ", 1)[0] + "."
+                self.assertEqual(pointer, sentence)
                 target = pointer.split("](", 1)[1].split("#", 1)[0]
                 self.assertEqual((ROOT / skill(name)).parent.joinpath(target).resolve(),
                                  ROOT / HANDOFF.split("#")[0])

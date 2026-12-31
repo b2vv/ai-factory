@@ -1021,7 +1021,7 @@
       "source": "~/.agents/skills/arch/code-review/SKILL.md",
       "destination": "skills/arch/code-review/SKILL.md",
       "source_sha256": "099e5d787801566f9cd81f2fab4a80e5f9dcda4d13c17b024989920e15cea9c1",
-      "sha256": "f4d43f51282bd64b78c3ac15f97860f9d0d5c38dc39c838fc077803983c6676b",
+      "sha256": "948ff9d1e246b80e3fd68363a7b85d7e9163d91122341a09c7b4cf21b8ccc8c7",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized mandatory behavior-coverage reference: individual scoped mutations and CI-running plain tests; existing workflow preserved.",
@@ -4541,7 +4541,7 @@
       "source": "~/.agents/ai-factory/review-handoff.md",
       "destination": "ai-factory/review-handoff.md",
       "source_sha256": "d8dd6d8fbabac2e80f02a4525af328a6711b448ad756eee318af1b12fc5d8a6c",
-      "sha256": "b5267bf7559ce1a861a44d8d16c7beb112dbf35fc6ba157b21c775de18e11a37",
+      "sha256": "4d2be158aefa937ae3b6aa47c754d310bb66c84021c5fbb4f5e069df25e2e60d",
       "source_mode": "0o644",
       "transformations": [
         "0.4 layout relocation: package links/test imports updated; see layout migration map",
@@ -4574,7 +4574,7 @@
       "source": "~/.agents/ai-factory/workflow.md",
       "destination": "ai-factory/workflow.md",
       "source_sha256": "486bedd21354d25a766a1e7b8577d0ab5d055621e7ad0ce62ae8f7238be961b7",
-      "sha256": "9ef86d14f31bd321b3f2c9024a94adc75ff08cea9f8537eb73e883979e243d1d",
+      "sha256": "d2f0e1d92f9137f179eb4a1523ee38829247669b653d4ecb622b53e3a22609e3",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",

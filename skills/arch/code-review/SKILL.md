@@ -82,7 +82,7 @@ Read [final-review coverage and ADR decisions](../../../ai-factory/review-handof
 
 For final review, give Spec author evidence only after it lists every requested item. For a single message, mark evidence paths “open only after your rows are saved”.
 
-Give each sub-agent its own working file per [agent stream-to-file](../../../rules/agent-stream-to-file.md) §2 (`agent-review-standards.md`, `agent-review-spec.md`; in a pipeline, the artifact home). Both briefs carry the pinned scope from step 1, the step 3a reference, and the step 3b contract and decision sources. Every finding uses one line: `file:line` — finding — impact — evidence — `BLOCKER` | `non-blocking` (`UNRESOLVED` when evidence is missing).
+Give each sub-agent its own working file per [agent stream-to-file](../../../rules/agent-stream-to-file.md) §2 (`agent-review-standards.md`, `agent-review-spec.md`; in a pipeline, the artifact home). Both briefs carry the pinned scope from step 1, the step 3a reference and evidence, and the step 3b contract and decision sources. Every finding uses one line: `file:line` — finding — impact — evidence — `BLOCKER` | `non-blocking` (`UNRESOLVED` when evidence is missing).
 
 In both packets include the [Reviewer contract](../../../ai-factory/review-handoff.md#reviewer-contract), pinned request, agreed promise × route pairs and verbatim success commands, and name who coordinates each authorized command. Have both axes check the live snapshot before and after review, independently assess and attribute any shared run, and distinguish their own reruns from reused evidence. Each verdict includes reviewer identity, model and effort even with zero findings, and records missing permission or an unavailable required personal run as BLOCKED with the reason.
 

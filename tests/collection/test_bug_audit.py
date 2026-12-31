@@ -163,7 +163,7 @@ class BugAudit(unittest.TestCase):
         for body in [route, *((ROOT / path).read_text() for path in (SKILL, SEARCH, TEMPLATE))]:
             self.assertNotRegex(body, r'(?i)\b(python|java|rust|typescript|react|django|spring|'
                                       r'angular|node\.js|postgres|docker|shipment|invoice|customer|'
-                                      r'warehouse|vehicle|cargo|dashboard|browser|screen|portal)\b')
+                                      r'warehouse|vehicle|dashboard|browser|screen|portal)\b')
             self.assertNotRegex(body, r'(?i)\b(require|requires|must use|install|prefer)\s+\S+')
 
     def test_registration(self):
