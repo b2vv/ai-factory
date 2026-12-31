@@ -75,11 +75,10 @@ func (s *Store) TimeWindow(expected Checkpoint, field string, since *time.Time, 
 	if !found || !sameBinding(current, expected) || current.Ordinal < upper {
 		return TimeWindowResult{}, ErrCheckpoint
 	}
-	sql := `SELECT key_hash,identity,payload_hash,metadata_hash,source_ordinal,time_key,CASE WHEN $8='' THEN true ELSE terms @@ plainto_tsquery('simple',$8) END FROM (
- SELECT key_hash,identity,payload_hash,metadata_hash,source_ordinal,` + column + ` AS time_key,terms FROM archive_index
- WHERE project_hash=$1 AND project=$2 AND source_generation=$3 AND source_ordinal<=$4 AND ` + column + ` IS NOT NULL
- AND ($5::text IS NULL OR ` + column + ` >= $5) AND ($6='' OR ` + column + ` < $6 OR (` + column + `=$6 AND key_hash>$7))
- ORDER BY ` + column + ` DESC,key_hash ASC LIMIT 101) bounded ORDER BY time_key DESC,key_hash ASC`
+	sql := windowSQL(`SELECT key_hash,identity,payload_hash,metadata_hash,source_ordinal,`+column+` AS time_key,terms FROM archive_index
+ WHERE project_hash=$1 AND project=$2 AND source_generation=$3 AND source_ordinal<=$4 AND `+column+` IS NOT NULL
+ AND ($5::text IS NULL OR `+column+` >= $5) AND ($6='' OR `+column+` < $6 OR (`+column+`=$6 AND key_hash>$7))
+ ORDER BY `+column+` DESC,key_hash ASC`, "time_key DESC,key_hash", "key_hash,identity,payload_hash,metadata_hash,source_ordinal,time_key", "$8")
 	rows, err := tx.Query(ctx, sql, hash(expected.Project), expected.Project, expected.SourceGeneration, upper, sinceKey, afterTime, afterKey, normalized(query))
 	if err != nil {
 		return TimeWindowResult{}, err
@@ -90,12 +89,12 @@ func (s *Store) TimeWindow(expected Checkpoint, field string, since *time.Time, 
 	for rows.Next() {
 		var ref TimedReference
 		var key string
-		var matches bool
-		if err := rows.Scan(&key, &ref.Identity, &ref.PayloadHash, &ref.MetadataHash, &ref.Ordinal, &ref.Time, &matches); err != nil {
+		var overflow, matches bool
+		if err := rows.Scan(&key, &ref.Identity, &ref.PayloadHash, &ref.MetadataHash, &ref.Ordinal, &ref.Time, &overflow, &matches); err != nil {
 			rows.Close()
 			return TimeWindowResult{}, err
 		}
-		if count == MaxWindow {
+		if overflow {
 			copy := last
 			out.Next = &copy
 			break

@@ -9,6 +9,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"aifactory.local/storage/internal/archive"
@@ -122,6 +124,51 @@ func (s *Store) Purge(project string) error {
 	return tx.Commit(ctx)
 }
 
+// Both windows keep the first row even when it alone exceeds a budget.
+// The first overflow row signals continuation but skips both matchers.
+func windowSQL(candidates, order, fields, query string) string {
+	bindings := strings.NewReplacer(
+		"@q", query,
+		"@limit", strconv.Itoa(MaxWindow),
+		"@lookahead", strconv.Itoa(MaxWindow+1),
+	)
+	return bindings.Replace(`
+ WITH bounded AS MATERIALIZED (
+   ` + candidates + ` LIMIT @lookahead
+ ), measured AS (
+   SELECT *, row_number() OVER page AS pos,
+          sum(length(terms)) OVER page AS words,
+          sum(pg_column_size(terms)) OVER page AS bytes
+   FROM bounded WINDOW page AS (ORDER BY ` + order + ` ROWS UNBOUNDED PRECEDING)
+ ), page AS (
+   SELECT *, pos > 1 AND (pos > @limit OR words > 300000 OR bytes > 3145728) AS overflow
+   FROM measured
+ ), parsed AS MATERIALIZED (
+   SELECT plainto_tsquery('simple',@q) AS exact, tsvector_to_array(to_tsvector('simple',@q)) AS parts
+ ), patterns AS MATERIALIZED (
+   SELECT part,
+     (CASE WHEN part COLLATE "pg_c_utf8" ~ '^[[:alnum:]]' THEN '(^|[^[:alnum:]])' ELSE '' END)
+     || regexp_replace(part COLLATE "pg_c_utf8",'([^[:alnum:]])','\\\1','g')
+     || (CASE WHEN part COLLATE "pg_c_utf8" ~ '[[:alnum:]]$' THEN '($|[^[:alnum:]])' ELSE '' END) AS pattern
+   FROM parsed, unnest(parts) part WHERE cardinality(parts) BETWEEN 1 AND 16
+ )
+ SELECT ` + fields + `, overflow, CASE
+   WHEN overflow THEN false
+   WHEN @q='' THEN true
+   WHEN terms @@ exact THEN true
+   WHEN cardinality(parts) BETWEEN 1 AND 16 THEN (
+     SELECT bool_and(CASE WHEN strpos(joined COLLATE "C",part COLLATE "C")=0 THEN false
+       ELSE EXISTS (SELECT 1 FROM unnest(lexemes) word
+         WHERE CASE WHEN strpos(word COLLATE "C",part COLLATE "C")>0
+                    THEN word COLLATE "pg_c_utf8" ~ pattern ELSE false END)
+       END)
+     FROM (SELECT lexemes, array_to_string(lexemes,E'\n') AS joined
+           FROM (SELECT tsvector_to_array(terms) AS lexemes OFFSET 0) a OFFSET 0) b, patterns
+   )
+   ELSE false END
+ FROM page CROSS JOIN parsed ORDER BY pos`)
+}
+
 // Window bounds DB work by a keyset of at most MaxWindow candidates, applying
 // tokenized matching within that window. The caller must verify current source
 // hashes and privacy authority before exposing content. Next advances past the
@@ -132,37 +179,38 @@ func (s *Store) Window(project, query, after string) (refs []Reference, next str
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
 	defer cancel()
-	rows, e := s.pool.Query(ctx, `SELECT key_hash,identity,payload_hash,CASE WHEN $4='' THEN true ELSE terms @@ plainto_tsquery('simple',$4) END
- FROM (SELECT key_hash,identity,payload_hash,terms FROM archive_index WHERE project_hash=$1 AND project=$2 AND key_hash>$3 ORDER BY key_hash LIMIT 101) bounded
- ORDER BY key_hash`, hash(project), project, after, normalized(query))
+	sql := windowSQL(`SELECT key_hash,identity,payload_hash,terms FROM archive_index
+ WHERE project_hash=$1 AND project=$2 AND key_hash>$3 ORDER BY key_hash`, "key_hash", "key_hash,identity,payload_hash", "$4")
+	rows, e := s.pool.Query(ctx, sql, hash(project), project, after, normalized(query))
 	if e != nil {
 		return nil, "", e
 	}
 	defer rows.Close()
-	count := 0
 	last := ""
 	for rows.Next() {
 		var key string
 		var ref Reference
-		var matched bool
-		if e = rows.Scan(&key, &ref.Identity, &ref.PayloadHash, &matched); e != nil {
+		var overflow, matched bool
+		if e = rows.Scan(&key, &ref.Identity, &ref.PayloadHash, &overflow, &matched); e != nil {
 			return nil, "", e
 		}
 		if key != hash(ref.Identity) {
 			return nil, "", ErrCheckpoint
 		}
 		ref.Key = key
-		if count == MaxWindow {
+		if overflow {
 			next = last
 			break
 		}
-		count++
 		last = key
 		if matched {
 			refs = append(refs, ref)
 		}
 	}
-	return refs, next, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, "", err
+	}
+	return refs, next, nil
 }
 
 // ReservationBytes asks the same PostgreSQL dictionary used by Put to produce

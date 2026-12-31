@@ -65,8 +65,21 @@ Queries are transmitted unchanged using URL encoding. PostgreSQL `simple` parsin
 ANDs query lexemes. Quotation marks are not a phrase operator. ASCII hyphen compounds,
 numeric negative-looking lexemes and Unicode dashes differ. Do not silently turn
 hyphens into spaces or claim that all multiword queries fail.
-The index can treat a path as one word. If a name inside a path gives no hits,
-search for the whole path as written or another word from the text.
+Servers running storage package 0.11.0 or later can find names inside paths.
+Older servers can treat a path as one word. Search for the whole path as written
+or another word from the text on those servers.
+
+To find `repo/archive-backups`, search for the complete name `backups`.
+A prefix like `back` misses it. Separators within a parsed word must match
+literally, so `local/ops` misses `local.ops`. Query words can occur in different
+paths. Names written entirely in Cyrillic work. PostgreSQL can split names
+that mix ASCII and accented letters, so `café` misses `/x/CAFÉ/file`.
+
+Queries with more than 16 distinct words use only full-text search.
+PostgreSQL skips words of 2,047 bytes or more in both text and queries.
+Try another indexed word if a long path disappears. A snippet may show the start
+of a record when the literal query is absent. After a server upgrade or rollback,
+restart saved searches without a cursor to include rows already passed.
 
 For a recent search, save the JSON to a private file and read selected fields.
 Dense text can expand to about 90 MB in JSON.

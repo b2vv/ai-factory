@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -136,12 +137,17 @@ func TestSummaryDenseSearchAndRecentPaginationDoesNotSkipCandidates(t *testing.T
 	f := newSummaryHTTPFixture(t)
 	f.server.SetSearchStore(index)
 	op := registry.Principal{Kind: registry.Operator}
+	// Force a raw window cut as well as the one-summary proof cut.
+	var paths strings.Builder
+	for i := 0; i < 31000; i++ {
+		fmt.Fprintf(&paths, "repo/dense%d ", i)
+	}
 	for n := 0; n < 10; n++ {
 		r := f.original.Record
 		r.MessageID = fmt.Sprintf("dense-manual-%d", n)
 		r.Role = "assistant"
 		r.Type = archive.TypeSummary
-		r.Text = "Dense synthetic pagination marker"
+		r.Text = paths.String()
 		if err := f.control.WithArchiveTransaction(op, "p", func(tx *control.ArchiveTransaction) error {
 			e, err := tx.Reserve(r, nil, false)
 			if err != nil {
@@ -179,7 +185,7 @@ func TestSummaryDenseSearchAndRecentPaginationDoesNotSkipCandidates(t *testing.T
 		cursor := ""
 		exhausted := false
 		for page := 0; page < 20; page++ {
-			path := "/v1/search/query?project=p&q=dense" + suffix
+			path := "/v1/search/query?project=p&q=dense0" + suffix
 			if cursor != "" {
 				path += "&cursor=" + url.QueryEscape(cursor)
 			}

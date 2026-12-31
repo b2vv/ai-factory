@@ -347,7 +347,7 @@ func (s *Server) indexContinuation(r *http.Request, project, query, kind string)
 		return "", nil
 	}
 	c, e := s.decodeCursor(raw)
-	if e != nil || c.Time != nil || c.Project != project || c.Query != query || c.Provider != kind || len(c.IndexAfter) != 64 {
+	if e != nil || c.Time != nil || c.Project != project || c.Query != recentBinding(query) || c.Provider != kind || len(c.IndexAfter) != 64 {
 		return "", fmt.Errorf("invalid scoped cursor")
 	}
 	if _, e = hex.DecodeString(c.IndexAfter); e != nil {
@@ -359,7 +359,7 @@ func (s *Server) nextIndexCursor(project, query, kind, next string) (string, err
 	if next == "" {
 		return "", nil
 	}
-	return s.encodeCursor(pageCursor{Project: project, Query: query, Provider: kind, IndexAfter: next})
+	return s.encodeCursor(pageCursor{Project: project, Query: recentBinding(query), Provider: kind, IndexAfter: next})
 }
 
 // RecoverIndex reconciles persisted index requests before startup can create an

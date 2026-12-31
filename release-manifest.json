@@ -704,7 +704,7 @@
     {
       "path": "rules/archive-search.md",
       "component": "core",
-      "sha256": "5cd207cbd01454172608624ea5b3d3fd18d59ed65f195e955ddf68c5b9136995"
+      "sha256": "3f94c16c0c65b811bffbc4911d11c43c883e19cf3415caaf92fc2caa2c2e79d8"
     },
     {
       "path": "rules/assurance.md",
@@ -1059,7 +1059,7 @@
     {
       "path": "runtime/storage/deploy/search-client/README.md",
       "component": "search-client",
-      "sha256": "58948ded4f3f318ac9b766004b819293c9de83318f708ccdba1bb0c689330c1c"
+      "sha256": "5d0763ef8e8826d442df1e361e2afcb131e4b8a8b926755668a24bea8fbe72f8"
     },
     {
       "path": "runtime/storage/deploy/search-client/archive_search.py",

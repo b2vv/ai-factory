@@ -53,8 +53,20 @@ across runs, even when the cursor is empty. On recent HTTP 503, try later or run
 an ordinary search separately. On recent HTTP 409, restart without the cursor.
 An exhausted search can cover a partial index during a rebuild.
 
-The index can treat a path as one word. If a name inside a path gives no hits,
-search for the whole path as written or another word from the text.
+Servers running storage package 0.11.0 or later can find names inside paths.
+Older servers can treat a path as one word. Search for the whole path as written
+or another word from the text on those servers.
+
+Search matches complete parts of indexed words. For example, `backups` finds
+`repo/archive-backups`, while `back` misses it. Keep separators inside a parsed word
+literal. For example, `local/ops` misses `local.ops`. Different query words can
+match in different paths. Wholly Cyrillic path parts work. PostgreSQL can split
+a part that mixes ASCII and accented letters, so `café` misses `/x/CAFÉ/file`.
+Above 16 distinct query words only the usual full-text test runs. PostgreSQL
+skips words of 2,047 bytes or more in both text and queries.
+Try another indexed word if a long path disappears. A snippet may show the start
+of a record when the literal query is absent. After a server upgrade or rollback,
+restart saved searches without a cursor to include rows already passed.
 
 On connection failure, report unavailable; on 401/403, stop the denied operation.
 Do not substitute credentials or broaden scope. Restarting a service is a separate

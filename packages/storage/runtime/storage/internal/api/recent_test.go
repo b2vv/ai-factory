@@ -2,6 +2,7 @@ package api
 
 import (
 	"aifactory.local/storage/internal/search"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -21,5 +22,22 @@ func TestRecentCursorMaximumAcceptedBindings(t *testing.T) {
 		if err != nil || got.Time == nil || got.Time.Upper != 105 {
 			t.Fatal(got, err)
 		}
+	}
+}
+
+func TestIndexCursorEscapedQuery(t *testing.T) {
+	s := &Server{opSec: "test"}
+	q := strings.Repeat("\\", 4095) + "x"
+	key := strings.Repeat("a", 64)
+	token, err := s.nextIndexCursor("p", q, "derived-archive", key)
+	if err != nil || len(token) > 8192 {
+		t.Fatal(len(token), err)
+	}
+	r := httptest.NewRequest("GET", "/?cursor="+token, nil)
+	if got, err := s.indexContinuation(r, "p", q, "derived-archive"); err != nil || got != key {
+		t.Fatal(got, err)
+	}
+	if _, err := s.indexContinuation(r, "p", "different", "derived-archive"); err == nil {
+		t.Fatal("cursor accepted another query")
 	}
 }

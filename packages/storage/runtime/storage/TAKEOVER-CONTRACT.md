@@ -492,9 +492,28 @@ Missing and policy-withheld records both return 404 with `error: not_found`.
 Backend failure returns 503; current authorization and retention are checked after
 lookup under the authority fence. No PostgreSQL index or schema migration is needed.
 
-For `/v1/search/query`, matching uses NFC/casefold tokenized `simple` full-text search;
-multiple query words are ANDed. It examines up to 100 raw candidates per request,
-ordered by identity hash, not message time. Always follow a nonempty `next_cursor`,
+Both search orders on `/v1/search/query` keep PostgreSQL `simple` full-text
+matching after NFC and case folding. An empty query selects every candidate.
+A nonempty query that yields no words selects none. PostgreSQL skips words
+of 2,047 bytes or more on either side, so a long path can disappear and a
+mixed query can match on just its remaining words.
+
+For one to 16 distinct parsed query words, the server also accepts a record
+when every word occurs literally inside an indexed word. Each end that is
+a letter or digit must touch a word edge or a non-alphanumeric character
+(`pg_c_utf8`). For example, `backups` finds `repo/archive-backups` and `back`
+misses it. Internal separators stay literal (`local/ops` differs from `local.ops`).
+Wholly Cyrillic path parts work. PostgreSQL can split a part that mixes ASCII
+and accented letters, so `café` misses `/x/CAFÉ/file`.
+Separate words can match in different paths. Larger queries use full-text
+matching alone. Snippets can fall back to the record prefix.
+
+Each page takes up to 100 raw candidates, stopping before the cumulative
+vectors exceed 300,000 distinct words summed across records or 3 MiB of
+stored vector bytes. The server always processes at least one candidate when available. A timeout returns
+HTTP 503. Retry from the last completed page. Restart saved searches without
+a cursor after changing server versions because earlier pages can gain hits.
+Ordinary search orders candidates by identity hash. Always follow a nonempty `next_cursor`,
 even after an empty or short `hits` array; stop only when the cursor is absent/empty.
 A bounded client that stops early must report incomplete traversal. Preserve project,
 query and credentials on continuation. `/v1/archive/query` instead uses literal
