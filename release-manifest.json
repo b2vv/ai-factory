@@ -659,7 +659,7 @@
     {
       "path": "provenance/search-client.json",
       "component": "core",
-      "sha256": "0b8de6ea7fa48d410e7050e10cd112c90d398d92f83f76cb50b097561d478422"
+      "sha256": "0125896323e3868fe4779e41e953aee82b6cc98172b173421b7dad001529aeee"
     },
     {
       "path": "provenance/security-sources.json",
@@ -704,7 +704,7 @@
     {
       "path": "rules/archive-search.md",
       "component": "core",
-      "sha256": "be35dbe390fde16309b60f066110c721bec6528fbaff6c3cf0ddbf4762a91eae"
+      "sha256": "5cd207cbd01454172608624ea5b3d3fd18d59ed65f195e955ddf68c5b9136995"
     },
     {
       "path": "rules/assurance.md",
@@ -1059,7 +1059,7 @@
     {
       "path": "runtime/storage/deploy/search-client/README.md",
       "component": "search-client",
-      "sha256": "bcadc997f176572ca6c460bacb886c529aceb23b45499af56871e309f44bf53d"
+      "sha256": "58948ded4f3f318ac9b766004b819293c9de83318f708ccdba1bb0c689330c1c"
     },
     {
       "path": "runtime/storage/deploy/search-client/archive_search.py",
@@ -1074,7 +1074,7 @@
     {
       "path": "runtime/storage/deploy/search-client/test_archive_search.py",
       "component": "search-client",
-      "sha256": "cf200fb3eec0c7677f8dc4561ea259923b3ac36766eb6b32fff486982cbbf170"
+      "sha256": "d6a527236b93d0ba426a3b2f7e8e259cbd090632fc48cc0441f132e14dc8554e"
     },
     {
       "path": "runtime/web-to-md/README.md",

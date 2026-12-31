@@ -68,10 +68,13 @@ hyphens into spaces or claim that all multiword queries fail.
 The index can treat a path as one word. If a name inside a path gives no hits,
 search for the whole path as written or another word from the text.
 
-For the newest turns, save the JSON to a private file and read selected fields.
+For a recent search, save the JSON to a private file and read selected fields.
 Dense text can expand to about 90 MB in JSON.
 
-    python3 -I /absolute/installed/client/archive_search.py example 'decision' --recent --max-hits 10 > results.json
+    umask 077
+    mkdir -p .scratch
+    result=$(mktemp .scratch/results.XXXXXX) || exit 1
+    python3 -I /absolute/installed/client/archive_search.py example 'decision' --recent --max-hits 10 > "$result"
 
 `--max-hits N` takes a positive integer and works with both search orders. The client keeps the
 whole page that brings the count to at least N. If another page remains, it stops
@@ -86,6 +89,9 @@ The client rejects pages that fail to confirm these settings or lack a Boolean
 `incomplete`. It never switches order automatically. Rows without capture times
 are excluded, so an entire project can return zero hits. Run an ordinary search
 before reporting that you found no matches.
+
+Order is by archive intake time, not by when the text was written.
+To see turns captured since the first page, start again without the cursor.
 
 If any accepted page reports `incomplete=true`, the result keeps `source_gap=true`
 even if later pages are clean. Keep this warning across runs when resuming.

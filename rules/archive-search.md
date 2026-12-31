@@ -38,11 +38,14 @@ INCOMPLETE, preserving the last completed cursor and the reason. Do not invoke c
 replay, import, hooks, registry administration or state-changing endpoints.
 
 Write the JSON to a private file and read selected fields. Dense text can produce
-about 90 MB of output. For the newest turns use `--recent --max-hits 10`. The client
+about 90 MB of output. For a recent search use `--recent --max-hits 10`. The client
 keeps whole pages until it reaches at least the requested number of hits or runs
 out of pages or budget. It allows 10,000 pages in 15 seconds, up to 4 seconds per
 request, 16 MiB per page and 32 MiB across response bodies. Resume with the same
 project, query and order. Repeat `--recent` with `--cursor` for recent searches.
+
+Order is by archive intake time, not by when the text was written.
+To see turns captured since the first page, start again without the cursor.
 
 Recent search skips rows without capture times. If it finds nothing, run an
 ordinary search before reporting no matches. Keep any `source_gap=true` warning

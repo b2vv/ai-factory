@@ -297,7 +297,14 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0)
         out = json.loads(proc.stdout)
         self.assertEqual((out["pages"], out["status"], out["hits"]), (21, "exhausted", [hit("needle")]))
-        self.assertEqual(client.Limits().pages, 10000)
+
+    def test_default_limits(self):
+        limits = client.Limits()
+        self.assertEqual(limits.pages, 10_000)
+        self.assertEqual(limits.seconds, 15)
+        self.assertEqual(limits.request_seconds, 4)
+        self.assertEqual(limits.page_bytes, 16 * 1024 * 1024)
+        self.assertEqual(limits.total_bytes, 32 * 1024 * 1024)
 
     def test_recent_every_page_and_resume(self):
         with FixtureServer([recent_page(cursor="second"), recent_page([hit()], "third"),
@@ -333,6 +340,14 @@ class SearchTests(unittest.TestCase):
         out = json.loads(proc.stdout)
         self.assertEqual((out["returned_count"], out["next_cursor"], out["stop_reason"]), (2, "b", "hit_limit"))
         self.assertEqual(len(server.requests), 2)
+
+    def test_search_rejects_invalid_max_hits_before_request(self):
+        with patch.object(client, "load_route", side_effect=client.Refused("unexpected_route")) as load:
+            for value in (0, -1, True, 1.5, "1"):
+                with self.subTest(value=value):
+                    result, code = client.search("project-c", "decision", routes_path=self.routes, max_hits=value)
+                    self.assertEqual((code, result["stop_reason"]), (1, "invalid_max_hits"))
+            load.assert_not_called()
 
     def test_invalid_max_hits_before_request(self):
         with FixtureServer([]) as server:
@@ -390,6 +405,13 @@ class SearchTests(unittest.TestCase):
                 self.assertEqual((out["stop_reason"], out["next_cursor"], out["hits"]),
                                  ("invalid_response", "keep", []))
                 self.assertEqual(len(server.requests), 2)
+
+    def test_ordinary_search_keeps_http_error(self):
+        for status in (503, 409):
+            error = client.Refused("http_error", status)
+            with self.subTest(status=status), patch.object(client, "fetch_page", side_effect=error):
+                result, code = client.search("project-c", "decision", routes_path=self.routes)
+                self.assertEqual((code, result["stop_reason"], result["http_status"]), (1, "http_error", status))
 
     def test_recent_http_errors_without_fallback(self):
         for status, reason in [(400, "http_error"), (403, "http_error"),
