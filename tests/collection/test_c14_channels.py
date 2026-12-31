@@ -10,6 +10,7 @@ CHECKPOINT = "ai-factory/pre-code-checkpoint.md"
 MODELS = "ai-factory/models.md"
 ONBOARDING = "ai-factory/onboarding.md"
 HANDOFF = "ai-factory/review-handoff.md"
+COVERAGE = "ai-factory/reference/review-handoff/coverage.md"
 WORKFLOW = "ai-factory/workflow.md"
 PROMPT = "prompts/coder.md"
 SPEC = "skills/deliver/implement-spec/SKILL.md"
@@ -129,7 +130,9 @@ def channels(files):
     contracts = live_block(at(PROMPT, None), "**Contract gaps and decisions.**")
     shared = live_block(review, "In both packets")
     direct = live_block(review, "For direct packets")
-    integrity = line(at(HANDOFF, "Final-review coverage and ADR decisions"), "| Doc integrity |")
+    coverage = at(HANDOFF, "Final-review coverage and ADR decisions")
+    trigger = live_block(coverage, "Before dispatch or direct final review")
+    integrity = line(at(COVERAGE, "Review questions"), "| Doc integrity |")
     vault = line(at(SHIP_REPORT, "Home"), "Put the report")
     return {
         "A": ([h[2] for h in HEADING.finditer(files[ENTRY])] == [
@@ -194,9 +197,11 @@ def channels(files):
         "V": contains(vault, "target", "current authority", "local source rules", "pending fallback",
                       "verified result") and
              links(vault, SHIP_REPORT, ONBOARDING, "obsidian-verification-and-agreed-synchronization"),
-        "X": contains(integrity, "anti-pattern references", "four fields", "accessibility labels",
+        "X": contains(trigger, "Before dispatch or direct final review, read the") and
+             links(trigger, HANDOFF, COVERAGE) and
+             contains(integrity, "anti-pattern references", "four fields", "accessibility labels",
                       "reading path in a skill") and
-             links(integrity, HANDOFF, "ai-factory/reference-anti-patterns.md", "the-4-field-template"),
+             links(integrity, COVERAGE, "ai-factory/reference-anti-patterns.md", "the-4-field-template"),
         "D": contains(d, "enrolled primary task", "kit.py project status --apply", "kit.py project queue --apply",
                       "APPLIED", "task index", "partial failure", "refusal reason", "pending own commit",
                       "after the commit", "empty queue", "HEAD") and links(d, TASK, "docs/dashboard-status.md"),
@@ -229,7 +234,7 @@ class ChannelTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.files = {path: (ROOT / path).read_text(encoding="utf-8") for path in (
-            ENTRY, TASK, CHECKPOINT, MODELS, ONBOARDING, HANDOFF, WORKFLOW, PROMPT, SPEC,
+            ENTRY, TASK, CHECKPOINT, MODELS, ONBOARDING, HANDOFF, COVERAGE, WORKFLOW, PROMPT, SPEC,
             IMPLEMENT, TRIAGE, SHIP_HANDOFF, SHIP_REPORT, AGENDA, REVIEW,
         )}
 
@@ -257,7 +262,7 @@ class ChannelTests(unittest.TestCase):
             "G": (WORKFLOW, "[QA and landing row](review-handoff.md#pending-next-action)",
                   "[QA and landing row](review-handoff.md#delivery-state)"),
             "V": (SHIP_REPORT, "#obsidian-verification-and-agreed-synchronization", "#checks"),
-            "X": (HANDOFF, "reading path in a skill", "mention in release notes"),
+            "X": (COVERAGE, "reading path in a skill", "mention in release notes"),
             "D": (TASK, "kit.py project queue --apply", "kit.py project queue"),
             "K": (REVIEW, "For direct packets", "> For direct packets"),
         }
@@ -294,6 +299,10 @@ class ChannelTests(unittest.TestCase):
         selection_end = implement.index("\n\n", selection_start)
         selection_paragraph = implement[selection_start:selection_end]
         cases = (
+            ("wrong coverage page", "X", HANDOFF,
+             self.files[HANDOFF].replace("reference/review-handoff/coverage.md", "reference/review-handoff/package.md")),
+            ("missing coverage trigger", "X", HANDOFF,
+             self.files[HANDOFF].replace("Before dispatch or direct final review", "After dispatch")),
             ("typechecking first", "T", IMPLEMENT, move_after(
                 implement, "Run typechecking regularly", "Once done", selection)),
             ("PR command first", "T", TRIAGE, move_sentence_before(

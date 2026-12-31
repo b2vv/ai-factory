@@ -213,7 +213,7 @@
     },
     {
       "path": "ai-factory/pre-code-checkpoint.md",
-      "sha256": "f278309e38d1db4088928855b8f7cfb3b836b3d02b8bd05bf98d1df923aac7d2",
+      "sha256": "4334b6d045868fb1a56d110c21bbf1de0aa5f60e52844b01cbb813808916054e",
       "component": "core"
     },
     {
@@ -228,7 +228,7 @@
     },
     {
       "path": "ai-factory/review-handoff.md",
-      "sha256": "c3fced112a644e8adf27b3281d56d9b8c6b472efc4fde43753e6a88a1ad7a439",
+      "sha256": "5ba4208b2ebba07257b9c85ea08a8176942ee4785bc820bac1b06a0c3881641d",
       "component": "core"
     },
     {
@@ -238,7 +238,7 @@
     },
     {
       "path": "ai-factory/workflow.md",
-      "sha256": "da245701d5714c07c6c9d32c1659e497fbf7131a158fe33625881403de287d8a",
+      "sha256": "f83f99441127b7de47b7a8ea33bcd132c58e9f221a841104ab985e79b61b312c",
       "component": "core"
     },
     {
@@ -608,7 +608,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "3ba0644a6d36bd3bf8bf1e3cefd78f541125116fda2b869bfa2ae770ba5b9555",
+      "sha256": "9be78cef6695fd0df25632023d1a0f3705035254c3d7b4ebe2dc12187e995fca",
       "component": "core"
     },
     {
@@ -678,7 +678,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "a112ac6444e68dfebb5b58272ad0c3e06c4990039bd7060d339e40c4041beaad",
+      "sha256": "773362fc271c77587b3fda1996f2220c9315c99f7e1cb568cc9ad0345273c5b4",
       "component": "core"
     },
     {
@@ -693,7 +693,7 @@
     },
     {
       "path": "rules/agent-entry.md",
-      "sha256": "9dd8346435710dfe47c0fc0fd3dce828d15f4611d6e666b31d35c82ac49b5930",
+      "sha256": "50d50fdb9200dfdb90420beb4a77dfd30e92b6ee6d167a17a677273863df2881",
       "component": "core"
     },
     {
@@ -2053,7 +2053,7 @@
     },
     {
       "path": "tests/collection/test_commit_format_rule.py",
-      "sha256": "f4b2c00b5d49db75e2ddc8bdcee6abc693858bf95c3afb0a4bf3d0d6dcf1c735",
+      "sha256": "5a39ee11446bd118b95af22554b3fdd41d56b2fcd761b75959586f7c451acfaa",
       "component": "core"
     },
     {
@@ -2073,7 +2073,7 @@
     },
     {
       "path": "tests/collection/test_owner_request.py",
-      "sha256": "9bd3e422dbf4cfe3a58d64c22c141553d55ea3b2db780dbed872ea84512739a3",
+      "sha256": "3df843c68ffa339750e818264752d7b59705fc9fe4a1eb72fed49bb7b13fdf4b",
       "component": "core"
     },
     {
@@ -2118,7 +2118,7 @@
     },
     {
       "path": "tests/collection/test_task_archive_workflow.py",
-      "sha256": "3e50962cf1aea1c07deefcf88ea2669ad7775dcc022e7d77e4c6e299756caadc",
+      "sha256": "2b5f57537aa709dfeb795d3c48f41443ef2565d4254ed0f90a81d0890bcfd1f0",
       "component": "core"
     },
     {
@@ -2483,7 +2483,7 @@
     },
     {
       "path": "tests/collection/test_b6_small_items.py",
-      "sha256": "453f52ecd72e5751c58325a6995ee1dd6a5d6b1f4f85c2f086badbb71d242bb9",
+      "sha256": "bb1c5d9cb1292d76f370be04061db575dde65cb994f5076fc0b389511a525f0c",
       "component": "core"
     },
     {
@@ -2498,7 +2498,7 @@
     },
     {
       "path": "tests/collection/test_c14_channels.py",
-      "sha256": "dd067381c9be7058ee12d0bc05fbd594836a42775b6315faebbf9735b6c86065",
+      "sha256": "e3ef5f40222a1a5df79137402f5b4dc5c6e6e3c88419993d1b6b44fd75ee8456",
       "component": "core"
     },
     {
@@ -2508,7 +2508,7 @@
     },
     {
       "path": "tests/collection/test_reset_offer.py",
-      "sha256": "c5173d487e4dd47c3867b43581c839022e46040a92abffeb98ea8df8e9574b7a",
+      "sha256": "7b4ffebd8230781d66a95b71c2c2d56e01c10833330611afc10a407262b3179b",
       "component": "core"
     },
     {
@@ -2710,6 +2710,51 @@
       "path": "tests/storage_source.py",
       "component": "core",
       "sha256": "6f50b86e6098f5fbed7986281c34df73c21d800f70155b26f9e52a62f063fbd9"
+    },
+    {
+      "path": "rules/reference/agent-entry/background.md",
+      "sha256": "8cca7385c4ef5f1856b218a5cb7c0e8b821570f69d2640d4cb637be5f61eb01a",
+      "component": "core"
+    },
+    {
+      "path": "ai-factory/reference/pre-code-checkpoint/validator.md",
+      "sha256": "fef468049fdb0ec1923548119bf2032e8c29e17e10b025947ed069ad638b1cce",
+      "component": "core"
+    },
+    {
+      "path": "ai-factory/reference/review-handoff/helper.md",
+      "sha256": "4abb21951ffe2db86d5ee3deda27fcf455f431e254e51fefb817750f3eee5ffd",
+      "component": "core"
+    },
+    {
+      "path": "ai-factory/reference/review-handoff/package.md",
+      "sha256": "028b7632c0953f52b125affc1e1cb845ace77a5de030af92b3df5ad678eb9f0e",
+      "component": "core"
+    },
+    {
+      "path": "ai-factory/reference/review-handoff/coverage.md",
+      "sha256": "4a9bc428b80111a713451ff5f456053d7a8cf0079623f6d12522b259fd0b249d",
+      "component": "core"
+    },
+    {
+      "path": "ai-factory/reference/workflow/archive.md",
+      "sha256": "6d276152927ec550e1d39c93ff7b8bc70e8502013193350edecd06d8a3d77666",
+      "component": "core"
+    },
+    {
+      "path": "ai-factory/reference/workflow/readiness.md",
+      "sha256": "db63853c346af30d47c8fecc4918c7c4522418f76c8f53a04a2c22c3bc34f750",
+      "component": "core"
+    },
+    {
+      "path": "ai-factory/reference/workflow/skills.md",
+      "sha256": "031a48368e9e1e441fd81839564b01ef1ac87517060482f0a8fb9bdc68d399a0",
+      "component": "core"
+    },
+    {
+      "path": "ai-factory/reference/workflow/handoff.md",
+      "sha256": "3cd326df371231b75fe062c3a07ff24a8588d3c4796f32d25e1a233fa7dc0fbe",
+      "component": "core"
     }
   ]
 }

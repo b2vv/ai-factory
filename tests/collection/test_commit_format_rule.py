@@ -19,7 +19,8 @@ and merge commits, keep their usual form. Leave earlier commits as written.
 Use this format even if earlier commits followed another convention. If an explicit
 project rule or required check conflicts, flag it to the owner and resolve it before
 committing.
-
+"""
+RATIONALE = """
 **Why this is here:** the owner wants one format across all kit projects so each task
 commit leads back to its task.
 """
@@ -36,6 +37,19 @@ class CommitFormatRuleTests(unittest.TestCase):
         self.assertEqual(sections[-2].group(), PREVIOUS_HEADING)
         block = before[sections[-1].start():]
         self.assertEqual(" ".join(block.split()), " ".join(EXPECTED.split()))
+        self.assertIn("[Entry background](reference/agent-entry/background.md)",
+                      entry.split("## Where things live\n")[1].split("\n## ")[0])
+        background = RULE.parent / "reference/agent-entry/background.md"
+        reason = background.read_text().split("\n## Task commits (§8)\n")[1].split("\n## ")[0]
+        self.assertEqual(" ".join(reason.split()), " ".join(RATIONALE.split()))
+        trigger = "Before adding a rule, read [delivery channels](reference/agent-entry/background.md#delivery-channels)."
+        self.assertIn(trigger, entry.split(NEXT_HEADING)[1].split("\n## ")[0])
+        channels = background.read_text().split("\n## Delivery channels\n")[1].split("\n## ")[0]
+        self.assertEqual([row for row in channels.splitlines() if row.startswith("- ")], [
+            "- must act on a direct tool call → here, in the section above;",
+            "- belongs to a pipeline stage → in the corresponding skill;",
+            "- specific to the repo → in `<repo>/AGENTS.md`.",
+        ])
 
 
 if __name__ == "__main__":

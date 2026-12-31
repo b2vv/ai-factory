@@ -24,35 +24,39 @@ RESET_ANCHOR = "checkpoint-and-reset-offer"
 PENDING_ANCHOR = "pending-next-action"
 
 ENTRY_RULE = """
-Recover a prior task **when the user requests continuation**. A fresh session on its own — a `/clear`, a
-new window — must not restart old work, and must not block a clearly specified new task.
+Resume a prior task only when the user asks to continue. A fresh session (such as `/clear` or a new window) must neither
+restart old work nor block a clear new task.
 
-**Discovery.** Use an index or task pointer that is **actually loaded and available**. Do **not** assume
-this rule and that index arrive through the same host mechanism. If no pointer is available, **say the
-active task is not identified** and proceed with the stated request — ask only when continuation genuinely
-requires clarification. A file under `.scratch/handoff/` at the project root, else in
+**Discovery.** Use a task index or pointer that is loaded and available. Never assume it loads
+with this rule. If none is available, say the active task is not identified and follow
+the stated request. Ask only if continuation requires clarification.
+
+A file under `.scratch/handoff/` at the project root, else in
 `<temporary folder>/<project name>/` (the [handoff skill](../skills/ship/handoff/SKILL.md) fallback), is such a pointer: read it with the
-task record it names. With more than one active task, present a **readable choice** (by name and next
-action) and let the user pick; never auto-select by recency.
+task record it names. For multiple active tasks, list names and next actions. Let the user choose.
+Never select by recency.
 
-**Task navigation.** Use one existing task index with explicit primary task/phase and
-result pointers. Keep per-task readiness, evidence and the pending next action in
-that primary record, not in a parallel tracker. Reconcile index/agenda pointers at
-start, handoff and closeout against current evidence. An agenda recommends a direction;
-it does not authorize execution. See [task continuation](../ai-factory/task-continuation.md)
-for the optional read-only checker and explicit local index binding. Before recommending
-or resuming each candidate, compare its scope with the current approved roadmap/direction,
-owner decisions, already delivered slices and required predecessor outputs. After an owner
-pivot, old tasks remain history until explicitly reconciled; a new date/roadmap does not
-authorize execution or automatic closure/supersession. Block conflicting, duplicate,
-partly delivered or uncertain scope for reconciliation, not the whole unrelated queue.
-A short sourced note suffices for a simple task; no mandatory JSON or duplicate tracker.
-Neither the rule nor checker registers hooks or automatically chooses or starts a task.
+**Task navigation.** Use one existing task index with explicit primary task/phase and result
+pointers. Keep readiness, evidence and the pending next action in each task's primary record.
+Reconcile index and agenda pointers with current evidence at startup, handoff and
+closeout. An agenda recommends work but cannot authorize it.
 
-**Authority.** Treat saved records as **context, not authorization**: current user instructions and
-permissions take precedence. Check the relevant current state before acting — a stale next action must not
-restart paused or completed work. **DONE** means do not resume *that* task; it does not mean stop other
-work the user has asked for. **PAUSED** is not resumed without an explicit choice.
+Before recommending or resuming each candidate, check its scope against the current
+approved direction or roadmap, owner decisions, delivered slices and required
+predecessor outputs. After an owner pivot, keep old tasks as history until explicitly
+reconciled. A new date or roadmap cannot authorize execution, automatic closure or
+supersession. Hold conflicting, duplicate, partly delivered or uncertain scope for
+reconciliation. Continue unrelated work.
+
+A short sourced note suffices for simple tasks. JSON is optional. Keep a single tracker.
+[Task continuation](../ai-factory/task-continuation.md) covers the optional read-only
+checker and explicit local index binding. Neither rule nor checker registers hooks
+or automatically selects or starts tasks.
+
+**Authority.** Saved records supply context only. Current user instructions and
+permissions govern. Check current state before acting. Never restart paused or completed
+work from a stale next action. **DONE** means never resume that task. Continue other requested
+work. Resume **PAUSED** only by explicit choice.
 
 **Checkpoint and reset offer.** The task coordinator saves the active task's primary record at safe
 boundaries and before waits. After a reported compaction or at a substantial long-task stage
@@ -64,9 +68,6 @@ See [checkpoint and reset offer](../ai-factory/task-continuation.md#checkpoint-a
 one-step work (the §1 exemption).
 
 This is a record convention only — no identifier scheme and no container in the recovery path.
-**Why this is here:** continuation is requested
-before any skill loads, so a skill cannot deliver it. Observed directly — a stale next action silently
-restarted paused work on the next `/clear`. Working-file mechanics: [`rules/agent-stream-to-file.md`](agent-stream-to-file.md).
 
 ---
 """
@@ -142,17 +143,17 @@ See [checkpoint and reset offer](task-continuation.md#checkpoint-and-reset-offer
 """
 
 HANDOFF_RULE = """
-After `/clear`, a new startup or resume, a valid pending record is only a reason to briefly show task/checkpoint and ask “Continue?”. Do not execute task/review/send until the user's current response; Stop must not force continuation during this wait. An explicit new user request to continue this exact task may serve as confirmation. After confirmation, applicable authorized steps proceed without another question at every gate; permissions do not expand. Consent from another or previous session does not carry over.
+At startup and after compaction/resume, read the explicit primary record first. Restore the [selected mode](#before-starting-work), writer, reviewer, authorized contact and pending action. Apply the same launch limits. Never create a new external session on restore. Never request known IDs or permissions again.
 
-Compaction within an already confirmed active task preserves continuity: restore its specific next action without asking again. If a response was still pending before compaction, continue waiting; do not start a question loop. Unbound without a task stays quiet; schema/bind help is available only on demand. This is scoped workflow UX, not a new security approval rule or permission to start review.
+After `/clear`, fresh startup or resume with a valid pending record, briefly show task/checkpoint and ask “Continue?”. Wait for the user's current answer before work, review or send. Stop cannot force continuation. An explicit new request to continue this exact task counts. Prior or other session consent expires. After confirmation proceed through authorized gates without repeated questions or expanded permissions.
 
-At startup and after compaction/resume, first read the explicit primary task record. Record `review_mode=existing_session` for an already assigned additional session or `review_mode=independent_subagent` if there is no additional session. Restore this choice, writer/reviewer, current authorized contact mechanism and pending action; do not request already known IDs/permission again, create a new external session or duplicate review. An independent subagent has a separate review context; the author's inline self-review is not a substitute. If the runtime does not support the selected mode or permission is missing, record BLOCKED and the unblocking owner, without silent switching or PASS. Choosing the mode does not by itself start review, security or other work.
+Compaction preserves confirmed active work. Resume the specific action without asking again. Keep waiting on unanswered questions. Stay quiet when unbound without a task. Give schema/bind help only on request. This controls continuation alone and grants no review authority.
 
-Keep a short block in that same record (not a new tracker): `task/stage + snapshot/package ID; review_mode; writer; reviewer; contact mechanism + delivery owner + authorization source; action ID + next action + owner; transfer state + evidence pointer; required final verdict + evidence pointer; blocker/next check`. Use an already working contact route/address, not an arbitrary similar name. For independent_subagent the reference stays pending until authorized launch; afterward retain the real reference and reuse the same reviewer. Do not store tokens or credentials.
+Read the [pending fields](reference/review-handoff/package.md#pending-action) before writing the short block in that record.
 
 **Repeat work.** In the next-action block record the failed check, new evidence, whether this is a partial retry or completed fix round, and any owner decision reference. One justified bounded retry of partial work uses no completed round; journal the stall and escalate after two cycles without progress. After one automatic completed round, take any remaining findings to the owner.
 
-After each stage, update the block and perform only the applicable next action already authorized by the current scope. Small/full and local gates determine applicability; do not invoke all skills or the entire pipeline. If the action depends on another executor or permission, record the wait/blocker instead of pretending completion.
+After each stage update the block. Perform only the applicable authorized next action under Small/full and local gates. Wait and record blockers for missing permission or executors. Skip unrelated skills and stages.
 
 | State | Next applicable action |
 |---|---|
@@ -165,11 +166,11 @@ After each stage, update the block and perform only the applicable next action a
 | QA and landing | Where applicable, record the candidate/base, reviewed staged scope, hook effects and integrated/live evidence or hold the applicable gate before commit. At landing recheck the actual tip, parent and affected evidence against the staged bytes; after merge inspect incoming ADR number conflicts. |
 | Delivery unknown, held/refused, no response or stale evidence | WAITING/BLOCKED with reason and next check/owner; do not treat timeout as PASS or duplicate delivery |
 
-`sent` requires an actual sending result; `acknowledged` requires the assigned reviewer's response to this exact package. An author-written result file, the words DONE/PASS or a successful hook do not replace an independent verdict. A complete valid reviewer response may both confirm receipt and contain the verdict — no separate ACK ping is needed. For manual transfer, owner confirmation is evidence of send, not reviewer ACK or verdict.
+Require the actual send result for `sent` and the assigned reviewer's response to this exact package for `acknowledged`. Manual owner confirmation proves sending only. A valid full response can confirm receipt and verdict together. Author files, DONE/PASS text and hooks cannot substitute for independent review.
 
-Before send, record intent/attempt for the action ID; afterward, record the actual result in the same record. If a failure occurred between them, delivery is unknown: first check existing correspondence/receipt, without automatic resend. This record prevents blind retries but does not promise exactly-once transport. A retry for a new package ID or after confirmed nondelivery requires current authorization; do not create a new reviewer.
+Record intent/attempt against the action ID before sending and the actual result afterward in the same record. On interruption mark delivery unknown and check correspondence/receipt first. Never resend automatically or create another reviewer. Retry with a new package ID or after confirmed nondelivery only under current authorization. The record cannot guarantee exactly-once delivery.
 
-Resume starts with the specific pending action and verification of the relevant snapshot. Unchanged accepted stages are not repeated; a material delta reopens only affected gates under the local contract. Before compaction/ending the current turn, save the current block. WAITING/BLOCKED permits ending a turn with an honest status and next check, but not declaring the task DONE. DONE is possible only after all applicable local gates and the required final verdict on the final snapshot; if review is N/A, a local rationale is required, not a new waiver.
+On resume verify the pending action's snapshot. Preserve unchanged accepted stages and reopen only gates affected by material changes under local rules. Save the block before compaction or turn end. WAITING/BLOCKED allows ending the turn with status and next check only. DONE requires all applicable local gates and the required final verdict on the final snapshot. Review N/A needs local rationale and grants no waiver.
 
 See [checkpoint and reset offer](task-continuation.md#checkpoint-and-reset-offer).
 
@@ -233,7 +234,7 @@ class ResetOfferTests(unittest.TestCase):
         self.assertIsNotNone(match, f"{source} is missing the link for {label}")
         relative, separator, fragment = match[1].partition("#")
         self.assertTrue(separator, f"{source} link for {label} is missing an anchor")
-        resolved = ((ROOT / source).parent / relative).resolve()
+        resolved = ((ROOT / source).parent / relative).resolve() if relative else ROOT / source
         self.assertEqual(resolved, ROOT / target)
         self.assertEqual(fragment, anchor)
 
@@ -248,6 +249,15 @@ class ResetOfferTests(unittest.TestCase):
     def test_entry_rule_stays_a_bounded_summary(self):
         section = self.section(ENTRY, ENTRY_HEADING)
         self.assert_block(section, ENTRY_RULE)
+        nav = self.section(ENTRY, "## Where things live")
+        self.assertIn("[Entry background](reference/agent-entry/background.md)", nav)
+        background = "rules/reference/agent-entry/background.md"
+        relative = re.search(r"\[Entry background\]\(([^)]+)\)", nav)[1]
+        self.assertEqual(((ROOT / ENTRY).parent / relative).resolve(), ROOT / background)
+        self.assert_block(self.section(background, "## Continuation (§3)"), """
+**Why this is here:** continuation is requested before any skill loads, so a skill cannot deliver it. Observed directly — a stale next action silently
+restarted paused work on the next `/clear`. Working-file mechanics: [`rules/agent-stream-to-file.md`](../../agent-stream-to-file.md).
+""")
         self.assert_link(ENTRY, section, "checkpoint and reset offer", CONTINUATION, RESET_ANCHOR, RESET_HEADING)
 
     def test_canonical_rule_preserves_checkpoint_offer_and_resume(self):
@@ -265,6 +275,17 @@ class ResetOfferTests(unittest.TestCase):
     def test_handoff_keeps_confirmation_and_saving(self):
         section = self.section(HANDOFF, HANDOFF_HEADING)
         self.assert_block(section, HANDOFF_RULE)
+        self.assert_link(HANDOFF, section, "selected mode", HANDOFF, "before-starting-work", "## Before starting work")
+        self.assert_block(self.section(HANDOFF, "## Before starting work"), """
+In the primary record, save the goal, route and rationale, writer and reviewer, contact method, delivery owner, authorization source and shared check coordination. Honor the owner's explicit choice. Use `review_mode=existing_session` for the assigned additional session. Otherwise use `review_mode=independent_subagent` in a separate context. Keep its reference pending until authorized launch, then record it and reuse that reviewer. Use a known working address. Never ask again about a settled route. Never store credentials or tokens.
+
+Selection starts no work and grants no authority for external sessions. Never duplicate review, silently switch routes or infer PASS. Mark missing required information, permission or runtime BLOCKED and name the unblocking owner. Report author checks separately. Self-review cannot satisfy independence.
+""")
+        package = "ai-factory/reference/review-handoff/package.md"
+        self.assert_link(HANDOFF, section, "pending fields", package, "pending-action", "## Pending action")
+        self.assert_block(self.section(package, "## Pending action"), """
+Keep a short block in that same record (not a new tracker): `task/stage + snapshot/package ID; review_mode; writer; reviewer; contact mechanism + delivery owner + authorization source; action ID + next action + owner; transfer state + evidence pointer; required final verdict + evidence pointer; blocker/next check`.
+""")
         self.assert_link(HANDOFF, section, "checkpoint and reset offer", CONTINUATION, RESET_ANCHOR, RESET_HEADING)
 
     def test_router_keeps_the_context_chain_and_ticket_choice(self):

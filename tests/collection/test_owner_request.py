@@ -229,10 +229,13 @@ class OwnerRequestTests(unittest.TestCase):
                     self.require_block(instructions.replace(outcome, weaker_rule), PARTIAL_BATCH)
 
     def test_initial_and_completed_review_compare_pinned_pairs(self):
+        self.assertIn("Read the [package fields](reference/review-handoff/package.md) before assembly.",
+                      section(HANDOFF, '## Handoff package'))
+        package = (ROOT / HANDOFF).parent / 'reference/review-handoff/package.md'
         self.assertIn(normalize("""
             - the pinned request section and its revision plus the agreed promise × route table,
             linked from the existing acceptance package; carry over acceptance IDs and evidence references;
-        """), normalize(section(HANDOFF, '## Handoff package')))
+        """), normalize(section(package, '## Package')))
         self.require_block(section(HANDOFF, REVIEWER), TABLE_COMPARISON)
 
     def test_reader_gets_only_request(self):

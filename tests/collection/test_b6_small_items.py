@@ -153,10 +153,15 @@ class SmallItemsTests(unittest.TestCase):
         context = self.section(WRITING, "## Context pointers")
         self.assert_block(context, DURABLE_ANCHORS, after="**Cut identity the body already carries.**",
                           before="An optional routing index")
+        package = (ROOT / REVIEW).parent / "reference/review-handoff/package.md"
         self.assert_rules(REVIEW, "## Reviewer contract",
+                          "Read the [finding and verdict fields](reference/review-handoff/package.md#finding-and-verdict) before reporting.")
+        self.assert_rules(package, "## Finding and verdict",
                           "Each finding: `file:line`, specific consequence, evidence/reproduction or verification method, "
                           "blocking/nonblocking, confidence.")
         self.assert_rules(REVIEW, "## Handoff package",
+                          "Read the [package fields](reference/review-handoff/package.md) before assembly.")
+        self.assert_rules(package, "## Package",
                           "acceptance and relevant contracts: exact path + SHA-256 + snapshot copy of the required "
                           "document (or a self-contained excerpt with provenance), not just the author's paraphrase;")
         self.assert_rules(BRIEF, "### Durability over precision",
@@ -194,9 +199,15 @@ class SmallItemsTests(unittest.TestCase):
                 self.assertNotIn(obsolete, process)
 
     def test_base_check_applies_to_handoff_and_landing(self):
-        self.assert_block(self.section(WORKFLOW, BASE_SECTION), BASE_SCOPE, BASE_COMPARE, BASE_ACTION)
+        self.assert_block(self.section(WORKFLOW, BASE_SECTION), BASE_SCOPE, BASE_COMPARE, BASE_ACTION, '<a id="ui"></a>')
         close = self.section(WORKFLOW, "### Close a feature and archive its task records")
         self.assert_block(close, TESTED_LANDING, after=" 5. ", before="Write the archive entry")
+        self.assertIn("2. Read the [archive procedure](reference/workflow/archive.md) before preparing an entry, verifying publication or pruning.", close)
+        archive = (ROOT / WORKFLOW).parent / "reference/workflow/archive.md"
+        procedure = self.section(archive, "### Close a feature and archive its task records")
+        self.assert_block(procedure, TESTED_LANDING.replace("](#", "](../../workflow.md#"),
+                          after=" 5. ", before="Write the archive entry")
+        self.assertEqual((archive.parent / "../../workflow.md").resolve(), ROOT / WORKFLOW)
         self.assert_rules(LIFECYCLE, "### 10. Documentation, handoff and readiness for landing", LIFECYCLE_LINK)
         self.assert_rules(REPORT, "### 6. Risks and limitations", REPORT_LINK)
 
