@@ -14,7 +14,7 @@ Call the Skill tool with "tdd" where possible, at pre-agreed seams.
 
 Run typechecking regularly, single test files regularly, and the full test suite once at the end.
 
-Before calling code-review for delivery, assign the [closing check](../../../ai-factory/review-handoff.md#reviewer-contract) to Spec.
+Before calling code-review for delivery, assign the [closing check](../../../ai-factory/review-handoff.md#closing-check) to Spec.
 
 Once done, call the Skill tool with "code-review" to review the work.
 

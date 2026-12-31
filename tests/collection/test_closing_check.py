@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-HANDOFF = "ai-factory/review-handoff.md#reviewer-contract"
+HANDOFF = "ai-factory/review-handoff.md#closing-check"
 
 
 def section(path, heading):
@@ -37,80 +37,134 @@ class ClosingCheckTests(unittest.TestCase):
 
     def test_entry(self):
         entry = section("rules/agent-entry.md", "### 6. Small work leaves a record")
-        self.require(entry.split("Below the project")[0],
-                     "before asking", "task-continuation.md#before-asking",
-                     "even one child", "subagent-orchestration-ledger.md#accepted-items",
-                     "before reporting", HANDOFF)
+        self.assertEqual(" ".join(entry.split("Below the project")[0].split()), " ".join("""
+            For all work, [look up earlier decisions](../ai-factory/task-continuation.md#before-asking) before asking,
+            [track item IDs](subagent-orchestration-ledger.md#accepted-items) with even one child and [check delivery](../ai-factory/review-handoff.md#closing-check) before reporting ready. Answer the exact
+            question with evidence or say "unknown".
+        """.split()))
 
     def test_lookup(self):
         lookup = section("ai-factory/task-continuation.md", "## Before asking")
-        self.require(lookup, "every owner question", "including planning", "related tasks",
-                     "decisions", "deferred work", "questions already asked",
-                     "Apply and quote", "current answer that fits",
-                     "sources disagree", "answer is stale", "ask and show both",
-                     "records you cannot reach", "assurance.md#explain-the-gap-and-ask-once")
+        self.assertEqual(" ".join(lookup.split()), " ".join("""
+            Before every owner question, including planning, check this task and related tasks for decisions,
+            deferred work and questions already asked. Apply and quote a current answer that fits. Never reuse
+            earlier permission for an action such as publishing or deleting as an answer. If sources disagree
+            or the answer is stale, ask and show both positions with their sources. Name records you cannot
+            reach. For tool searches follow [assurance](../rules/assurance.md#explain-the-gap-and-ask-once).
+        """.split()))
 
     def test_returns(self):
         ledger = section("rules/subagent-orchestration-ledger.md", "## Accepted items")
-        self.require(ledger, "even one child", "parent keeps", "accepted item IDs",
-                     "existing row IDs", "one child or keep it", "every ID",
-                     "done with evidence", "not done or not checked with a reason",
-                     "deferred by the owner with a source", "missing ID as not done",
-                     "agent postpones as not done", "every postponed item", "next message to the owner")
+        self.assertEqual(" ".join(ledger.split()), " ".join("""
+            For any handoff, even one child, the parent keeps the list of accepted item IDs. Reuse existing
+            row IDs. Assign each item to one child or keep it yourself. Reconcile every ID on return,
+            separately from the worker’s status. Require done with evidence, not done or not checked with a
+            reason, or deferred by the owner with a source. Count a missing ID as not done. Treat any item an
+            agent postpones as not done. Report every postponed item in the next message to the owner.
+        """.split()))
 
-    def test_selection(self):
-        route = section("ai-factory/review-handoff.md", "### Closing check")
-        self.require(route.split("**First pass.**")[0], "before reporting ready", "direct fix", "one checker per delivered result",
-                     "composed result", "keep ticket checks", "inside the final review", "trivial one-step work",
-                     "exact question", "evidence or “unknown”", "no table or agent",
-                     "first review of the finished work", "after codify", "direct or assigned", "fresh context",
-                     "human review", "cannot replace", "seen the author", "gate open",
-                     "project’s route", "never silently replace",
-                     "With no final review", "Any one of these calls", "a plan, children or multiple requirements",
-                     "one fresh agent", "inspector-review", "Owner approval", "standing permission",
-                     "project allows subagents", "Otherwise ask once", "wait for permission", "unavailable", "mark the gate BLOCKED",
-                     "checked by the author", "choose the route again")
-
-    def test_passes(self):
+    def test_closing_check(self):
         body = section("ai-factory/review-handoff.md", "### Closing check")
-        first, second = body.split("**Second pass.**")
-        self.require(first.split("**First pass.**")[1].split("**Siblings.**")[0], "sources only", "exact quotes",
-                     "later corrections", "source locations", "plan", "mockup", "acceptance",
-                     "decisions", "frozen candidate", "staged", "uncommitted", "relevant untracked files", "Check the source list",
-                     "could not open", "missing sources in the first rows", "each live clause", "only the clause it corrects",
-                     "withhold reports", "child conclusions", "earlier reviews", "author summaries", "same package", "author conclusions")
-        self.require(second, "After saving the rows", "child records", "coder’s result block",
-                     "compare", "existing review report", "done, not done, deferred by the owner or not checked",
-                     "everything except done first", "outside scope separately", "do not block",
-                     "NEEDS CHANGES", "NOT VERIFIED", "optional proof", "Not proven",
-                     "fix round", "each completed batch", "including the last", "gate BLOCKED", "without code", "addresses the exact question", "predates the change")
+        self.assertEqual(" ".join(body.split()), " ".join("""
+            Check delivery before reporting ready, even for a direct fix. Use one checker per delivered
+            result. Keep the closing check inside the final review by a fresh agent when one exists. For a
+            series, keep ticket checks and check the composed result once. Skip the closing check for trivial
+            one-step work. For any factual answer, address the exact question with evidence or “unknown”. This
+            alone needs no table or agent.
 
-    def test_siblings(self):
-        body = section("ai-factory/review-handoff.md", "### Closing check")
-        siblings = body.split("**Siblings.**")[1].split("**Second pass.**")[0]
-        self.require(siblings, "real callers", "agreed routes", "each changed rule",
-                     "rule the answer relies on", "only what exists", "every entry point",
-                     "create", "change", "remove", "restore", "same data",
-                     "other side of each relation", "every reader of the same value",
-                     "each supported environment", "empty", "late", "failed", "partly done",
-                     "repeated", "instructions that describe", "result with evidence",
-                     "not applicable with a reason", "or not checked.")
+            Choose the checker before dispatch. Start the check in the first review of the finished work after
+            codify. Use the direct or assigned reviewer in a fresh context. Keep any human review. It cannot
+            replace this pass. If the reviewer saw the author’s conclusions before the first pass, keep the
+            gate open until the project’s route supplies a clean reviewer. The same reviewer may check later
+            fix rounds. Honor the selected route and never silently replace an assigned reviewer.
+
+            With no final review by a fresh agent, including when only a human reviewed the work, check for a
+            separate plan, children or multiple requirements. The Small checkpoint inside a task record does
+            not count as a separate plan. Any one of these calls for one fresh agent. Start it if the
+            project’s rules or a recorded owner decision allow it. Otherwise ask once, record the answer and
+            wait for permission. Use inspector-review if available. Without it, the fresh agent follows this
+            section. Only if no clean agent is available, mark the gate BLOCKED. For other small work, fill
+            the rows yourself and say “checked by the author”. If scope grows, choose the route again before
+            continuing.
+
+            **First pass.** Read sources only. Check the source list yourself. Record exact quotes of the
+            owner’s words and later corrections with source locations. Read the agreed plan, mockup,
+            acceptance criteria, decisions and applicable rules where they exist. Inspect the frozen candidate
+            including staged, uncommitted and relevant untracked files. Name what you could not open and mark
+            affected rows not checked. Include missing sources in the first rows you report. Give each live
+            clause a row with its ID. A correction replaces only the clause it corrects. Until the rows are
+            saved, withhold reports, child conclusions, earlier reviews and author summaries from the checker.
+            Stage access within the same package. Keep the first pass free of author conclusions even when the
+            task record contains them. Release the full safe packet in the second pass.
+
+            **Siblings.** Trace real callers and agreed routes for each changed rule and each rule the answer
+            relies on. Check only what exists in the project.
+
+            - Follow all entry points that exist in the project (for example, a user interface, call, command,
+            job or import). Check every operation on the same data (create, change, remove, restore). - Check
+            the other side of each relation, every reader of the same value and each supported environment. -
+            Try empty, late, failed, partly done and repeated cases. Check the instructions that describe the
+            rule.
+
+            For each sibling record the result with evidence, not applicable with a reason, or not checked.
+
+            **Second pass.** After saving the rows, open the child records, coder’s result block and reports.
+            Reconcile author searches and compare the evidence with each row. For an answer without code,
+            check that it addresses the exact question with evidence or says “unknown”. In the existing review
+            report mark each item done, not done, deferred by the owner or not checked. Apply the [item
+            rules](../rules/subagent-orchestration-ledger.md#accepted-items) to all rows. Keep [proof
+            status](../rules/assurance.md) separate. Put everything except done first in the owner message.
+            Treat a sibling gap as required when the owner’s words, a contract or a decision cover that
+            sibling. Otherwise list an old fault outside scope separately. It does not block delivery. Keep a
+            required gap open even if it predates the change.
+
+            Return NEEDS CHANGES for a required gap and NOT VERIFIED for missing required proof. Both verdicts
+            keep the gate BLOCKED. For missing optional proof, record “Not proven” and apply the existing
+            gates. Follow the [fix round](#fix-round). Recheck every row after each completed batch, including
+            the last.
+        """.split()))
+
+    def test_inspector(self):
+        body = section("skills/inspector-review/SKILL.md", "## Closing without a final review")
+        self.assertEqual(" ".join(body.split()), " ".join("""
+            Before reporting ready, use the [closing check](../../ai-factory/review-handoff.md#closing-check)
+            to decide whether the work needs a fresh agent. If it does, follow its authorization rules and use
+            one clean inspector. Run the first pass in [clean context](#clean-run). Save the rows before the
+            second pass. Add them to the existing report, even on FIT. Keep the optional integration risk
+            handoff below separate.
+        """.split()))
+
+    def test_permission_routes(self):
+        workflow = (ROOT / "ai-factory/workflow.md").read_text()
+        checkpoint = (ROOT / "ai-factory/pre-code-checkpoint.md").read_text()
+        self.assertIn(
+            ". If the choice is not specified and cannot be unambiguously inferred from the current request, "
+            "ask before spawning/sending except under the [closing check](review-handoff.md#closing-check)",
+            workflow)
+        self.assertIn(
+            ". No implicit new reviewer, duplicate session or contact. See the [closing check]"
+            "(review-handoff.md#closing-check) for the sole exception to asking before launch.", checkpoint)
 
     def test_spec(self):
         path = skill("arch/code-review")
-        self.require(section(path, "### 2. Identify the spec source"),
-                     "final review without a spec", "pinned request")
-        self.require(section(path, "### 4. Spawn both sub-agents in parallel"),
-                     "step 3a evidence", "send Spec the matrix", "only after it saves its rows",
-                     "Spec runs the", HANDOFF, "first pass", "before opening",
-                     "Even without a spec, keep Spec", "pinned request", "Only for a standalone diff", "Include the rows even with zero findings",
-                     "skip the Spec sub-agent")
-
-    def test_inspector(self):
-        body = section(skill("inspector-review"), "## Closing without a final review")
-        self.require(body, "plan", "children", "multiple requirements", "lacks a final review", "before reporting ready",
-                     "one clean inspector", "authorization rules", HANDOFF, "first pass", "second pass",
-                     "existing report", "integration risk")
+        source = section(path, "### 2. Identify the spec source").splitlines()
+        packet = section(path, "### 4. Spawn both sub-agents in parallel").splitlines()
+        self.assertIn(
+            '4. For final review without a spec, use the pinned request and proceed to step 3 of the '
+            'process.', source)
+        self.assertIn(
+            'For final review, send Spec the matrix, evidence summaries and finding brief only after it '
+            'saves its rows. Apply this timing to every part of the Spec packet, including step 3a '
+            'evidence. Keep the full packet for comparison. If Spec can receive only one message, include '
+            'evidence paths up front marked “open only after your rows are saved”.', packet)
+        self.assertIn(
+            'For final review, Spec runs the [closing '
+            'check](../../../ai-factory/review-handoff.md#closing-check) as its first pass before opening '
+            'author evidence or other reports. Even without a spec, keep Spec and use the pinned request '
+            'for every spec reference and quote. Include the rows even with zero findings.', packet)
+        self.assertIn(
+            'Only for a standalone diff without a spec, skip the Spec sub-agent and note this in the final '
+            'report.', packet)
 
     def test_portability(self):
         # Limit the scan to closing instructions. Neighbouring skills have their own examples.

@@ -81,22 +81,23 @@ Each finding: `file:line`, specific consequence, evidence/reproduction or verifi
 
 ### Closing check
 
-Check delivery before reporting ready, even for a direct fix. Use one checker per delivered result. Keep the closing check inside the final review when one exists.
+Check delivery before reporting ready, even for a direct fix. Use one checker per delivered result. Keep the closing check inside the final review by a fresh agent when one exists.
 For a series, keep ticket checks and check the composed result once.
 Skip the closing check for trivial one-step work. For any factual answer, address the
 exact question with evidence or “unknown”. This alone needs no table or agent.
 
 Choose the checker before dispatch. Start the check in the first review of the finished work after codify.
 Use the direct or assigned reviewer in a fresh context. Keep any human review. It cannot replace this pass.
-If the reviewer has seen the author’s conclusions, keep the gate open until
-the project’s route supplies a clean reviewer.
+If the reviewer saw the author’s conclusions before the first pass, keep the gate open until
+the project’s route supplies a clean reviewer. The same reviewer may check later fix rounds.
 Honor the selected route and never silently replace an assigned reviewer.
 
-With no final review, check whether the work had a plan, children or multiple requirements.
-Any one of these calls for one fresh agent with inspector-review. Follow its closing procedure.
-Owner approval of this rule gives standing permission for that agent where the project allows subagents.
-Otherwise ask once and wait for permission.
-If the required skill or reviewer is unavailable, mark the gate BLOCKED.
+With no final review by a fresh agent, including when only a human reviewed the work,
+check for a separate plan, children or multiple requirements. The Small checkpoint inside a task record does not count as a separate plan.
+Any one of these calls for one fresh agent. Start it if the project’s rules or a recorded owner decision allow it.
+Otherwise ask once, record the answer and wait for permission.
+Use inspector-review if available. Without it, the fresh agent follows this section.
+Only if no clean agent is available, mark the gate BLOCKED.
 For other small work, fill the rows yourself and say “checked by the author”.
 If scope grows, choose the route again before continuing.
 
@@ -113,7 +114,7 @@ even when the task record contains them. Release the full safe packet in the sec
 **Siblings.** Trace real callers and agreed routes for each changed rule and each
 rule the answer relies on. Check only what exists in the project.
 
-- Follow every entry point and every operation on the same data (create, change, remove, restore).
+- Follow all entry points that exist in the project (for example, a user interface, call, command, job or import). Check every operation on the same data (create, change, remove, restore).
 - Check the other side of each relation, every reader of the same value and each supported environment.
 - Try empty, late, failed, partly done and repeated cases. Check the instructions that describe the rule.
 
@@ -125,7 +126,8 @@ For an answer without code, check that it addresses the exact question with evid
 In the existing review report mark each item done, not done, deferred by the owner or not checked.
 Apply the [item rules](../rules/subagent-orchestration-ledger.md#accepted-items) to all rows.
 Keep [proof status](../rules/assurance.md) separate. Put everything except done first
-in the owner message. List old faults outside scope separately. They do not block delivery.
+in the owner message. Treat a sibling gap as required when the owner’s words, a contract or a decision cover that sibling.
+Otherwise list an old fault outside scope separately. It does not block delivery.
 Keep a required gap open even if it predates the change.
 
 Return NEEDS CHANGES for a required gap and NOT VERIFIED for missing required proof. Both verdicts keep the gate BLOCKED.

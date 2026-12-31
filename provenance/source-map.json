@@ -1021,7 +1021,7 @@
       "source": "~/.agents/skills/arch/code-review/SKILL.md",
       "destination": "skills/arch/code-review/SKILL.md",
       "source_sha256": "099e5d787801566f9cd81f2fab4a80e5f9dcda4d13c17b024989920e15cea9c1",
-      "sha256": "2b75e05cdd79fad43d5f55e2cdd492b31359b04ff0ed51d9c64223ec8b4c18e0",
+      "sha256": "04eed3f2164872f9dd303c85163a76312550fc3b1025f10eae244ee682ecbe20",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized mandatory behavior-coverage reference: individual scoped mutations and CI-running plain tests; existing workflow preserved.",
@@ -1101,7 +1101,7 @@
       "source": "~/.agents/skills/arch/diagnosing-bugs/SKILL.md",
       "destination": "skills/arch/diagnosing-bugs/SKILL.md",
       "source_sha256": "8778ed54406ac7c591173f68ae79a530e8a6eda463f9188791400cdd993f42e3",
-      "sha256": "7e0b725ef31434d230651929009703aec6ba78767293ee389c1bf2bbf4e4247b",
+      "sha256": "de2377369e890c683d6fe0cf7ec91e067d3d82a8b0f9714db3a35d3906b9cf77",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -1341,7 +1341,7 @@
       "source": "~/.agents/skills/deliver/implement-spec/SKILL.md",
       "destination": "skills/deliver/implement-spec/SKILL.md",
       "source_sha256": "929d7bbac4601276ec84038ce4ed925592bb82bc56f576a0337b5cd60dfec4ba",
-      "sha256": "ef98dc2a9f5c3f8e88f76d35b90d3b02e69afd2165e433539abbeab44d8a7950",
+      "sha256": "04bf53b3ed3212530396970e768d46d8d5b1608da8fd396c7e71879a7fa7a2a5",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -1369,7 +1369,7 @@
       "source": "~/.agents/skills/deliver/implement/SKILL.md",
       "destination": "skills/deliver/implement/SKILL.md",
       "source_sha256": "1e7cdd434dc6b42c13f9b9b0bbc1f4176835084c6d6d1867ef9339c2e90ecc36",
-      "sha256": "bb3b9e274f9bf6c37ba854f313ed2c622c8d342ad9ca7d327db5ec0402337f46",
+      "sha256": "e09bc53155565025462df26e579e14050c3ff85f769ca21f4324ab6656761d9f",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -1397,7 +1397,7 @@
       "source": "~/.agents/skills/deliver/spec-flow/SKILL.md",
       "destination": "skills/deliver/spec-flow/SKILL.md",
       "source_sha256": "5809c7a8c53b13d2bbcca2788c641c3dc56ebe670ed376059f323d8118675e57",
-      "sha256": "78c2e5c20b819188cd5aa52e0f68816762c4180bc3baac08d8a008facfd212c2",
+      "sha256": "f367ee1b5536bcd8ca1d515a82f612a27602c50baa4e7042eb69ab58fe4f8798",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -1857,7 +1857,7 @@
       "source": "~/.agents/skills/plan/ask-matt/SKILL.md",
       "destination": "skills/plan/ask-factory/SKILL.md",
       "source_sha256": "3322c8a6efca04a193a933093c7d7d0c2a802b1b87edd73b2a70212846aa48c0",
-      "sha256": "a2b5bda40f5e328715bee52c3d14fa0da94369c4817c86dac8d1adfa988129ee",
+      "sha256": "a6ea6e8ffaf3db7e22fff8cab21e7697636eeb47e7c4dc51c82183199af63149",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -4532,7 +4532,7 @@
       "source": "~/.agents/ai-factory/review-handoff.md",
       "destination": "ai-factory/review-handoff.md",
       "source_sha256": "d8dd6d8fbabac2e80f02a4525af328a6711b448ad756eee318af1b12fc5d8a6c",
-      "sha256": "5c9c3dd65945629a2aaa7aca6a1da578be059b13a9d304bce7ed6d9fc6e102ac",
+      "sha256": "cdf7f1adf9dc5d220ee29bd35c042c60d06ef6cf1ed9edac2ee4e0819cad8788",
       "source_mode": "0o644",
       "transformations": [
         "0.4 layout relocation: package links/test imports updated; see layout migration map",
@@ -4563,7 +4563,7 @@
       "source": "~/.agents/ai-factory/workflow.md",
       "destination": "ai-factory/workflow.md",
       "source_sha256": "486bedd21354d25a766a1e7b8577d0ab5d055621e7ad0ce62ae8f7238be961b7",
-      "sha256": "8db15b16bff47c3595a6fcab3e66eca095f27e4c9e6484978bd710907138b49c",
+      "sha256": "9b4f3f2d1efe805e9efcd9201ec6cf23abc17a28b9c1b94ed6089c24f6a85ae1",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4697,7 +4697,7 @@
       "source": "~/.agents/AGENTS.md",
       "destination": "rules/agent-entry.md",
       "source_sha256": "b7dffab20ba9d6cc341173912fe192e4df217023a922299f338b3407b915b4fa",
-      "sha256": "f0cf1821c5028e9951f6ec0565a2de6d999ecc4c30ca8681a6592a7da4a19b27",
+      "sha256": "2680ba8e4628e00358c305122f7af6f1d619e8fedb575145863f26294b636ac4",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",

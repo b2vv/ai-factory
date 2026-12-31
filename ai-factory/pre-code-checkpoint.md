@@ -25,7 +25,7 @@ locations, outside the rule roles and repository.
 
 **Resume:** Cite the checkpoint. Compare current scope/HEAD/dirty inputs and revalidate affected questions, dependencies, impact and gates. Unchanged finished handoffs stay closed. Never invent historical grilling or backfill PASS.
 
-Follow the selected skill’s contract for [grilling](../skills/plan/grilling/SKILL.md), [plan-critique](../skills/plan/plan-critique/SKILL.md), [plan-defense](../skills/plan/plan-defense/SKILL.md). Claim `plan-critique` completion only with all five independent lenses. Author self-checks cannot qualify. Use only the authorized independent route. No implicit new reviewer, duplicate session or contact. Exact-file reading is an instruction fallback, not proof of native invocation. Block dependent scope if required independent review is unavailable. Preserve stronger local gates, queue grilling, human QA and product gates.
+Follow the selected skill’s contract for [grilling](../skills/plan/grilling/SKILL.md), [plan-critique](../skills/plan/plan-critique/SKILL.md), [plan-defense](../skills/plan/plan-defense/SKILL.md). Claim `plan-critique` completion only with all five independent lenses. Author self-checks cannot qualify. Use only the authorized independent route. No implicit new reviewer, duplicate session or contact. See the [closing check](review-handoff.md#closing-check) for the sole exception to asking before launch. Exact-file reading is an instruction fallback, not proof of native invocation. Block dependent scope if required independent review is unavailable. Preserve stronger local gates, queue grilling, human QA and product gates.
 
 ## Bind critique to the plan, not to the conversation
 

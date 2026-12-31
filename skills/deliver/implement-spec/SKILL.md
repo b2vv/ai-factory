@@ -42,7 +42,7 @@ Every subagent here (exploration, implementer, merger) appends to its own workin
 
 6. If this changes the **frontier** of available tickets, kick off more **implementer subagents** to work on the new tickets. This allows for maximum concurrency.
 
-Before step 7, assign the [closing check](../../../ai-factory/review-handoff.md#reviewer-contract) for the integrated result to Spec.
+Before step 7, assign the [closing check](../../../ai-factory/review-handoff.md#closing-check) for the integrated result to Spec.
 
 7. Once all tickets are complete, call the Skill tool with `code-review` on the integration branch. Send required fixes to a single **implementer subagent** and carry pending responses through the [Fix round](../../../ai-factory/review-handoff.md#fix-round). A reviewer-closed rejection needs no edit.
 

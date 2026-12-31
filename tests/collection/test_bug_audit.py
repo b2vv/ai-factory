@@ -55,10 +55,11 @@ class BugAudit(unittest.TestCase):
     def test_search_examples(self):
         heading, _, body = (ROOT / SEARCH).read_text().partition('\n')
         self.assertEqual(heading, '# Search list')
+        self.assertIn('Example. A read-only user can replace a value.', body)
         lines = body.split('\n#', 1)[0].splitlines()
         checks = {
             'Decision': 'latest decision', 'Design': 'follow the design',
-            'Contract': 'match the promise', 'Siblings': '#reviewer-contract',
+            'Contract': 'match the promise', 'Siblings': '#closing-check',
             'Units': 'units agree', 'Limits': 'both ends', 'Rounding': 'precision drop',
             'Time': 'clock and the boundary', 'Empty': 'empty input', 'Absent': 'missing value',
             'Late': 'delayed result', 'Failure': 'error to the caller',
@@ -79,7 +80,8 @@ class BugAudit(unittest.TestCase):
         proof, stop, fix = body.partition('Stop.')
         self.assertTrue(stop)
         self.assertIn('one other fresh agent for the ' + contract, proof)
-        self.assertIn('Use the ' + contract + ' to close the fix against that text', fix)
+        self.assertIn('Use the [closing check](../../ai-factory/review-handoff.md#closing-check) '
+                      'to close the fix against that text', fix)
         self.anchors(proof, 'closes the audit and checks the findings', 'no extra reviewer',
                      'save its own rows', 'only the owner’s scope', 'map and sources for the first pass', 'Only then open the findings',
                      'try to disprove each', 'same path', 'same input', 'same state',

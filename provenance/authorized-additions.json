@@ -177,12 +177,12 @@
     },
     {
       "destination": "skills/step-back-review/SKILL.md",
-      "sha256": "de9f5f704621c03341f025f02058e487b5da5bd53cccfb144fd3168d182bfa0d",
+      "sha256": "1c176abef605355b7fdf1eb13b9e10558c7aa1793f8f708f0e7e19268b540f06",
       "kind": "Owner-authorized authored first-party skill (step-back-review); distinct from upstream MIT adaptation; built from task-artifacts/skills-audit-20261029/STEP-BACK-REVIEW-requirements.md; see PROVENANCE.md; links the delivery closing check"
     },
     {
       "destination": "skills/inspector-review/SKILL.md",
-      "sha256": "cda898b92198b303ccfd28db86f841af529d1f5de68460dd5b24463d5fab4614",
+      "sha256": "deb591bfd5c411a9048418209ea71000014d18953e6b35d92b2f3baa1978032d",
       "kind": "Owner-authorized authored first-party skill (inspector-review); narrow post-completion integration inspector, distinct from upstream MIT adaptation; references step-back-review hand-off; see PROVENANCE.md; links the delivery closing check"
     },
     {
@@ -350,7 +350,7 @@
     },
     {
       "destination": "ai-factory/pre-code-checkpoint.md",
-      "sha256": "dc5542125e1adf8856c864c68a49aa3a08db684cb9621374114a6ddbe8fd7f5d",
+      "sha256": "e49447fbbdccf8ee44b9e13e2291a6834e20e74aa50c5b0a0414461329d7a81d",
       "kind": "Owner-authorized internal checkpoint",
       "transformation": "Kept the validator selection and evidence rules inline and moved command details to reference/pre-code-checkpoint/validator.md. Route applicable promises to the shared assurance rule."
     },
@@ -454,7 +454,7 @@
     },
     {
       "destination": "skills/bug-audit/SKILL.md",
-      "sha256": "2941af084fdb2f371e784757526f4f845ad6f4f8a9beb60e8a3b45e087f54cc2",
+      "sha256": "268372ed7c9295ad510b612b429d9f50b02a4207f1b67f79bc01effc1423a4d4",
       "kind": "Owner-authorized first-party bug audit guidance. See PROVENANCE.md."
     },
     {
@@ -464,7 +464,7 @@
     },
     {
       "destination": "skills/bug-audit/references/search-list.md",
-      "sha256": "ce000b3c06fc63d1b2102787c9d825610791e309b4403601d57bba1909ceb45b",
+      "sha256": "6382caa541a0090e692eb332cce0a3c819c853d465bf3c957e0e29c26e525757",
       "kind": "Owner-authorized first-party bug audit guidance. See PROVENANCE.md."
     }
   ],

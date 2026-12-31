@@ -129,7 +129,7 @@ If a correct seam exists:
 
 ## Phase 6: Cleanup
 
-Before reporting the fix, follow the [closing check](../../../ai-factory/review-handoff.md#reviewer-contract) for the whole request.
+Before reporting the fix, follow the [closing check](../../../ai-factory/review-handoff.md#closing-check) for the whole request.
 
 Required before declaring done:
 

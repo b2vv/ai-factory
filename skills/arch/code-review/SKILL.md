@@ -80,7 +80,7 @@ Read [final-review coverage and ADR decisions](../../../ai-factory/review-handof
 
 ### 4. Spawn both sub-agents in parallel
 
-For final review, send Spec the matrix, evidence summaries and finding brief only after it saves its rows. Apply this timing to every part of the Spec packet, including step 3a evidence. Keep the full packet for comparison.
+For final review, send Spec the matrix, evidence summaries and finding brief only after it saves its rows. Apply this timing to every part of the Spec packet, including step 3a evidence. Keep the full packet for comparison. If Spec can receive only one message, include evidence paths up front marked “open only after your rows are saved”.
 
 Give each sub-agent its own working file per [agent stream-to-file](../../../rules/agent-stream-to-file.md) §2 (`agent-review-standards.md`, `agent-review-spec.md`; in a pipeline, the artifact home). Both briefs carry the pinned scope from step 1, the step 3a reference and evidence, and the step 3b contract and decision sources. Every finding uses one line: `file:line` — finding — impact — evidence — `BLOCKER` | `non-blocking` (`UNRESOLVED` when evidence is missing).
 
@@ -105,7 +105,7 @@ For direct packets, apply the [handoff package's codify item](../../../ai-factor
 - The path or fetched contents of the spec.
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. (d) whether the tests discriminate the requested behavior, per the behavior-coverage reference, and whether recorded decisions match the requested behavior. Quote the spec line for each finding. One line per finding; no narrative."
 
-For final review, Spec runs the [closing check](../../../ai-factory/review-handoff.md#reviewer-contract) as its first pass before opening author evidence or other reports. Even without a spec, keep Spec and use the pinned request for every spec reference and quote. Include the rows even with zero findings.
+For final review, Spec runs the [closing check](../../../ai-factory/review-handoff.md#closing-check) as its first pass before opening author evidence or other reports. Even without a spec, keep Spec and use the pinned request for every spec reference and quote. Include the rows even with zero findings.
 
 Only for a standalone diff without a spec, skip the Spec sub-agent and note this in the final report.
 

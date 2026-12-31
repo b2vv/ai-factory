@@ -134,7 +134,7 @@ Keep using real paths. A link that fails from the symlinked path is not missing 
 
 ### 6. Small work leaves a record
 
-[Check decisions](../ai-factory/task-continuation.md#before-asking) before asking, [track items](subagent-orchestration-ledger.md#accepted-items) with even one child and [check delivery](../ai-factory/review-handoff.md#reviewer-contract) before reporting.
+For all work, [look up earlier decisions](../ai-factory/task-continuation.md#before-asking) before asking, [track item IDs](subagent-orchestration-ledger.md#accepted-items) with even one child and [check delivery](../ai-factory/review-handoff.md#closing-check) before reporting ready. Answer the exact question with evidence or say "unknown".
 
 Below the project's spec/plan threshold, only trivial one-step work needs no record.
 If the task took more than one step, append a short entry before you report the result.

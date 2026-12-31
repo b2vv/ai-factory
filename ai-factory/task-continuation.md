@@ -40,7 +40,7 @@ Compaction of an already active task does not require restarting its lifecycle.
 
 Before every owner question, including planning, check this task and related tasks
 for decisions, deferred work and questions already asked. Apply and quote a current
-answer that fits. If sources disagree or the answer is stale, ask and show both
+answer that fits. Never reuse earlier permission for an action such as publishing or deleting as an answer. If sources disagree or the answer is stale, ask and show both
 positions with their sources. Name records you cannot reach. For tool searches
 follow [assurance](../rules/assurance.md#explain-the-gap-and-ask-once).
 
