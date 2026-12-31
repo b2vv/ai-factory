@@ -177,13 +177,13 @@
     },
     {
       "destination": "skills/step-back-review/SKILL.md",
-      "sha256": "1c176abef605355b7fdf1eb13b9e10558c7aa1793f8f708f0e7e19268b540f06",
-      "kind": "Owner-authorized authored first-party skill (step-back-review); distinct from upstream MIT adaptation; built from task-artifacts/skills-audit-20261029/STEP-BACK-REVIEW-requirements.md; see PROVENANCE.md; links the delivery closing check"
+      "sha256": "21054dfea46212548edebfec9ab7420a0cf918e69da4a41832335ca68daabfa4",
+      "kind": "Owner-authorized authored first-party skill (step-back-review); distinct from upstream MIT adaptation; built from task-artifacts/skills-audit-20261029/STEP-BACK-REVIEW-requirements.md; see PROVENANCE.md; links the delivery closing check; shortened closing check guidance."
     },
     {
       "destination": "skills/inspector-review/SKILL.md",
-      "sha256": "deb591bfd5c411a9048418209ea71000014d18953e6b35d92b2f3baa1978032d",
-      "kind": "Owner-authorized authored first-party skill (inspector-review); narrow post-completion integration inspector, distinct from upstream MIT adaptation; references step-back-review hand-off; see PROVENANCE.md; links the delivery closing check"
+      "sha256": "ade5ff526ea32b0f8c9cb9d5aa004892f1afb3d6564cec60600964524bf7a554",
+      "kind": "Owner-authorized authored first-party skill (inspector-review); narrow post-completion integration inspector, distinct from upstream MIT adaptation; references step-back-review hand-off; see PROVENANCE.md; links the delivery closing check; shortened closing check guidance."
     },
     {
       "destination": "skills/ui-measurements/SKILL.md",
@@ -336,8 +336,8 @@
     },
     {
       "destination": "ai-factory/reference/workflow/skills.md",
-      "sha256": "fcb005f8be43f4984c7db93a364a60c869739f9ef2594e8396e3929c2173e74a",
-      "kind": "Owner-authorized internal reference",
+      "sha256": "60c4f370bcb69d2ba5ec376039ad1445a533e925200cf05adec909028e52bd93",
+      "kind": "Owner-authorized internal reference; shortened closing check guidance.",
       "derived_from": "ai-factory/workflow.md",
       "transformation": "Extracted procedural detail or background and rebased links."
     },
@@ -350,8 +350,8 @@
     },
     {
       "destination": "ai-factory/pre-code-checkpoint.md",
-      "sha256": "e49447fbbdccf8ee44b9e13e2291a6834e20e74aa50c5b0a0414461329d7a81d",
-      "kind": "Owner-authorized internal checkpoint",
+      "sha256": "d1f6f89314f3d93bdf606c9ed734f4334166fe45023ff130080eeb19decb2ec9",
+      "kind": "Owner-authorized internal checkpoint; shortened closing check guidance.",
       "transformation": "Kept the validator selection and evidence rules inline and moved command details to reference/pre-code-checkpoint/validator.md. Route applicable promises to the shared assurance rule."
     },
     {
@@ -454,8 +454,8 @@
     },
     {
       "destination": "skills/bug-audit/SKILL.md",
-      "sha256": "2010d4cad7163e1e30e8010448daed29058d715e8baa6ae2105229193830286f",
-      "kind": "Owner-authorized first-party bug audit guidance. See PROVENANCE.md."
+      "sha256": "8c73a3a7475f2d40f8e455d2c0a8bdd1fef211e95b6039d91a1c5b87c0250410",
+      "kind": "Owner-authorized first-party bug audit guidance. See PROVENANCE.md; shortened closing check guidance."
     },
     {
       "destination": "skills/bug-audit/references/audit-template.md",
@@ -464,8 +464,8 @@
     },
     {
       "destination": "skills/arch/code-review/references/break-it.md",
-      "sha256": "752783f8b57369a71feb15cf1be4b190c9baf77f44de09babb696a7ed023b048",
-      "kind": "Owner-authorized first-party test and review guidance. See PROVENANCE.md."
+      "sha256": "52cb0503e5d3181f1cbf1a26539e8ec1fbcbde5c6aacf8397a8887078d0d48ad",
+      "kind": "Owner-authorized first-party test and review guidance. See PROVENANCE.md; shortened closing check guidance."
     }
   ],
   "adaptations": [

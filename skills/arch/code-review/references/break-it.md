@@ -15,7 +15,7 @@ Keep the [coverage and mutation rules](behavior-coverage.md). There is no target
 - Decision. Does the code follow the latest decision? Example. A retired option still takes effect.
 - Design. Does the code follow the design? Example. Two stages share a buffer meant for one.
 - Contract. Does the result match the promise? Example. A read changes its input.
-- Siblings. Follow the [closing check](../../../../ai-factory/review-handoff.md#closing-check). Example. Only one of two callers checks the limit.
+- Siblings. [Check other callers](../../../../ai-factory/review-handoff.md#closing-check). Example. One caller skips the limit.
 - Roles. Check who may act. Example. A read-only user can replace a value.
 - Claims. Turn each claim in a name, comment, message or document into a check. Which promise fails? [Consistency](https://developsense.com/blog/2012/07/few-hiccupps)
 - Omissions. Look for missing code. Which branch, caller, guard or cleanup is absent? [Mutation limits](https://homes.cs.washington.edu/~rjust/publ/mutants_real_faults_fse_2014.pdf)

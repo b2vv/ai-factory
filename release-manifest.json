@@ -213,7 +213,7 @@
     },
     {
       "path": "ai-factory/pre-code-checkpoint.md",
-      "sha256": "e49447fbbdccf8ee44b9e13e2291a6834e20e74aa50c5b0a0414461329d7a81d",
+      "sha256": "d1f6f89314f3d93bdf606c9ed734f4334166fe45023ff130080eeb19decb2ec9",
       "component": "core"
     },
     {
@@ -228,7 +228,7 @@
     },
     {
       "path": "ai-factory/review-handoff.md",
-      "sha256": "70999091b336a206a436c17a838f03cd0b6b0542c9b0195aa2888ec2fe5eb63c",
+      "sha256": "b5267bf7559ce1a861a44d8d16c7beb112dbf35fc6ba157b21c775de18e11a37",
       "component": "core"
     },
     {
@@ -238,7 +238,7 @@
     },
     {
       "path": "ai-factory/workflow.md",
-      "sha256": "9b4f3f2d1efe805e9efcd9201ec6cf23abc17a28b9c1b94ed6089c24f6a85ae1",
+      "sha256": "9ef86d14f31bd321b3f2c9024a94adc75ff08cea9f8537eb73e883979e243d1d",
       "component": "core"
     },
     {
@@ -608,7 +608,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "b4c83d88e23b0274ac75f5cc98d712da95127d79a28c333a553ab4a62fdefdc1",
+      "sha256": "8108682933ebc3ced7fd328febf1129f4aa98aa55b2ced5d19e135dc8c9682b1",
       "component": "core"
     },
     {
@@ -678,7 +678,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "897112de16b788b47f6a54837c479f613eb9b6c0b8b27b987ac0c2e97d6f8125",
+      "sha256": "33718bb2da1f597241d2aa6b1fa6c5959204ed52e2cbf108c085169e8a522729",
       "component": "core"
     },
     {
@@ -1138,7 +1138,7 @@
     },
     {
       "path": "skills/arch/code-review/SKILL.md",
-      "sha256": "d78dc600e1986fb00f911e25de5efee0d438f290c906675454940c4efc8fc462",
+      "sha256": "f4d43f51282bd64b78c3ac15f97860f9d0d5c38dc39c838fc077803983c6676b",
       "component": "skills"
     },
     {
@@ -1153,7 +1153,7 @@
     },
     {
       "path": "skills/arch/code-review/references/break-it.md",
-      "sha256": "752783f8b57369a71feb15cf1be4b190c9baf77f44de09babb696a7ed023b048",
+      "sha256": "52cb0503e5d3181f1cbf1a26539e8ec1fbcbde5c6aacf8397a8887078d0d48ad",
       "component": "skills"
     },
     {
@@ -1258,7 +1258,7 @@
     },
     {
       "path": "skills/arch/diagnosing-bugs/SKILL.md",
-      "sha256": "63d24af24169c4743a7d28fa2af38134c9f9e8e99986e6f0c6a69ed12b792fb4",
+      "sha256": "3beb90d5961bbaa3ae21620ef3fc2579c2e13349f9a86b14cc409f76480223f8",
       "component": "skills"
     },
     {
@@ -1333,7 +1333,7 @@
     },
     {
       "path": "skills/bug-audit/SKILL.md",
-      "sha256": "2010d4cad7163e1e30e8010448daed29058d715e8baa6ae2105229193830286f",
+      "sha256": "8c73a3a7475f2d40f8e455d2c0a8bdd1fef211e95b6039d91a1c5b87c0250410",
       "component": "skills"
     },
     {
@@ -1413,7 +1413,7 @@
     },
     {
       "path": "skills/deliver/implement-spec/SKILL.md",
-      "sha256": "04bf53b3ed3212530396970e768d46d8d5b1608da8fd396c7e71879a7fa7a2a5",
+      "sha256": "2da830ea4b1741148e1cad33658bfc4d696abe5f3f53526f72f16ce9088f1955",
       "component": "skills"
     },
     {
@@ -1423,7 +1423,7 @@
     },
     {
       "path": "skills/deliver/implement/SKILL.md",
-      "sha256": "e09bc53155565025462df26e579e14050c3ff85f769ca21f4324ab6656761d9f",
+      "sha256": "e4685eab65ce5728b38bdeae3fd1bbc0b9ad61efeb6386ba7b29f122f8b431f5",
       "component": "skills"
     },
     {
@@ -1433,7 +1433,7 @@
     },
     {
       "path": "skills/deliver/spec-flow/SKILL.md",
-      "sha256": "f367ee1b5536bcd8ca1d515a82f612a27602c50baa4e7042eb69ab58fe4f8798",
+      "sha256": "33ce93e0c521f59a71d28b7121733eeb79f0fb37e307b036f6c2668d027ea488",
       "component": "skills"
     },
     {
@@ -1603,7 +1603,7 @@
     },
     {
       "path": "skills/inspector-review/SKILL.md",
-      "sha256": "deb591bfd5c411a9048418209ea71000014d18953e6b35d92b2f3baa1978032d",
+      "sha256": "ade5ff526ea32b0f8c9cb9d5aa004892f1afb3d6564cec60600964524bf7a554",
       "component": "skills"
     },
     {
@@ -1633,7 +1633,7 @@
     },
     {
       "path": "skills/plan/ask-factory/SKILL.md",
-      "sha256": "a6ea6e8ffaf3db7e22fff8cab21e7697636eeb47e7c4dc51c82183199af63149",
+      "sha256": "f87a4e46f1b54aa63c36f52a2f8e66b71c734032af9ff316b16b8b466ef37ec6",
       "component": "skills"
     },
     {
@@ -1853,7 +1853,7 @@
     },
     {
       "path": "skills/step-back-review/SKILL.md",
-      "sha256": "1c176abef605355b7fdf1eb13b9e10558c7aa1793f8f708f0e7e19268b540f06",
+      "sha256": "21054dfea46212548edebfec9ab7420a0cf918e69da4a41832335ca68daabfa4",
       "component": "skills"
     },
     {
@@ -2078,12 +2078,12 @@
     },
     {
       "path": "tests/collection/test_bug_audit.py",
-      "sha256": "1a273c5f1df132eade2578dd03ebfc84c453813a675c455f393f3355f0f86ffe",
+      "sha256": "968892a38ad5a0dafaf6b650a5512feec01a4130746fca3412d28cd1b8afab03",
       "component": "core"
     },
     {
       "path": "tests/collection/test_closing_check.py",
-      "sha256": "72585ef8d814a3881e7bf0b40c2ed44a2cd759d8f853d8d267c69001e1a634b2",
+      "sha256": "5345195ca41d481365868dcea976df6e56b7ec99765edae11fd433ac806908e6",
       "component": "core"
     },
     {
@@ -2788,7 +2788,7 @@
     },
     {
       "path": "ai-factory/reference/workflow/skills.md",
-      "sha256": "fcb005f8be43f4984c7db93a364a60c869739f9ef2594e8396e3929c2173e74a",
+      "sha256": "60c4f370bcb69d2ba5ec376039ad1445a533e925200cf05adec909028e52bd93",
       "component": "core"
     },
     {

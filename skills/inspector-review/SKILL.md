@@ -22,10 +22,7 @@ whether it *actually landed in the project*.
 ## Closing without a final review
 
 Before reporting ready, use the [closing check](../../ai-factory/review-handoff.md#closing-check)
-to decide whether the work needs a fresh agent. If it does, follow its authorization rules and use one clean inspector. Run the first pass
-in [clean context](#clean-run). Save the rows before the second pass.
-Add them to the existing report, even on FIT. Keep the optional integration risk
-handoff below separate.
+to decide whether to run a fresh inspector. Keep the optional handoff separate.
 
 ## When step-back-review hands off to inspector-review
 

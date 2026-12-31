@@ -116,7 +116,7 @@ Add a concise section to the **existing** review or task record (not a new docum
 
 ## When to hand off to inspector-review
 
-For delivery, follow the [closing check](../../ai-factory/review-handoff.md#closing-check) independently of this optional handoff.
+For delivery, follow the [closing check](../../ai-factory/review-handoff.md#closing-check).
 
 This skill judges a change against the plan and responsibility boundaries. When the work is
 already implemented and the open question is whether it *actually landed in the project*, that is

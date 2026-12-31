@@ -24,7 +24,7 @@ ROUTES = {
     "deliver/spec-flow": "Before dispatch",
     "arch/diagnosing-bugs": "Before reporting",
     "step-back-review": "For delivery",
-    "plan/ask-factory": "Before declaring",
+    "plan/ask-factory": "Before reporting ready",
 }
 
 
@@ -64,91 +64,36 @@ class ClosingCheckTests(unittest.TestCase):
         """.split()))
 
     def test_closing_check(self):
-        body = section("ai-factory/review-handoff.md", "### Closing check")
+        heading = "### Closing check"
+        body = section("ai-factory/review-handoff.md", heading)
+        self.assertLessEqual(len(heading.split()) + len(body.split()), 170)
         self.assertEqual(" ".join(body.split()), " ".join("""
-            Check delivery before reporting ready, even for direct fixes. Use one checker per delivered result. Keep the closing
-            check inside the final review by a fresh agent when one exists. For a series, keep ticket
-            checks and check the composed result once. Skip the closing check for trivial one-step work.
-            For any factual or non-code answer, address the exact question with evidence or “unknown”. A
-            factual answer alone needs no table or agent. Choose the checker before dispatch. Start the
-            check in the first review of the finished work after codify. Use the direct or assigned
-            reviewer in a fresh context. Keep any human review. It cannot replace this pass. If the
-            reviewer saw the author’s conclusions before the first pass, keep the gate open until the
-            project’s route supplies a clean reviewer. The same reviewer may check later fix rounds. Honor
-            the selected route and never silently replace an assigned reviewer. With no final review by a
-            fresh agent, including when only a human reviewed the work, check for a separate plan,
-            children or multiple requirements. The Small checkpoint inside a task record does not count as
-            a separate plan. Any one of these calls for one fresh agent. Start it if the project’s rules
-            or a recorded owner decision allow it. Otherwise ask once, record the answer and wait for
-            permission. Use inspector-review if available. Without it, the fresh agent follows this
-            section. Only if no clean agent is available, mark the gate BLOCKED. For other small work,
-            fill the rows yourself and say “checked by the author”. If scope grows, choose the route again
-            before continuing. **First pass.** Read sources only. Check the source list yourself. Record
-            exact quotes of the owner’s words and later corrections with source locations. Read the agreed
-            plan, mockup, acceptance criteria, decisions and applicable rules where they exist. Inspect
-            the frozen candidate including staged, uncommitted and relevant untracked files. Name what you
-            could not open and mark affected rows not checked. Include missing sources in the first rows
-            you report. Give each live clause and each agreed acceptance or trial criterion its own row
-            with an ID. Record each owner message by location as work, a question with its answer or
-            working instructions. Only work adds deliverables. Read the question before a short reply to
-            identify what it approved. Plan notes never prove delivery. Distinguish text present from
-            behavior demonstrated. A correction replaces only the clause it corrects. Until the rows are
-            saved, withhold reports, child conclusions, earlier reviews and author summaries from the
-            checker. Stage access within the same package. Keep the first pass free of author conclusions
-            even when the task record contains them. Release the full safe packet in the second pass.
-            **Siblings.** Trace real callers and agreed routes for each changed rule and each rule the
-            answer relies on. For text or rules, find all places that state, link or test the rule. Use
-            the list below for behavior, including consumers of changed rules. If behavior changed and
-            code-review is installed, see [test ideas](../skills/arch/code-review/references/break-it.md).
-            - Follow all entry points that exist in the project (for example, a user interface, call,
-            command, job or import). Check every operation on the same data (create, change, remove,
-            restore). - Check the other side of each relation, every reader of the same value and each
-            supported environment. - Try empty, late, failed, partly done and repeated cases. After
-            partial success, what persisted, what did the caller or user learn and what happens on retry?
-            For each sibling record the result with evidence, not applicable with a reason, or not
-            checked. **Second pass.** After saving the rows, open the child records, coder’s result block
-            and reports. Reconcile author searches and compare the evidence with each row. In the existing
-            review report mark each item done, not done, deferred by the owner or not checked. Apply the
-            [item rules](../rules/subagent-orchestration-ledger.md#accepted-items) to all rows. Keep
-            [proof status](../rules/assurance.md) separate. Put everything except done first in the owner
-            message. Apply the [final review](#final-review-coverage-and-adr-decisions) duties for
-            decisions and documents. **Delivery.** The corrected request, agreed plan, acceptance
-            criteria, contracts, decisions, adopted rules and anything the change breaks or newly exposes
-            define required work. Return NEEDS CHANGES for any required gap, however old. A documented
-            valid boundary is a supported path. So is input that a supported entry point accepts by contract.
-            List unrelated faults and inputs without a supported path separately
-            for the owner. Neither blocks delivery. Lead with credible unresolved risks of irreversible
-            harm to data, safety or security. Ask the owner to decide before releasing the affected part.
-            Risk alone proves no bug. Hold only that part. The verdict on the rest stands.
-            The request, acceptance criteria, active contract, plan, CI rules and review route
-            define required proof. A required item left not checked also lacks required proof. Reuse current shared evidence only where allowed for this revision,
-            scope and property. Honor mandatory reruns. If required proof is missing, stale or about the
-            wrong property, return NOT VERIFIED. Both verdicts keep the gate BLOCKED. For unavailable
-            optional checks report “not checked” and “Not proven” without blocking. In both cases name who
-            can run the check and the next step. Follow the [fix round](#fix-round). Recheck every row
-            after each completed batch, including the last.
+            Before reporting work ready, check it once, inside the final review. Skip one-step work.
+            1. Give a fresh checker the owner's exact words, plan, decisions and result. Hold back the author's reports until it has listed every requested item.
+            2. Mark each item done with evidence, not done, deferred by the owner or not checked. Anything an agent postponed is not done.
+            3. Check other entry points and actions the changed rule covers. After partial success, check what remains and what the user learns.
+            4. A required item not done or not checked holds delivery. List unrelated old faults and unsupported inputs separately. The owner decides on credible risks of irreversible harm.
+            5. Start the owner message with everything not done.
+            Without a fresh final review, a separate plan, children or several requirements need one fresh agent, if project rules or the owner allow it. Otherwise ask once. Check smaller work yourself and say so.
         """.split()))
 
     def test_inspector(self):
         body = section("skills/inspector-review/SKILL.md", "## Closing without a final review")
         self.assertEqual(" ".join(body.split()), " ".join("""
             Before reporting ready, use the [closing check](../../ai-factory/review-handoff.md#closing-check)
-            to decide whether the work needs a fresh agent. If it does, follow its authorization rules and use
-            one clean inspector. Run the first pass in [clean context](#clean-run). Save the rows before the
-            second pass. Add them to the existing report, even on FIT. Keep the optional integration risk
-            handoff below separate.
+            to decide whether to run a fresh inspector. Keep the optional handoff separate.
         """.split()))
 
     def test_permission_routes(self):
         workflow = (ROOT / "ai-factory/workflow.md").read_text()
         checkpoint = (ROOT / "ai-factory/pre-code-checkpoint.md").read_text()
         self.assertIn(
-            ". If the choice is not specified and cannot be unambiguously inferred from the current request, "
-            "ask before spawning/sending except under the [closing check](review-handoff.md#closing-check)",
+            ". If the request leaves the choice unclear, "
+            "ask before spawning/sending unless the [closing check](review-handoff.md#closing-check) applies",
             workflow)
         self.assertIn(
             ". No implicit new reviewer, duplicate session or contact. See the [closing check]"
-            "(review-handoff.md#closing-check) for the sole exception to asking before launch.", checkpoint)
+            "(review-handoff.md#closing-check) before launching a checker.", checkpoint)
 
     def test_spec(self):
         path = skill("arch/code-review")
@@ -158,15 +103,11 @@ class ClosingCheckTests(unittest.TestCase):
             '4. For final review without a spec, use the pinned request and proceed to step 3 of the '
             'process.', source)
         self.assertIn(
-            'For final review, send Spec the matrix, evidence summaries and finding brief only after it '
-            'saves its rows. Apply this timing to every part of the Spec packet, including step 3a '
-            'evidence. Keep the full packet for comparison. If Spec can receive only one message, include '
-            'evidence paths up front marked “open only after your rows are saved”.', packet)
+            'For final review, give Spec author evidence only after it lists every requested item. '
+            'For a single message, mark evidence paths “open only after your rows are saved”.', packet)
         self.assertIn(
-            'For final review, Spec runs the [closing '
-            'check](../../../ai-factory/review-handoff.md#closing-check) as its first pass before opening '
-            'author evidence or other reports. Even without a spec, keep Spec and use the pinned request '
-            'for every spec reference and quote. Include the rows even with zero findings.', packet)
+            'For final review, Spec runs the [closing check](../../../ai-factory/review-handoff.md#closing-check). '
+            'Without a spec, use the pinned request for every spec reference and quote.', packet)
         self.assertIn(
             'Only for a standalone diff without a spec, skip the Spec sub-agent and note this in the final '
             'report.', packet)

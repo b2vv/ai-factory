@@ -63,8 +63,7 @@ Give new siblings the same check or mark them not verified.
 Report confirmed cases by harm, then unclear cases and questions for the owner,
 disproved cases and unread parts. Stop.
 When the owner selects a fix, pass the whole finding with all affected paths.
-Use the [closing check](../../ai-factory/review-handoff.md#closing-check)
-to close the fix against that text.
+Check the fix with the [closing check](../../ai-factory/review-handoff.md#closing-check).
 
 ## Save and resume
 

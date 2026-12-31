@@ -93,7 +93,7 @@ class BugAudit(unittest.TestCase):
                      'snapshot', 'independent source', 'odd result', 'neither clean nor a bug')
         # Pin full clauses too. A negation can leave every topic word intact.
         self.assertEqual(hashlib.sha256(' '.join(text.split()).encode()).hexdigest(),
-                         '9f4cbebb80ae9fdbfb509982a46d4acdfc11e28323b79b4393296eb8223d1749')
+                         '08b095b97707c10b5e1a69d28ffff57e12778c7660bfd669e30db203c2a7176d')
 
     def test_break_routes(self):
         review = (ROOT / 'skills/arch/code-review/SKILL.md').read_text()
@@ -128,8 +128,7 @@ class BugAudit(unittest.TestCase):
         proof, stop, fix = body.partition('Stop.')
         self.assertTrue(stop)
         self.assertIn('one other fresh agent for the ' + contract, proof)
-        self.assertIn('Use the [closing check](../../ai-factory/review-handoff.md#closing-check) '
-                      'to close the fix against that text', fix)
+        self.assertIn('Check the fix with the [closing check](../../ai-factory/review-handoff.md#closing-check).', fix)
         self.anchors(proof, 'closes the audit and checks the findings', 'no extra reviewer',
                      'save its own rows', 'only the owner’s scope', 'map and sources for the first pass', 'Only then open the findings',
                      'try to disprove each', 'same path', 'same input', 'same state',
