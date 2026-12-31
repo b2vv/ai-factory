@@ -19,14 +19,16 @@ a local mapping cannot grant server access or restore revoked consent.
 
 ## Checks before a write
 
-A project list write (a `kit.py project` command with `--apply`) takes the kit lock, backs up every file it may change, writes the project list last and
+A project list write (a `kit.py project` command that changes the list, with `--apply`) takes the kit lock, backs up every file it may change, writes the project list last and
 restores the backup on failure; an interrupted write is restored by the next write command.
 It refuses while a kit update is unfinished and when the mapping was edited outside the
 kit. A linked worktree is captured as its main checkout's project. After the list changes
 the mapping, rolling back a capture or instruction transaction recorded before that change
 is refused, because its recorded mapping no longer matches.
 
-This does not apply to an interrupted registration: undo it as in [SETTINGS_EDITED and registration rollback](#settings_edited-and-registration-rollback).
+This does not apply to an interrupted first registration: undo it as in
+[SETTINGS_EDITED and registration rollback](#settings_edited-and-registration-rollback). For any other interrupted
+registration, inspect the reported phase and its linked receipts first.
 
 The update must verify package integrity before loading its connector and bind its
 plan to the exact specification, installed state and host-file before/desired hashes.

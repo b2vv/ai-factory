@@ -324,7 +324,7 @@
     {
       "path": "docs/managed-capture.md",
       "component": "core",
-      "sha256": "7fd9d2d10f8b750c06c85871bfda581bb1b0c69b3ddfbb1cd8f233d47cc56be1"
+      "sha256": "15c3b70c0e1a5291b8705e659698de4d96553dd9743747f88e83f7f1a164af10"
     },
     {
       "path": "docs/managed-kit-connections.md",
@@ -2048,7 +2048,7 @@
     },
     {
       "path": "tests/collection/test_ask_factory_router.py",
-      "sha256": "6865ffd4f9ab96b308d6b7dd7528de4557c6133d0f7a038a602d5d2221d23802",
+      "sha256": "81efe4c26dae6ebbd3931f59984d37cacdf1be7efb1525f9dcc782c6105eaa0e",
       "component": "core"
     },
     {
