@@ -2424,12 +2424,12 @@
     {
       "path": "work/AGENDA.md",
       "component": "core",
-      "sha256": "f98c287df2ddde1c8fc2ce73f2864d00bbb95e936f070df5d1895b6866380293"
+      "sha256": "f7b549403be9d4753108669f10fb967971d12038a4f6f94d6e35664d5d1211de"
     },
     {
       "path": "work/CTO-RESEARCH.md",
       "component": "core",
-      "sha256": "11a3c16e6d8f9e02443ffd6b746b1af6949756efbe06fb9350dc54c9cfd762b4"
+      "sha256": "764a3c21a58a2063d088b4f64857e2942cc2f074a1a291d7b6fdc7d629cb52e1"
     },
     {
       "path": "tests/collection/test_review_loop_and_handoff.py",
