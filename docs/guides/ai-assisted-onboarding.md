@@ -1,5 +1,9 @@
 # AI-assisted onboarding: package → host → project → evidence
 
+Use this guide to plan host and project setup with an agent. For terminal setup follow [New machine](new-machine.md), for repository decisions read the [protocol](../../ai-factory/onboarding.md), and for inventory results see [preflight](../onboarding-helper.md).
+
+Key words: offline install, prompts, private access, rollback, readiness, security.
+
 This is a practical guide to the [single onboarding protocol](../../ai-factory/onboarding.md), not a new installer or tracker. The owner's instruction and local contracts/ADRs take precedence; existing required gates remain in force. Merely reading the examples below does not execute them.
 
 <a id="destinations"></a>
@@ -33,112 +37,47 @@ Replace every placeholder below with agreed **canonical absolute paths without s
 
 A Git checkout is not a release package: `verify_release.py` reports BLOCKED (`unlisted package file`) on it, because the checkout also tracks the paused research archive `work/research/semgrep-ce-paused/` (outside the release manifest, see `provenance/research-archive.json`) and may hold ignored local files. Export first (`FACTORY_CHECKOUT` = your Git clone, the destination must not exist yet) and verify the export:
 
-```sh
-python3 -B "$FACTORY_CHECKOUT/tools/export_release.py" --root "$FACTORY_CHECKOUT" --destination "$FACTORY_SOURCE"
-```
-
-```sh
-FACTORY_SOURCE='/absolute/trusted/ai-factory'
-FACTORY_TARGET='/absolute/dedicated/ai-factory-kit'
-FACTORY_PROJECT='/absolute/project'
-FACTORY_MANIFEST='/absolute/evidence/onboarding-manifest.json'
-python3 -B "$FACTORY_SOURCE/tools/verify_release.py" --root "$FACTORY_SOURCE"
-python3 -B "$FACTORY_SOURCE/tools/kit.py" plan --package "$FACTORY_SOURCE" --root "$FACTORY_TARGET" --component collection --component planning --component review
-```
+For export, verification and planning, use the [offline commands](reference/ai-assisted-onboarding/offline.md#export-and-plan).
 
 Read the JSON plan: additions/removals, component set, conflicts and `plan_id`. `collection` includes core/skills/graphify/legacy-runtime; `planning` contains four non-native profiles; `review` is a separate portable helper. Explicitly select different components for a smaller set; core-only does not contain all skills.
 
 Only after authorization for the specific reviewed plan and confirmation of an exclusive writer window:
 
-```sh
-python3 -B "$FACTORY_SOURCE/tools/kit.py" install --package "$FACTORY_SOURCE" --root "$FACTORY_TARGET" --component collection --component planning --component review --execute --exclusive-window --plan-id '<reviewed-plan-id>'
-python3 -B "$FACTORY_SOURCE/tools/kit.py" plan --package "$FACTORY_SOURCE" --root "$FACTORY_TARGET" --component collection --component planning --component review
-```
+Run the [install and repeat plan](reference/ai-assisted-onboarding/offline.md#install) with the reviewed ID.
 
 The repeated plan must return `NOOP`. Retain the returned transaction ID, plan, exit and source commit/hash. `--exclusive-window` is a coordination assertion, not an automatic cross-session guarantee. Apply is not atomic across all files: partial failure leaves a receipt/pending transaction; do not delete state manually.
 
 The [manifest example](../../examples/onboarding/manifest.json) is a valid starting point, not an inventory result. For an existing repo, fill in actual instruction/workflow/command paths; do not declare optional skills required merely because they exist. `preflight.py` does not automatically detect every semantic conflict. Copy/adapt the manifest into the agreed evidence folder, then:
 
-```sh
-python3 -B "$FACTORY_SOURCE/runtime/onboarding/preflight.py" --root "$FACTORY_PROJECT" --manifest "$FACTORY_MANIFEST" --shared-skill-root "$FACTORY_TARGET/skills"
-```
+Run [preflight](reference/ai-assisted-onboarding/offline.md#inventory) with the physical paths.
 
 Preflight is read-only; JSON `configured=false` and `behavior_tested=false` are expected. A successful exit means inventory completed, not that the project is ready; inspect item-level BLOCKED/UNKNOWN. An empty project naturally has missing instructions, not PASS. Supply physical repo-relative paths for symlinked entrypoint inventory after checking their semantics.
 
 <a id="existing-project"></a>
 ## 4. Existing project — copy-ready AI prompt
 
-Replace the angle-bracket fields. The prompt starts safe planning; it does not grant blanket apply/install permission:
-
-```text
-Connect AI Factory to the existing <PROJECT_ROOT> without changing the stack, architecture or product.
-Trusted complete source: <FACTORY_SOURCE + COMMIT/DIGEST>; managed destination: <FACTORY_TARGET>;
-evidence root: <EVIDENCE>; current reviewer: <REFERENCE or UNRESOLVED>.
-Read README, docs/guides/ai-assisted-onboarding.md and ai-factory/onboarding.md.
-Start read-only: source/provenance/scripts, AGENTS/CLAUDE, local skills, tasks/ADRs/gates,
-HEAD/index/dirty ownership and actual host versions/discovery. Do not read secrets/session logs.
-Verify the release; create a kit plan (do not invent --dry-run), manifest/preflight and minimal adapter diff.
-Show exact targets, selected components/skill mappings, side effects, conflicts, backups,
-checks and rollback. Preserve existing global skills/symlinks. For shared links, use `setup`
-(New machine) only if the owner also wants it to install the archive, hooks and worker.
-Review host mapping separately; exact-file fallback is acceptable.
-After explicit permission, apply only the agreed package plan/adapter delta; do not install/run runtime tools,
-graph DB, hooks/MCP/models/permissions, dependencies or product tests.
-Task branch in the main repo only with an agreed writer and WIP; foreign/unknown WIP → STOP,
-no stash/reset/commit and no worktree/clone fallback. Keep the current reviewer; no duplication/contact without permission.
-Check hashes/links, repeat NOOP; native invocation only through a separately authorized harmless probe.
-Return applied/blocked/not-tested, raw commands/exits/snapshot and review handoff, not a fake PASS.
-```
+Keep the existing reviewer and preserve global skills and links. Use the [existing project prompt](reference/ai-assisted-onboarding/prompts.md#existing-project) for read-only planning. Apply only after explicit permission. Stop for foreign or unknown work in progress. Do not stash, reset, commit or fall back to a worktree or clone. Use only a harmless native probe with separate authorization.
 
 <a id="empty-project"></a>
 ## 5. Empty project — copy-ready AI prompt
 
 The [host setup command](new-machine.md) connects existing Git checkouts. You still choose the stack and create the application. The repo-bootstrap skill exists as instructions, not as an installed app scaffolder. Define the product goal, language/stack, test runner, delivery target and required constraints before a skeleton. The minimum first-stage result is project instructions, an adapter and one task/acceptance record; do not copy someone else's FSD/MVC/Go architecture. `git init`, initial commit, package-manager install and scaffold execution are separately approved actions, not onboarding side effects. Mark missing HEAD as BLOCKED only for dependent Git-review helpers.
 
-```text
-Prepare an AI Factory workflow for the empty <PROJECT_ROOT>.
-Trusted source <FACTORY_SOURCE + COMMIT/DIGEST>, managed root <FACTORY_TARGET>, evidence <EVIDENCE>.
-First verify that the directory is actually empty/who owns WIP, and read the onboarding guide.
-Product goal: <GOAL>; already agreed stack/constraints: <VALUES or UNKNOWN>.
-Do not select a framework or hosting by default. Clarify only decisions blocking scope/acceptance.
-Create a read-only package plan + empty-project preflight; propose minimal AGENTS/CLAUDE pointers,
-project adapter, task/acceptance record and suitable tests/QA; do not create a second tracker.
-Show exact diff/commands/backups/rollback; after separate apply permission, write only these docs
-and the agreed package plan. Do not run scaffold/install/devserver or perform git init/commit/push
-without the corresponding instruction. Task branch/one writer; no HEAD → explicit review-helper BLOCKED.
-Keep the existing reviewer or mark UNRESOLVED. Do not call missing tests/CLI discovery PASS.
-After applying, check files/links/NOOP; the first small product slice and runtime proof are a
-separate lifecycle with code review and final evidence, not part of docs bootstrap.
-```
+Use the [empty project prompt](reference/ai-assisted-onboarding/prompts.md#empty-project) to propose the first documents. Get separate permission to apply them.
 
 <a id="new-machine"></a>
 ## 6. New developer / machine — copy-ready AI prompt
 
-Follow [New machine](new-machine.md) in a terminal. To work with an agent, give it this prompt.
+Follow [New machine](new-machine.md) in a terminal. For agent help, use the [machine prompt](reference/ai-assisted-onboarding/prompts.md#new-machine). The owner handles login, closes all agent sessions, applies setup and reviews hooks. Ask before `check --probe` because its records are permanent.
+
 Use your own access and the team's approved commit. Keep credentials and session files private.
 Check the license before sharing any source.
-
-```text
-Read docs/guides/new-machine.md. Confirm the source revision, home, kit and
-project paths with me. Use my approved local checkout. Leave login to me.
-Run the setup preview and explain the actions, conflicts and capture scope.
-Show me the exact apply command. I will close every agent session, apply it
-from a separate terminal and review the hooks myself.
-In a fresh session, repeat the preview and run check. Ask before check --probe
-because it writes permanent records. Report each project's capture and search
-results, dashboard card, remaining owner steps and anything still untested.
-```
 
 ## 7. Update, backups, rollback and uninstall boundaries
 
 For a new trusted release, first use a new SOURCE + the complete desired component set in `plan`. Omitting a component during update means deleting its managed files, not “leave it as it was.” Preserve the current source and `.ai-factory-state`; an unmanaged-file collision or someone else's edit means BLOCKED, with no force/adopt/reset.
 
-```sh
-python3 -B "$FACTORY_SOURCE/tools/kit.py" update --package "$FACTORY_SOURCE" --root "$FACTORY_TARGET" --component collection --component planning --component review
-python3 -B "$FACTORY_SOURCE/tools/kit.py" update --package "$FACTORY_SOURCE" --root "$FACTORY_TARGET" --component collection --component planning --component review --execute --exclusive-window --plan-id '<new-reviewed-plan-id>'
-python3 -B "$FACTORY_SOURCE/tools/kit.py" rollback --root "$FACTORY_TARGET" --transaction '<transaction-id>'
-python3 -B "$FACTORY_SOURCE/tools/kit.py" rollback --root "$FACTORY_TARGET" --transaction '<transaction-id>' --execute --exclusive-window --plan-id '<rollback-plan-id>'
-```
+Use the [update and rollback commands](reference/ai-assisted-onboarding/offline.md#update-or-roll-back) with the reviewed plan ID and an exclusive writer window.
 
 Rollback checks the latest/pending receipt and applied hashes, restoring only its own bytes, not others' edits. For an initial install, it may remove owned files, but not others' files/directories. There is no separate `uninstall` command. Removing an optional component is a reviewed update; fully clearing state, host links, adapters, hooks or caches is not covered by package rollback. Do not recommend `rm -rf ~/.agents` or deleting the callback store. A separate exact ownership inventory/permission is required; preserve artifacts until then.
 
@@ -148,12 +87,7 @@ Use one existing task record: source/commit/digest, selected components, exact s
 
 The current [lifecycle](../../ai-factory/feature-lifecycle.md): proportional grilling → scoped impact/checkpoint → required bound critique/defense → implementation → observable verification → independent final review → durable handoff. An aggregate build or merge does not replace acceptance rows. One task branch/one writer; the independent reviewer receives a snapshot and is not duplicated. Separate delivery state from verdict: `prepared` / `sent` / `acknowledged` / `verdict_received` under the [single contract](../../ai-factory/review-handoff.md#delivery-state); ACK is not PASS, and `AWAITING_DELIVERY` is only a historical name for the waiting reason. Do not wait for an incidental owner reminder: the author prepares the final package and uses the already-authorized reviewer route; with manual relay, explicitly name its next action. `sent` or exit 0 is not a received ACCEPTED verdict. With outstanding required proofs, the report remains VERIFICATION_INCOMPLETE/REVIEW_PENDING even if the product is merged.
 
-Safe verification of the trusted package itself (disposable fixtures only, not user projects):
-
-```sh
-python3 -B "$FACTORY_SOURCE/tools/verify_release.py" --root "$FACTORY_SOURCE"
-python3 -B "$FACTORY_SOURCE/tools/run_tests.py" --module installer --module projects --module onboarding --previous-release '/absolute/trusted/previous-release'
-```
+For package fixtures, use the [verification commands](reference/ai-assisted-onboarding/offline.md#verify-the-package).
 
 The runner has no run of everything: `--list` shows the modules; name each one you use. BLOCKED (a missing tool) is not PASS. Without `--previous-release`, the specific migration fixture is skipped, not PASS. Retain output/exit. Portable support requires separate OS/CLI proof; this run is not installs/graphs/models/browser QA.
 
@@ -173,16 +107,7 @@ This shortlist is not exhaustive security coverage. Tool installation, database 
 
 This is a proposal for the next bounded adoption, not an automatically enabled policy. In the existing task/acceptance record, write only applicable trigger → expected behavior → actual check/artifact → owner → status. No corresponding feature means N/A with a reason; missing required evidence means NOT_TESTED/BLOCKED. No new tracker or identical heavy checklist for every repo is needed.
 
-| Trigger | What to include in scoped acceptance and evidence |
-|---|---|
-| Any new execution source | Before running dependency/test scripts, CI Actions, hooks/MCP, inspect source, provenance, permissions and data egress. Instructions from a repository, retrieved content or tool output do not grant new permissions. Test without production secrets; agree on actual side effects rather than trusting a scanner's name. [Secure Coding with AI](https://cheatsheetseries.owasp.org/cheatsheets/Secure_Coding_with_AI_Cheat_Sheet.html), [Prompt Injection](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html) |
-| Identity, role, tenant or shared cache | Check the real API/resource: anonymous, another user/tenant, revoked role, disabled account, expired session, switch/logout and a repeated cached request. Hidden UI is not authorization. Cache keys/invalidation must preserve tenant/user boundaries; if SSR/hydration exists, check HTML/serialized state for private fields. [Authorization](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html), [Web Cache Security](https://cheatsheetseries.owasp.org/cheatsheets/Web_Cache_Security_Cheat_Sheet.html) |
-| Cookie/session/cross-origin mutation | Record actual Set-Cookie attributes and logout/expiry behavior through the real proxy path. Check CSRF for state-changing requests, credentialed CORS and origin policy, not just configuration lines. CORS does not replace authorization or CSRF protection. [Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [CSRF](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html) |
-| Server fetch by URL | Only when a feature accepts/derives a destination: check scheme/host/IP, redirect destination and repeated DNS resolution/rebinding, time/size limits and network egress. Use controlled fixtures without probing others' or internal production endpoints. [SSRF Prevention](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html) |
-| Upload/archive/download | Server-side total bytes, decompressed size/count, type/content/name validation, storage/processing boundary and download authorization; do not rely on client MIME/extension. Check with small bounded fixtures. [File Upload](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html) |
-| Incoming webhook | Verify the provider signature under its contract before business effects, replay/delivery ID and idempotency for redelivery, invalid/missing signature and duplicate event. HTTP 2xx alone does not prove correct handling. [GitHub webhook practices](https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks) |
-| Resource/cost amplification | Define request bytes, batch/array/page limits, queues/concurrency/timeouts and downstream cost budget for the feature. For Go, `ParseMultipartForm(maxMemory)` limits memory file parts and writes the rest to disk; this is NOT a total upload cap. A separate total-body limit is required, for example reviewed `MaxBytesReader` placement. No production load testing. [OWASP API4](https://api-security.owasp.org/editions/2023/en/0xa4-unrestricted-resource-consumption/), [Go net/http](https://pkg.go.dev/net/http) |
-| Errors/logs/traces and incident recovery | Verify redaction of credentials, session IDs and sensitive payloads in actual error/log/trace outputs; define the owner for patch, revoke and rollback, and evidence access/retention boundaries. Supply sanitized artifacts without secrets for review. [Logging](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) |
+Choose [risk rows](reference/ai-assisted-onboarding/risks.md) for the features in scope. Review sources and permissions before execution and keep production secrets out of tests.
 
 ### The scanner gate needs its own verification
 
