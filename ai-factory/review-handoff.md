@@ -1,6 +1,6 @@
 # Startup routing and handoff to independent review
 
-Read before assigning or handing off independent review. Use the existing workflow and one primary task record even for Small. The evidence bundle is a snapshot. Follow local standards, gates and owner decisions.
+Read at startup or resume with a pending record, before assigning, handing off or performing independent review, and before a fix round or landing. Use the existing workflow and one primary task record even for Small. The evidence bundle is a snapshot. Follow local standards, gates and owner decisions.
 
 Keywords: review_mode, package, pending action, ACK, fix round, coverage, ADR, landing.
 
@@ -16,7 +16,7 @@ Read the [package fields](reference/review-handoff/package.md) before assembly. 
 
 - For direct packets, link the current codify result, including an evidenced no-candidate result, or record the missing applicable step and return to [codify](workflow.md#integrating-adr-checks-into-subsequent-tasks) before final approval. Reuse an existing scan and hold unresolved drafts for owner decision before commit.
 
-Exclude .env, credentials, config secrets, transcripts and full irrelevant logs. Identify unsafe omissions and mark dependent gates BLOCKED. Name explicit external shared document paths without widening code scope.
+Exclude .env, credentials, config secrets, transcripts and full irrelevant logs. If a source cannot be shared safely, name the missing evidence and mark the dependent gate BLOCKED. Name explicit external shared document paths without widening code scope.
 
 Hand off once per package ID and assigned reviewer in the same record. Repeats are NOOP. The helper neither sends nor manages sessions.
 
@@ -49,7 +49,7 @@ After each stage update the block. Perform only the applicable authorized next a
 
 Require the actual send result for `sent` and the assigned reviewer's response to this exact package for `acknowledged`. Manual owner confirmation proves sending only. A valid full response can confirm receipt and verdict together. Author files, DONE/PASS text and hooks cannot substitute for independent review.
 
-Record intent/attempt against the action ID before sending and the actual result afterward in the same record. On interruption mark delivery unknown and check correspondence/receipt first. Never resend automatically or create another reviewer. Retry with a new package ID or after confirmed nondelivery only under current authorization. The record cannot guarantee exactly-once delivery.
+Record intent/attempt against the action ID before sending and the actual result afterward in the same record. On interruption mark delivery unknown and check correspondence/receipt first. Never resend automatically or create another reviewer. A retry for a new package ID or after confirmed nondelivery requires current authorization. The record cannot guarantee exactly-once delivery.
 
 On resume verify the pending action's snapshot. Preserve unchanged accepted stages and reopen only gates affected by material changes under local rules. Save the block before compaction or turn end. WAITING/BLOCKED allows ending the turn with status and next check only. DONE requires all applicable local gates and the required final verdict on the final snapshot. Review N/A needs local rationale and grants no waiver.
 
@@ -60,7 +60,7 @@ See [checkpoint and reset offer](task-continuation.md#checkpoint-and-reset-offer
 
 Use `prepared` → `sent` → `acknowledged` → `verdict_received` in the pending block. ACK is not acceptance. Before interpreting historical security reports read the [state aliases](reference/review-handoff/package.md#historical-security-reports).
 
-Unresolved required checks or missing required independent verdicts block DONE. Report missing runtime proof as VERIFICATION_INCOMPLETE and missing verdict as REVIEW_PENDING outside transport. Give reasons for N/A. Only an explicit owner decision can change requirements. Builds, fixtures and merges cannot replace required rows. These instructions carry no automatic CI guarantee. For scoped security work use the [proposed adapter](../adapters/security/review.md).
+Unresolved required checks or missing required independent verdicts block DONE. Report missing runtime proof as VERIFICATION_INCOMPLETE and missing verdict as REVIEW_PENDING outside transport. Give reasons for N/A. Only an explicit owner decision can change requirements. Builds, fixtures and merges cannot replace required rows. These instructions carry no automatic CI guarantee. For scoped security work see the [proposed adapter](../adapters/security/review.md) (not activated).
 
 ## Reviewer contract
 
@@ -74,7 +74,7 @@ Default to read-only. Never edit source/config/index. Write locally authorized a
 
 Rerun the plan's success-criteria commands verbatim. The author may identify the kit check run directory. Rerun those checks. Record commands you cannot run as BLOCKED with reasons. Carry accepted journaled deviations to delivery.
 
-Read the [finding and verdict fields](reference/review-handoff/package.md#finding-and-verdict) before reporting. The verdict message names the model and effort that produced it. An absent/empty/incomplete response means **review NOT_TESTED, required gate BLOCKED**. Structural checks cannot prove independence or truth.
+Each finding: `file:line`, specific consequence, evidence/reproduction or verification method, blocking/nonblocking, confidence. Verdict: reviewer reference, package/snapshot ID, checked scope/axes, findings, checks/evidence and limitation. The verdict message names the model and effort that produced it. An absent/empty/incomplete response means **review NOT_TESTED, required gate BLOCKED**. Structural checks cannot prove independence or truth.
 
 ### Fix round
 
@@ -138,7 +138,7 @@ Keep each required lens/axis verdict and scoped raw evidence identifiable in the
 
 Apply the [fix-round promise check](#fix-round) to each completed batch before rebinding the verdict.
 
-PASS covers only reviewed scope and snapshot. After fixes provide the final delta from that snapshot. The reviewer identifies affected checks and criteria, separately confirms scope changes and rules on the final package ID. Include new relevant files. Explicitly accept unchanged evidence only for unchanged inputs. Changed acceptance, diff or untracked files invalidate old PASS. Verify provenance after base/HEAD changes. Repeat full gates for irrelevant edits only when locally required.
+PASS covers only reviewed scope and snapshot. After fixes provide the final delta from that snapshot. The reviewer identifies affected checks and criteria, separately confirms scope changes and rules on the final package ID. Include new relevant files. Explicitly accept unchanged evidence only for unchanged inputs. Do not carry an old PASS over to changed acceptance/diff/untracked files. Verify provenance after base/HEAD changes; this alone does not require repeating all tests. Repeat full gates for irrelevant edits only when locally required.
 
 ## Optional stdlib helper
 

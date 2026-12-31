@@ -2,7 +2,7 @@
 
 Key words: READY, BLOCKED, Small, Resume, impact, critique, snapshot, JSON.
 
-Before the first product mutation, the operator/coder checks this block in the existing task/plan/phase record. Batch or sprint approval covers scope only. Briefs link here. The coder verifies the checkpoint against current inputs before implementation. Record owner, route (small/full/resume), root/HEAD and a fingerprint or explicit inventory of relevant dirty/untracked files. READY confirms prerequisites for this scope only. It authorizes no commits, deployments or other effects.
+Before the first product mutation, the operator/coder checks this block in the existing task/plan/phase record. Batch or sprint approval covers scope only; it does not mark every task READY. A brief links to the task's checkpoint record. The coder verifies the checkpoint against current inputs before implementation. Record owner, route (small/full/resume), root/HEAD and a fingerprint or explicit inventory of relevant dirty/untracked files. READY confirms prerequisites for this scope only. It authorizes no commits, deployments or other effects.
 
 Before work, use the mapped `adr` and `rules` directories in the managed project block. Read the applicable tracked
 ADRs and rule documents and list their paths in the existing task record. Local-only notes stay in their local
@@ -25,7 +25,7 @@ locations, outside the rule roles and repository.
 
 **Resume:** Cite the checkpoint. Compare current scope/HEAD/dirty inputs and revalidate affected questions, dependencies, impact and gates. Unchanged finished handoffs stay closed. Never invent historical grilling or backfill PASS.
 
-Follow the selected skill’s contract for [grilling](../skills/plan/grilling/SKILL.md), [plan-critique](../skills/plan/plan-critique/SKILL.md), [plan-defense](../skills/plan/plan-defense/SKILL.md). Claim `plan-critique` completion only with all five independent lenses. Author self-checks cannot qualify. Use only the authorized independent route. No implicit new reviewer, duplicate session or contact. Exact-file reading supplies instructions only. Block dependent scope if required independent review is unavailable. Preserve stronger local gates, queue grilling, human QA and product gates.
+Follow the selected skill’s contract for [grilling](../skills/plan/grilling/SKILL.md), [plan-critique](../skills/plan/plan-critique/SKILL.md), [plan-defense](../skills/plan/plan-defense/SKILL.md). Claim `plan-critique` completion only with all five independent lenses. Author self-checks cannot qualify. Use only the authorized independent route. No implicit new reviewer, duplicate session or contact. Exact-file reading is an instruction fallback, not proof of native invocation. Block dependent scope if required independent review is unavailable. Preserve stronger local gates, queue grilling, human QA and product gates.
 
 ## Bind critique to the plan, not to the conversation
 
@@ -37,13 +37,13 @@ the final batch. A recorded author check when independent review is justifiably 
 During writing, all pairs stay pending on a partial return. Resume once from the working file
 with one bounded retry; if still incomplete, block for the owner.
 
-For [bounded slices](feature-lifecycle.md#whole-design-bounded-slices-one-acceptance), bind the current design/roadmap pointer, selected slice, predecessor outputs and exclusions. Cold checks read only the pinned plan and cited evidence. They supplement the independent gate and its required lenses.
+For [bounded slices](feature-lifecycle.md#whole-design-bounded-slices-one-acceptance), bind the current design/roadmap pointer, selected slice, predecessor outputs and exclusions to the task's checkpoint. Cold checks read only the pinned plan and cited evidence. They supplement the selected independent gate and do not replace its required lenses.
 
-Before dependent implementation, critique the plan and record known facts, assumptions, open decisions and exclusions here. Keep implementation review separate.
+Before dependent implementation, critique the plan and record known facts, assumptions, open decisions and exclusions in the task's checkpoint. Keep implementation review separate.
 
 Use the selected versioned local critic prompt or [generic plan critic](../prompts/plan-critic.md). Record prompt path/version/hash and pinned release, critic reference, plan path/version/SHA-256, target root/HEAD and relevant dirty/untracked hashes. Bind required planning verdicts to stage, prompt, plan and target snapshot. Keep raw findings or a durable pointer, each disposition with evidence, verdict and exact scope. Open blockers invalidate ACCEPTED. If prompt instructions change, check applicability. Prior verdicts do not automatically transfer.
 
-Material changes to **acceptance, scope, contracts, dependencies, architecture decisions, risk or test strategy** require fresh critique of affected plans before code. Revalidate dependent consumers. Never invalidate tasks solely for sharing a sprint. Revalidate affected evidence for code/snapshot changes without decision changes. For spelling/layout alone, compare the delta, record unchanged decisions and rebind the verdict to the exact new plan/snapshot without claiming fresh critique. Keep blockers visible on every route. Carry-forward requires sourced rebinding by an owner and is rejected for material field changes. A note cannot replace required critique after decision changes.
+Any change to **acceptance, scope, contracts, dependencies, an architecture decision, risk or test strategy** is a material change. Re-critique the affected plan scope before code. Revalidate dependent consumers. Never invalidate tasks solely for sharing a sprint. Revalidate affected evidence for code/snapshot changes without decision changes. For spelling/layout alone, compare the delta, record unchanged decisions and rebind the verdict to the exact new plan/snapshot without claiming fresh critique. Keep blockers visible on every route. Carry-forward names who rebound the verdict, the reason and the evidence; it is not allowed for a material change. A note cannot replace required critique after decision changes.
 
 Record each executed check as command + exit code + PASS/FAIL + artifact + exact HEAD and dirty scope. Planned commands are not execution evidence. Unrun required checks remain BLOCKED/NOT_TESTED, with no invented exit code. Preserve explicitly unaffected evidence on resume; state who verified the rebinding and why. An old HEAD-only PASS never covers new dirty bytes automatically.
 
@@ -54,3 +54,4 @@ Markdown suffices unless the local task selects JSON. Record the same facts once
 | When | Required reading |
 |---|---|
 | JSON selected | Read [validator commands and limits](reference/pre-code-checkpoint/validator.md) before validation. Run the check and withhold READY for missing impact, unresolved required questions/dependencies, stale snapshot declarations or missing independent evidence. RECRITIQUE/BLOCKED return a nonzero exit. REAFFIRM/REVALIDATE require evidence before READY. |
+| Checking a numbered task index | Read [validator commands and limits](reference/pre-code-checkpoint/validator.md); the `index` check is optional and advisory. |

@@ -20,7 +20,7 @@ Keep a short block in that same record (not a new tracker): `task/stage + snapsh
 
 ## Finding and verdict
 
-Each finding: `file:line`, specific consequence, evidence/reproduction or verification method, blocking/nonblocking, confidence. Verdict: reviewer reference, package/snapshot ID, checked scope/axes, findings, checks/evidence and limitation. The verdict message names the model and effort that produced it.
+See the [Reviewer contract](../../review-handoff.md#reviewer-contract) for finding and verdict fields.
 
 ## ADR results
 

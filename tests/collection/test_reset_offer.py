@@ -45,8 +45,7 @@ Before recommending or resuming each candidate, check its scope against the curr
 approved direction or roadmap, owner decisions, delivered slices and required
 predecessor outputs. After an owner pivot, keep old tasks as history until explicitly
 reconciled. A new date or roadmap cannot authorize execution, automatic closure or
-supersession. Hold conflicting, duplicate, partly delivered or uncertain scope for
-reconciliation. Continue unrelated work.
+supersession. Hold only the conflicting, duplicate, partly delivered or uncertain scope for reconciliation, not the unrelated queue.
 
 A short sourced note suffices for simple tasks. JSON is optional. Keep a single tracker.
 [Task continuation](../ai-factory/task-continuation.md) covers the optional read-only
@@ -168,7 +167,7 @@ After each stage update the block. Perform only the applicable authorized next a
 
 Require the actual send result for `sent` and the assigned reviewer's response to this exact package for `acknowledged`. Manual owner confirmation proves sending only. A valid full response can confirm receipt and verdict together. Author files, DONE/PASS text and hooks cannot substitute for independent review.
 
-Record intent/attempt against the action ID before sending and the actual result afterward in the same record. On interruption mark delivery unknown and check correspondence/receipt first. Never resend automatically or create another reviewer. Retry with a new package ID or after confirmed nondelivery only under current authorization. The record cannot guarantee exactly-once delivery.
+Record intent/attempt against the action ID before sending and the actual result afterward in the same record. On interruption mark delivery unknown and check correspondence/receipt first. Never resend automatically or create another reviewer. A retry for a new package ID or after confirmed nondelivery requires current authorization. The record cannot guarantee exactly-once delivery.
 
 On resume verify the pending action's snapshot. Preserve unchanged accepted stages and reopen only gates affected by material changes under local rules. Save the block before compaction or turn end. WAITING/BLOCKED allows ending the turn with status and next check only. DONE requires all applicable local gates and the required final verdict on the final snapshot. Review N/A needs local rationale and grants no waiver.
 

@@ -92,8 +92,7 @@ Before recommending or resuming each candidate, check its scope against the curr
 approved direction or roadmap, owner decisions, delivered slices and required
 predecessor outputs. After an owner pivot, keep old tasks as history until explicitly
 reconciled. A new date or roadmap cannot authorize execution, automatic closure or
-supersession. Hold conflicting, duplicate, partly delivered or uncertain scope for
-reconciliation. Continue unrelated work.
+supersession. Hold only the conflicting, duplicate, partly delivered or uncertain scope for reconciliation, not the unrelated queue.
 
 A short sourced note suffices for simple tasks. JSON is optional. Keep a single tracker.
 [Task continuation](../ai-factory/task-continuation.md) covers the optional read-only
@@ -126,7 +125,7 @@ only that lookup, never authorizes another project grant or a new credential.
 
 ### 5. Open a skill's relative links from its real location
 
-A host may discover a skill through a symlink. Resolve its real directory first
+A host may report a skill's base directory (`<base>`) through a symlink such as `~/.claude/skills/<name>`. Resolve the real directory first
 (`realpath <base>` or `cd -P <base> && pwd`). Join relative links there and never join `..` to the symlinked
 path because normalization can send you elsewhere. Without a shell, use the kit root
 in the project's managed block to locate `<kit>/skills/**/<name>/SKILL.md`.

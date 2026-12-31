@@ -213,7 +213,7 @@
     },
     {
       "path": "ai-factory/pre-code-checkpoint.md",
-      "sha256": "4334b6d045868fb1a56d110c21bbf1de0aa5f60e52844b01cbb813808916054e",
+      "sha256": "6234bf765fca1166eee6a77eab87b066f577dc0e7406cf5495b593140f8d62c3",
       "component": "core"
     },
     {
@@ -228,7 +228,7 @@
     },
     {
       "path": "ai-factory/review-handoff.md",
-      "sha256": "5ba4208b2ebba07257b9c85ea08a8176942ee4785bc820bac1b06a0c3881641d",
+      "sha256": "85978cbc05bfc98a162c3a4fa713f0a47007cd9659cd4116e35df96de20697da",
       "component": "core"
     },
     {
@@ -238,7 +238,7 @@
     },
     {
       "path": "ai-factory/workflow.md",
-      "sha256": "f83f99441127b7de47b7a8ea33bcd132c58e9f221a841104ab985e79b61b312c",
+      "sha256": "005b343ea80cff320e0b6c69adb56e53ff919d7562271142a6175acec73eac6e",
       "component": "core"
     },
     {
@@ -608,7 +608,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "9be78cef6695fd0df25632023d1a0f3705035254c3d7b4ebe2dc12187e995fca",
+      "sha256": "cd9c504c3846b64c1be5b7121c061bea08ad402766d986872b5e08ff8f16e978",
       "component": "core"
     },
     {
@@ -678,7 +678,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "773362fc271c77587b3fda1996f2220c9315c99f7e1cb568cc9ad0345273c5b4",
+      "sha256": "1c185f0eec27bfb13c98cfef69b3a6448d6949482f5944485da63c39c7feb138",
       "component": "core"
     },
     {
@@ -693,7 +693,7 @@
     },
     {
       "path": "rules/agent-entry.md",
-      "sha256": "50d50fdb9200dfdb90420beb4a77dfd30e92b6ee6d167a17a677273863df2881",
+      "sha256": "048e0d1894d6a3f82782fa96ad7da84cbdcf2a1943ac7cb1ae19b78db3c9565e",
       "component": "core"
     },
     {
@@ -2483,7 +2483,7 @@
     },
     {
       "path": "tests/collection/test_b6_small_items.py",
-      "sha256": "bb1c5d9cb1292d76f370be04061db575dde65cb994f5076fc0b389511a525f0c",
+      "sha256": "f4390cad3ef9fea91884b885d83650363a2adfbc0e670ba85188771f9fff4ce6",
       "component": "core"
     },
     {
@@ -2508,7 +2508,7 @@
     },
     {
       "path": "tests/collection/test_reset_offer.py",
-      "sha256": "7b4ffebd8230781d66a95b71c2c2d56e01c10833330611afc10a407262b3179b",
+      "sha256": "30c02b5864e472372b167d5db6ce229edf3f026ccde75b446571dfc292aaa294",
       "component": "core"
     },
     {
@@ -2728,7 +2728,7 @@
     },
     {
       "path": "ai-factory/reference/review-handoff/package.md",
-      "sha256": "028b7632c0953f52b125affc1e1cb845ace77a5de030af92b3df5ad678eb9f0e",
+      "sha256": "3d27f7768070d55917b03fb5b480d9cef210cd9fce682d0221b87e22c9d31afe",
       "component": "core"
     },
     {

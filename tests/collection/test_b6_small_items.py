@@ -155,10 +155,10 @@ class SmallItemsTests(unittest.TestCase):
                           before="An optional routing index")
         package = (ROOT / REVIEW).parent / "reference/review-handoff/package.md"
         self.assert_rules(REVIEW, "## Reviewer contract",
-                          "Read the [finding and verdict fields](reference/review-handoff/package.md#finding-and-verdict) before reporting.")
+                          "Each finding: `file:line`, specific consequence, evidence/reproduction or verification method, blocking/nonblocking, confidence.",
+                          "Verdict: reviewer reference, package/snapshot ID, checked scope/axes, findings, checks/evidence and limitation.")
         self.assert_rules(package, "## Finding and verdict",
-                          "Each finding: `file:line`, specific consequence, evidence/reproduction or verification method, "
-                          "blocking/nonblocking, confidence.")
+                          "See the [Reviewer contract](../../review-handoff.md#reviewer-contract) for finding and verdict fields.")
         self.assert_rules(REVIEW, "## Handoff package",
                           "Read the [package fields](reference/review-handoff/package.md) before assembly.")
         self.assert_rules(package, "## Package",

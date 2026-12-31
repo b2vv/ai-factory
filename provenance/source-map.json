@@ -4489,7 +4489,7 @@
       "source": "~/.agents/ai-factory/review-handoff.md",
       "destination": "ai-factory/review-handoff.md",
       "source_sha256": "d8dd6d8fbabac2e80f02a4525af328a6711b448ad756eee318af1b12fc5d8a6c",
-      "sha256": "5ba4208b2ebba07257b9c85ea08a8176942ee4785bc820bac1b06a0c3881641d",
+      "sha256": "85978cbc05bfc98a162c3a4fa713f0a47007cd9659cd4116e35df96de20697da",
       "source_mode": "0o644",
       "transformations": [
         "0.4 layout relocation: package links/test imports updated; see layout migration map",
@@ -4508,7 +4508,8 @@
         "Owner-authorized original guidance: Require the coder result block at review, carry advisory findings until reviewer disposition and include critical scope evidence in the Standards package.",
         "Record retry and landing evidence, require a direct-packet codify disposition, and check changed anti-pattern references.",
         "Track design findings alongside base and language findings through reviewer disposition.",
-        "Owner-authorized split of c3fced112a644e8adf27b3281d56d9b8c6b472efc4fde43753e6a88a1ad7a439 into live triggers and linked detail under reference/review-handoff/; compatibility headings retained."
+        "Owner-authorized split of c3fced112a644e8adf27b3281d56d9b8c6b472efc4fde43753e6a88a1ad7a439 into live triggers and linked detail under reference/review-handoff/; compatibility headings retained.",
+        "Owner-authorized clarification of operational rules after the reference split of 5ba4208b2ebba07257b9c85ea08a8176942ee4785bc820bac1b06a0c3881641d."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/review-handoff.md"
@@ -4517,7 +4518,7 @@
       "source": "~/.agents/ai-factory/workflow.md",
       "destination": "ai-factory/workflow.md",
       "source_sha256": "486bedd21354d25a766a1e7b8577d0ab5d055621e7ad0ce62ae8f7238be961b7",
-      "sha256": "f83f99441127b7de47b7a8ea33bcd132c58e9f221a841104ab985e79b61b312c",
+      "sha256": "005b343ea80cff320e0b6c69adb56e53ff919d7562271142a6175acec73eac6e",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4545,7 +4546,8 @@
         "Link handoff, findings and documentation review to the optional plain-English prose reference.",
         "Document the shared commit helper and the fixed-branch protocol for multiple writers.",
         "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it.",
-        "Owner-authorized split of da245701d5714c07c6c9d32c1659e497fbf7131a158fe33625881403de287d8a into live triggers and linked detail under reference/workflow/; compatibility headings retained."
+        "Owner-authorized split of da245701d5714c07c6c9d32c1659e497fbf7131a158fe33625881403de287d8a into live triggers and linked detail under reference/workflow/; compatibility headings retained.",
+        "Owner-authorized clarification of operational rules after the reference split of f83f99441127b7de47b7a8ea33bcd132c58e9f221a841104ab985e79b61b312c."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/workflow.md"
@@ -4647,7 +4649,7 @@
       "source": "~/.agents/AGENTS.md",
       "destination": "rules/agent-entry.md",
       "source_sha256": "b7dffab20ba9d6cc341173912fe192e4df217023a922299f338b3407b915b4fa",
-      "sha256": "50d50fdb9200dfdb90420beb4a77dfd30e92b6ee6d167a17a677273863df2881",
+      "sha256": "048e0d1894d6a3f82782fa96ad7da84cbdcf2a1943ac7cb1ae19b78db3c9565e",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4669,7 +4671,8 @@
         "Require authority, notice and recovery checks for remote changes.",
         "Make Cursor skill linking conditional and remove the fixed skill count.",
         "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it.",
-        "Owner-authorized split of 9dd8346435710dfe47c0fc0fd3dce828d15f4611d6e666b31d35c82ac49b5930 into live triggers and linked detail under reference/agent-entry/; compatibility headings retained."
+        "Owner-authorized split of 9dd8346435710dfe47c0fc0fd3dce828d15f4611d6e666b31d35c82ac49b5930 into live triggers and linked detail under reference/agent-entry/; compatibility headings retained.",
+        "Owner-authorized clarification of operational rules after the reference split of 50d50fdb9200dfdb90420beb4a77dfd30e92b6ee6d167a17a677273863df2881."
       ],
       "category": "canonical-instructions-and-guides",
       "previous_release_destination": "collection/agents/AGENTS.md"

@@ -29,9 +29,9 @@ Follow current repository instructions and the user's request. Configured projec
 
 ## Entering a project
 
-For existing workflows read AGENTS.md/CLAUDE.md, local work/README, task contract and relevant skills. Fill only specific gaps. For unknown or partial setup run repo-bootstrap in check mode against local contracts and stack. Show a table of present / partial / absent / N/A / not verified with evidence and minimal proposed diff. Obtain user agreement before configuration changes.
+For existing workflows read AGENTS.md/CLAUDE.md, local work/README, task contract and relevant skills. Use them. Add global lenses only for a specific gap, without a second pipeline. Do not replace existing local stages with global spec-flow. For unknown or partial setup run repo-bootstrap in check mode against local contracts and stack. Show a table of present / partial / absent / N/A / not verified with evidence and minimal proposed diff. Obtain user agreement before configuration changes.
 
-Bound small obvious changes to local checks and scope. Require a new work-folder, ADR or full fan-out only for local need or risk. For substantial, risky or cross-module changes use local process or propose research → plan/acceptance → critique/defense → implementation → review → report. Agree on scope, owners and criteria first. Check post-deploy only when applicable and requested.
+Bound small obvious changes to the applicable local rules, checks and scope. Require a new work-folder, ADR or full fan-out only for a local requirement or risk. For substantial, risky or cross-module changes use the local process; only if it is absent, propose research → plan/acceptance → critique/defense → implementation → review → report. Agree on scope, owners and criteria first. Check post-deploy only when applicable and requested.
 
 ## Startup: who performs critique, review and checks
 
@@ -65,7 +65,7 @@ expected artifact and gate in the existing task record. Reading a file is not na
 
 Read the [skill routes](reference/workflow/skills.md) before selecting a skill or interpreting host metadata. Verify Claude metadata semantics before reuse elsewhere. Use `grill-me` and `grill-with-docs` only by explicit selection under their contracts. File presence cannot establish discovery.
 
-Base interviews on bounded research. Record sources and open questions. Confirm decisions and shared understanding before dependent actions. For new terms or model changes update the glossary for resolved terms and apply the chosen ADR contract without repeating the interview. For structural impact, assess boundaries, alternatives and evidence. Patterns stay optional. Justify N/A for unnecessary interviews or architecture checks on small changes. Retain unchanged verdicts within scope on resume.
+Base interviews on bounded research. Record sources and open questions. Confirm decisions and shared understanding before dependent actions. For new terms or domain-model changes update the glossary for resolved terms and apply the chosen ADR contract without repeating the interview. For structural impact, assess boundaries, alternatives and evidence. Patterns stay optional. Justify N/A for unnecessary interviews or architecture checks on small changes. Retain unchanged verdicts within scope on resume.
 
 Without suitable local process for substantial implementation, agree on plan and criteria and require an independent GATE 2 verdict on critique, defense and constitution. Product decisions belong to the user. Local review may be human. Verify code and links for stale ADR facts under local supersession rules. Distinguish corrections from decision changes before creating an ADR.
 
@@ -95,9 +95,9 @@ Even all PASS does not replace required independent review or another local gate
 
 ## Sources of truth
 
-Acceptance and accepted contracts/ADRs govern behavior. Code and scripts show actual behavior and commands. Analyze why code and accepted ADRs disagree. Code can refute descriptions but cannot excuse bugs or cancel acceptance. A request to fix a bug under an unambiguous accepted contract permits restoring the rule without another approval. Record conflicts, both sources and impact. For unclear or conflicting rules or proposed changes, block dependent work until the contract owner decides within scope. Continue independent authorized work. Respect user scope and runtime permissions.
+Acceptance and accepted contracts/ADRs govern behavior. Code and scripts show actual behavior and commands. Analyze why code and accepted ADRs disagree. Code can refute descriptions but cannot excuse bugs or cancel acceptance. A request to fix a bug under an unambiguous accepted contract permits restoring the rule without another approval. Record conflicts, both sources and impact. For unclear or conflicting rules or proposed contract changes, block dependent work until the contract owner decides within scope. Continue independent authorized work. Respect user scope and runtime permissions.
 
-Store original ADRs in the project's designated repository directory. Obsidian holds links and overviews only. Show conflicts and duplicates to the owner before migration. Link work, tasks and specs to permanent ADRs. Keep ADRs independent of disposable records. Respect local bans on links to procedural work/design records.
+Store original ADRs in the project's designated repository directory. For ADRs, Obsidian holds links and an overview, never a second editable original. Show conflicts and duplicates to the owner before migration. Link work, tasks and specs to permanent ADRs. Keep ADRs independent of disposable records. Respect local bans on links to procedural work/design records.
 
 Repository instructions and the selected SKILL.md govern. Shared and cheat sheets provide context. Keep capability state, queue and past measurements in the consuming project.
 
@@ -119,7 +119,7 @@ stage change, handoff and closeout. This projects the transition separately from
 it does not replace the primary record, establish a gate result or authorize
 another action. Leave unbound projects unchanged.
 
-Before handoff or session completion, read the [handoff fields](reference/workflow/handoff.md) and update the existing plan, journal or ledger. No extra file is required. The recipient first reads the records and verifies tree currency. Give reviewers the contract and evidence without author chat. Keep raw findings available. Parallel executors need separate journals and write boundaries. After failure read the journal first. Silence cannot establish success. Update changed scope or decisions through the contract owner. Repeat affected checks after code changes following PASS.
+Before handoff or session completion, read the [handoff fields](reference/workflow/handoff.md) and update the existing plan, journal or ledger. No extra file is required. The recipient first reads the records and verifies tree currency without repeating all reconnaissance. Give reviewers the contract and evidence without author chat. Keep raw findings available. Parallel executors need separate journals and write boundaries. After failure read the journal first. Silence cannot establish success. Update changed scope or decisions through the contract owner. Repeat affected checks after code changes following PASS.
 
 ### Compare the candidate with its base
 
@@ -156,10 +156,10 @@ Report build, static analysis and tests separately from inspecting rendering and
 
 ## Integrating ADR checks into subsequent tasks
 
-Local protocols take precedence. Treat these checks as E1.4/E1.5 and E2/E3 integration candidates after a repository audit. Adoption, conflict resolution and workflow testing require separate work. No new global skill implements this process.
+This is the agreed direction; local protocols take precedence. Integrating it into a specific repository (E1.4/E1.5, E2/E3) is separate work after its audit. Adoption, conflict resolution and workflow testing require separate work. No new global skill implements this process.
 
 1. Before bootstrap or implementation, locate workflow, plan/review/commit owner, ADR directory, supersession rule and archive. For partial setup show gaps and agree on minimal additions first. Keep one protocol.
-2. During research and planning, record constraints, consumers, alternatives, rationale and verification for decision candidates. Use local ADR thresholds. Avoid automatic drafts per ticket. If absent, propose [four-gate criteria](repo-evidence.md#adr-gates) for approval.
+2. During research and planning, record constraints, consumers, alternatives, rationale and verification for decision candidates. Use the local ADR threshold; if there is none, propose [four-gate criteria](repo-evidence.md#adr-gates) for approval. Do not create an ADR for every ticket.
 
 3. Before implementation, verify that design/plan has the required local approval or an explicitly recorded override, and that completion criteria are testable. The worker receives a self-contained contract; the journal preserves questions and deviations. The local process determines who approves deviations. Before coding, the worker reads the contract cold and sorts what it leaves open: questions only the contract's owner can answer go back as one batch, and work that depends on them waits; a contract that contradicts itself stops the work as a planning defect, not something the worker patches; small choices the worker makes itself and records in the journal.
 4. During implementation, update facts in affected docs/ADRs alongside code. Classify a new decision, a factual correction and deferred work separately. Record in the journal every decision the code makes that the accepted contract did not ask for, including those below the ADR threshold. In final review, the reviewer checks that list against the diff. After merge, check incoming ADRs for contradictions and number collisions; the local rule determines re-review scope.
