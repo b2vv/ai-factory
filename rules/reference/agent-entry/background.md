@@ -23,7 +23,7 @@ In this excerpt from [How to add a rule](../../agent-entry.md#how-to-add-a-rule)
 
 **Why this is here, not only in `rules/`:** it was there — detailed, 112 lines long, and **was not
 applied**, because its only channel was skills, while agents were launched directly. The full rule,
-with evidence from two series of agent deaths: [`rules/agent-stream-to-file.md`](../../agent-stream-to-file.md).
+with evidence from two series of agent deaths: [failure history](../agent-stream-to-file/background.md).
 
 ## Continuation (§3)
 

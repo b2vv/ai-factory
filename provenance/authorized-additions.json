@@ -343,16 +343,114 @@
     },
     {
       "destination": "rules/reference/agent-entry/background.md",
-      "sha256": "8cca7385c4ef5f1856b218a5cb7c0e8b821570f69d2640d4cb637be5f61eb01a",
+      "sha256": "3d154075f9f966764cb4631a27a8595c70bf4c523e7c6413dfcd112233b5c1cd",
       "kind": "Owner-authorized internal reference",
       "derived_from": "rules/agent-entry.md",
-      "transformation": "Extracted procedural detail or background and rebased links."
+      "transformation": "Extracted procedural detail or background and rebased links. Linked the failure history directly."
     },
     {
       "destination": "ai-factory/pre-code-checkpoint.md",
       "sha256": "8c8e4c69f8778459a355b6a28e283f2ca9ff11f38c0c2a9f3aaa4e069f3854d2",
       "kind": "Owner-authorized internal checkpoint",
       "transformation": "Kept the validator selection and evidence rules inline and moved command details to reference/pre-code-checkpoint/validator.md."
+    },
+    {
+      "destination": "ai-factory/reference/feature-lifecycle/examples.md",
+      "sha256": "d621f7f0e8408475b4f6430384573b844f32a87bf89fb007d24eb72e98d123f2",
+      "kind": "Owner-authorized internal reference",
+      "derived_from": "ai-factory/feature-lifecycle.md",
+      "transformation": "Extracted supporting material and rebased links."
+    },
+    {
+      "destination": "ai-factory/reference/models/setup.md",
+      "sha256": "251991e864da1613bdb1f58fa33ba67895fe0e9c61f0d4a51db74539e6e06864",
+      "kind": "Owner-authorized internal reference",
+      "derived_from": "ai-factory/models.md",
+      "transformation": "Extracted supporting material and rebased links."
+    },
+    {
+      "destination": "ai-factory/reference/onboarding/checks.md",
+      "sha256": "7556812884be916b4865de230453d5a2845dc9611593f0885295ce480da4a155",
+      "kind": "Owner-authorized internal reference",
+      "derived_from": "ai-factory/onboarding.md",
+      "transformation": "Extracted supporting material and rebased links."
+    },
+    {
+      "destination": "ai-factory/reference/task-continuation/pending-action.md",
+      "sha256": "5a46aeab5ca94301fa68979092f5507c8c30738832b68e0af10cb434ce6a1bf1",
+      "kind": "Owner-authorized internal reference",
+      "derived_from": "ai-factory/task-continuation.md",
+      "transformation": "Extracted supporting material and rebased links."
+    },
+    {
+      "destination": "docs/guides/reference/ai-assisted-onboarding/offline.md",
+      "sha256": "7e39369772188bafb9f0fd612211818b62fe1242054d1d5cbd95e4c8051fcacd",
+      "kind": "Owner-authorized internal reference",
+      "derived_from": "docs/guides/ai-assisted-onboarding.md",
+      "transformation": "Extracted supporting material and rebased links."
+    },
+    {
+      "destination": "docs/guides/reference/ai-assisted-onboarding/prompts.md",
+      "sha256": "a715486b687b8f407be84e8c61b23094a5ae1bb5cbb6c8320529fb8c3b55e9a2",
+      "kind": "Owner-authorized internal reference",
+      "derived_from": "docs/guides/ai-assisted-onboarding.md",
+      "transformation": "Extracted supporting material and rebased links."
+    },
+    {
+      "destination": "docs/guides/reference/ai-assisted-onboarding/risks.md",
+      "sha256": "bfa490f6dcb7158735384404642c2a9cc757d1faa0bb902d6e59ebdf925dce59",
+      "kind": "Owner-authorized internal reference",
+      "derived_from": "docs/guides/ai-assisted-onboarding.md",
+      "transformation": "Extracted supporting material and rebased links."
+    },
+    {
+      "destination": "docs/reference/managed-capture/dashboard.md",
+      "sha256": "2ab0f52beac7ddcae4972a113f24443eb6f6df35a82d61659d3fa902e95a341d",
+      "kind": "Owner-authorized internal reference",
+      "derived_from": "docs/managed-capture.md",
+      "transformation": "Extracted supporting material and rebased links."
+    },
+    {
+      "destination": "docs/reference/managed-capture/projects.md",
+      "sha256": "bf0203d428d7d952125b46a239d75eb5778e596de037d62ee6b237ca7f36b4f3",
+      "kind": "Owner-authorized internal reference",
+      "derived_from": "docs/managed-capture.md",
+      "transformation": "Extracted supporting material and rebased links."
+    },
+    {
+      "destination": "docs/reference/managed-capture/registration.md",
+      "sha256": "81bd1306b71e250ae6d6354ac54c71637a4ffecd9be12842ba6755ba95f293c6",
+      "kind": "Owner-authorized internal reference",
+      "derived_from": "docs/managed-capture.md",
+      "transformation": "Extracted supporting material and rebased links."
+    },
+    {
+      "destination": "docs/reference/managed-capture/worker.md",
+      "sha256": "fedfd745613fba5b241f608269bc137537e17e54e35ca20b09236b526605388e",
+      "kind": "Owner-authorized internal reference",
+      "derived_from": "docs/managed-capture.md",
+      "transformation": "Extracted supporting material and rebased links."
+    },
+    {
+      "destination": "docs/reference/onboarding-helper/discovery.md",
+      "sha256": "5c6730270474184c753285ee5e8d5aaec53f5534c3951c9371a65e0029ed1c1a",
+      "kind": "Owner-authorized internal reference",
+      "derived_from": "docs/onboarding-helper.md",
+      "transformation": "Extracted supporting material and rebased links."
+    },
+    {
+      "destination": "docs/reference/onboarding-helper/manifest.md",
+      "sha256": "ddd10fe53fc31e61d603c79c3fd1c5853994c420d2049bf67093e94c83dc82af",
+      "kind": "Owner-authorized internal reference",
+      "derived_from": "docs/onboarding-helper.md",
+      "transformation": "Extracted supporting material and rebased links."
+    },
+    {
+      "destination": "rules/reference/agent-stream-to-file/background.md",
+      "sha256": "99bd4fce1b4bb0bb5ab39498903e564e81e7d35f29bac7d89e0b0ddd139cb5fb",
+      "kind": "Owner-authorized internal reference",
+      "derived_from": "rules/agent-stream-to-file.md",
+      "transformation": "Extracted supporting material and rebased links."
     }
   ],
   "adaptations": [

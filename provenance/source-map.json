@@ -4264,7 +4264,7 @@
       "source": "~/.agents/ai-factory/feature-lifecycle.md",
       "destination": "ai-factory/feature-lifecycle.md",
       "source_sha256": "c01ea920e05f3eb03357d024f3499ec728b4866ba11ddafb0cc8cdaeec3bfd06",
-      "sha256": "1346619fe638d15c823efa1689d809018059ec6aacdf246fef2877edb0492039",
+      "sha256": "270b34824f2dc2c21c7454121b4fdec3183ad28f6c31b63e3d5c4bc2302e542c",
       "source_mode": "0o644",
       "transformations": [
         "home path and machine identifiers normalized",
@@ -4288,7 +4288,8 @@
         "Owner-authorized documentation validation: link to the canonical task readiness rules.",
         "Owner-authorized owner request and promises: Link the owner request from the planning entry.",
         "Reference the shared base comparison at QA handoff and landing.",
-        "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it."
+        "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it.",
+        "Owner-authorized T57: kept the rules at their triggers and moved supporting material to ai-factory/reference/feature-lifecycle/examples.md."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/feature-lifecycle.md"
@@ -4297,7 +4298,7 @@
       "source": "~/.agents/ai-factory/models.md",
       "destination": "ai-factory/models.md",
       "source_sha256": "c6be2aecf00624d04155b0ecc3fff34501518faa1e771da7850ecee462fc5878",
-      "sha256": "d7cb4924cd48bbbed0e21e9375b2f37f38ff0b1a5620329077387fd0241279c9",
+      "sha256": "81dc68502f601ec3abe60ef193db2d7d5f87fa634af526b83c53ed708de24d2a",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4309,7 +4310,8 @@
         "Owner-authorized (T48 B2 release B, 2026-12-12): six-role table with write rights and default tier/effort (coder medium), vendor profiles and `kit.py vendor` routing, UNBOUND rules",
         "Owner-authorized original guidance: Supply the resolved versioned coder checklist and current result block through every coder dispatch.",
         "Bind reviewer isolation and implementer-wave dispositions, and advance the coder checklist pin.",
-        "Require coder prompt version 3 and both result sections."
+        "Require coder prompt version 3 and both result sections.",
+        "Owner-authorized T57: kept the rules at their triggers and moved supporting material to ai-factory/reference/models/setup.md."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/models.md"
@@ -4318,12 +4320,13 @@
       "source": "~/.agents/ai-factory/onboarding/README.md",
       "destination": "docs/onboarding-helper.md",
       "source_sha256": "289809c462735b857aee58925b99e5bf20cf71d571d946fe70a8a7b1437d1890",
-      "sha256": "29a3a9dd3f22d07e99b0b41d889e2b25d2d123438f30a1645f4f974c5ad8305e",
+      "sha256": "0be315f894e1cbe20aab20a9c5d52c971bac3f14d37229d24479b203aec80282",
       "source_mode": "0o644",
       "transformations": [
         "Authored proposed security gate navigation; existing task record and final runtime evidence; no tool adoption",
         "Authored optional cross-host offline discovery evidence documentation; native discovery remains NOT_TESTED",
-        "Owner-authorized complete English adaptation: current historical documents, aliases, protocol labels and examples use English; immutable source identities and prior transformation history are retained in authenticated external evidence. See residual-english.json and english-translations.json schema 2."
+        "Owner-authorized complete English adaptation: current historical documents, aliases, protocol labels and examples use English; immutable source identities and prior transformation history are retained in authenticated external evidence. See residual-english.json and english-translations.json schema 2.",
+        "Owner-authorized T57: kept the rules at their triggers and moved supporting material to docs/reference/onboarding-helper/discovery.md, docs/reference/onboarding-helper/manifest.md."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/onboarding/README.md"
@@ -4409,7 +4412,7 @@
       "source": "~/.agents/ai-factory/onboarding.md",
       "destination": "ai-factory/onboarding.md",
       "source_sha256": "447bd78eeefc80a962204299a8cc81e2d4cadd85ac6f280fc9b8b834ef3f104b",
-      "sha256": "bbde40bdce24058df46acd6edde5da3b25ad7363d731ab84eba029fc17cf912e",
+      "sha256": "0898366df417c9a95824f23a99fec1fd6f57e12fdc96a0c949009a8c132c50de",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4420,7 +4423,8 @@
         "Owner-authorized English section-anchor migration: redundant Cyrillic compatibility anchors removed and actual internal fragments migrated to existing English heading IDs; immutable original identities and prior adaptation history retained. See english-translations.json anchor_migration for exact source-bound mappings and removed historical literal records.",
         "Owner-authorized (T33, 2026-11-24): step 0 points to the optional Obsidian pointer recorded at connect time and states that it neither performs nor authorizes the synchronization step; no rule removed.",
         "Record evidence level, transitive effects, authority and slot before heavy checks.",
-        "Redirect the managed kit link to the matching topic in docs/reference/managed-kit-connections/."
+        "Redirect the managed kit link to the matching topic in docs/reference/managed-kit-connections/.",
+        "Owner-authorized T57: kept the rules at their triggers and moved supporting material to ai-factory/reference/onboarding/checks.md."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/onboarding.md"
@@ -4574,13 +4578,14 @@
       "source": "~/.agents/rules/agent-stream-to-file.md",
       "destination": "rules/agent-stream-to-file.md",
       "source_sha256": "4b35270e78dc9bfdf2ff849cfeca28266649e40dc380c0e2ef2aaa0c6110a7e0",
-      "sha256": "103dd38d6d54bbd0acdc760d7bffc805137b8839d984fddfbcf6e98f19305394",
+      "sha256": "76a858c576772ae32ae8d16774cff9379377bf3498903d4142b78abf9ac57dd6",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized complete English adaptation: current historical documents, aliases, protocol labels and examples use English; immutable source identities and prior transformation history are retained in authenticated external evidence. See residual-english.json and english-translations.json schema 2.",
         "Owner-authorized independence through clean context and adequate capability; same-model review allowed, mandatory tier inequality and guessed author tier removed; historical source digests preserved.",
         "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained.",
-        "Owner-authorized (T48 B2 release B, 2026-12-12): temporary progress files under .scratch/agents/<run>/, durable results in the task artifact directory"
+        "Owner-authorized (T48 B2 release B, 2026-12-12): temporary progress files under .scratch/agents/<run>/, durable results in the task artifact directory",
+        "Owner-authorized T57: kept the rules at their triggers and moved supporting material to rules/reference/agent-stream-to-file/background.md."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/rules/agent-stream-to-file.md"
