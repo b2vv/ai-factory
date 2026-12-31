@@ -37,6 +37,32 @@ class AskFactoryRouterTests(unittest.TestCase):
         unknown = self.mentioned - kit_skill_names() - HOST_COMMANDS
         self.assertEqual(set(), unknown, 'router names skills the kit does not have')
 
+    def test_standalone_triggers_stay_in_router(self):
+        section = self.body.split('## Standalone\n', 1)[1].split('\n## ', 1)[0]
+        cues = {
+            'prototype': ('one design question', 'primary source', 'prototype/<name>', 'outside main', 'implementation issue'),
+            'research': ('background agent', 'primary sources', 'cited Markdown file'),
+            'to-questionnaire': ('someone else', 'missing information', 'recipient'),
+            'wizard': ('only where a human must intervene', 'interactive Bash script', '.env', 'GitHub secrets'),
+        }
+        for name, terms in cues.items():
+            with self.subTest(route=name):
+                bullet = next((line for line in section.splitlines()
+                               if line.startswith(f'- **`/{name}`**')), '')
+                for term in terms:
+                    self.assertIn(term, bullet)
+
+    def test_standalone_comparison_links_to_full_bullets(self):
+        link = re.search(r'Read \[standalone routes\]\(([^)]+)\) before comparing', self.body)
+        self.assertIsNotNone(link)
+        self.assertEqual(link.group(1), 'references/standalone.md')
+        reference = (ROUTER / link.group(1)).read_text()
+        for name, term in (('prototype', 'not a promise to destroy it'), ('research', 'Keep working while it reads'),
+                           ('to-questionnaire', 'inverse of `/grill-me`'), ('wizard', 'If the agent could just do it itself, it should')):
+            with self.subTest(route=name):
+                bullet = next((line for line in reference.splitlines() if line.startswith(f'- **`/{name}`**')), '')
+                self.assertIn(term, bullet)
+
     def test_no_upstream_author_voice(self):
         for path in ROUTER.rglob('*'):
             if path.is_file():

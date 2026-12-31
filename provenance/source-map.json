@@ -1848,7 +1848,7 @@
       "source": "~/.agents/skills/plan/ask-matt/SKILL.md",
       "destination": "skills/plan/ask-factory/SKILL.md",
       "source_sha256": "3322c8a6efca04a193a933093c7d7d0c2a802b1b87edd73b2a70212846aa48c0",
-      "sha256": "cbc362fabc3a61f3ac50cc487a4e3be10faf211ba000a68d4ae0b066ae708ce3",
+      "sha256": "d8df55afdaa6c04112056c4497d7be3ae8ccd7b8ac9e2d7da1d6edb9d7faf9ec",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -1860,7 +1860,8 @@
         "Owner-authorized (T48 B3, 2026-12-13): grilling asks one highest-leverage frontier question per turn with a frontier tail line; look-ups for the whole frontier at once; dependents reworded.",
         "Owner-authorized documentation validation: route document and corpus validation to the new skill.",
         "Owner-authorized owner request and promises: Route planning to the owner request in the existing record.",
-        "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it."
+        "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it.",
+        "T57 B: Extracted Standalone bullets from skills/plan/ask-factory/SKILL.md (pre-split SHA-256 cbc362fabc3a61f3ac50cc487a4e3be10faf211ba000a68d4ae0b066ae708ce3, lines 135-138) verbatim into skills/plan/ask-factory/references/standalone.md. Retained route cues and a comparison pointer in the router."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/ask-matt/SKILL.md"
@@ -1876,6 +1877,27 @@
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/ask-matt/agents/openai.yaml"
+    },
+    {
+      "source": "~/.agents/skills/plan/ask-matt/SKILL.md",
+      "destination": "skills/plan/ask-factory/references/standalone.md",
+      "source_sha256": "3322c8a6efca04a193a933093c7d7d0c2a802b1b87edd73b2a70212846aa48c0",
+      "sha256": "f4cf5cae8216837e1ea499fbff3309c29973affc2b825694496e61a4235b9beb",
+      "source_mode": "0o644",
+      "transformations": [
+        "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
+        "Inherited WIP adaptation reviewed under current user-authorized takeover; historical date/authorship unverified. Portable anti-pattern/process guidance; immutable source identity preserved.",
+        "Inherited historical attribution remains unverified; reviewed current takeover qualifies the portable adaptation.",
+        "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
+        "Owner-authorized rename (T40, 2026-11-29): ask-matt -> ask-factory; router names every non-synced kit skill (adversarial review, repository setup and git, ponytail companions, CRG skills by name, utilities); upstream author title and external glossary link replaced by a plain definition; routing paths unchanged; upstream source identity retained.",
+        "Owner-authorized (T48 B2 release A, 2026-12-12): lens count updated to five (Claims lens)",
+        "Owner-authorized (T48 B3, 2026-12-13): grilling asks one highest-leverage frontier question per turn with a frontier tail line; look-ups for the whole frontier at once; dependents reworded.",
+        "Owner-authorized documentation validation: route document and corpus validation to the new skill.",
+        "Owner-authorized owner request and promises: Route planning to the owner request in the existing record.",
+        "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it.",
+        "T57 B: Extracted Standalone bullets from skills/plan/ask-factory/SKILL.md (pre-split SHA-256 cbc362fabc3a61f3ac50cc487a4e3be10faf211ba000a68d4ae0b066ae708ce3, lines 135-138) verbatim into skills/plan/ask-factory/references/standalone.md. Retained route cues and a comparison pointer in the router."
+      ],
+      "category": "shared"
     },
     {
       "source": "~/.agents/skills/plan/cto-agenda/SKILL.md",
@@ -6910,6 +6932,11 @@
     {
       "file": "skills/plan/ask-factory/SKILL.md",
       "target": "PHASE-BOUNDARIES.md",
+      "status": "RESOLVED"
+    },
+    {
+      "file": "skills/plan/ask-factory/SKILL.md",
+      "target": "references/standalone.md",
       "status": "RESOLVED"
     },
     {

@@ -123,7 +123,7 @@
     },
     {
       "path": "PROVENANCE.md",
-      "sha256": "70eca11ef7eb92dcdde72654c680033df80aa685a2d07889b858b7599b03aa22",
+      "sha256": "b4ffd09209355649d48f824854001875b69f767ac2eb2ce81462765eb49acf91",
       "component": "core"
     },
     {
@@ -678,7 +678,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "4360ea3e53080832c50dbf7b46cf15d35c02361727cb4c77c4d6f02edd071fc2",
+      "sha256": "8dd29add09d6636b024b5d33d351b038761303d8c55ed3786d0035efbe609333",
       "component": "core"
     },
     {
@@ -1613,12 +1613,17 @@
     },
     {
       "path": "skills/plan/ask-factory/SKILL.md",
-      "sha256": "cbc362fabc3a61f3ac50cc487a4e3be10faf211ba000a68d4ae0b066ae708ce3",
+      "sha256": "d8df55afdaa6c04112056c4497d7be3ae8ccd7b8ac9e2d7da1d6edb9d7faf9ec",
       "component": "skills"
     },
     {
       "path": "skills/plan/ask-factory/agents/openai.yaml",
       "sha256": "feef09c6fdf3de86d8c67fb0d5c43c3e40de0195d8aca00375243577baaa3a33",
+      "component": "skills"
+    },
+    {
+      "path": "skills/plan/ask-factory/references/standalone.md",
+      "sha256": "f4cf5cae8216837e1ea499fbff3309c29973affc2b825694496e61a4235b9beb",
       "component": "skills"
     },
     {
@@ -2043,7 +2048,7 @@
     },
     {
       "path": "tests/collection/test_ask_factory_router.py",
-      "sha256": "354d60b61831f8da34aa2406aa2fa961ad718957d0a696c37214e5c01f903993",
+      "sha256": "6865ffd4f9ab96b308d6b7dd7528de4557c6133d0f7a038a602d5d2221d23802",
       "component": "core"
     },
     {

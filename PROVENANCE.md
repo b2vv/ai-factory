@@ -586,3 +586,10 @@ Claude supplies these skills directly. At the owner's request we removed the
 11 duplicate skill bundles under `skills/synced/` (141 files including supporting
 resources and notices). Git history preserves the copies. The source map and
 layout migration retain their original hashes and mark the removed files.
+
+## T57 — Ask Factory standalone routes
+
+The four bullets in `skills/plan/ask-factory/references/standalone.md` come verbatim
+from the adapted router's Standalone section. The heading, short route cues and
+comparison link are local additions. Both files share the original ask-matt
+source and its attribution limits. The source map records the pre-split digest.
