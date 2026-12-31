@@ -1,3 +1,5 @@
+# Setup preview and module states
+
 Read this when you need to preview setup and interpret the module table.
 
 ## What is present, what is missing, and installing it (`setup`)
@@ -16,10 +18,6 @@ this command created; only the latter gets its own operator secret, to prove tha
 
 For a dashboard build or health check, the preview can also read Docker security options, labels,
 networks, images and container state. It checks the local dashboard with `GET /api/status`.
-
-To run the listed actions, repeat the command with `--apply --exclusive-window --preview-id ID`. Close every running
-Claude Code and Codex session of this home first, the one running setup included: a session that writes
-`~/.claude/settings.json` meanwhile stops the capture registration and its rollback.
 
 - States: PRESENT; EXTERNAL (works, not created by the kit); MISSING (absence is proven); OUTDATED (another release or
   missing components); STOPPED (recorded, does not answer); PARTIAL (an interrupted write); CONFLICT (unknown or

@@ -1,19 +1,10 @@
-Read this when you need to connect a project, select an adapter or retire old links.
+# Project connections
 
-Factory skills are installed once in an explicitly selected managed kit. Global
-agent discovery links to that installed kit. Project-specific Factory wiring lives
-in AGENTS.local.md; CLAUDE.local.md may import it. Preserve project AGENTS.md as its
-existing project contract. Do not inject Factory policy blocks there, vendor shared
-skills into projects, or create project-local links to a development checkout.
-The source repository's maintainer AGENTS.md is not a cross-project entry point.
+Read this when you need to connect a project, select an adapter or retire old links.
 
 ## Project-local rules and adapters
 
-Inspect the current managed inventory, installed.json, latest receipt integrity,
-actual signatures, pending transaction and unmanaged files first. A running agent
-alone does not prove a writer; coordinate actual writers and recheck touched files.
-Use the installer's lock and exclusive-window contract. Four consumers do not mean
-four concurrent updates of the same kit.
+Check the kit inventory and coordinate writers as described in [One update writer, complete component selection](../../managed-kit-connections.md#one-update-writer-complete-component-selection).
 
 Use the existing `connect-project.py` plan/apply workflow after kit identity is valid.
 It writes the delimited connection block in AGENTS.local.md and a CLAUDE.local.md

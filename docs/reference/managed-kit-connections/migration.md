@@ -1,3 +1,5 @@
+# Legacy instruction migration and rollback
+
 Read this when you need to migrate legacy instructions or roll back a partial registration.
 
 ## Exact legacy instruction migration in normal update
@@ -89,7 +91,7 @@ are checked before restoration; foreign edits or uncertain child outcomes block.
 The shared-home writer binding remains after rollback, preventing another managed
 root from independently taking over the same instruction targets.
 
-### Why this transaction boundary
+## Why this transaction boundary
 
 The shared-home binding is intentionally permanent: silently allowing a second
 managed root to take over the same global instruction files would leave two

@@ -128,7 +128,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "b8b19980d7be39bd6dda3ac03e5276a91660bbd0465443391d5f22ca2a9d15b2",
+      "sha256": "1141ad847220eb2930a1308b2a55ed213dc3fae7f1029006fc3586089a41a3d1",
       "component": "core"
     },
     {
@@ -329,97 +329,97 @@
     {
       "path": "docs/managed-kit-connections.md",
       "component": "core",
-      "sha256": "c5ceb8e565c9b6566f42199bb354b7005551d8b731b808e42b3646338ba41ce3"
+      "sha256": "b581bafa3501ca2a4fff2cbf4a59fc44d01e8a882e7f8eaa0ffc6a40531d9056"
     },
     {
       "path": "docs/reference/managed-kit-connections/apply.md",
       "component": "core",
-      "sha256": "871402e4ed46280484d2be8f52106935025df1224eb3560c2541359edc18f748"
+      "sha256": "3194bbc12650c41cf3579854e6df227a979c73d112088876cd46fd94f307f36d"
     },
     {
       "path": "docs/reference/managed-kit-connections/archive.md",
       "component": "core",
-      "sha256": "2e270845299f0027715c6687d30b5a342d109b4a1949a0569409cb8a4fb6a7fa"
+      "sha256": "a7fc377ab7dd039daa070f7c77b676b7707d16f860e7e8c1a65cdf7d2b8d1797"
     },
     {
       "path": "docs/reference/managed-kit-connections/backup.md",
       "component": "core",
-      "sha256": "2e6ce6361537a7c5e277b0d4a4bc7912c736b4204d8abcc3d9268ec29ce40882"
+      "sha256": "4c2e644545c5b41985ef39ad3d6e9402d70348a4cfb8f5f76d2e15014e83c992"
     },
     {
       "path": "docs/reference/managed-kit-connections/check.md",
       "component": "core",
-      "sha256": "f4ef67c2538560b54a98653d8ff4f70aa0f15863814593feffb437fa1f27c2c4"
+      "sha256": "935c56d8c6890903310ba5e1ec6338aac0a3d39e9ea292dd801f028ce19f9678"
     },
     {
       "path": "docs/reference/managed-kit-connections/dashboard.md",
       "component": "core",
-      "sha256": "00e6c9d9f623e0afa5912baaf184e2fa34afe190008e1b17da18af4dcc042d40"
+      "sha256": "c242f1728c9bdc39f0946e22dd8d90059c98162a7fdcc621ed82eb1041006abd"
     },
     {
       "path": "docs/reference/managed-kit-connections/edits.md",
       "component": "core",
-      "sha256": "321e8a847ded21516409937587e21f0b63818db0a7319bb5119e333ead49c068"
+      "sha256": "abed813fc0c338354331cfe3ad58c29d2950c080589920ccda2b73ea834857da"
     },
     {
       "path": "docs/reference/managed-kit-connections/handoff.md",
       "component": "core",
-      "sha256": "f83360041a5ae73ba58693923913786b1e3604417c24550d4b29f822d20d9fac"
+      "sha256": "e48c7cb69625c5dff12e0e285995c3ebf908f26c023b2ae2034047a55f065561"
     },
     {
       "path": "docs/reference/managed-kit-connections/import.md",
       "component": "core",
-      "sha256": "680d9fd248480baa1e61ea3e78c6e286cdc8243c671e5ec66fded22592ba82f1"
+      "sha256": "c888645ea6423801b79906b9ccf4d47821427d7532ef16945fc42144a6fb2692"
     },
     {
       "path": "docs/reference/managed-kit-connections/migration.md",
       "component": "core",
-      "sha256": "a2925804270aab80d27b24e25a5e37dc9e68128abc257a000b555f022d2653ed"
+      "sha256": "a2f45a88d86a857ad2d75dbd32ed4626dbff20e9b2c25879572fd4e0123d9dcf"
     },
     {
       "path": "docs/reference/managed-kit-connections/obsidian.md",
       "component": "core",
-      "sha256": "6c98109eb68c953db3b5af0dc660f2954a51493502c603328072a570ec1296cd"
+      "sha256": "2540406c63baa0dad4b611adc0d96b121a304636b77e532ac4167c450a795f33"
     },
     {
       "path": "docs/reference/managed-kit-connections/phase1.md",
       "component": "core",
-      "sha256": "e0d72f864e84ca814cd8057b66498d4701b40d747fe22a041a132180e7755bdb"
+      "sha256": "821a61d5811a52d1be8058cb6d260a28406aa176856cae87ee94130816b94734"
     },
     {
       "path": "docs/reference/managed-kit-connections/probe.md",
       "component": "core",
-      "sha256": "489d034ba85179c14d815c8c5e28188820d060b32d9063ccec9efbf381f74eab"
+      "sha256": "9d37903961a9ccd68c9b17d31630081edc470bf6fc99ebfcab55cbef977ade4f"
     },
     {
       "path": "docs/reference/managed-kit-connections/project.md",
       "component": "core",
-      "sha256": "34cb5bcac441b95f7e593ddf674fe2cb24ae52e6d47d91c77b51bca57640fb48"
+      "sha256": "8fdeee5fc36bfc26d08eb6a376da6c711a3d596ff63ef8b2f4b7f93a9e8e6ef6"
     },
     {
       "path": "docs/reference/managed-kit-connections/python.md",
       "component": "core",
-      "sha256": "472f5d2d2b39d49e94109296f52f525c69e6d3df378275fe60ae1b14bcbdca52"
+      "sha256": "2bc7fb4e00566dcc202365a536635796f345f7ecb7898cfa04cb9509626eff3d"
     },
     {
       "path": "docs/reference/managed-kit-connections/restore.md",
       "component": "core",
-      "sha256": "4896a881c74bfe63d4e7ccc9db1fde949abc84134fcb31ed7db9bad47b0d5907"
+      "sha256": "93f1a42b37a0c7c0625da6f098d35588842a4a106377303e4beee9909e4a870e"
     },
     {
       "path": "docs/reference/managed-kit-connections/setup.md",
       "component": "core",
-      "sha256": "5f713565f26fe756fd8b2541bc8c67aae1bd81e0242df071fab84e86b91867ad"
+      "sha256": "1117c9b23bdb221e0e476ee165310c6b679a6e8904c0468d85f4012910d30be7"
     },
     {
       "path": "docs/reference/managed-kit-connections/skills.md",
       "component": "core",
-      "sha256": "d08a00d510a790518a9ecaabfffee42dbd98b4aae4fe21553c4968920c2e3a7b"
+      "sha256": "189f3e847dbf9771df71721b25adf334df2df781e5d2043d9ed6cd10fc29c9f6"
     },
     {
       "path": "docs/reference/managed-kit-connections/update.md",
       "component": "core",
-      "sha256": "b195b1797a592caec621393273ea19b1e417bb0d273e400c67df6df8471c1956"
+      "sha256": "cadaa107560110d468e05c1472c722663a1f69a497cff6ca8d7c575c3f70344c"
     },
     {
       "path": "docs/migration-0.4.md",

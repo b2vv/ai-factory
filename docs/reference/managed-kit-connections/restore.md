@@ -1,6 +1,8 @@
+# Archive restore and recovery
+
 Read this when you need to restore a backup or recover an interrupted restore.
 
-### Before a restore
+## Before a restore
 
 Read all the steps below before running the apply command. Use [Back up the archive](backup.md) for the copy in step 1.
 
@@ -41,6 +43,10 @@ volumes of several GB, native Linux, WSL2 and amd64.
    Copy the current archive first, even if damaged. Backup also works while it
    is stopped if the files, volumes and images are present. If copying fails,
    keep the original data until you have a safe copy.
+   Set DEST to a private directory (0700) outside Git, the kit and the archive.
+   Preview `python3 -B "$SOURCE/tools/bootstrap_host.py" backup --home "$FACTORY_HOME" --kit "$KIT" --to "$DEST"`
+   and review it before repeating it with `--apply --preview-id "$PREVIEW" --exclusive-window` using the backup preview ID.
+   Check the copy and restart results separately.
 2. Keep the projects, `~/.ai-factory-archive` and the kit's `archive.json`.
    Check the context, run and six volume names in the record and Compose file.
    Check each volume with `docker --context NAME volume inspect VOLUME`.

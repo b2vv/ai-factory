@@ -1,6 +1,8 @@
+# Archive backups
+
 Read this when you need to back up the archive or check a failed copy.
 
-### Back up the archive
+## Back up the archive
 
 Use the source checkout for SOURCE, your home for FACTORY_HOME and the installed
 kit for KIT. You can back up an archive that setup created or that you restored.

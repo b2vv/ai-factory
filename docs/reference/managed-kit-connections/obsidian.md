@@ -1,6 +1,8 @@
+# Project vault connections
+
 Read this when you need to connect a project vault or interpret Obsidian checks.
 
-### Optional Obsidian documentation channel
+## Optional Obsidian documentation channel
 
 A project with its own Obsidian vault served by the Local REST API with MCP plugin can record it at
 connect time: `kit.py project install --root <kit> --project <repo> --obsidian-vault <vaults>/<project>

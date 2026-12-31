@@ -1,13 +1,10 @@
+# Global skill discovery
+
 Read this when you need to connect global skills and verify discovery in each project.
 
-Factory skills are installed once in an explicitly selected managed kit. Global
-agent discovery links to that installed kit. Project-specific Factory wiring lives
-in AGENTS.local.md; CLAUDE.local.md may import it. Preserve project AGENTS.md as its
-existing project contract. Do not inject Factory policy blocks there, vendor shared
-skills into projects, or create project-local links to a development checkout.
-The source repository's maintainer AGENTS.md is not a cross-project entry point.
-
 ## Global discovery, not project-local shared skill links
+
+Use the kit named by the [home owner file](../../managed-kit-connections.md#one-update-writer-complete-component-selection) for KIT and the shared discovery directory for GLOBAL_SKILLS.
 
 Run the connector from the **installed kit**, never the development checkout:
 

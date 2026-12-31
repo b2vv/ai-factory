@@ -1,6 +1,8 @@
+# External archive takeover
+
 Read this when you need to take over an EXTERNAL Compose archive.
 
-### Take over an archive you built yourself
+## Take over an archive you built yourself
 
 If setup reports EXTERNAL, you can use import and restore to manage your local
 Compose archive with setup. Import stops the three original containers and copies their

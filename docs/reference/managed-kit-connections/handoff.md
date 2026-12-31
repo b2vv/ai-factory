@@ -1,3 +1,5 @@
+# Retired handoff hooks
+
 Read this when you need to remove old hooks after HANDOFF_HOOKS_REMAIN or COMPONENT_REMOVED.
 
 ## The removed native handoff

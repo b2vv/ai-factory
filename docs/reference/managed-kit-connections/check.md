@@ -1,3 +1,5 @@
+# Installed home checks
+
 Read this when you need to run check and interpret the results without sending turns.
 
 ## Check an installed home (`check`)

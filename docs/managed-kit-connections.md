@@ -32,6 +32,7 @@ One global kit per home: `~/.agents/.ai-factory-instructions/owner.json` names i
 instructions or capture from another kit directory stops with HOME_BOUND_TO_ANOTHER_KIT and
 names the existing kit; run the update from that kit. `tools/connect-skills.sh` refuses
 the same way.
+Never delete the owner file to get past this. A takeover needs an explicit separately reviewed migration.
 
 A kit is not moved to another directory, and no command releases a home's binding; rolling
 back the registration does not either. For another home or computer, clone the repository,

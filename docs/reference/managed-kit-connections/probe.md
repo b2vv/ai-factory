@@ -1,6 +1,8 @@
+# Capture probe
+
 Read this when you need to send a synthetic record and check its receipt.
 
-### Send a synthetic record
+## Send a synthetic record
 
 ```sh
 python3 -B tools/bootstrap_host.py check --home /absolute/home --kit /absolute/kit --probe --project NAME

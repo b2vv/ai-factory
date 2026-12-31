@@ -1,3 +1,5 @@
+# First start in a fresh home
+
 Read this when you need to start a fresh home or resume an interrupted phase 1 run.
 
 ## Bootstrap a fresh home (phase 1)

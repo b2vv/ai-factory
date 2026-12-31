@@ -128,7 +128,7 @@ See [runtime helpers](runtime/README.md) for exact entry points and limits.
 | Set up a machine or add a project | [New machine](docs/guides/new-machine.md) |
 | Adapt the workflow to an existing project | [AI-assisted onboarding](docs/guides/ai-assisted-onboarding.md) |
 | Choose the workflow for a task | [Factory entry point](ai-factory/ai-factory-plan.md) and [workflow](ai-factory/workflow.md) |
-| Find a skill | [Canonical skills tree](skills/) and [skill routing map](ai-factory/workflow.md#skill-map) |
+| Find a skill | [Canonical skills tree](skills/) and [skill routing map](ai-factory/workflow.md#skill-map). For colosseum, debate or court, read the [shared rules](ai-factory/adversarial-core.md) |
 | Understand checks before implementation | [Pre-code readiness](ai-factory/pre-code-checkpoint.md) |
 | Find an architecture decision | [ADR index](docs/adr/README.md) |
 | Set up independent review | [Review handoff](ai-factory/review-handoff.md) |

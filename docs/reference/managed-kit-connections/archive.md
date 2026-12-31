@@ -1,27 +1,12 @@
+# Local archive lifecycle
+
 Read this when you need to create, finish, start or remove the local archive.
 
-`python3 -B tools/bootstrap_host.py setup --home /absolute/home --kit /absolute/kit [--project PATH ...] [--capture PROJECT ...] [--python PATH] [--context NAME] [--archive-port N] [--new-archive] [--no-dashboard] [--json]`
-prints one row per module (state, reason, planned action), the host facts, a numbered action list and a preview id. It runs from a clone, on Python 3.9 or
-newer, also when the kit is absent or older (`-B` stops Apple's system Python from caching its own start-up modules in
-the home). It writes nothing and starts nothing except `docker context ls`, `version`,
-`ps -a` and `volume ls` with named output fields (during the archive and dashboard checks also `info`, `network ls`, `compose version`
-and `buildx version`), read-only `git` questions about the clone, a version probe of the
-Python that would be pinned, `launchctl print` for the worker of a project whose capture is asked for, and questions about the
-capture worker of the kit (`launchctl print`, or `systemctl --user` with `show`, `is-active` and `is-enabled`); a context
-whose endpoint is on another machine is not contacted, and `DOCKER_HOST` is not used. The
-archive requests are `/health` and `/v1/whoami` GETs to the endpoint recorded in `archive.json` or in the record of an archive
-this command created; only the latter gets its own operator secret, to prove that the port leads to it.
+## The archive that `setup` creates
 
-For a dashboard build or health check, the preview can also read Docker security options, labels,
-networks, images and container state. It checks the local dashboard with `GET /api/status`.
-
-To run the listed actions, repeat the command with `--apply --exclusive-window --preview-id ID`. Close every running
-Claude Code and Codex session of this home first, the one running setup included: a session that writes
-`~/.claude/settings.json` meanwhile stops the capture registration and its rollback.
+For setup, review the [preview](setup.md) from the clone, close all Claude Code and Codex sessions in this home, then repeat the command with `--apply --exclusive-window --preview-id ID` using that preview’s ID.
 
 See [setup states](setup.md) for conflicts and [apply steps](apply.md) for recovery.
-
-### The archive that `setup` creates
 
 Run setup from a repository checkout for `create` or `finish`. Setup exports `packages/storage` to a private
 temporary directory and builds from its `runtime/storage` folder. The image tag and archive record follow the
