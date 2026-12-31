@@ -33,7 +33,6 @@ Candidates without a source: 0. A candidate found in two sources is counted once
 | A11 | Manifest text and version describe the November release | briefing §6 "Release text lags" | an honest package description, a tag to install from | text cheap; a published tag is hard to take back |
 | A12 | Stale dashboard cards | briefing §6 | a trustworthy overview | cheap; refreshed only by work in those projects |
 | A13 | Wording and routing leftovers (M1, M2, N3) | task record T52, 28 December | nothing | cheap |
-
 | A14 | Scanner on Linux and amd64; old scanner data (3.7 GB) and images | task record T50 | evidence for the second platform; disk | the trial is cheap; removal needs the owner's word |
 
 Not now: A4 (nothing waits for it, expensive to undo), A9 and A13 (no practical effect).
