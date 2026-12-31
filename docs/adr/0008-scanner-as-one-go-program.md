@@ -6,7 +6,7 @@ Date: 2026-12-30
 # The security scanner is one Go program with simpler rules
 
 A host program, `factory-scan`, reads a commit of a project, runs Semgrep and Trivy in isolated containers through Docker Compose, and judges
-their JSON. It replaces the Python and shell scanner. It keeps from ADR 0006: commit bytes, rules pinned by hash in a private local store, images pinned by digest,
+their JSON. It replaces the Python and shell scanner. It keeps from [ADR 0006](archive/0006-scanner-inputs-and-private-store.md): commit bytes, rules pinned by hash in a private local store, images pinned by digest,
 no network during a scan, private reports. It replaces these parts of ADR 0006:
 
 - One registry for the vulnerability DB. An update is accepted only when it is newer, at least two thirds of the previous size, and finds a known CVE in a fixture.
