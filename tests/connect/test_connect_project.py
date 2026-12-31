@@ -612,6 +612,28 @@ class ConnectProject(unittest.TestCase):
         self.assertEqual(rc, 1); self.assertEqual(report['status'], 'BLOCKED')
         self.assertEqual((self.proj / 'AGENTS.local.md').read_text(), before)
 
+    def test_missing_retained_contract_after_kit_replacement(self):
+        contract = self.kit / 'search-contracts/example.md'
+        contract.parent.mkdir()
+        contract.write_text('# private contract')
+        self.assertEqual(0, run(self.base_args(search_contract=str(contract)) + ['--apply'])[0])
+        agents = self.proj / 'AGENTS.local.md'
+        before = agents.read_bytes()
+        self.kit.rename(self.tmp / 'old-kit')
+        make_kit(self.tmp)
+        rc, report = run(self.base_args() + ['--apply'])
+        self.assertEqual((1, 'BLOCKED'), (rc, report['status']))
+        self.assertEqual(before, agents.read_bytes())
+        reason = report['conflicts'][0]
+        self.assertNotIn(str(contract), reason)
+        self.assertIn('search-contract: invalid, missing or unreadable route', reason)
+        self.assertIn('previous search contract', reason)
+        self.assertIn('--search-contract', reason)
+        self.assertIn('--clear-search-contract', reason)
+        rc, report = run(self.base_args(search_contract='missing.md'))
+        self.assertEqual(1, rc)
+        self.assertNotIn('previous search contract', report['conflicts'][0])
+
     def test_clear_search_contract_is_explicit(self):
         contract = self.proj / 'search.md'; contract.write_text('# contract')
         run(self.base_args(search_contract='search.md') + ['--apply'])

@@ -1288,6 +1288,81 @@ class SetupTableTests(unittest.TestCase):
         self.assertIn('no listed project has this name', r.stdout)
 
 
+class StoppedReasons(unittest.TestCase):
+    phase1_run = SetupTableTests.phase1_run
+    run_record = SetupTableTests.run_record
+
+    def setUp(self):
+        import host_detect
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.H = Path(tmp.name).resolve()
+        self.K = self.H / 'kit'
+        self.S = self.K / kit.STATE
+        self.C = REPO
+        self.display = host_detect.Text(self.H, self.K)
+
+    def test_child_cuts(self):
+        import bootstrap_host as host
+        marker = 'hidden' * 88
+        for source in ('json', 'stderr', 'skills'):
+            with self.subTest(source=source):
+                proc = SimpleNamespace(returncode=1, stdout='', stderr='/vault/' + marker + '/last suffix')
+                if source == 'json':
+                    proc.stdout = json.dumps({'status': 'BLOCKED', 'reason': 'prefix /vault/' + marker + '/operator.cred.json'})
+                with patch.object(subprocess, 'run', return_value=proc), self.assertRaises((host.StepError, ValueError)) as error:
+                    if source == 'skills':
+                        steps = host.bootstrap_steps
+                        with patch.object(steps, 'plan_skills', return_value={'status': 'OK', 'shared': 'present', 'link': 'present'}), \
+                                patch.object(steps, 'skill_inventory', return_value=(True, [])):
+                            steps.apply_skills(kit, self.K, self.H, sys.executable)
+                    else:
+                        host.two_phase([], self.H)
+                record = {'steps': {}}
+                host.note_stop(record, 'skills', error.exception)
+                shown = self.display(host.stopped_step(record)[1])
+                self.assertIn('prefix' if source == 'json' else 'suffix', shown)
+                self.assertNotIn('hidden', shown)
+
+    def test_word_boundaries(self):
+        import bootstrap_host as host
+        tail = host.bootstrap_steps.diagnostic_tail
+        self.assertEqual('word', tail('word', 4))
+        self.assertEqual('word', tail('first word', 4))
+        self.assertEqual('', tail('firstword', 4))
+        with patch.object(host, 'run_child', return_value=(1, {'reason': 'prefix ' + 'z' * 510})):
+            with self.assertRaises(host.StepError) as error:
+                host.two_phase([], self.H)
+        self.assertIn('prefix', str(error.exception))
+        self.assertNotIn('zzz', str(error.exception))
+
+    def test_interrupted_retry(self):
+        import bootstrap_host as host
+        self.phase1_run({'export': host.StepError('first reason')})
+        save = host.save_run
+        def interrupt(root, record):
+            save(root, record)
+            raise KeyboardInterrupt
+        with patch.object(host, 'save_run', interrupt), self.assertRaises(KeyboardInterrupt):
+            self.phase1_run({})
+        record = self.run_record()
+        step, reason = host.stopped_step(record)
+        self.assertEqual('export', step)
+        self.assertIn('its reason was not recorded', reason)
+        self.assertIn('previous attempt', reason)
+        self.assertIn('first reason', reason)
+        prior = record['attempts'][-1]['stopped']
+        for invalid in (None, {}, dict(prior, step='skills'), dict(prior, reason=[]), dict(prior, time=None)):
+            record['attempts'][-1]['stopped'] = invalid
+            self.assertNotIn('previous attempt', host.stopped_step(record)[1])
+        record['attempts'][-1]['stopped'] = prior
+        record['stopped'] = {'after': 'stale'}
+        self.assertNotIn('first reason', host.stopped_step(record)[1])
+        record['steps'][step] = 'APPLYING'
+        record.pop('stopped')
+        self.assertNotIn('first reason', host.stopped_step(record)[1])
+
+
 class PortCheck(unittest.TestCase):
     """host_detect.port_problem against real sockets of this machine."""
 

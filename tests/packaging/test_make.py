@@ -65,6 +65,11 @@ class Make(unittest.TestCase):
         self.env["KIT"] = kit
         self.assertEqual(json.loads(self.make("check")), expected["check"])
 
+    def test_refusal_punctuation(self):
+        for target, ending in (("setup", "in .env"), ("apply", "for apply"), ("scan", "to scan")):
+            with self.subTest(target=target):
+                self.assertIn(ending + ".  Stop.", self.make("-n", target, ok=False))
+
     def test_missing_inputs(self):
         self.env["KIT"] = str(self.root / "kit's path")
         for target, key in (("apply", "ID"), ("scan", "PROJECT")):

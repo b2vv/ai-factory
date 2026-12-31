@@ -13,13 +13,16 @@ engine. On creation it uses the archive's engine if recorded, otherwise the loca
 The first build needs buildx and network access for missing dependencies. Docker builds the server and the host publisher.
 A dashboard can run without an archive. If Docker needs your attention, other steps can finish and setup exits 3.
 Use `--no-dashboard` to skip the dashboard step.
-Projects added with that flag stay off an existing dashboard. To add a card, choose a unique id, run
+Projects added during `setup --no-dashboard` stay off an existing dashboard.
+When setup first configures the dashboard, it adds a card for each eligible listed project.
+Later, setup adds cards for new projects it installs. For a direct install with `kit.py project install`,
+omit `--dashboard-id` and the project stays off the configured dashboard, even if the list was empty.
+To add a card, choose a unique ID, run
 `kit.py project install --root KIT --project PATH --dashboard-id ID --apply` and apply setup again.
+Use `kit.py project install --root KIT --project PATH --no-dashboard --apply` to turn a card off.
 Creating the dashboard anew restores previously disabled cards.
 
-The first setup gives each eligible listed project a card. Later it adds cards for new installs and respects
-`kit.py project install --root KIT --project PATH --no-dashboard --apply` on existing entries. Check the notes for
-skipped roots and the 32-card limit. After a list or release change, preview and apply setup again. Removing the last
+Check the notes for skipped roots and the 32-card limit. After a list or release change, preview and apply setup again. Removing the last
 card removes the container. Setup uses `project install` to refresh each managed block that lacks its pointer.
 A refused pointer has a retry command in the notes. Review the Stop reminder in Codex under `/hooks`.
 Creation registers one reminder per available host. Refreshes respect `project dashboard --no-reminder --apply`.

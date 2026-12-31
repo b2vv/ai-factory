@@ -3,8 +3,12 @@ Read this to configure project cards or import a dashboard list. Review the [sha
 # Dashboard project configuration
 
 For the dashboard managed by [setup](../managed-kit-connections/dashboard.md#the-dashboard-that-setup-creates), run setup again after install, remove or move-root so Docker sees the new inputs. New setup installs normally get an id automatically.
-With an existing dashboard, a project added during `setup --no-dashboard` stays off.
-Run `kit.py project install --root KIT --project PATH --dashboard-id ID --apply` and apply setup again to add it.
+Projects added during `setup --no-dashboard` stay off an existing dashboard.
+When setup first configures the dashboard, it adds a card for each eligible listed project.
+Later, setup adds cards for new projects it installs. For a direct install with `kit.py project install`,
+omit `--dashboard-id` and the project stays off the configured dashboard, even if the list was empty.
+To add a card, choose a unique ID, run
+`kit.py project install --root KIT --project PATH --dashboard-id ID --apply` and apply setup again.
 Use `project install --no-dashboard` to turn a card off. Recreating the dashboard restores disabled cards.
 
 An entry may carry a `dashboard` capability `{id, name, workflow?, updateLabel?, aliases?}`. Every list
