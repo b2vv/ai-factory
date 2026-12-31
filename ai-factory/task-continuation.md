@@ -252,7 +252,7 @@ legacy root/HEAD/scope digest is unchanged.
 
 ## Global delivery and project binding
 
-The normal full-component [managed-kit update](../docs/managed-kit-connections.md)
+The normal full-component [managed-kit update](../docs/reference/managed-kit-connections/update.md)
 delivers this core helper and shared rules. Global skills keep their current shared
 installation; no task-specific skill copy is needed. The project connector's
 explicit `--task-index` points AGENTS.local.md at an existing Markdown index. It

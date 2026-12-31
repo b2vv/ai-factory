@@ -13,7 +13,7 @@ You will run the write step yourself.
 Install [Git](https://git-scm.com/downloads) for the source and projects.
 The setup tool runs on [Python](https://www.python.org/downloads/) 3.9+ and
 names missing tools. For the kit and hooks install Python 3.13+ where the
-[interpreter check](../managed-kit-connections.md#interpreter-approval) accepts it.
+[interpreter check](../reference/managed-kit-connections/python.md#interpreter-approval) accepts it.
 Use a path owned by you or root, including its parent folders, with no group or
 public write access and no access control lists. On macOS the check allows
 admin group writes under standard Homebrew paths.
@@ -153,7 +153,7 @@ python3 -B "$SOURCE/tools/bootstrap_host.py" check --home "$FACTORY_HOME" --kit 
 
 Look for VERIFIED on each active provider. Search found the test turn in the
 right project. A probe cannot prove Codex trust. See the
-[probe results](../managed-kit-connections.md#send-a-synthetic-record).
+[probe results](../reference/managed-kit-connections/probe.md#send-a-synthetic-record).
 
 Open the [dashboard](http://127.0.0.1:8732). Look for your project's card.
 Until you publish, all six stages say Невідомо (unknown).
@@ -209,13 +209,13 @@ after setting `ENGINE` to the chosen name.
 | Several engines answer | Choose one local engine with `--context`. |
 | Docker context not searched | Start that engine and preview again. If you know it holds no archive of yours, you can add `--new-archive`. |
 | New archive port busy | Free the port or choose a free one with `--archive-port` (1024–65535). |
-| EXTERNAL archive | To manage a local Compose archive with setup, [take over the archive](../managed-kit-connections.md#take-over-an-archive-you-built-yourself). |
+| EXTERNAL archive | To manage a local Compose archive with setup, [take over the archive](../reference/managed-kit-connections/import.md#take-over-an-archive-you-built-yourself). |
 | Possible archive in another context | Inspect it first. To reuse it, connect it using the printed archive configuration step. Use `--new-archive` only to deliberately start a separate empty one on another engine. |
-| Your own entry files | Back them up and move them aside or use the [reviewed migration](../managed-kit-connections.md#exact-legacy-instruction-migration-in-normal-update). |
+| Your own entry files | Back them up and move them aside or use the [reviewed migration](../reference/managed-kit-connections/migration.md#exact-legacy-instruction-migration-in-normal-update). |
 | Your own capture hook | For EXTERNAL, keep your hook or remove it from the project to switch. For a conflict at home, remove the named hook from the reported settings file and preview again. |
 | STOPPED on an archive created by setup | Review the start action and apply it to restart with the existing volumes. |
 
-See the [setup table](../managed-kit-connections.md#what-is-present-what-is-missing-and-installing-it-setup)
+See the [setup table](../reference/managed-kit-connections/setup.md#what-is-present-what-is-missing-and-installing-it-setup)
 for interrupted writes and other states.
 
 ## Update later
@@ -239,9 +239,9 @@ python3 -B "$SOURCE/tools/bootstrap_host.py" backup --home "$FACTORY_HOME" --kit
 
 The archive is off during the copy and starts again by itself. The set holds secrets and
 every conversation in plain text. Keep it in private storage. See
-[Back up the archive](../managed-kit-connections.md#back-up-the-archive) for what is in it and what to do after a failure.
+[Back up the archive](../reference/managed-kit-connections/backup.md#back-up-the-archive) for what is in it and what to do after a failure.
 
-Read [Before a restore](../managed-kit-connections.md#before-a-restore)
+Read [Before a restore](../reference/managed-kit-connections/restore.md#before-a-restore)
 before removing anything. Preview restore even when the old archive still exists.
 
 Everything recorded after the backup is lost, and access you revoked since then works again.
@@ -251,13 +251,13 @@ python3 -B "$SOURCE/tools/bootstrap_host.py" restore --home "$FACTORY_HOME" --ki
 python3 -B "$SOURCE/tools/bootstrap_host.py" restore --home "$FACTORY_HOME" --kit "$KIT" --from "$SET" --apply --preview-id "$PREVIEW" --exclusive-window
 ```
 
-If a restore stops, preview it again and apply it. The [same section](../managed-kit-connections.md#before-a-restore)
+If a restore stops, preview it again and apply it. The [same section](../reference/managed-kit-connections/restore.md#before-a-restore)
 says what a restore needs, how to choose another engine and what was tried.
 
 There is no single uninstall command. Close the agents and check the queues
 before removing access. Keep the archive running through project removal.
 
-1. [Remove the dashboard](../managed-kit-connections.md#the-dashboard-that-setup-creates).
+1. [Remove the dashboard](../reference/managed-kit-connections/dashboard.md#the-dashboard-that-setup-creates).
    Use `context` and `run` from `~/.ai-factory-dashboard/dashboard-init.json`
    for NAME and RUN. Use the kit path for KIT.
    Removing the container and network keeps the saved feed.
@@ -330,7 +330,7 @@ package files. Review dangling links in `~/.agents/skills`, `~/.claude/skills`,
 5. Stop the archive to keep its data. **Permanent deletion loses all conversations.**
    Setup cannot create another archive in this kit folder afterwards.
    There is no archive erase command. Only as a separate last step, use the
-   [manual removal instructions](../managed-kit-connections.md#the-archive-that-setup-creates).
+   [manual removal instructions](../reference/managed-kit-connections/archive.md#the-archive-that-setup-creates).
 
 ## Tried and untried
 

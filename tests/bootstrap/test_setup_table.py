@@ -966,7 +966,7 @@ class SetupTableTests(unittest.TestCase):
         reason = self.expect('CONFLICT', 'handoff')
         for text in ('~/.claude/settings.json', str(project / '.claude/settings.local.json').replace(str(self.H), '~')):
             self.assertIn(text, reason)
-        self.assertIn('docs/managed-kit-connections.md', self.row('handoff')['action'])
+        self.assertIn('docs/reference/managed-kit-connections/handoff.md', self.row('handoff')['action'])
 
     def test_dashboard_off_and_manual(self):
         self.connected(self.server().server_port)

@@ -680,7 +680,7 @@ class Survey:
             foreign = host.foreign_entries(self.home)
             if foreign:
                 return self.add('instructions', 'CONFLICT', 'entry files not written by the kit: ' + names(map(str, foreign)),
-                                'they are never overwritten; use the reviewed migration in docs/managed-kit-connections.md '
+                                'they are never overwritten; use the reviewed migration in docs/reference/managed-kit-connections/migration.md '
                                 '(`kit.py update --instruction-spec`) or move them aside')
             return self.add('instructions', 'MISSING', 'no global entry files')
         if registration['spec'].get('home') != str(self.home):
@@ -1253,7 +1253,7 @@ class Survey:
             raise
         if found:
             self.add('handoff', 'CONFLICT', 'the native handoff was removed, but hooks still run its scripts from this kit: ' + ', '.join(found),
-                     'remove these hooks by hand: docs/managed-kit-connections.md, "The removed native handoff"')
+                     'remove these hooks by hand: docs/reference/managed-kit-connections/handoff.md, "The removed native handoff"')
 
     def any_project_hooks(self, *needles):
         found = False

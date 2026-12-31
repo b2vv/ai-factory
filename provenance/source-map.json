@@ -2082,13 +2082,14 @@
       "source": "~/.agents/skills/pt/ponytail-help/SKILL.md",
       "destination": "skills/pt/ponytail-help/SKILL.md",
       "source_sha256": "d276824909822db400e04ca12c868b8b2c913ef0bf0015700f980c7986233878",
-      "sha256": "23fa5abc743e618df10091acaf94a75fd685364d4140c266050a76c0f630e24b",
+      "sha256": "ddf7d51f4240be620f13f7c21e76eb98b73b41a7c4d71b3c0261e4a2f477303b",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
         "Owner-authorized complete English adaptation: current historical documents, aliases, protocol labels and examples use English; immutable source identities and prior transformation history are retained in authenticated external evidence. See residual-english.json and english-translations.json schema 2.",
         "Owner-authorized narrow portable rule/document references and selected-skill script paths; historical source identities, operational home examples and existing policy boundaries preserved.",
-        "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained."
+        "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained.",
+        "Redirect the managed kit link to the matching topic in docs/reference/managed-kit-connections/."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/pt/ponytail-help/SKILL.md"
@@ -4408,7 +4409,7 @@
       "source": "~/.agents/ai-factory/onboarding.md",
       "destination": "ai-factory/onboarding.md",
       "source_sha256": "447bd78eeefc80a962204299a8cc81e2d4cadd85ac6f280fc9b8b834ef3f104b",
-      "sha256": "899e6454f7f5abec114cc6b51b8606ff98770e14905783897ff662c6fc8c3ee3",
+      "sha256": "bbde40bdce24058df46acd6edde5da3b25ad7363d731ab84eba029fc17cf912e",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4418,7 +4419,8 @@
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
         "Owner-authorized English section-anchor migration: redundant Cyrillic compatibility anchors removed and actual internal fragments migrated to existing English heading IDs; immutable original identities and prior adaptation history retained. See english-translations.json anchor_migration for exact source-bound mappings and removed historical literal records.",
         "Owner-authorized (T33, 2026-11-24): step 0 points to the optional Obsidian pointer recorded at connect time and states that it neither performs nor authorizes the synchronization step; no rule removed.",
-        "Record evidence level, transitive effects, authority and slot before heavy checks."
+        "Record evidence level, transitive effects, authority and slot before heavy checks.",
+        "Redirect the managed kit link to the matching topic in docs/reference/managed-kit-connections/."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/onboarding.md"

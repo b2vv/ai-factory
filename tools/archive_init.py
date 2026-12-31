@@ -215,7 +215,7 @@ def folder_of(home):
 RESUME_RESTORE = ('archive restore is unfinished; repeat bootstrap_host.py restore. While filling, use any set of this run. '
                   'Once filled, use the same set. If the engine is lost, choose a new one with --context NAME. '
                   'Restore starts over if the old engine is unreachable or holds no objects of this run. '
-                  'Before removing anything, see “Before a restore” in docs/managed-kit-connections.md')
+                  'Before removing anything, see “Before a restore” in docs/reference/managed-kit-connections/restore.md')
 RESTORE_LABEL = 'ai-factory.restore'
 RESTORING = ('FILLING', 'FILLED')
 
@@ -716,7 +716,7 @@ class VolumeProblem(Blocked):
 
 def check_volumes(engine, record):
     here = engine.listed('volume')
-    restore = 'run bootstrap_host.py restore. See “Before a restore” in docs/managed-kit-connections.md'
+    restore = 'run bootstrap_host.py restore. See “Before a restore” in docs/reference/managed-kit-connections/restore.md'
     for volume in map(named, VOLUMES):
         if volume not in here:
             raise VolumeProblem('data volume %s of the archive is missing; it is never created empty. %s' % (volume, restore))
@@ -801,7 +801,7 @@ def elsewhere(record, context):
     return 'the %s of this kit is in Docker context %s, not in %s, and nothing is moved or deleted: %s. How to remove it by hand: %s' % (
         'unfinished archive' if record['state'] == 'STARTED' else 'archive', here, context,
         ('finish it there' if record['state'] == 'STARTED' else 'use it there') + ' (--context %s, or no --context)' % here,
-        'docs/managed-kit-connections.md, "The archive that `setup` creates"')
+        'docs/reference/managed-kit-connections/archive.md, "The archive that `setup` creates"')
 
 
 def recorded(home, folder, root, record, config, port):

@@ -41,7 +41,7 @@ With a managed kit the file need not be kept by hand: the kit generates
 
 ## Run
 
-For a managed kit, [setup](../../docs/managed-kit-connections.md#the-dashboard-that-setup-creates) builds the server and host publisher in Docker, serves the dashboard on loopback and refreshes mounts after list changes. The commands below are for a manual installation.
+For a managed kit, [setup](../../docs/reference/managed-kit-connections/dashboard.md#the-dashboard-that-setup-creates) builds the server and host publisher in Docker, serves the dashboard on loopback and refreshes mounts after list changes. The commands below are for a manual installation.
 
 Go 1.27.4, Node.js and npm are needed. The lockfile pins React, react-markdown
 and esbuild. Build the untracked browser bundle before compiling Go. If the

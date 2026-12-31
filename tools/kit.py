@@ -1028,7 +1028,7 @@ def blocked_reason(exc):
     edited = 'instruction user edit blocks rollback'
     if msg.startswith(edited):
         reason = ('INSTRUCTION_TARGET_EDITED: a managed instruction target differs from both recorded states; '
-                  'put it back to the expected bytes (docs/managed-kit-connections.md), then re-plan.')
+                  'put it back to the expected bytes (docs/reference/managed-kit-connections/edits.md), then re-plan.')
         m = re.fullmatch(edited + r': (target \d+ recipe [a-z0-9-]+ sha256 (?:[0-9a-f]{12}|none) expected '
                          r'(?:[0-9a-f]{12}|none)(?: or (?:[0-9a-f]{12}|none))?)', msg)
         return reason + (' ' + m.group(1) if m else '')
@@ -1038,12 +1038,12 @@ def blocked_reason(exc):
     m = re.fullmatch(r'component was removed: ([a-z0-9-]{1,64})', msg)
     if m:
         return (f'COMPONENT_REMOVED: component {m.group(1)} was removed from the kit together with the native handoff '
-                '(docs/managed-kit-connections.md); run this command without that --component.')
+                '(docs/reference/managed-kit-connections/handoff.md); run this command without that --component.')
     # Our own words about hook files: the owner needs their exact paths, never a command from them.
     if msg.startswith('handoff hooks remain: '):
         return ('HANDOFF_HOOKS_REMAIN: hooks in ' + msg.split(': ', 1)[1] + ' still run the native handoff of this kit, which this '
                 'release removed; they would fail on every event. Nothing was changed. Remove each hook there whose command names '
-                'session-size, then repeat the command (docs/managed-kit-connections.md, "The removed native handoff").')
+                'session-size, then repeat the command (docs/reference/managed-kit-connections/handoff.md, "The removed native handoff").')
     if msg.startswith('handoff hooks unknown: '):
         return ('HANDOFF_HOOKS_UNKNOWN: this release has no native handoff, and whether a hook still runs its scripts cannot be '
                 'read. Nothing was changed. ' + msg.split(': ', 1)[1])

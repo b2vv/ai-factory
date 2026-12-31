@@ -435,7 +435,7 @@ RESTORE_WARNING = (
     'Then use --retry-blocked. Revoked grants work again: '
     'review access before resuming capture. Free space in the Docker VM may be unknown. '
     'Set up the dashboard again if it was on another engine.')
-BEFORE = 'See “Before a restore” in docs/managed-kit-connections.md.'
+BEFORE = 'See “Before a restore” in docs/reference/managed-kit-connections/restore.md.'
 CORE = (init.RECORD, init.COMPOSE, init.OPERATOR, init.SERVER_TAR)
 
 

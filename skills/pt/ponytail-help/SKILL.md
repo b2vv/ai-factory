@@ -71,7 +71,7 @@ Resolution: env var > config file > `full`.
 > at session start and no `PONYTAIL_DEFAULT_MODE` / `~/.config/ponytail/config.json` resolution
 > — invoke `/ponytail` explicitly. Updating means re-copying `skills/*/SKILL.md` from the repo
 > (historical manual-copy route).
-> For a managed Factory kit, use the [managed kit update contract](../../../docs/managed-kit-connections.md) instead.
+> For a managed Factory kit, use the [managed kit update contract](../../../docs/reference/managed-kit-connections/update.md) instead.
 
 Enable auto-update once: open `/plugin`, go to Marketplaces, pick ponytail, Enable auto-update. Claude Code then pulls new versions at startup (run `/reload-plugins` when it prompts). Manual refresh: `/plugin marketplace update ponytail` then `/reload-plugins`.
 
