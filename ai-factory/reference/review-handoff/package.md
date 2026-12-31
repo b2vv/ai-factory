@@ -1,4 +1,4 @@
-Read before assembling a review package or recording a handoff, finding or verdict.
+Read before assembling a review package, recording a handoff or ADR results, or interpreting historical security reports.
 
 # Review evidence formats
 

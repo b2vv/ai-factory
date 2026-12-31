@@ -308,7 +308,7 @@
     },
     {
       "destination": "ai-factory/reference/review-handoff/package.md",
-      "sha256": "3d27f7768070d55917b03fb5b480d9cef210cd9fce682d0221b87e22c9d31afe",
+      "sha256": "93558f37e04cd212ce93f03e773a85df08d3a444b9e1612b984b6699b9b0c6a4",
       "kind": "Owner-authorized internal reference",
       "derived_from": "ai-factory/review-handoff.md",
       "transformation": "Extracted procedural detail or background and rebased links."
@@ -350,7 +350,7 @@
     },
     {
       "destination": "ai-factory/pre-code-checkpoint.md",
-      "sha256": "6234bf765fca1166eee6a77eab87b066f577dc0e7406cf5495b593140f8d62c3",
+      "sha256": "8c8e4c69f8778459a355b6a28e283f2ca9ff11f38c0c2a9f3aaa4e069f3854d2",
       "kind": "Owner-authorized internal checkpoint",
       "transformation": "Kept the validator selection and evidence rules inline and moved command details to reference/pre-code-checkpoint/validator.md."
     }

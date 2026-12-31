@@ -4518,7 +4518,7 @@
       "source": "~/.agents/ai-factory/workflow.md",
       "destination": "ai-factory/workflow.md",
       "source_sha256": "486bedd21354d25a766a1e7b8577d0ab5d055621e7ad0ce62ae8f7238be961b7",
-      "sha256": "005b343ea80cff320e0b6c69adb56e53ff919d7562271142a6175acec73eac6e",
+      "sha256": "8db15b16bff47c3595a6fcab3e66eca095f27e4c9e6484978bd710907138b49c",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",

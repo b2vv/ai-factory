@@ -156,7 +156,7 @@ Report build, static analysis and tests separately from inspecting rendering and
 
 ## Integrating ADR checks into subsequent tasks
 
-This is the agreed direction; local protocols take precedence. Integrating it into a specific repository (E1.4/E1.5, E2/E3) is separate work after its audit. Adoption, conflict resolution and workflow testing require separate work. No new global skill implements this process.
+This is the agreed direction; local protocols take precedence. Integrating it into a specific repository (E1.4/E1.5, E2/E3) is separate work after its audit. No new global skill implements this process.
 
 1. Before bootstrap or implementation, locate workflow, plan/review/commit owner, ADR directory, supersession rule and archive. For partial setup show gaps and agree on minimal additions first. Keep one protocol.
 2. During research and planning, record constraints, consumers, alternatives, rationale and verification for decision candidates. Use the local ADR threshold; if there is none, propose [four-gate criteria](repo-evidence.md#adr-gates) for approval. Do not create an ADR for every ticket.
@@ -185,7 +185,7 @@ This is the agreed direction; local protocols take precedence. Integrating it in
 
 1. Close per feature folder once all its tickets are closed. Codify lasting decisions into maintained ADRs, specs, glossaries or rules. Use the project's mapped `archive` role for tracked close records. If it is unmapped, ask the owner and move nothing. This kit's own task records follow its private, gitignored `local/` convention.
 
-2. Read the [archive procedure](reference/workflow/archive.md) before preparing an entry, verifying publication or pruning. Copy the three records. Keep scratch originals until publication is verified. Open closed journals only on demand.
+2. Read the [archive procedure](reference/workflow/archive.md) before preparing an entry, verifying publication or pruning. Copy the journal, plan and review. Keep scratch originals until publication is verified. Open closed journals only on demand.
 3. Repair relative, scratch and inbound links. Stage the entry and repairs. Run the staged check with all three records and any old path. Verify fragments manually.
 
 4. After the last edit, check every staged archive byte for privacy including examples and attachments. Keep the receipt with the task record outside the entry and cleanup folder. Record full reviewed blob IDs and disposition without matched values. Obtain final review and owner decision before commit. Restage edits and repeat affected checks and privacy review. Before publication confirm the commit contains exactly the reviewed blobs.

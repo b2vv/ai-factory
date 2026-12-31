@@ -37,7 +37,7 @@ the final batch. A recorded author check when independent review is justifiably 
 During writing, all pairs stay pending on a partial return. Resume once from the working file
 with one bounded retry; if still incomplete, block for the owner.
 
-For [bounded slices](feature-lifecycle.md#whole-design-bounded-slices-one-acceptance), bind the current design/roadmap pointer, selected slice, predecessor outputs and exclusions to the task's checkpoint. Cold checks read only the pinned plan and cited evidence. They supplement the selected independent gate and do not replace its required lenses.
+For [bounded slices](feature-lifecycle.md#whole-design-bounded-slices-one-acceptance), bind the current design/roadmap pointer, selected slice, predecessor outputs and exclusions to the task's checkpoint. A cold-plan check reads only the pinned plan and cited evidence, not the author's conversation. It supplements the selected independent gate and does not replace its required lenses.
 
 Before dependent implementation, critique the plan and record known facts, assumptions, open decisions and exclusions in the task's checkpoint. Keep implementation review separate.
 
