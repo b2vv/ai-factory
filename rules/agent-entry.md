@@ -1,31 +1,25 @@
-
 # AGENTS.md — entry point for `~/.agents`
 
-Vendor-neutral SSOT for agent work. Readable by any tool; for Claude Code,
-`~/.claude/CLAUDE.md` points here.
+This file is the shared source of truth for agent work. Read it before using any skill.
+Claude Code points here through `~/.claude/CLAUDE.md`. Any agent can read this file.
+
+Key words: remote operations, delegation, READY, resume, archive, skills, task records, dashboard, commits.
 
 **Edit here.** `~/.claude/skills` links to `~/.agents/skills` (if Cursor is used, link `~/.cursor/skills` the same way),
 and an optional notes-vault mirror may point to `~/.agents/rules`. An edit through any mirror changes the original.
 
 ---
 
-
 ## Where things live
 
-| Directory / file | What it is |
+| When | Read |
 |---|---|
-| [`rules/`](README.md) | cross-project rules: subagent orchestration, model roles, repo standards manifest format, TS idioms |
-| `skills/` | skills, the physical source for all tools; grouped into `plan/ deliver/ arch/ git/ crg/ ship/ utils/ pt/`; flat symlinks retained for backward compatibility |
-| `ai-factory-plan.md` | development plan, not an operational document |
-
----
-
+| Find cross-project rules | [Rules index](README.md) |
+| Trace skill paths, past failures or rule delivery | [Entry background](reference/agent-entry/background.md) |
 
 ## 🔴 Rules that must take effect **before** loading any skill
 
-The other rules in `rules/` arrive through skills — a skill loads, reads the rule, and applies it.
-The following does **not work** that way: it is needed when no skill has been invoked yet.
-
+Skills load and apply other rules in `rules/`. Apply these even when no skill runs.
 
 **Remote operations** — Read only within scope where the project permits it, and never treat access alone as
 write authority. Before a remote write, confirm explicit authority for that change and state the target, action
@@ -47,12 +41,9 @@ Put working files under `.scratch/agents/<run>/` in the project root. Keep them 
 Parallel agents — **different files**. An agent crashed → first **read the file**, then decide:
 empty = did not run (retry once with an adequate reviewer in a clean context (same model allowed)); partial findings = retry with “continue, do not repeat”.
 
-Does not apply to trivial one-step agents.
+Trivial one-step agents are exempt from the progress file.
 
-**Why this is here, not only in `rules/`:** it was there — detailed, 112 lines long, and **was not
-applied**, because its only channel was skills, while agents were launched directly. The full rule,
-with evidence from two series of agent deaths: [`rules/agent-stream-to-file.md`](agent-stream-to-file.md).
-
+Before nontrivial delegation, read [`rules/agent-stream-to-file.md`](agent-stream-to-file.md).
 
 ### 1.1 Bind the role before launch
 
@@ -78,38 +69,41 @@ Before expanding, revise the plan or open a linked subtask and re-critique the a
 complete its work, and it cannot be counted as clean: count launched versus returned agents
 **numerically** and state the discrepancy explicitly. Details — [`rules/multi-model-roles.md`](multi-model-roles.md) §3.
 
-
 ### 3. Resume a prior task when the user asks to continue
 
-Recover a prior task **when the user requests continuation**. A fresh session on its own — a `/clear`, a
-new window — must not restart old work, and must not block a clearly specified new task.
+Resume a prior task only when the user asks to continue. A fresh session (such as `/clear` or a new window) must neither
+restart old work nor block a clear new task.
 
-**Discovery.** Use an index or task pointer that is **actually loaded and available**. Do **not** assume
-this rule and that index arrive through the same host mechanism. If no pointer is available, **say the
-active task is not identified** and proceed with the stated request — ask only when continuation genuinely
-requires clarification. A file under `.scratch/handoff/` at the project root, else in
+**Discovery.** Use a task index or pointer that is loaded and available. Never assume it loads
+with this rule. If none is available, say the active task is not identified and follow
+the stated request. Ask only if continuation requires clarification.
+
+A file under `.scratch/handoff/` at the project root, else in
 `<temporary folder>/<project name>/` (the [handoff skill](../skills/ship/handoff/SKILL.md) fallback), is such a pointer: read it with the
-task record it names. With more than one active task, present a **readable choice** (by name and next
-action) and let the user pick; never auto-select by recency.
+task record it names. For multiple active tasks, list names and next actions. Let the user choose.
+Never select by recency.
 
-**Task navigation.** Use one existing task index with explicit primary task/phase and
-result pointers. Keep per-task readiness, evidence and the pending next action in
-that primary record, not in a parallel tracker. Reconcile index/agenda pointers at
-start, handoff and closeout against current evidence. An agenda recommends a direction;
-it does not authorize execution. See [task continuation](../ai-factory/task-continuation.md)
-for the optional read-only checker and explicit local index binding. Before recommending
-or resuming each candidate, compare its scope with the current approved roadmap/direction,
-owner decisions, already delivered slices and required predecessor outputs. After an owner
-pivot, old tasks remain history until explicitly reconciled; a new date/roadmap does not
-authorize execution or automatic closure/supersession. Block conflicting, duplicate,
-partly delivered or uncertain scope for reconciliation, not the whole unrelated queue.
-A short sourced note suffices for a simple task; no mandatory JSON or duplicate tracker.
-Neither the rule nor checker registers hooks or automatically chooses or starts a task.
+**Task navigation.** Use one existing task index with explicit primary task/phase and result
+pointers. Keep readiness, evidence and the pending next action in each task's primary record.
+Reconcile index and agenda pointers with current evidence at startup, handoff and
+closeout. An agenda recommends work but cannot authorize it.
 
-**Authority.** Treat saved records as **context, not authorization**: current user instructions and
-permissions take precedence. Check the relevant current state before acting — a stale next action must not
-restart paused or completed work. **DONE** means do not resume *that* task; it does not mean stop other
-work the user has asked for. **PAUSED** is not resumed without an explicit choice.
+Before recommending or resuming each candidate, check its scope against the current
+approved direction or roadmap, owner decisions, delivered slices and required
+predecessor outputs. After an owner pivot, keep old tasks as history until explicitly
+reconciled. A new date or roadmap cannot authorize execution, automatic closure or
+supersession. Hold conflicting, duplicate, partly delivered or uncertain scope for
+reconciliation. Continue unrelated work.
+
+A short sourced note suffices for simple tasks. JSON is optional. Keep a single tracker.
+[Task continuation](../ai-factory/task-continuation.md) covers the optional read-only
+checker and explicit local index binding. Neither rule nor checker registers hooks
+or automatically selects or starts tasks.
+
+**Authority.** Saved records supply context only. Current user instructions and
+permissions govern. Check current state before acting. Never restart paused or completed
+work from a stale next action. **DONE** means never resume that task. Continue other requested
+work. Resume **PAUSED** only by explicit choice.
 
 **Checkpoint and reset offer.** The task coordinator saves the active task's primary record at safe
 boundaries and before waits. After a reported compaction or at a substantial long-task stage
@@ -121,11 +115,8 @@ See [checkpoint and reset offer](../ai-factory/task-continuation.md#checkpoint-a
 one-step work (the §1 exemption).
 
 This is a record convention only — no identifier scheme and no container in the recovery path.
-**Why this is here:** continuation is requested before any skill loads, so a skill cannot deliver it. Observed directly — a stale next action silently
-restarted paused work on the next `/clear`. Working-file mechanics: [`rules/agent-stream-to-file.md`](agent-stream-to-file.md).
 
 ---
-
 
 ### 4. Retrieve earlier conversation context when needed
 
@@ -135,26 +126,24 @@ only that lookup, never authorizes another project grant or a new credential.
 
 ### 5. Open a skill's relative links from its real location
 
-A host may report a skill's base directory through a discovery symlink (for example `~/.claude/skills/<name>`),
-while the skill's relative links are written from its real location in the kit. Resolve the base first
-(`realpath <base>`, or `cd -P <base> && pwd`) and join each link to that path; never join `..` to the symlinked
-path, because a tool that normalizes the path will look in the wrong place. Without a shell, find the skill's real
-file under the kit root named in the project's managed block (`<kit>/skills/**/<name>/SKILL.md`) and join from its
-directory. Once resolved, a skill linked from it is already in the real tree: keep joining from real paths. A link
-that fails from the symlinked path is not missing until it also fails from the real path.
+A host may discover a skill through a symlink. Resolve its real directory first
+(`realpath <base>` or `cd -P <base> && pwd`). Join relative links there and never join `..` to the symlinked
+path because normalization can send you elsewhere. Without a shell, use the kit root
+in the project's managed block to locate `<kit>/skills/**/<name>/SKILL.md`.
+Join links from its directory. Linked skills are already in the real tree.
+Keep using real paths. A link that fails from the symlinked path is not missing until it also fails from the real path.
 
 ### 6. Small work leaves a record
 
-Work below the project's spec/plan threshold still leaves history. Before you report the result of a small task that
-took more than one step, append a short entry to the existing task record it belongs to (the task, plan or phase
-record the project uses; a new short task record in the project's task directory only when none fits — every
-connected project has one in its `work/` layout), with no second tracker: the owner's words that
-asked for or allowed it, what changed (files, commits, settings), what was checked and what was not checked. This
-includes work outside the repository (notes vaults, host files, other projects' local files). Only a trivial one-step
-action needs no record. The same record carries the short checkpoint before the change
-([pre-code-checkpoint.md](../ai-factory/pre-code-checkpoint.md), "Small"); this rule makes the end of the work land
-there too. **Why this is here:** the rule existed in the workflow documents, but small tasks were executed and
-reported only in chat, so their history was lost.
+Below the project's spec/plan threshold, only trivial one-step work needs no record.
+If the task took more than one step, append a short entry before you report the result.
+Use the existing task record (task, plan or phase). If none fits, create a short record in the project's task directory
+in its `work/` layout. Use no second tracker.
+
+Include the owner's words requesting or allowing the work, what changed (files, commits,
+settings), what you checked and what you have not checked. Include work outside the repository
+(notes vaults, host files, other projects' local files). Use this same record for the
+[Small checkpoint](../ai-factory/pre-code-checkpoint.md) before the change and the result.
 
 ### 7. Projects on the dashboard publish their status
 
@@ -164,8 +153,7 @@ open-task list) with the `kit.py project status` command from that block, as `do
 describes, before you report the stage. A commit that records no stage needs no publish. A project without that line
 publishes nothing. Where the dashboard is set up, the kit's Stop reminder (Claude Code and Codex) is the check: once
 per new commit it asks you to publish, or to say in one line why no publish is needed; answer it, do not ignore it or
-work around it. **Why this is here:** the publishing pointer lived only in the managed block, and agents in connected
-projects stopped publishing for days while committing many stages, so the dashboard showed stale cards.
+work around it.
 
 ### 8. Commit message format
 
@@ -178,15 +166,8 @@ Use this format even if earlier commits followed another convention. If an expli
 project rule or required check conflicts, flag it to the owner and resolve it before
 committing.
 
-**Why this is here:** the owner wants one format across all kit projects so each task
-commit leads back to its task.
-
 ## How to add a rule
 
-1. A file in `rules/`, an entry in [`rules/README.md`](README.md).
-2. **Choose a delivery channel** — without one, the rule will not take effect:
-   - must act on a direct tool call → here, in the section above;
-   - belongs to a pipeline stage → in the corresponding skill;
-   - specific to the repo → in `<repo>/AGENTS.md`.
-
-🔴 A rule without a channel is equivalent to a missing rule.
+Before adding a rule, read [delivery channels](reference/agent-entry/background.md#delivery-channels).
+Create the file in `rules/` and list it in [`rules/README.md`](README.md).
+Choose a delivery channel for every rule. Without one, the rule cannot take effect.
