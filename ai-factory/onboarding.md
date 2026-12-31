@@ -1,6 +1,10 @@
-> Runtime examples below use `$KIT` as an explicitly selected absolute root of this release; `$PREVIOUS_RELEASE` is the immutable prior release when testing upgrades. This path update does not activate or change helper behavior.
-
 # Connecting AI Factory to another repository
+
+Use this contract before inventory, adaptation and acceptance. For [agent prompts](../docs/guides/ai-assisted-onboarding.md), [machine setup](../docs/guides/new-machine.md) or [preflight results](../docs/onboarding-helper.md), follow the matching guide.
+
+Key words: adapter, check selection, evidence, host discovery, Obsidian.
+
+> Runtime examples below use `$KIT` as an explicitly selected absolute root of this release; `$PREVIOUS_RELEASE` is the immutable prior release when testing upgrades. This path update does not activate or change helper behavior.
 
 [Main entry](../docs/legacy/ai-factory-plan-entry.md) · [Lifecycle](feature-lifecycle.md) · [Sources of truth](workflow.md#source-of-truth)
 
@@ -55,19 +59,9 @@ Before changes, inspect the [documentation hygiene matrix](documentation-hygiene
 
 ## Check applicability
 
-This matrix helps justify the set but does not cancel explicit local required gates. For each: requirement source → impact → command/scenario and side effects → verdict/evidence. Reducing a required gate stays BLOCKED until a specific owner decision; the proposal must name the saving and lost protection.
+The [impact matrix](reference/onboarding/checks.md) helps justify the set but does not cancel explicit local required gates. For each: requirement source → impact → command/scenario and side effects → verdict/evidence. Reducing a required gate stays BLOCKED until a specific owner decision; the proposal must name the saving and lost protection.
 
 **Heavy checks.** Before selecting a heavy command, inspect its prerequisites and record the evidence level, transitive effects, authority and exclusive slot in the check selection. Missing authority or slot leaves that command BLOCKED; a safe subset can establish its own evidence level while the full required gate remains open.
-
-| Impact | Appropriate checks | What must not be assumed |
-|---|---|---|
-| Docs/process/helper | Links, contract consistency, fixture/negative tests for the helper, independent docs/behavior forward-review | Docs are automatically risk-free; fixtures prove a real host |
-| Test helper/callback | Targeted regression, type/lint/format under the contract, pattern applicability | Small cancels mandatory repo gates; RED/GREEN equals mutation |
-| Product logic/API/dependency boundary | Affected tests/types, contract/schema/architecture checks; broader builds/generations by dependencies or required gates | A local unit test proves all backends/builds |
-| UI-copy/layout/control | Affected locales, wrapping/overflow/zoom, keyboard/accessibility by scope, open/active/error states; actual render | Text-only automatically makes design N/A; an uninspected screenshot is sufficient |
-| Entity flow/scoped filter | Acceptance scenarios for each claimed surface/type, matching/nonmatching, persistence/read/update by scope | URL/controls/API alone prove list contents |
-| Mutation required by contract/risk | Separate mutant, killed/survived result, current diff and command; restoration of authorized scope | The first RED before a fix is mutation; a sandbox failure grants permission to bypass it |
-| Resume without input changes | Check completion/revision/evidence and return the current result | A new handoff automatically invalidates everything |
 
 Execution failure: BLOCKED + exact reason or an already authorized execution mechanism. There is no universal “outside sandbox” requirement. An old PASS does not carry over to changed scope; unchanged scope needs no ritual repetition of all checks unless the local contract explicitly requires it.
 
@@ -85,12 +79,7 @@ The helper never promotes detected to configured/behavior-tested itself. The man
 
 ## Verification before reuse
 
-Isolated fixtures do not change repositories:
-
-```sh
-cd /path/to/ai-factory/onboarding
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v test_preflight.py
-```
+Isolated fixtures do not change repositories. Use the [isolated verification command](../docs/onboarding-helper.md#isolated-verification).
 
 Required sample for a fresh context: clean new repo; existing partial rules; missing shared skill; normative contract versus code; stale/unavailable CRG; small test-helper; UI-copy affecting layout; repeat of completed handoff. Negative cases: path traversal/symlink/secret input, malformed manifest, config-file ≠ tool availability, empty side-effect indicators ≠ safe command. The forward reviewer receives the request and raw artifacts without a hint at the expected verdict.
 
