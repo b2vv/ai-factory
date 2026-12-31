@@ -39,7 +39,7 @@ For reviewers, record dated host evidence, clean context, the scoped packet and 
 
 ### Global setup
 
-Writes are dry runs by default. `--apply` writes the private file
+`kit.py vendor` writes are dry runs by default; `<kit>` is the absolute path of the managed kit. `--apply` writes the private file
 `<kit>/.ai-factory-state/model-routing.json` at mode 0600, replacing
 `model-routing.json.bak` with the previous bytes when a file exists. Both files
 remain outside the release inventory and install, update and rollback leave them alone.

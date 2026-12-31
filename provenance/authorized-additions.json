@@ -384,14 +384,14 @@
     },
     {
       "destination": "docs/guides/reference/ai-assisted-onboarding/offline.md",
-      "sha256": "7e39369772188bafb9f0fd612211818b62fe1242054d1d5cbd95e4c8051fcacd",
+      "sha256": "4cecfc1204d1a2e075532b1d9a4ffe7146d216904811f2eea48d9ec2fd6589f9",
       "kind": "Owner-authorized internal reference",
       "derived_from": "docs/guides/ai-assisted-onboarding.md",
       "transformation": "Extracted supporting material and rebased links."
     },
     {
       "destination": "docs/guides/reference/ai-assisted-onboarding/prompts.md",
-      "sha256": "a715486b687b8f407be84e8c61b23094a5ae1bb5cbb6c8320529fb8c3b55e9a2",
+      "sha256": "0f8e1e115b4d9af217e5ed39eff097942249bf6dfa903f1bee5dc83143232726",
       "kind": "Owner-authorized internal reference",
       "derived_from": "docs/guides/ai-assisted-onboarding.md",
       "transformation": "Extracted supporting material and rebased links."

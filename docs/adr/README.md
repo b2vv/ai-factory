@@ -12,5 +12,6 @@
 
 When a new decision supersedes an ADR in this repository, move the old ADR to
 `archive/` and link to it from the new decision. Keep the archived number in this index.
-Count active, Proposed and archived ADRs when choosing the next number above the
+In the archived file change only its status, the link to the new decision and relative links.
+Count active and archived ADRs and Proposed drafts in task records when choosing the next number above the
 highest one. Check for duplicate numbers across all three groups after each merge.

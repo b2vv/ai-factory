@@ -79,7 +79,7 @@ The helper never promotes detected to configured/behavior-tested itself. The man
 
 ## Verification before reuse
 
-Isolated fixtures do not change repositories. Use the [isolated verification command](../docs/onboarding-helper.md#isolated-verification).
+Isolated fixtures do not change repositories. Use the [isolated verification command](../docs/reference/onboarding-helper/manifest.md#isolated-verification).
 
 Required sample for a fresh context: clean new repo; existing partial rules; missing shared skill; normative contract versus code; stale/unavailable CRG; small test-helper; UI-copy affecting layout; repeat of completed handoff. Negative cases: path traversal/symlink/secret input, malformed manifest, config-file ≠ tool availability, empty side-effect indicators ≠ safe command. The forward reviewer receives the request and raw artifacts without a hint at the expected verdict.
 

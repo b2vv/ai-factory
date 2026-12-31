@@ -19,12 +19,14 @@ a local mapping cannot grant server access or restore revoked consent.
 
 ## Checks before a write
 
-A write takes the kit lock, backs up every file it may change, writes the list last and
+A project list write (a `kit.py project` command with `--apply`) takes the kit lock, backs up every file it may change, writes the project list last and
 restores the backup on failure; an interrupted write is restored by the next write command.
 It refuses while a kit update is unfinished and when the mapping was edited outside the
 kit. A linked worktree is captured as its main checkout's project. After the list changes
 the mapping, rolling back a capture or instruction transaction recorded before that change
 is refused, because its recorded mapping no longer matches.
+
+This does not apply to an interrupted registration: undo it as in [SETTINGS_EDITED and registration rollback](#settings_edited-and-registration-rollback).
 
 The update must verify package integrity before loading its connector and bind its
 plan to the exact specification, installed state and host-file before/desired hashes.
@@ -37,7 +39,7 @@ registration pins only its own `Stop` hook and the `permissions` section there: 
 edits are not drift, a changed or missing own hook is `registered hook drift`, and a
 changed `permissions` section is `registered permissions drift`. When nothing of its own
 changes, the owner's exact bytes and formatting are kept. Every other registered file
-keeps a whole-file check.
+keeps a whole-file check. Rollback is stricter: it compares the whole file, see [SETTINGS_EDITED](#settings_edited-and-registration-rollback).
 
 | When you need to | Read |
 |---|---|
@@ -55,7 +57,7 @@ Once registration succeeds, later normal updates reconcile the pinned registrati
 without asking agents to repair each project by hand. Changing enrolled scope is a
 new explicit specification change, not an incidental package update.
 
-Before registering, follow the [specification and plan steps](reference/managed-capture/registration.md).
+If the global instructions are already registered, first meet the [first registration conditions](#first-registration-after-the-instructions-are-registered). Then follow the [specification and plan steps](reference/managed-capture/registration.md).
 Keep the mapping and receipts private. Execute only the reviewed plan with the same inputs and all selected components.
 Keep the transaction ID and package for rollback. Check the phase and receipts before retrying or rolling back after a generic error.
 
@@ -83,7 +85,7 @@ the registration back. While a registration is unfinished, further updates are r
 
 ### SETTINGS_EDITED and registration rollback
 
-A registration that stopped at any point is undone with `kit.py rollback` of the outer instruction
+A first registration (section above) that stopped at any point is undone with `kit.py rollback` of the outer instruction
 transaction, and can then be run again, as long as nobody edited `settings.json` in between. Rollback
 compares the whole file, also for a finished registration: after any other edit it is refused with
 `SETTINGS_EDITED`. Keep that edit aside, put the file back to the bytes the transaction left, roll
@@ -226,16 +228,16 @@ already has and turns the Codex consent on again; no new grant is issued. After 
 Before installing, follow [worker installation and diagnostics](reference/managed-capture/worker.md).
 Review the plan before adding `--apply`. For SILENT or WAITING_OWNER, check the messages and correct the cause before reinstalling.
 
-- It reads the project list's mappings again in every cycle, so projects come and go without a restart, and it idles when nothing is
+- The worker reads the project list's mappings again in every cycle, so projects come and go without a restart, and it idles when nothing is
   captured. One project that fails does not stop the others: a row whose project folder or credential file is missing, moved or behind a
   symbolic link is skipped and named in the messages, and its queued turns wait on disk; a row with an unusable queue folder is also skipped
   alone. The capture hooks accept a mapping with a missing or moved folder or credential file; when one of the two is behind a symbolic link,
   they refuse the whole mapping until that row is repaired or its project removed. A mapping that is invalid as a whole stops all its rows. After a kit update it ends itself and the supervisor starts the new code.
-- The files are written in one guarded write and the supervisor is called after it. After a stop or a refusal anywhere, repeat the same
+- The service file and its record are written in one guarded write and the supervisor is called after it. After a stop or a refusal anywhere, repeat the same
   command. A file, unit or label with this name that the kit did not write, or a file changed since, is never touched.
 - A symbolic link on the way to the unit, the plist or the state folder (dotfile managers make such links for `~/.config`) is refused with its
   path. For `setup` the row is then CONFLICT; behind a link to the unit or the plist only the worker waits, and the rest is done.
-- `--remove --apply` stops it and deletes its file, its record and its sign of life; queued turns stay on disk. For three minutes after that the Claude hooks
+- `kit.py project worker --root <kit> --remove --apply` stops it and deletes its file, its record and its sign of life; queued turns stay on disk. For three minutes after that the Claude hooks
   may still leave the sending to it. Removing the last project does not remove the worker.
 - Linux: systemd must run (in WSL2 `[boot]` and `systemd=true` in `/etc/wsl.conf`, then `wsl --shutdown` in Windows), and only the login home of
   this user can have the worker. Without `loginctl enable-linger` it stops when your last session ends; the answer says so.

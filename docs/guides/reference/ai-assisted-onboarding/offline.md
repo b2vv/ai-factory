@@ -1,4 +1,4 @@
-Use these examples for a trusted offline package after checking [access and paths](../../ai-assisted-onboarding.md#destinations). Use canonical absolute paths without symlinks. Keep the managed kit separate from home, skill stores and product files. Set `FACTORY_CHECKOUT` to the trusted clone and choose a destination that does not exist yet.
+Use these examples for a trusted offline package after checking [access and paths](../../ai-assisted-onboarding.md#2-prerequisites-and-private-access). Use canonical absolute paths without symlinks. Keep the managed kit separate from home, skill stores and product files. Set `FACTORY_CHECKOUT` to the trusted clone and choose a destination that does not exist yet.
 
 ## Export and plan
 

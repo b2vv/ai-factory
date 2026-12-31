@@ -115,7 +115,7 @@ class B2ReleaseA(unittest.TestCase):
         self.assertIn('Put the draft in the task record and ask the owner to map the role.', routing)
         numbering = adr.split('## Numbering ', 1)[1].split(' ## ', 1)[0]
         self.assertIn(
-            'Scan the selected ADR directory for the highest existing number, including `Proposed` files,',
+            'Scan the selected ADR directory for the highest existing number, including `Proposed` files and an `archive/` subdirectory, and increment by one.',
             numbering,
         )
 

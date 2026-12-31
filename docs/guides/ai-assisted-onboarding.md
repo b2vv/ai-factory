@@ -87,9 +87,9 @@ Use one existing task record: source/commit/digest, selected components, exact s
 
 The current [lifecycle](../../ai-factory/feature-lifecycle.md): proportional grilling → scoped impact/checkpoint → required bound critique/defense → implementation → observable verification → independent final review → durable handoff. An aggregate build or merge does not replace acceptance rows. One task branch/one writer; the independent reviewer receives a snapshot and is not duplicated. Separate delivery state from verdict: `prepared` / `sent` / `acknowledged` / `verdict_received` under the [single contract](../../ai-factory/review-handoff.md#delivery-state); ACK is not PASS, and `AWAITING_DELIVERY` is only a historical name for the waiting reason. Do not wait for an incidental owner reminder: the author prepares the final package and uses the already-authorized reviewer route; with manual relay, explicitly name its next action. `sent` or exit 0 is not a received ACCEPTED verdict. With outstanding required proofs, the report remains VERIFICATION_INCOMPLETE/REVIEW_PENDING even if the product is merged.
 
-For package fixtures, use the [verification commands](reference/ai-assisted-onboarding/offline.md#verify-the-package).
+To verify the trusted package itself (disposable fixtures only, not user projects), use the [verification commands](reference/ai-assisted-onboarding/offline.md#verify-the-package).
 
-The runner has no run of everything: `--list` shows the modules; name each one you use. BLOCKED (a missing tool) is not PASS. Without `--previous-release`, the specific migration fixture is skipped, not PASS. Retain output/exit. Portable support requires separate OS/CLI proof; this run is not installs/graphs/models/browser QA.
+The runner `tools/run_tests.py` has no run of everything: `--list` shows the modules; name each one you use. BLOCKED (a missing tool) is not PASS. Without `--previous-release`, the specific migration fixture is skipped, not PASS. Retain output/exit. Portable support requires separate OS/CLI proof; this run is not installs/graphs/models/browser QA.
 
 <a id="security-proposed"></a>
 ## 9. Security adoption — PROPOSED, not installed

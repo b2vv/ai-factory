@@ -1,4 +1,4 @@
-Choose the prompt for an existing checkout, an empty directory or a new machine. Read the [access limits](../../ai-assisted-onboarding.md#destinations) before using it.
+Choose the prompt for an existing checkout, an empty directory or a new machine. Read the [access limits](../../ai-assisted-onboarding.md#2-prerequisites-and-private-access) before using it.
 
 <a id="existing-project"></a>
 ## 4. Existing project — copy-ready AI prompt

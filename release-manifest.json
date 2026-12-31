@@ -188,17 +188,17 @@
     },
     {
       "path": "ai-factory/feature-lifecycle.md",
-      "sha256": "270b34824f2dc2c21c7454121b4fdec3183ad28f6c31b63e3d5c4bc2302e542c",
+      "sha256": "21367ebad374fa95e163a75bd7f8d73ec1ecc2e17db47f6061e485f0d57d7661",
       "component": "core"
     },
     {
       "path": "ai-factory/models.md",
-      "sha256": "81dc68502f601ec3abe60ef193db2d7d5f87fa634af526b83c53ed708de24d2a",
+      "sha256": "93fe2265c9ebb00401fbf4d778a4e510128e5d977d03edef9b28406d68d4b8f7",
       "component": "core"
     },
     {
       "path": "ai-factory/onboarding.md",
-      "sha256": "0898366df417c9a95824f23a99fec1fd6f57e12fdc96a0c949009a8c132c50de",
+      "sha256": "d3b9a9231dd4e2000280203425a426601f29b253fb1247e5268e4db6bede100b",
       "component": "core"
     },
     {
@@ -288,7 +288,7 @@
     },
     {
       "path": "docs/adr/README.md",
-      "sha256": "472489d0c1225a3c1f2c032913bedcb91f7d56fb64c7f03e160b9162c3dab01f",
+      "sha256": "5ee27f898d973a5b3175ba8fb9dae525df1dcb8f2719dbae42cf85186d62cebc",
       "component": "core"
     },
     {
@@ -303,7 +303,7 @@
     },
     {
       "path": "docs/guides/ai-assisted-onboarding.md",
-      "sha256": "dea4221184d1e5102478fe039e0a9b8ff64e9dccb23ba618bcad9100a05a2a6a",
+      "sha256": "249710f3bcdc426a8bacce2d43835aca3b8f9ac6430d9cbe7ccbf07f6a1db76c",
       "component": "core"
     },
     {
@@ -324,7 +324,7 @@
     {
       "path": "docs/managed-capture.md",
       "component": "core",
-      "sha256": "dfaae1c750aac284fad6cc2469d3280063dd221b06dd543fe8977eea368ba024"
+      "sha256": "7fd9d2d10f8b750c06c85871bfda581bb1b0c69b3ddfbb1cd8f233d47cc56be1"
     },
     {
       "path": "docs/managed-kit-connections.md",
@@ -608,7 +608,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "6d3de40f7f44e34ed687206f526bd99c9fe66680202c83c5533ce92db7b68ca6",
+      "sha256": "d07fb265587d1881a1520650e5d3c249ffd44c06020e67b62c762292ad0bee26",
       "component": "core"
     },
     {
@@ -678,7 +678,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "c2cac4cf60a73400eb61024b527479e7013f4f37e3204ecb0d23bc05d3d736aa",
+      "sha256": "4360ea3e53080832c50dbf7b46cf15d35c02361727cb4c77c4d6f02edd071fc2",
       "component": "core"
     },
     {
@@ -1263,7 +1263,7 @@
     },
     {
       "path": "skills/arch/domain-modeling/ADR-FORMAT.md",
-      "sha256": "3390ac541316069d61e9e514d40c05ebbb3e508b096aa9638085f9801fb4a94a",
+      "sha256": "dec87b117aa48c093c853c007989d7f23f6c98c96083ef22c4c8713884322a03",
       "component": "skills"
     },
     {
@@ -2443,7 +2443,7 @@
     },
     {
       "path": "tests/collection/test_b2_release_a.py",
-      "sha256": "49ce89580f4afead42a7123482299e442faeb25276cf1f4a0039aa9cb950a5fe",
+      "sha256": "a387f57d6065b3836876f2e2aa0f6a499d22722718d3f24682072dd94b4e1aca",
       "component": "core"
     },
     {
@@ -2779,12 +2779,12 @@
     {
       "path": "docs/guides/reference/ai-assisted-onboarding/offline.md",
       "component": "core",
-      "sha256": "7e39369772188bafb9f0fd612211818b62fe1242054d1d5cbd95e4c8051fcacd"
+      "sha256": "4cecfc1204d1a2e075532b1d9a4ffe7146d216904811f2eea48d9ec2fd6589f9"
     },
     {
       "path": "docs/guides/reference/ai-assisted-onboarding/prompts.md",
       "component": "core",
-      "sha256": "a715486b687b8f407be84e8c61b23094a5ae1bb5cbb6c8320529fb8c3b55e9a2"
+      "sha256": "0f8e1e115b4d9af217e5ed39eff097942249bf6dfa903f1bee5dc83143232726"
     },
     {
       "path": "docs/guides/reference/ai-assisted-onboarding/risks.md",

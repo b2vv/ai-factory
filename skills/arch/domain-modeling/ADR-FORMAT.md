@@ -27,7 +27,7 @@ Only include these when they add genuine value. Most ADRs won't need them.
 
 ## Numbering
 
-Scan the selected ADR directory for the highest existing number, including `Proposed` files, and increment by one.
+Scan the selected ADR directory for the highest existing number, including `Proposed` files and an `archive/` subdirectory, and increment by one.
 Use sequential filenames such as `0001-slug.md` and `0002-slug.md`.
 
 ## When to offer an ADR

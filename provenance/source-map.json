@@ -1132,10 +1132,11 @@
       "source": "~/.agents/skills/arch/domain-modeling/ADR-FORMAT.md",
       "destination": "skills/arch/domain-modeling/ADR-FORMAT.md",
       "source_sha256": "944c92aa790e8fbdc9199640b170979abb8a34ba8d0fe18c2a01a63bce140ca0",
-      "sha256": "3390ac541316069d61e9e514d40c05ebbb3e508b096aa9638085f9801fb4a94a",
+      "sha256": "dec87b117aa48c093c853c007989d7f23f6c98c96083ef22c4c8713884322a03",
       "source_mode": "0o644",
       "transformations": [
-        "Owner-authorized (T48 B2 release A, 2026-12-12): ADR location and numbering follow the selected ADR directory; Status required for agent drafts; Proposed never committed"
+        "Owner-authorized (T48 B2 release A, 2026-12-12): ADR location and numbering follow the selected ADR directory; Status required for agent drafts; Proposed never committed",
+        "T57: Include the archive subdirectory in ADR numbering."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/arch/domain-modeling/ADR-FORMAT.md"
@@ -4264,7 +4265,7 @@
       "source": "~/.agents/ai-factory/feature-lifecycle.md",
       "destination": "ai-factory/feature-lifecycle.md",
       "source_sha256": "c01ea920e05f3eb03357d024f3499ec728b4866ba11ddafb0cc8cdaeec3bfd06",
-      "sha256": "270b34824f2dc2c21c7454121b4fdec3183ad28f6c31b63e3d5c4bc2302e542c",
+      "sha256": "21367ebad374fa95e163a75bd7f8d73ec1ecc2e17db47f6061e485f0d57d7661",
       "source_mode": "0o644",
       "transformations": [
         "home path and machine identifiers normalized",
@@ -4289,7 +4290,8 @@
         "Owner-authorized owner request and promises: Link the owner request from the planning entry.",
         "Reference the shared base comparison at QA handoff and landing.",
         "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it.",
-        "Owner-authorized T57: kept the rules at their triggers and moved supporting material to ai-factory/reference/feature-lifecycle/examples.md."
+        "Owner-authorized T57: kept the rules at their triggers and moved supporting material to ai-factory/reference/feature-lifecycle/examples.md.",
+        "T57: Clarify instructions and reference links after the documentation split."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/feature-lifecycle.md"
@@ -4298,7 +4300,7 @@
       "source": "~/.agents/ai-factory/models.md",
       "destination": "ai-factory/models.md",
       "source_sha256": "c6be2aecf00624d04155b0ecc3fff34501518faa1e771da7850ecee462fc5878",
-      "sha256": "81dc68502f601ec3abe60ef193db2d7d5f87fa634af526b83c53ed708de24d2a",
+      "sha256": "93fe2265c9ebb00401fbf4d778a4e510128e5d977d03edef9b28406d68d4b8f7",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4311,7 +4313,8 @@
         "Owner-authorized original guidance: Supply the resolved versioned coder checklist and current result block through every coder dispatch.",
         "Bind reviewer isolation and implementer-wave dispositions, and advance the coder checklist pin.",
         "Require coder prompt version 3 and both result sections.",
-        "Owner-authorized T57: kept the rules at their triggers and moved supporting material to ai-factory/reference/models/setup.md."
+        "Owner-authorized T57: kept the rules at their triggers and moved supporting material to ai-factory/reference/models/setup.md.",
+        "T57: Clarify instructions and reference links after the documentation split."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/models.md"
@@ -4412,7 +4415,7 @@
       "source": "~/.agents/ai-factory/onboarding.md",
       "destination": "ai-factory/onboarding.md",
       "source_sha256": "447bd78eeefc80a962204299a8cc81e2d4cadd85ac6f280fc9b8b834ef3f104b",
-      "sha256": "0898366df417c9a95824f23a99fec1fd6f57e12fdc96a0c949009a8c132c50de",
+      "sha256": "d3b9a9231dd4e2000280203425a426601f29b253fb1247e5268e4db6bede100b",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4424,7 +4427,8 @@
         "Owner-authorized (T33, 2026-11-24): step 0 points to the optional Obsidian pointer recorded at connect time and states that it neither performs nor authorizes the synchronization step; no rule removed.",
         "Record evidence level, transitive effects, authority and slot before heavy checks.",
         "Redirect the managed kit link to the matching topic in docs/reference/managed-kit-connections/.",
-        "Owner-authorized T57: kept the rules at their triggers and moved supporting material to ai-factory/reference/onboarding/checks.md."
+        "Owner-authorized T57: kept the rules at their triggers and moved supporting material to ai-factory/reference/onboarding/checks.md.",
+        "T57: Clarify instructions and reference links after the documentation split."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/onboarding.md"
