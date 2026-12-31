@@ -1,5 +1,9 @@
 # Global Claude archive capture
 
+Use this guide to register archive capture, change project access or recover from an interrupted write.
+
+Key words: Stop, Claude, Codex, archive endpoint, grants, SETTINGS_EDITED, rollback, capture worker, dashboard.
+
 The managed kit supplies one shared dispatcher and bridge. A command-hook
 registration is separate from installing those files. An explicitly approved
 private mapping enrolls exact physical Git roots, each with its own existing
@@ -13,6 +17,35 @@ or any credential. Git failures, symlink ambiguity, duplicate identities and mal
 mappings fail closed. The server still checks grant scope and consent on every send;
 a local mapping cannot grant server access or restore revoked consent.
 
+## Checks before a write
+
+A write takes the kit lock, backs up every file it may change, writes the list last and
+restores the backup on failure; an interrupted write is restored by the next write command.
+It refuses while a kit update is unfinished and when the mapping was edited outside the
+kit. A linked worktree is captured as its main checkout's project. After the list changes
+the mapping, rolling back a capture or instruction transaction recorded before that change
+is refused, because its recorded mapping no longer matches.
+
+The update must verify package integrity before loading its connector and bind its
+plan to the exact specification, installed state and host-file before/desired hashes.
+A package install alone without an authorized registration never activates capture.
+Use the CLI help for the exact plan, execute and recovery options shipped with the
+version being installed; never substitute an unreviewed sequence of manual edits.
+
+`~/.claude/settings.json` is shared with other tools and the owner. The
+registration pins only its own `Stop` hook and the `permissions` section there: other
+edits are not drift, a changed or missing own hook is `registered hook drift`, and a
+changed `permissions` section is `registered permissions drift`. When nothing of its own
+changes, the owner's exact bytes and formatting are kept. Every other registered file
+keeps a whole-file check.
+
+| When you need to | Read |
+|---|---|
+| Prepare a private specification and review the update plan | [Registration specification](reference/managed-capture/registration.md) |
+| Migrate a list, configure archive access, inspect, group or move projects | [Project list commands](reference/managed-capture/projects.md) |
+| Install the shared worker or investigate a stalled queue | [Worker installation and diagnostics](reference/managed-capture/worker.md) |
+| Configure cards or import a dashboard list | [Dashboard configuration](reference/managed-capture/dashboard.md) |
+
 ## Normal update, not a separate hidden installation
 
 Initial enrollment requires an explicit reviewed capture specification. Supply it to
@@ -21,6 +54,10 @@ the combined plan before execution under an exclusive configuration-writer windo
 Once registration succeeds, later normal updates reconcile the pinned registration
 without asking agents to repair each project by hand. Changing enrolled scope is a
 new explicit specification change, not an incidental package update.
+
+Before registering, follow the [specification and plan steps](reference/managed-capture/registration.md).
+Keep the mapping and receipts private. Execute only the reviewed plan with the same inputs and all selected components.
+Keep the transaction ID and package for rollback. Check the phase and receipts before retrying or rolling back after a generic error.
 
 ### First registration after the instructions are registered
 
@@ -43,6 +80,8 @@ first registration when all of these hold:
 The mapping file appears with the first captured project; until then the hook ignores every turn, and
 `--capture-rebuild` is refused (`CAPTURE_REBUILD_NEEDS_A_PROJECT`): enable one project first, or roll
 the registration back. While a registration is unfinished, further updates are refused.
+
+### SETTINGS_EDITED and registration rollback
 
 A registration that stopped at any point is undone with `kit.py rollback` of the outer instruction
 transaction, and can then be run again, as long as nobody edited `settings.json` in between. Rollback
@@ -92,19 +131,13 @@ valid stops delivery with the status error `invalid archive configuration`; it n
 
 Once the kit has a project list (`<kit>/.ai-factory-state/projects.json`), the list owns
 the mapping and the registered specification's `projects` rows are only the historical
-first enrollment. The global hook command and the registration stay unchanged. Each
-command below prints a plan; add `--apply` to write:
+first enrollment. The global hook command and the registration stay unchanged.
 
-- `kit.py project migrate --root <kit> [--include-root <root>]` builds the list once from the
-  registered rows and any project-local capture hooks of the named roots. It writes only the
-  list and stops unless the list regenerates the current mapping byte-for-byte.
-- `kit.py project archive --root <kit> --operator-secret-file <file> --capture-dir <dir>
-  --search-dir <dir> --search-routes <kit>/runtime/storage/deploy/search-client/search-routes.json
-  [--worker launchd --agents-dir <dir> --log-dir <dir> --python <python3>]` records, once per
-  host, where archive access for new projects comes from: paths only (0600), never a secret.
-  Without it, install behaves as below with `--capture-credential` or `--no-capture`.
-  `--endpoint http://127.0.0.1:<port>` names an archive on another port than 8780; see
-  [Archive endpoint](#archive-endpoint).
+Use the [project list commands](reference/managed-capture/projects.md) for migration and archive configuration.
+Migration requires a byte-for-byte mapping match. Record only paths to secrets. Before changing ports, check the [archive endpoint](#archive-endpoint) for stranded queues.
+
+Each command below prints a plan; add `--apply` to write:
+
 - `kit.py project install --root <kit> --project <root> [--id <uuid>]` with the archive
   configured connects the project and issues its archive access under the operator's
   authority: mints the archive project (an existing one only with an explicit `--id`), turns
@@ -152,21 +185,9 @@ command below prints a plan; add `--apply` to write:
   It also revokes the capture grant of a `project capture --enable` that stopped before the project list
   recorded it. When `project-enrolments.json` cannot be used, a listed project can still be removed: the
   file stays and the answer says that grants of the installs it names may still be live.
-- `kit.py project list --root <kit>` prints entries and capabilities (capture, search alias),
-  never route or credential paths. `unfinished_installs` names each install that began to ask the archive
-  and is not in the list yet. `--dashboard-config` prints the dashboard's project list
-  generated from the kit list (below).
-- `kit.py project group --root <kit> --project <root> --group <name>` (or `--ungroup`) sets the
-  entry's group. Membership is the field on each member, so it is mutual and transitive; only the
-  list is written. Archive search does not apply groups yet.
-- `kit.py project move-root --root <kit> --project <old root> --to <new root>` points an entry
-  at its moved checkout (the kit never moves files). The entry, the generated mapping and
-  dashboard rows and the new checkout's managed block change in one guarded write, or nothing
-  changes and every blocker is named: the old root still exists, or the instruction registration
-  or a hand-kept dashboard config names the old root.
-- `kit.py update` (plan and execute) checks every listed project with the install dry-run and
-  adds a `projects` report: OK, NEEDS_REPAIR with the changes and the `project install` command
-  that repairs them, or PROBLEM with its reason. It repairs nothing.
+
+For list output, group changes, checkout moves and update reports, see [project list commands](reference/managed-capture/projects.md).
+A move stops if the old root exists or the instruction registration or a manual dashboard config still names it.
 
 ### Codex capture
 
@@ -202,15 +223,9 @@ already has and turns the Codex consent on again; no new grant is issued. After 
 
 ### The capture worker
 
-`kit.py project worker --root <kit> --install [--home <home>]` prints a plan; add `--apply` to write. It installs one supervised
-process, [capture_worker.py](../runtime/storage/deploy/capture-bridge/capture_worker.py), that every 30 seconds sends at most one queued turn per
-project and provider: the Codex queues, and the Claude Code queues when `archive.json` records worker kind `none`. The LaunchAgents
-per project (worker kind `launchd`) stay as they are and serve Claude Code.
+Before installing, follow [worker installation and diagnostics](reference/managed-capture/worker.md).
+Review the plan before adding `--apply`. For SILENT or WAITING_OWNER, check the messages and correct the cause before reinstalling.
 
-- It is `~/.config/systemd/user/ai-factory-capture.service` on Linux and `~/Library/LaunchAgents/local.ai-factory.capture-worker.plist` on
-  macOS, recorded in `<kit>/.ai-factory-state/workers.json` (0600, no secret). Its messages are in
-  `journalctl --user -u ai-factory-capture`, or in `<kit>/.ai-factory-state/capture-worker.log` (which the kit does not rotate): no text and no secret.
-  An attempt is a line each time; a blocked queue or a row that cannot be sent only when that changes.
 - It reads the project list's mappings again in every cycle, so projects come and go without a restart, and it idles when nothing is
   captured. One project that fails does not stop the others: a row whose project folder or credential file is missing, moved or behind a
   symbolic link is skipped and named in the messages, and its queued turns wait on disk; a row with an unusable queue folder is also skipped
@@ -220,10 +235,6 @@ per project (worker kind `launchd`) stay as they are and serve Claude Code.
   command. A file, unit or label with this name that the kit did not write, or a file changed since, is never touched.
 - A symbolic link on the way to the unit, the plist or the state folder (dotfile managers make such links for `~/.config`) is refused with its
   path. For `setup` the row is then CONFLICT; behind a link to the unit or the plist only the worker waits, and the rest is done.
-- Sign of life: the worker touches the empty file `<kit>/.ai-factory-state/capture.worker` (0600) at the start of each cycle and before each
-  row. When the supervisor holds the worker but this file is older than three minutes, and the installation too, `project list` says SILENT and `setup`
-  WAITING_OWNER: it may end at every start, so nothing is started again and again. Read its messages, correct the cause, then repeat `--install --apply`.
-  Right after a login or a sleep of the computer this can show for a moment. A fresh sign says that it runs, not that every queue is sent.
 - `--remove --apply` stops it and deletes its file, its record and its sign of life; queued turns stay on disk. For three minutes after that the Claude hooks
   may still leave the sending to it. Removing the last project does not remove the worker.
 - Linux: systemd must run (in WSL2 `[boot]` and `systemd=true` in `/etc/wsl.conf`, then `wsl --shutdown` in Windows), and only the login home of
@@ -235,85 +246,12 @@ per project (worker kind `launchd`) stay as they are and serve Claude Code.
 - After `kit.py python set` with another interpreter, `project list`, `kit.py update` and `setup` say so; repeat `--install --apply`.
 - While it is installed, `kit.py` refuses with `CAPTURE_WORKER_BLOCKS_THIS_CHANGE` an update, a component choice or a rollback without
   `capture_worker.py`. An older release run with its own `kit.py` has no such guard: remove the worker first.
-- NOT_TESTED: a real systemd (the unit's quoting, `Type=exec`, the answers of `systemctl --user`, lingering), a real launchd with this
-  label, and WSL2. The tests use recording fakes for both.
 
 ### The dashboard's project list
 
-For the dashboard managed by [setup](reference/managed-kit-connections/dashboard.md#the-dashboard-that-setup-creates), run setup again after install, remove or move-root so Docker sees the new inputs. New setup installs normally get an id automatically.
-With an existing dashboard, a project added during `setup --no-dashboard` stays off.
-Run `kit.py project install --root KIT --project PATH --dashboard-id ID --apply` and apply setup again to add it.
-Use `project install --no-dashboard` to turn a card off. Recreating the dashboard restores disabled cards.
-
-An entry may carry a `dashboard` capability `{id, name, workflow?, updateLabel?, aliases?}`. Every list
-write also writes `<kit>/.ai-factory-state/dashboard-projects.json` (0600): the dashboard's
-projects config for the entries that have it, in list order, with `root` = the entry root;
-the file is absent when no entry has it. The kit checks the dashboard's own rules before
-writing (id and alias shape and uniqueness, name ≤ 80, workflow ≤ 560 and updateLabel ≤ 40 UTF-8 bytes
-without paths or URLs, ≤ 8 aliases, a clean absolute root, ≤ 32 projects); with Go present
-the bytes are also checked by the dashboard validator. A generated file edited outside the
-kit stops the write.
-
-- `kit.py project install ... --dashboard-id <id> [--dashboard-name <name>] [--dashboard-workflow <note>] [--dashboard-update-label <label>]`
-  sets the capability (the name defaults to the current one, then the entry name; the workflow
-  note, shown on the project's card, and the Update stage label (default on the card:
-  «Розгортання»; the kit's own project uses «Оновлення kit») are kept unless given, and an
-  empty value removes them);
-  `--no-dashboard` removes the capability; without either flag it is kept.
-- `kit.py project dashboard-import --root <kit> --from <projects.json>` imports a hand-kept
-  dashboard config once: each row is matched to a list entry by root; an unknown root or an
-  entry that already has a different id stops with nothing written.
-- To switch, run `kit.py project dashboard --projects <kit>/.ai-factory-state/dashboard-projects.json`
-  and start the manual dashboard containers with `DASHBOARD_PROJECTS` set to that file. For the binary configuration,
-  the `restart` field asks you to run setup again.
-
-A write takes the kit lock, backs up every file it may change, writes the list last and
-restores the backup on failure; an interrupted write is restored by the next write command.
-It refuses while a kit update is unfinished and when the mapping was edited outside the
-kit. A linked worktree is captured as its main checkout's project. After the list changes
-the mapping, rolling back a capture or instruction transaction recorded before that change
-is refused, because its recorded mapping no longer matches.
-
-The update must verify package integrity before loading its connector and bind its
-plan to the exact specification, installed state and host-file before/desired hashes.
-A package install alone without an authorized registration never activates capture.
-Use the CLI help for the exact plan, execute and recovery options shipped with the
-version being installed; never substitute an unreviewed sequence of manual edits.
-
-`~/.claude/settings.json` is shared with other tools and the owner. The
-registration pins only its own `Stop` hook and the `permissions` section there: other
-edits are not drift, a changed or missing own hook is `registered hook drift`, and a
-changed `permissions` section is `registered permissions drift`. When nothing of its own
-changes, the owner's exact bytes and formatting are kept. Every other registered file
-keeps a whole-file check.
-
-### Registration specification
-
-The private specification has `schema: 1`, `home`, `managed_root`,
-`registration_root`, `mapping_path`, `python`, and `projects`. When the kit holds an
-approved interpreter pin, `python` may be omitted and the pinned path is used; an
-explicit value must equal it (see Interpreter approval in
-[managed kit connections](managed-kit-connections.md)). Each project row names
-`root`, `project` (UUID), `source_instance`, `credential_file`, `queue_dir`, and
-`status_file`. The optional `retire` list names exact `path`, `command`, and
-`hook_sha256` values. Obtain these from an authorized local inventory, not from a
-portable example containing invented identities. The mapping and registration store
-must be private; credentials remain in their original approved files.
-
-Initial read-only plan (append every previously selected `--component`):
-
-```sh
-python3 -B "$PACKAGE/tools/kit.py" update --package "$PACKAGE" --root "$KIT" \
-  --capture-spec "$PRIVATE_SPEC" --component core --component capture-bridge
-```
-
-The two components shown are a minimal example, **not** permission to remove the
-other components in an existing kit. Execute the exact reviewed plan with
-`--execute --exclusive-window --plan-id '<combined-plan-id>'` and the same inputs.
-On subsequent updates omit `--capture-spec`: the existing pinned registration is
-reconciled automatically. Retain the returned integrated transaction ID and exact
-package for guarded rollback. No rollback or retry should be inferred from a generic
-error; inspect the reported phase and its linked receipts first.
+Before adding, removing or importing cards, follow [dashboard configuration](reference/managed-capture/dashboard.md).
+An external edit to the generated file blocks the write. Recreating the dashboard restores disabled cards.
+After install, remove or move-root, rerun setup for a setup-managed dashboard so Docker sees the new inputs.
 
 ## Safe migration from project hooks
 
