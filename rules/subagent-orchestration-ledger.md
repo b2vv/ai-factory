@@ -12,6 +12,15 @@ title: Subagent-orchestration — ledger + status protocol + brief-file handoff
 ---
 
 
+## Accepted items
+
+For any handoff, even one child, the parent keeps the list of accepted item IDs.
+Reuse existing row IDs. Assign each item to one child or keep it yourself.
+Reconcile every ID on return, separately from the worker’s status.
+Require done with evidence, not done or not checked with a reason, or
+deferred by the owner with a source. Count a missing ID as not done.
+Treat any item an agent postpones as not done. Report every postponed item in the next message to the owner.
+
 ## When to apply
 
 You are executing a plan with **multiple independent tasks** through subagents in one session (controller + implementer-fleet), and need **reliable recovery after context compaction** + **controlled blocker escalation** instead of “silent retry”.

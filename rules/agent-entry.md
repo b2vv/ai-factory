@@ -134,6 +134,8 @@ Keep using real paths. A link that fails from the symlinked path is not missing 
 
 ### 6. Small work leaves a record
 
+[Check decisions](../ai-factory/task-continuation.md#before-asking) before asking, [track items](subagent-orchestration-ledger.md#accepted-items) with even one child and [check delivery](../ai-factory/review-handoff.md#reviewer-contract) before reporting.
+
 Below the project's spec/plan threshold, only trivial one-step work needs no record.
 If the task took more than one step, append a short entry before you report the result.
 Use the existing task record (task, plan or phase). If none fits, create a short record in the project's task directory

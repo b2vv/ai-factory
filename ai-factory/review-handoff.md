@@ -79,6 +79,59 @@ Rerun the plan's success-criteria commands verbatim. The author may identify the
 
 Each finding: `file:line`, specific consequence, evidence/reproduction or verification method, blocking/nonblocking, confidence. Verdict: reviewer reference, package/snapshot ID, checked scope/axes, findings, checks/evidence and limitation. The verdict message names the model and effort that produced it. An absent/empty/incomplete response means **review NOT_TESTED, required gate BLOCKED**. Structural checks cannot prove independence or truth.
 
+### Closing check
+
+Check delivery before reporting ready, even for a direct fix. Use one checker per delivered result. Keep the closing check inside the final review when one exists.
+For a series, keep ticket checks and check the composed result once.
+Skip the closing check for trivial one-step work. For any factual answer, address the
+exact question with evidence or “unknown”. This alone needs no table or agent.
+
+Choose the checker before dispatch. Start the check in the first review of the finished work after codify.
+Use the direct or assigned reviewer in a fresh context. Keep any human review. It cannot replace this pass.
+If the reviewer has seen the author’s conclusions, keep the gate open until
+the project’s route supplies a clean reviewer.
+Honor the selected route and never silently replace an assigned reviewer.
+
+With no final review, check whether the work had a plan, children or multiple requirements.
+Any one of these calls for one fresh agent with inspector-review. Follow its closing procedure.
+Owner approval of this rule gives standing permission for that agent where the project allows subagents.
+Otherwise ask once and wait for permission.
+If the required skill or reviewer is unavailable, mark the gate BLOCKED.
+For other small work, fill the rows yourself and say “checked by the author”.
+If scope grows, choose the route again before continuing.
+
+**First pass.** Read sources only. Check the source list yourself. Record exact quotes
+of the owner’s words and later corrections with source locations. Read the agreed plan,
+mockup, acceptance criteria, decisions and applicable rules where they exist. Inspect the frozen candidate
+including staged, uncommitted and relevant untracked files. Name what you could not open
+and mark affected rows not checked. Include missing sources in the first rows you report. Give each live clause a row with its ID.
+A correction replaces only the clause it corrects. Until the rows are saved,
+withhold reports, child conclusions, earlier reviews and author summaries from the checker.
+Stage access within the same package. Keep the first pass free of author conclusions
+even when the task record contains them. Release the full safe packet in the second pass.
+
+**Siblings.** Trace real callers and agreed routes for each changed rule and each
+rule the answer relies on. Check only what exists in the project.
+
+- Follow every entry point and every operation on the same data (create, change, remove, restore).
+- Check the other side of each relation, every reader of the same value and each supported environment.
+- Try empty, late, failed, partly done and repeated cases. Check the instructions that describe the rule.
+
+For each sibling record the result with evidence, not applicable with a reason, or not checked.
+
+**Second pass.** After saving the rows, open the child records, coder’s result block
+and reports. Reconcile author searches and compare the evidence with each row.
+For an answer without code, check that it addresses the exact question with evidence or says “unknown”.
+In the existing review report mark each item done, not done, deferred by the owner or not checked.
+Apply the [item rules](../rules/subagent-orchestration-ledger.md#accepted-items) to all rows.
+Keep [proof status](../rules/assurance.md) separate. Put everything except done first
+in the owner message. List old faults outside scope separately. They do not block delivery.
+Keep a required gap open even if it predates the change.
+
+Return NEEDS CHANGES for a required gap and NOT VERIFIED for missing required proof. Both verdicts keep the gate BLOCKED.
+For missing optional proof, record “Not proven” and apply the existing gates. Follow the [fix round](#fix-round).
+Recheck every row after each completed batch, including the last.
+
 ### Fix round
 
 A changes-needed verdict ends with a self-contained fix brief. Give the location, expected result and proving check for every blocking finding. A fresh writer in a separate context applies the brief and records a fix or rejection with a reason for each non-blocking finding. Use the authorized independent route for a fresh review of the complete delta.

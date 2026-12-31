@@ -31,7 +31,8 @@ Look for the originating spec, in this order:
 1. Issue references in the commit messages (`#123`, `Closes #45`, GitLab `!67`, etc.), fetched via the workflow in `docs/agents/issue-tracker.md`. If issue references exist but that file is missing, tell the user to run `/setup-matt-pocock-skills` and continue with the sources below.
 2. A path the user passed as an argument.
 3. A spec file under `docs/`, `specs/`, or `.scratch/` matching the branch name or feature.
-4. If nothing is found, ask the user where the spec is. If they say there isn't one, the **Spec** sub-agent will skip and report "no spec available".
+4. For final review without a spec, use the pinned request and proceed to step 3 of the process.
+   For standalone review only, if nothing is found, ask the user where the spec is. If they say there isn't one, the **Spec** sub-agent will skip and report "no spec available".
 
 ### 3. Identify the standards sources
 
@@ -79,6 +80,8 @@ Read [final-review coverage and ADR decisions](../../../ai-factory/review-handof
 
 ### 4. Spawn both sub-agents in parallel
 
+For final review, send Spec the matrix, evidence summaries and finding brief only after it saves its rows. Apply this timing to every part of the Spec packet, including step 3a evidence. Keep the full packet for comparison.
+
 Give each sub-agent its own working file per [agent stream-to-file](../../../rules/agent-stream-to-file.md) §2 (`agent-review-standards.md`, `agent-review-spec.md`; in a pipeline, the artifact home). Both briefs carry the pinned scope from step 1, the step 3a reference and evidence, and the step 3b contract and decision sources. Every finding uses one line: `file:line` — finding — impact — evidence — `BLOCKER` | `non-blocking` (`UNRESOLVED` when evidence is missing).
 
 In both packets include the [Reviewer contract](../../../ai-factory/review-handoff.md#reviewer-contract), pinned request, agreed promise × route pairs and verbatim success commands, and name who coordinates each authorized command. Have both axes check the live snapshot before and after review, independently assess and attribute any shared run, and distinguish their own reruns from reused evidence. Each verdict includes reviewer identity, model and effort even with zero findings, and records missing permission or an unavailable required personal run as BLOCKED with the reason.
@@ -102,7 +105,9 @@ For direct packets, apply the [handoff package's codify item](../../../ai-factor
 - The path or fetched contents of the spec.
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. (d) whether the tests discriminate the requested behavior, per the behavior-coverage reference, and whether recorded decisions match the requested behavior. Quote the spec line for each finding. One line per finding; no narrative."
 
-If the spec is missing, skip the Spec sub-agent and note this in the final report.
+For final review, Spec runs the [closing check](../../../ai-factory/review-handoff.md#reviewer-contract) as its first pass before opening author evidence or other reports. Even without a spec, keep Spec and use the pinned request for every spec reference and quote. Include the rows even with zero findings.
+
+Only for a standalone diff without a spec, skip the Spec sub-agent and note this in the final report.
 
 ### 5. Aggregate
 

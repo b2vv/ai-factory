@@ -597,3 +597,10 @@ source and its attribution limits. The source map records the pre-split digest.
 ## Assurance guidance
 
 The shared assurance rule, workflow and skill pointers, coder prompt revision and collection tests are first-party work based on the owner’s requirements. The source map records changes to inherited files.
+
+## Request tracking and closing review
+
+The decision lookup, item tracking, closing check, skill routes and collection tests
+are first-party work based on the owner’s requirements. The source map records
+adaptations to inherited files. The authorized additions list covers the two
+locally authored review skills.

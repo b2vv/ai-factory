@@ -19,6 +19,15 @@ Inspector-review starts where those leave off: the work is declared done, and th
 whether it *actually landed in the project*.
 
 
+## Closing without a final review
+
+If work had a plan, children or multiple requirements and lacks a final review,
+apply the [reviewer contract](../../ai-factory/review-handoff.md#reviewer-contract) before reporting ready.
+Use one clean inspector under its authorization rules. Run the first pass
+in [clean context](#clean-run). Save the rows before the second pass.
+Add them to the existing report, even on FIT. Keep the optional integration risk
+handoff below separate.
+
 ## When step-back-review hands off to inspector-review
 
 Hand off only when a concrete risk below is named — not on every small change:

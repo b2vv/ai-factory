@@ -177,13 +177,13 @@
     },
     {
       "destination": "skills/step-back-review/SKILL.md",
-      "sha256": "f123ef786ba43f5aa6b4419c4e48f71f8b3410fb60b07c8d72b9de7fee17626e",
-      "kind": "Owner-authorized authored first-party skill (step-back-review); distinct from upstream MIT adaptation; built from task-artifacts/skills-audit-20261029/STEP-BACK-REVIEW-requirements.md; see PROVENANCE.md"
+      "sha256": "de9f5f704621c03341f025f02058e487b5da5bd53cccfb144fd3168d182bfa0d",
+      "kind": "Owner-authorized authored first-party skill (step-back-review); distinct from upstream MIT adaptation; built from task-artifacts/skills-audit-20261029/STEP-BACK-REVIEW-requirements.md; see PROVENANCE.md; links the delivery closing check"
     },
     {
       "destination": "skills/inspector-review/SKILL.md",
-      "sha256": "b72751b22ac0c97f759901f34ec4c2098ea343227ca970d06e8d6074d4e39083",
-      "kind": "Owner-authorized authored first-party skill (inspector-review); narrow post-completion integration inspector, distinct from upstream MIT adaptation; references step-back-review hand-off; see PROVENANCE.md"
+      "sha256": "cda898b92198b303ccfd28db86f841af529d1f5de68460dd5b24463d5fab4614",
+      "kind": "Owner-authorized authored first-party skill (inspector-review); narrow post-completion integration inspector, distinct from upstream MIT adaptation; references step-back-review hand-off; see PROVENANCE.md; links the delivery closing check"
     },
     {
       "destination": "skills/ui-measurements/SKILL.md",

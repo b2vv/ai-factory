@@ -36,6 +36,14 @@ choice, not recency. Saved records are context, never new authorization. A fresh
 session still follows [continuation confirmation](review-handoff.md#pending-next-action).
 Compaction of an already active task does not require restarting its lifecycle.
 
+## Before asking
+
+Before every owner question, including planning, check this task and related tasks
+for decisions, deferred work and questions already asked. Apply and quote a current
+answer that fits. If sources disagree or the answer is stale, ask and show both
+positions with their sources. Name records you cannot reach. For tool searches
+follow [assurance](../rules/assurance.md#explain-the-gap-and-ask-once).
+
 ## Checkpoint and reset offer
 
 Only the task coordinator who owns the primary record saves the checkpoint and offers a

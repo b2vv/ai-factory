@@ -105,6 +105,8 @@ Store durable results in the task artifact directory and link them from the task
 
 ## 8. verify → delegate `code-review`
 
+Before dispatch, assign the [closing check](../../../ai-factory/review-handoff.md#reviewer-contract) to Spec.
+
 On the branch diff. The global skill takes its criteria from the manifest. Fix findings one at a time, each
 with a test (`receiving-code-review`).
 

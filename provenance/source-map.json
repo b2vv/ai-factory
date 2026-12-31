@@ -1021,7 +1021,7 @@
       "source": "~/.agents/skills/arch/code-review/SKILL.md",
       "destination": "skills/arch/code-review/SKILL.md",
       "source_sha256": "099e5d787801566f9cd81f2fab4a80e5f9dcda4d13c17b024989920e15cea9c1",
-      "sha256": "3afa8983d51f0d55dd011e2ac1df7b0d0d72542db2463f429813d5ab006ce80b",
+      "sha256": "2b75e05cdd79fad43d5f55e2cdd492b31359b04ff0ed51d9c64223ec8b4c18e0",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized mandatory behavior-coverage reference: individual scoped mutations and CI-running plain tests; existing workflow preserved.",
@@ -1034,7 +1034,8 @@
         "Owner-authorized T23 (2026-11-22): appended the conditional 'Dashboard status' section (publish the primary task's status via the managed-block command, evidence only from the task record); existing text unchanged.",
         "Owner-authorized (T24, 2026-11-23): the dashboard section also publishes the project's open-task list (`kit.py project queue`) from the task index; no other behavior change.",
         "Owner-authorized original guidance: Select inherited code guidance, qualify seven smell remedies, preserve advisory findings through disposition and convey resolved critical scope to Standards.",
-        "Bind both reviewer packets to the reviewer contract and coordinated check evidence, and apply the direct-packet codify gate during assembly."
+        "Bind both reviewer packets to the reviewer contract and coordinated check evidence, and apply the direct-packet codify gate during assembly.",
+        "Owner-authorized decision lookup, item tracking and closing review guidance."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/arch/code-review/SKILL.md"
@@ -1100,10 +1101,11 @@
       "source": "~/.agents/skills/arch/diagnosing-bugs/SKILL.md",
       "destination": "skills/arch/diagnosing-bugs/SKILL.md",
       "source_sha256": "8778ed54406ac7c591173f68ae79a530e8a6eda463f9188791400cdd993f42e3",
-      "sha256": "133929fc3dbcd862f6fed739cf85dde8d2e2f19908ffa2f96161a0e11a219190",
+      "sha256": "7e0b725ef31434d230651929009703aec6ba78767293ee389c1bf2bbf4e4247b",
       "source_mode": "0o644",
       "transformations": [
-        "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes."
+        "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
+        "Owner-authorized decision lookup, item tracking and closing review guidance."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/arch/diagnosing-bugs/SKILL.md"
@@ -1339,7 +1341,7 @@
       "source": "~/.agents/skills/deliver/implement-spec/SKILL.md",
       "destination": "skills/deliver/implement-spec/SKILL.md",
       "source_sha256": "929d7bbac4601276ec84038ce4ed925592bb82bc56f576a0337b5cd60dfec4ba",
-      "sha256": "bb24e23b16f604e3e1d991000e33d2822433977b2f8f0c317f320bb06b53edd7",
+      "sha256": "ef98dc2a9f5c3f8e88f76d35b90d3b02e69afd2165e433539abbeab44d8a7950",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -1347,7 +1349,8 @@
         "Inherited historical attribution remains unverified; reviewed current takeover qualifies the portable adaptation.",
         "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
         "Owner-authorized original guidance: Route ticket implementers and fix/retry briefs through the versioned coder checklist and send required fixes while preserving reviewer dispositions.",
-        "Select serial task-branch work or explicitly authorized isolation before ticket execution and scope cleanup to owned worktrees."
+        "Select serial task-branch work or explicitly authorized isolation before ticket execution and scope cleanup to owned worktrees.",
+        "Owner-authorized decision lookup, item tracking and closing review guidance."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/deliver/implement-spec/SKILL.md"
@@ -1366,7 +1369,7 @@
       "source": "~/.agents/skills/deliver/implement/SKILL.md",
       "destination": "skills/deliver/implement/SKILL.md",
       "source_sha256": "1e7cdd434dc6b42c13f9b9b0bbc1f4176835084c6d6d1867ef9339c2e90ecc36",
-      "sha256": "f271fd1b32c0a05c9ac446246e7ef5b9431f618eff5845df4d8b7eb5ba43afd8",
+      "sha256": "bb3b9e274f9bf6c37ba854f313ed2c622c8d342ad9ca7d327db5ec0402337f46",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -1374,7 +1377,8 @@
         "Inherited historical attribution remains unverified; reviewed current takeover qualifies the portable adaptation.",
         "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
         "Apply check selection before focused checks and the full suite.",
-        "Route applicable promises to the shared assurance rule."
+        "Route applicable promises to the shared assurance rule.",
+        "Owner-authorized decision lookup, item tracking and closing review guidance."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/deliver/implement/SKILL.md"
@@ -1393,7 +1397,7 @@
       "source": "~/.agents/skills/deliver/spec-flow/SKILL.md",
       "destination": "skills/deliver/spec-flow/SKILL.md",
       "source_sha256": "5809c7a8c53b13d2bbcca2788c641c3dc56ebe670ed376059f323d8118675e57",
-      "sha256": "a39a237003bb86f17c3e09242b61c9176b0426b7fe36c5dccc4582b658b90b0d",
+      "sha256": "78c2e5c20b819188cd5aa52e0f68816762c4180bc3baac08d8a008facfd212c2",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -1404,7 +1408,8 @@
         "Owner-authorized narrow portable rule/document references and selected-skill script paths; historical source identities, operational home examples and existing policy boundaries preserved.",
         "Owner-authorized (T48 B2 release B, 2026-12-12): pipeline progress files under .scratch/agents/<run>/, durable results in the task artifact directory",
         "Owner-authorized (T48 C17, 2026-12-13): feature close archives journal/plan/review into the tracked task archive after code is merged into main and tests pass; temporary tickets and working files stay in .scratch/ until verified publication.",
-        "Owner-authorized owner request and promises: Add request capture at direct entry and sourced settlement before dependent slicing."
+        "Owner-authorized owner request and promises: Add request capture at direct entry and sourced settlement before dependent slicing.",
+        "Owner-authorized decision lookup, item tracking and closing review guidance."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/deliver/spec-flow/SKILL.md"
@@ -1852,7 +1857,7 @@
       "source": "~/.agents/skills/plan/ask-matt/SKILL.md",
       "destination": "skills/plan/ask-factory/SKILL.md",
       "source_sha256": "3322c8a6efca04a193a933093c7d7d0c2a802b1b87edd73b2a70212846aa48c0",
-      "sha256": "d8df55afdaa6c04112056c4497d7be3ae8ccd7b8ac9e2d7da1d6edb9d7faf9ec",
+      "sha256": "679a7711e45867e5e42ac04ce16d25aac4b975464907cad2cb76d6ef517f785b",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -1865,7 +1870,8 @@
         "Owner-authorized documentation validation: route document and corpus validation to the new skill.",
         "Owner-authorized owner request and promises: Route planning to the owner request in the existing record.",
         "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it.",
-        "T57 B: Extracted Standalone bullets from skills/plan/ask-factory/SKILL.md (pre-split SHA-256 cbc362fabc3a61f3ac50cc487a4e3be10faf211ba000a68d4ae0b066ae708ce3, lines 135-138) verbatim into skills/plan/ask-factory/references/standalone.md. Retained route cues and a comparison pointer in the router."
+        "T57 B: Extracted Standalone bullets from skills/plan/ask-factory/SKILL.md (pre-split SHA-256 cbc362fabc3a61f3ac50cc487a4e3be10faf211ba000a68d4ae0b066ae708ce3, lines 135-138) verbatim into skills/plan/ask-factory/references/standalone.md. Retained route cues and a comparison pointer in the router.",
+        "Owner-authorized decision lookup, item tracking and closing review guidance."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/ask-matt/SKILL.md"
@@ -4525,7 +4531,7 @@
       "source": "~/.agents/ai-factory/review-handoff.md",
       "destination": "ai-factory/review-handoff.md",
       "source_sha256": "d8dd6d8fbabac2e80f02a4525af328a6711b448ad756eee318af1b12fc5d8a6c",
-      "sha256": "0c0b6282e4045b4223de82d071b5dbf796fe9df3cc272cdd2ad1178cdcb2b9e9",
+      "sha256": "5c9c3dd65945629a2aaa7aca6a1da578be059b13a9d304bce7ed6d9fc6e102ac",
       "source_mode": "0o644",
       "transformations": [
         "0.4 layout relocation: package links/test imports updated; see layout migration map",
@@ -4546,7 +4552,8 @@
         "Track design findings alongside base and language findings through reviewer disposition.",
         "Owner-authorized split of c3fced112a644e8adf27b3281d56d9b8c6b472efc4fde43753e6a88a1ad7a439 into live triggers and linked detail under reference/review-handoff/; compatibility headings retained.",
         "Owner-authorized clarification of operational rules after the reference split of 5ba4208b2ebba07257b9c85ea08a8176942ee4785bc820bac1b06a0c3881641d.",
-        "Route applicable promises to the shared assurance rule."
+        "Route applicable promises to the shared assurance rule.",
+        "Owner-authorized decision lookup, item tracking and closing review guidance."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/review-handoff.md"
@@ -4659,14 +4666,15 @@
       "source": "~/.agents/rules/subagent-orchestration-ledger.md",
       "destination": "rules/subagent-orchestration-ledger.md",
       "source_sha256": "5113848b7fd159ac78e0dc47a04c1fe35a42f9a2e3b27517f9cbe3bbaef56977",
-      "sha256": "25920e28cb61fe8278bf637b1b3d12a5f1d7bf8ffad84fd7acb5ad0555f2926f",
+      "sha256": "bef0cda88ee861a33dec1a197c79d2a2407eae16e21c44121d1097615dc805a3",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized task-branch routing correction; main repository single writer; runtime isolation separated; original source hash retained",
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
         "Owner-authorized English section-anchor migration: redundant Cyrillic compatibility anchors removed and actual internal fragments migrated to existing English heading IDs; immutable original identities and prior adaptation history retained. See english-translations.json anchor_migration for exact source-bound mappings and removed historical literal records.",
         "Owner-authorized complete English adaptation: current historical documents, aliases, protocol labels and examples use English; immutable source identities and prior transformation history are retained in authenticated external evidence. See residual-english.json and english-translations.json schema 2.",
-        "Owner-authorized independence through clean context and adequate capability; same-model review allowed, mandatory tier inequality and guessed author tier removed; historical source digests preserved."
+        "Owner-authorized independence through clean context and adequate capability; same-model review allowed, mandatory tier inequality and guessed author tier removed; historical source digests preserved.",
+        "Owner-authorized decision lookup, item tracking and closing review guidance."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/rules/subagent-orchestration-ledger.md"
@@ -4688,7 +4696,7 @@
       "source": "~/.agents/AGENTS.md",
       "destination": "rules/agent-entry.md",
       "source_sha256": "b7dffab20ba9d6cc341173912fe192e4df217023a922299f338b3407b915b4fa",
-      "sha256": "048e0d1894d6a3f82782fa96ad7da84cbdcf2a1943ac7cb1ae19b78db3c9565e",
+      "sha256": "f0cf1821c5028e9951f6ec0565a2de6d999ecc4c30ca8681a6592a7da4a19b27",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4711,7 +4719,8 @@
         "Make Cursor skill linking conditional and remove the fixed skill count.",
         "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it.",
         "Owner-authorized split of 9dd8346435710dfe47c0fc0fd3dce828d15f4611d6e666b31d35c82ac49b5930 into live triggers and linked detail under reference/agent-entry/; compatibility headings retained.",
-        "Owner-authorized clarification of operational rules after the reference split of 50d50fdb9200dfdb90420beb4a77dfd30e92b6ee6d167a17a677273863df2881."
+        "Owner-authorized clarification of operational rules after the reference split of 50d50fdb9200dfdb90420beb4a77dfd30e92b6ee6d167a17a677273863df2881.",
+        "Owner-authorized decision lookup, item tracking and closing review guidance."
       ],
       "category": "canonical-instructions-and-guides",
       "previous_release_destination": "collection/agents/AGENTS.md"
