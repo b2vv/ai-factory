@@ -340,6 +340,8 @@ class Survey:
         self.config = None         # archive.json with a usable endpoint
         self.config_error = None
         self.grants = {}           # project id -> problems found by the archive probe
+        self.checking = False
+        self.unconfirmed = set()
         self.archive_state = 'CONFLICT'
         self.new_archive, self.archive_port = new_archive, archive_port
         self.own_archive = None    # archive_init.probe: the archive this command created or may create
@@ -833,13 +835,23 @@ class Survey:
 
     def check_grants(self, state, server, notes):
         """The row of an archive that works: do the recorded grants work too?"""
+        self.unconfirmed.clear()
         for e in self.entries():
             if 'archive' in e:
                 try:
-                    self.grants[e['id']] = archive.probe(server, e['id'], e['archive'])
+                    self.grants[e['id']] = archive.probe(server, e['id'], e['archive'], setup=not self.checking)
+                except archive.GrantUnavailable:
+                    self.unconfirmed.add(e['id'])
+                    self.grants[e['id']] = [archive.GRANT_TIMEOUT]
                 except Exception as exc:
                     self.grants[e['id']] = ['grant check failed: ' + why(exc)]
         good = sum(not problems for problems in self.grants.values())
+        if self.unconfirmed:
+            self.archive_state = state
+            notes.append(archive.GRANT_TIMEOUT + ' for ' + names(e['name'] for e in self.entries() if e['id'] in self.unconfirmed))
+            if good + len(self.unconfirmed) < len(self.grants):
+                return self.add('archive', 'CONFLICT', '; '.join(notes + ['some recorded grants failed validation']))
+            return self.add('archive', 'WAITING_OWNER', '; '.join(notes), archive.RETRY_GRANTS)
         if self.grants and not good:
             return self.add('archive', 'CONFLICT', '; '.join(notes + ['none of the %d recorded projects has a working grant' % len(self.grants)]))
         notes.append('grants confirmed for %d of %d recorded projects' % (good, len(self.grants)) if self.grants else
@@ -1061,6 +1073,8 @@ class Survey:
             return self.add('claude capture', 'CONFLICT', 'recorded as a project hook, but the hook is absent', project=name)
         if problem or command is None:
             return self.add('claude capture', 'CONFLICT', 'enabled, but the global hook is ' + ('unclear' if problem else 'not registered'), project=name)
+        if e['id'] in self.unconfirmed:
+            return self.add('claude capture', 'WAITING_OWNER', archive.GRANT_TIMEOUT, archive.RETRY_GRANTS, name)
         broken = [p for p in self.grants.get(e['id'], []) if not p.startswith('search')]
         if broken:
             return self.add('claude capture', 'CONFLICT', '; '.join(broken), project=name)
@@ -1178,6 +1192,8 @@ class Survey:
         name = e['name']
         if self.codex['problem']:
             return self.add('codex capture', 'CONFLICT', self.codex['problem'], self.codex['fix'], name)
+        if e['id'] in self.unconfirmed:
+            return self.add('codex capture', 'WAITING_OWNER', archive.GRANT_TIMEOUT, archive.RETRY_GRANTS, name)
         broken = [p for p in self.grants.get(e['id'], []) if not p.startswith('search')]
         if broken:
             return self.add('codex capture', 'CONFLICT', '; '.join(broken), project=name)
@@ -1223,7 +1239,10 @@ class Survey:
         enrolled = [e for e in self.entries() if 'archive' in e]
         if self.doc_error:
             return self.add('search', 'CONFLICT', 'the project list cannot be read')
+        scope = ' Other routes were not checked.'
         if not enrolled and self.entries():
+            if self.checking:
+                return self.add('search', 'OFF', 'No setup-managed search grants.' + scope)
             return self.add('search', 'OFF', 'no listed project has search access; a later version of this command turns it on per project')
         client = self.root / archive.SEARCH_CLIENT
         routes = archive.routes_doc(kit.regular(client.with_name('search-routes.json')))['projects']
@@ -1239,7 +1258,14 @@ class Survey:
         gone = self.without_archive()
         if gone:
             return self.add('search', *gone)
+        if self.unconfirmed:
+            return self.add('search', 'WAITING_OWNER', archive.GRANT_TIMEOUT + '.' + scope, archive.RETRY_GRANTS)
         rest = [e['name'] for e in self.entries() if 'archive' not in e]
+        if self.checking:
+            reason = 'Valid setup-managed search routes and grants for %d projects.' % len(enrolled)
+            if rest:
+                reason += ' No setup-managed search grants for ' + names(rest) + '.'
+            return self.add('search', 'PRESENT', reason + scope)
         self.add('search', 'PRESENT', 'route and grant valid for %d projects' % len(enrolled) + (
             '; off for: %s (a later version of this command turns it on per project)' % names(rest) if rest else ''))
 

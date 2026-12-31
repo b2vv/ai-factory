@@ -178,8 +178,8 @@ def queue_snapshot(path, receipt=None):
     if os.path.lexists(journal):
         try:
             queue.private_path(journal)
-        except FileNotFoundError:
-            pass  # The writer finished between checks.
+        except (FileNotFoundError, ValueError):
+            if os.path.lexists(journal): raise  # Only a vanished journal is safe to ignore.
     if any(os.path.lexists(str(path) + suffix) for suffix in ('-wal', '-shm')):
         raise ValueError('unexpected queue journal mode')
     for attempt in range(2):
@@ -577,17 +577,23 @@ def load_bridge():
     return bridge
 
 
+def bridge_present():
+    try: os.lstat(Path(__file__).absolute().parent.parent / BRIDGE)
+    except FileNotFoundError: return False
+    return True
+
+
 def worker_sign(state):
     """Whether a capture_worker.py of the kit with this state folder, whoever supervises it, gave a sign of life in the last three minutes."""
-    try: os.lstat(Path(__file__).absolute().parent.parent / BRIDGE)
-    except FileNotFoundError: return False  # these tools came without the component
+    if not bridge_present(): return False
     return load_bridge().worker_alive(SimpleNamespace(path=Path(state) / WORKER_SIGN))
 
 
 def worker_silent(state):
-    """No sign of life, although the installation is older than the time that a sign stays fresh."""
+    """No sign of life after the grace period, or None if these tools lack the bridge."""
     try: started = os.lstat(Path(state) / WORKERS).st_mtime
     except FileNotFoundError: return False
+    if not bridge_present(): return None
     return time.time() - started > load_bridge().WORKER_HEARTBEAT_FRESH and not worker_sign(state)
 
 
@@ -614,7 +620,15 @@ def read_capture(rec):
     return d['principal_id'], d['epoch'], d['secret']
 
 
-def probe(server, ident, rec):
+class GrantUnavailable(ArchiveUnavailable):
+    """Health answered but the grant request did not."""
+
+
+GRANT_TIMEOUT = 'the archive answers, but the grant check got no answer'
+RETRY_GRANTS = 'run check again to retry the grant check'
+
+
+def probe(server, ident, rec, *, setup=False):
     """Problems with a recorded enrollment: missing files or a grant the server no longer accepts."""
     problems = []
     for role, path in sorted(rec['files'].items()):
@@ -628,6 +642,13 @@ def probe(server, ident, rec):
             principal, epoch, secret = read_capture(rec)
             if principal != rec['principals']['capture'] or not server.whoami(ident, 'capture', principal, epoch, secret):
                 problems.append(f"capture grant {rec['principals']['capture']} is not accepted (revoked or replaced)")
+    except ArchiveUnavailable as e:
+        if setup:
+            problems.append(f'a credential file is unreadable ({type(e).__name__})')
+        elif problems:
+            problems.append(GRANT_TIMEOUT)
+        else:
+            raise GrantUnavailable(GRANT_TIMEOUT) from None
     except (ValueError, KeyError, TypeError, UnicodeError) as e:
         problems.append(f'a credential file is unreadable ({type(e).__name__})')
     return problems

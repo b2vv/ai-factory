@@ -187,7 +187,9 @@ def dashboard_bytes(doc):
 
 def dashboard_restart(root):
     cfg = DB.load_config(root, private_json)
-    if cfg and cfg['schema'] == 2:
+    if cfg is None:
+        return 'dashboard-projects.json changes. Only if a manual dashboard uses this file, refresh its configuration.'
+    if cfg['schema'] == 2:
         return 'dashboard-projects.json changes: run setup again'
     return 'dashboard-projects.json changes: restart the dashboard containers to show it'
 
@@ -522,7 +524,12 @@ def runs_handoff(root, path, home):
     kept = [str(root / d) for d in k.HANDOFF_DIRS]
     for command in hook_commands(Path(os.path.realpath(path)), 'session-size'):
         if any(re.search(r'(?<![\w./-])' + re.escape(d), command) for d in kept): return True  # also a path with spaces
-        for word in re.split(r'[\s"\'=;&|()]+', command):  # no shell parser: a nested `sh -c` counts as well
+        words = re.split(r'[\s"\'=;&|()]+', command)  # also scan nested commands
+        try:
+            words.extend(shlex.split(command))
+        except ValueError:
+            pass  # Keep the original matches even with unfinished quotes.
+        for word in words:
             word = os.path.realpath(re.sub(r'^(~|\$HOME|\$\{HOME\})(?=/)', lambda _: str(home), word))
             if any((word + os.sep).startswith(d + os.sep) for d in kept): return True
             if word.endswith('/session-size/session_guard.py') and os.path.isfile(word):
@@ -1631,7 +1638,10 @@ def worker_state(root, home, record, raw, removing=False):
     if raw is None or not record['started']: return 'PARTIAL', 'its installation did not finish', again
     if not A.worker_up(kind): return 'STOPPED', 'installed, but it does not run', again
     if not A.worker_at_login(kind): return 'STOPPED', 'it runs, but does not start at login', again
-    if A.worker_silent(root / k.STATE):
+    silent = A.worker_silent(root / k.STATE)
+    if silent is None:
+        return 'SILENT', 'the capture bridge file is missing from these tools', 'check again with tools that include the capture bridge'
+    if silent:
         log = 'journalctl --user -u ai-factory-capture' if kind == 'systemd' else root / k.STATE / 'capture-worker.log'
         return ('SILENT', f'{kind} holds it, but it gave no sign of life for three minutes: it may end at every start',
                 f'right after a login or a sleep of the computer look again in a minute; else read `{log}`, correct the cause and {again}')
@@ -2295,6 +2305,9 @@ def check_projects(root, *, report_unavailable=False):
             out = install(root, parser().parse_args(['install', '--root', str(root), '--project', e['root']]))
         except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
             if report_unavailable and isinstance(exc, A.ArchiveUnavailable):
+                if isinstance(exc, A.GrantUnavailable):
+                    rows.append({**row, 'status': 'WAITING', 'problem': 'not compared: ' + str(exc), 'fix': A.RETRY_GRANTS})
+                    continue
                 rows.append({**row, 'status': 'WAITING', 'problem': 'not compared: the archive does not answer',
                              'fix': 'restore the archive and run check again'})
                 continue

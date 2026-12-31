@@ -1288,6 +1288,115 @@ class SetupTableTests(unittest.TestCase):
         self.assertIn('no listed project has this name', r.stdout)
 
 
+class GrantAnswers(unittest.TestCase):
+    def setUp(self):
+        import host_check
+        self.check = host_check
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name).resolve()
+        cfg = {'endpoint': 'http://127.0.0.1:8780', 'operator_secret_file': 'unused'}
+        self.server = P.A.Server(cfg)
+        self.s = host_check.detect.Survey(root, root, [], None)
+        self.e = dict(id='one', name='alpha', root=str(root), capabilities={'capture': {'channel': 'global'}})
+        self.s.doc = {'projects': [self.e]}
+        self.rec = self.e['archive'] = dict(alias='alpha', principals={'search': 'fixture-search'}, files={})
+        client = root / P.A.SEARCH_CLIENT
+        client.parent.mkdir(parents=True)
+        client.touch()
+        client.with_name('search-routes.json').write_bytes(P.A.routes_with(None, 'alpha', {}))
+        for role, value in [('search_epoch', '1'), ('search_secret', SECRET)]:
+            path = root / role
+            path.touch(mode=0o600)
+            path.write_text(value)
+            self.rec['files'][role] = str(path)
+
+    def test_comparison_waits_only_for_unanswered_grants(self):
+        def compare(*args):
+            self.server.health()
+            problems = P.A.probe(self.server, 'one', self.rec)
+            if problems:
+                raise P.A.Blocked('; '.join(problems))
+            return dict(status='NOOP')
+
+        with patch.object(P, 'load', return_value=self.s.doc), patch.object(P, 'install', compare), \
+             patch.object(P, 'codex_health'), patch.object(P, 'worker_health', return_value=None), \
+             patch.object(self.server, 'request') as request:
+            request.side_effect = [(200, {}), P.A.ArchiveUnavailable('offline')]
+            row = P.check_projects(self.s.root, report_unavailable=True)[0]
+            self.assertEqual('WAITING', row['status'])
+            self.assertIn('grant check got no answer', row['problem'])
+            self.assertNotIn('restore', row['fix'])
+            request.side_effect = [(200, {}), (403, {})]
+            row = P.check_projects(self.s.root, report_unavailable=True)[0]
+            self.assertEqual('PROBLEM', row['status'])
+            self.assertIn('search grant', row['problem'])
+            Path(self.rec['files']['search_secret']).unlink()
+            request.side_effect = [(200, {})]
+            row = P.check_projects(self.s.root, report_unavailable=True)[0]
+            self.assertEqual('PROBLEM', row['status'])
+            self.assertIn('file is missing', row['problem'])
+
+    def test_refusal_before_timeout(self):
+        self.rec['principals']['capture'] = 'fixture-capture'
+        with patch.object(P.A, 'read_capture', return_value=('fixture-capture', 1, SECRET)), patch.object(
+                self.server, 'whoami_status', side_effect=[403, P.A.ArchiveUnavailable('offline')]):
+            problems = P.A.probe(self.server, 'one', self.rec)
+        self.assertIn('search grant', problems[0])
+        self.assertIn('got no answer', problems[1])
+
+    def test_no_answer(self):
+        def survey():
+            self.s.check_grants('EXTERNAL', self.server, ['healthy'])
+            self.s.search()
+            self.s.codex_enabled(self.e)
+            self.s.claude_project(self.e, None, 'hook')
+            return dict(notes=[])
+
+        self.s.codex = dict(problem=None, not_run=[])
+        self.s.locked = 'omit unrelated comparisons'
+        self.e['capabilities']['capture']['enabled'] = True
+        with patch.object(P.A.urllib.request, 'build_opener') as opener, patch.object(self.s, 'run', survey):
+            opener.return_value.open.side_effect = TimeoutError()
+            self.check.inspect_host(self.s)
+            self.assertTrue(self.s.grants['one'])
+            self.assertEqual(4, len(self.s.rows))
+            for row in self.s.rows:
+                self.assertEqual('WAITING', row['verdict'], row)
+                self.assertIn('grant check got no answer', row['reason'])
+            self.s.rows.clear()
+            self.s.checking = False
+            self.s.check_grants('EXTERNAL', self.server, ['healthy'])
+            self.assertEqual(['a credential file is unreadable (ArchiveUnavailable)'], self.s.grants['one'])
+            self.assertEqual('CONFLICT', self.s.rows[-1]['state'])
+
+    def test_mixed_answers_and_missing_route(self):
+        self.s.checking = True
+        self.s.entries().append(dict(name='beta', id='two', archive=self.rec))
+        with patch.object(self.server, 'whoami_status', side_effect=[200, P.A.ArchiveUnavailable('offline')]):
+            self.s.check_grants('EXTERNAL', self.server, [])
+        self.assertEqual([], self.s.grants['one'])
+        self.assertTrue(self.s.grants['two'])
+        self.assertEqual('WAITING_OWNER', self.s.rows[-1]['state'])
+        self.rec['alias'] = 'missing'
+        self.s.search()
+        self.assertEqual('CONFLICT', self.s.rows[-1]['state'])
+
+    def test_search_scope(self):
+        self.s.archive_state = 'EXTERNAL'
+        self.s.locked = 'omit unrelated comparisons'
+        self.s.entries().append(dict(name='beta', id='two'))
+        with patch.object(self.s, 'run', side_effect=lambda: self.s.search() or dict(notes=[])):
+            for state in ('PRESENT', 'OFF'):
+                self.check.inspect_host(self.s)
+                row = self.s.rows.pop()
+                self.assertEqual(state, row['state'])
+                self.assertIn('setup-managed', row['reason'])
+                self.assertIn('Other routes were not checked', row['reason'])
+                self.assertNotIn('off for', row['reason'])
+                self.e.pop('archive', None)
+
+
 class PortCheck(unittest.TestCase):
     """host_detect.port_problem against real sockets of this machine."""
 
