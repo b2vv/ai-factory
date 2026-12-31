@@ -78,6 +78,7 @@ Do NOT close or modify any parent issue.
 
 - [ ] Acceptance criterion 1
 - [ ] Acceptance criterion 2
+- [ ] If [assurance](../../../rules/assurance.md) applies, state the property, harm and evidence for acceptance.
 
 </local-ticket-template>
 
@@ -95,6 +96,7 @@ The end-to-end behaviour this ticket makes work, from the user's perspective, no
 
 - [ ] Criterion 1
 - [ ] Criterion 2
+- [ ] If [assurance](../../../rules/assurance.md) applies, state the property, harm and evidence for acceptance.
 
 ## Blocked by
 

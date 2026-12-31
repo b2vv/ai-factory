@@ -1366,14 +1366,15 @@
       "source": "~/.agents/skills/deliver/implement/SKILL.md",
       "destination": "skills/deliver/implement/SKILL.md",
       "source_sha256": "1e7cdd434dc6b42c13f9b9b0bbc1f4176835084c6d6d1867ef9339c2e90ecc36",
-      "sha256": "0f4f7426dabe4e4a5afc3eaaf4629d938d509a74f0bc1c9a6d6bc3ee766ff418",
+      "sha256": "f271fd1b32c0a05c9ac446246e7ef5b9431f618eff5845df4d8b7eb5ba43afd8",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
         "Inherited WIP adaptation reviewed under current user-authorized takeover; historical date/authorship unverified. Portable anti-pattern/process guidance; immutable source identity preserved.",
         "Inherited historical attribution remains unverified; reviewed current takeover qualifies the portable adaptation.",
         "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
-        "Apply check selection before focused checks and the full suite."
+        "Apply check selection before focused checks and the full suite.",
+        "Route applicable promises to the shared assurance rule."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/deliver/implement/SKILL.md"
@@ -1437,11 +1438,12 @@
       "source": "~/.agents/skills/deliver/to-tickets/SKILL.md",
       "destination": "skills/deliver/to-tickets/SKILL.md",
       "source_sha256": "918b36d4ff0e797eaead9bfdddabdfc0d3767d0f8f6a0e6c594ef014a0e0c06f",
-      "sha256": "c48851fab1b7fc97e5d130364a2d8110e593daa2a36af25c7fc4f7a4e31badee",
+      "sha256": "9394e9bfb9243f7d15dd04c1394344a3dae6c5b57df593665ed64582202bf236",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
-        "Owner-authorized (T48 C17, 2026-12-13): feature close archives journal/plan/review into the tracked task archive after code is merged into main and tests pass; temporary tickets and working files stay in .scratch/ until verified publication."
+        "Owner-authorized (T48 C17, 2026-12-13): feature close archives journal/plan/review into the tracked task archive after code is merged into main and tests pass; temporary tickets and working files stay in .scratch/ until verified publication.",
+        "Route applicable promises to the shared assurance rule."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/deliver/to-tickets/SKILL.md"
@@ -1460,9 +1462,11 @@
       "source": "~/.agents/skills/deliver/triage/AGENT-BRIEF.md",
       "destination": "skills/deliver/triage/AGENT-BRIEF.md",
       "source_sha256": "7f5f87fed3033df1b06e083c480f3e847b1fbb0647746b8a4c6a50f9f26ef44f",
-      "sha256": "7f5f87fed3033df1b06e083c480f3e847b1fbb0647746b8a4c6a50f9f26ef44f",
+      "sha256": "e559948b172fe120ad5894d16fcc7a1b083231f681207a75af052fe197252f44",
       "source_mode": "0o644",
-      "transformations": [],
+      "transformations": [
+        "Route applicable promises to the shared assurance rule."
+      ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/deliver/triage/AGENT-BRIEF.md"
     },
@@ -2336,7 +2340,7 @@
       "source": "~/.agents/skills/ship/ship-report/SKILL.md",
       "destination": "skills/ship/ship-report/SKILL.md",
       "source_sha256": "9627b7ab729a2fbc4615526cb419a2c49a0e08529e32a5a68b7981dda6dc0651",
-      "sha256": "5fbfc98773288595c2e48fd2a642b36478f4d56a21d5c419ed93df84fea13d4d",
+      "sha256": "10b3961a1dc6e2e8dc893b2d9b99a20451a6811d3d85b87b99c971b60304b96e",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -2347,7 +2351,8 @@
         "Owner-authorized T23 (2026-11-22): appended the conditional 'Dashboard status' section (publish the primary task's status via the managed-block command, evidence only from the task record); existing text unchanged.",
         "Owner-authorized (T24, 2026-11-23): the dashboard section also publishes the project's open-task list (`kit.py project queue`) from the task index; no other behavior change.",
         "Reference the shared base comparison in the risks section.",
-        "Apply the agreed synchronization step before copying a report to the vault."
+        "Apply the agreed synchronization step before copying a report to the vault.",
+        "Route applicable promises to the shared assurance rule."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/ship/ship-report/SKILL.md"
@@ -4322,7 +4327,7 @@
       "source": "~/.agents/ai-factory/models.md",
       "destination": "ai-factory/models.md",
       "source_sha256": "c6be2aecf00624d04155b0ecc3fff34501518faa1e771da7850ecee462fc5878",
-      "sha256": "93fe2265c9ebb00401fbf4d778a4e510128e5d977d03edef9b28406d68d4b8f7",
+      "sha256": "ead860da217022fd6967ea1fd8df85d9f946fcd2c87eea342870c6a5f769a3e5",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4336,7 +4341,8 @@
         "Bind reviewer isolation and implementer-wave dispositions, and advance the coder checklist pin.",
         "Require coder prompt version 3 and both result sections.",
         "Owner-authorized T57: kept the rules at their triggers and moved supporting material to ai-factory/reference/models/setup.md.",
-        "T57: Clarify instructions and reference links after the documentation split."
+        "T57: Clarify instructions and reference links after the documentation split.",
+        "Route applicable promises to the shared assurance rule."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/models.md"
@@ -4519,7 +4525,7 @@
       "source": "~/.agents/ai-factory/review-handoff.md",
       "destination": "ai-factory/review-handoff.md",
       "source_sha256": "d8dd6d8fbabac2e80f02a4525af328a6711b448ad756eee318af1b12fc5d8a6c",
-      "sha256": "85978cbc05bfc98a162c3a4fa713f0a47007cd9659cd4116e35df96de20697da",
+      "sha256": "0c0b6282e4045b4223de82d071b5dbf796fe9df3cc272cdd2ad1178cdcb2b9e9",
       "source_mode": "0o644",
       "transformations": [
         "0.4 layout relocation: package links/test imports updated; see layout migration map",
@@ -4539,7 +4545,8 @@
         "Record retry and landing evidence, require a direct-packet codify disposition, and check changed anti-pattern references.",
         "Track design findings alongside base and language findings through reviewer disposition.",
         "Owner-authorized split of c3fced112a644e8adf27b3281d56d9b8c6b472efc4fde43753e6a88a1ad7a439 into live triggers and linked detail under reference/review-handoff/; compatibility headings retained.",
-        "Owner-authorized clarification of operational rules after the reference split of 5ba4208b2ebba07257b9c85ea08a8176942ee4785bc820bac1b06a0c3881641d."
+        "Owner-authorized clarification of operational rules after the reference split of 5ba4208b2ebba07257b9c85ea08a8176942ee4785bc820bac1b06a0c3881641d.",
+        "Route applicable promises to the shared assurance rule."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/review-handoff.md"
@@ -4586,7 +4593,7 @@
       "source": "~/.agents/rules/README.md",
       "destination": "rules/README.md",
       "source_sha256": "645b0ee343fa2d9ab8184854c78a589dc9a1b65ee7b5f36ff3da1f2a73e892eb",
-      "sha256": "fa1312d8199f45390e7f481a696ad183626306fa86100052a322dcdec5dad08d",
+      "sha256": "9db198fc60ad2861ed5c139b0f634809830a08a6fe8a580af26151a31f879b12",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4595,7 +4602,8 @@
         "Owner-authorized English section-anchor migration: redundant Cyrillic compatibility anchors removed and actual internal fragments migrated to existing English heading IDs; immutable original identities and prior adaptation history retained. See english-translations.json anchor_migration for exact source-bound mappings and removed historical literal records.",
         "Owner-authorized canonical read-only archive routing; immutable upstream/source identity retained.",
         "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained.",
-        "Owner-authorized original guidance: Route current TypeScript review through the selector and label the Pocock file historical."
+        "Owner-authorized original guidance: Route current TypeScript review through the selector and label the Pocock file historical.",
+        "Route applicable promises to the shared assurance rule."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/rules/README.md"

@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 Implement the work described by the user in the spec or tickets.
 
+At intake, check the [assurance trigger](../../../ai-factory/pre-code-checkpoint.md) even without a plan.
+
 Apply the [check selection](../../../ai-factory/onboarding.md#checks) before any checks, including focused tests and the full suite.
 
 Call the Skill tool with "tdd" where possible, at pre-agreed seams.

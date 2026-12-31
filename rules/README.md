@@ -17,6 +17,7 @@ Edit files **here** (the physical source); Obsidian displays them through the sy
 
 
 ## Files
+- [Assurance](assurance.md) — the checkpoint selects affected promises. Coder briefs, review and delivery carry their evidence.
 - [`archive-search.md`](archive-search.md) — scoped read-only historical lookup;
   bounded live pagination, no new grants or capture.
 - [`typescript-pocock-idioms.md`](typescript-pocock-idioms.md) — historical Matt Pocock / TotalTypeScript guidance.

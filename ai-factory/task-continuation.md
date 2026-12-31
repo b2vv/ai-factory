@@ -8,6 +8,8 @@ Use the project's existing index and phase/task records. Do not transplant anoth
 project's directory tree, add a second tracker, or treat a shell command as a task
 scheduler. The current user request and local contracts remain authoritative.
 
+On resume, treat an [assurance](../rules/assurance.md) entry marked `asked` as a pending question and check delivery before sending anything.
+
 ## Navigation and ownership
 
 - The task index contains task identity, state and a pointer to its primary record

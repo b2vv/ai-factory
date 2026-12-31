@@ -1,0 +1,80 @@
+"""Check the assurance instructions at the points where agents read them."""
+import json
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+RULE = "rules/assurance.md"
+CHECKPOINT = "ai-factory/pre-code-checkpoint.md"
+
+
+def read(path):
+    return (ROOT / path).read_text()
+
+
+class AssuranceTests(unittest.TestCase):
+    def anchors(self, text, *terms):
+        normalized = " ".join(text.lower().split())
+        for term in terms:
+            self.assertIn(term, normalized)
+
+    def test_core_routes(self):
+        files = json.loads(read("release-manifest.json"))["files"]
+        core = {row["path"] for row in files if row["component"] == "core"}
+        self.assertIn("tests/collection/test_assurance.py", core)
+        for path in (RULE, "rules/README.md",
+                     CHECKPOINT, "prompts/coder.md", "ai-factory/models.md",
+                     "ai-factory/review-handoff.md", "ai-factory/owner-request.md",
+                     "ai-factory/task-continuation.md"):
+            with self.subTest(path=path):
+                self.assertIn(path, core)
+                targets = re.findall(r"\]\(([^)#]+)", read(path))
+                resolved = {(ROOT / path).parent.joinpath(t).resolve().relative_to(ROOT).as_posix()
+                            for t in targets}
+                if path == RULE:
+                    self.assertIn(CHECKPOINT, resolved)
+                    self.assertLessEqual(resolved, core)
+                else:
+                    self.assertIn(RULE, resolved)
+
+    def test_scope(self):
+        row = read(CHECKPOINT).split("| Scope and acceptance |")[1].splitlines()[0]
+        self.anchors(row, "reachable path", "money", "balances", "access", "secrets",
+                     "permanent data loss", "irreversible", "shared state", "untrusted input",
+                     "new impact", "assurance.md")
+
+    def test_claim_limits_and_question(self):
+        rule = read(RULE)
+        self.anchors(rule, "adds no work", "no tool is required", "zero cases", "exhaustive", "termination",
+                     "exit 0", "counterexample", "not proven", "independent review",
+                     "four facts", "only the coordinator", "main checkout", "git must ignore",
+                     "blocked", "installing", "asked", "searched", "named harm",
+                     "before sending", "never went out", "if unsure", "public names",
+                     "explicit approval", "unanswered", "without asking")
+        self.assertNotRegex(rule.lower(), r"\b(?:install|run|use|requires?)\s+`[a-z0-9_-]+`")
+
+    def test_coder_and_review(self):
+        self.anchors(read("ai-factory/models.md"), "version 4", "planned properties", "coordinator")
+        prompt = read("prompts/coder.md")
+        self.anchors(prompt, "version 4", "coordinator", "owner", "r10", "property the plan names",
+                     "no extra output if it names none")
+        contract = read("ai-factory/review-handoff.md").split("## Reviewer contract")[1].split("### Fix round")[0]
+        self.anchors(contract, "assurance.md", "without a property", "wider than", "r6", "r10")
+
+    def test_delivery(self):
+        tickets = read("skills/deliver/to-tickets/SKILL.md")
+        for tag in ("local-ticket-template", "issue-template"):
+            with self.subTest(tag=tag):
+                body = tickets.split(f"<{tag}>")[1].split(f"</{tag}>")[0]
+                self.assertRegex(body, r"- \[ \] .*property.*harm.*evidence")
+        for route in ("implement/SKILL.md", "triage/AGENT-BRIEF.md"):
+            self.anchors(read("skills/deliver/" + route), "pre-code-checkpoint.md", "trigger")
+        risks = read("skills/ship/ship-report/SKILL.md").split("### 6.")[1].split("## Completion")[0]
+        self.anchors(risks, "four facts", "not proven", "assurance.md")
+        self.anchors(read("ai-factory/task-continuation.md"), "`asked`", "pending question")
+        self.anchors(read("ai-factory/owner-request.md"), "owner requested", "non-blocking")
+
+
+if __name__ == "__main__":
+    unittest.main()

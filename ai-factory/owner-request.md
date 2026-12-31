@@ -27,6 +27,8 @@ the plan needs something under **Not this**. Return the listed owner's calls as 
 Required grilling confirmation, local gates and authorization rules still apply.
 Preserve standing owner rules for operations such as push, kit update and tests before merge.
 
+The owner requested one non-blocking [assurance question](../rules/assurance.md) about searching for a tool when a check is missing.
+
 ## Request-only read
 
 Before planning, a fresh [request reader](../prompts/request-reader.md) is required on the full

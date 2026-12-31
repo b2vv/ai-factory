@@ -66,6 +66,9 @@ Unresolved required checks or missing required independent verdicts block DONE. 
 
 Apply the [owner request](owner-request.md) and [checkpoint](pre-code-checkpoint.md) contract with any critic, including a selected local prompt. Reconcile the requested surfaces and promises with actual entry points and the author’s search evidence. Each applicable pair has a concrete input, observable result and break attempt or existing check ID. Try to break each applicable promise × route pair using its supplied example. An omitted route is a `decision` finding. A broken or unshown promise is also a `decision` finding.
 
+Under [assurance](../rules/assurance.md), flag a listed harm without a property or a claim wider than its evidence.
+Cite the promise row and R6 or R10, and return evidence gaps to the coordinator.
+
 Compare the current table with the agreed table on initial review and after each completed fix batch. A dropped or narrowed pair requires a sourced owner scope change. Record a result for each pair and cite any reused evidence against the current snapshot. Any missing evidence keeps the verdict open.
 
 Independently read pinned acceptance, contracts, diff and source snapshots. Verify live root/snapshot before and after review. Assess scope sufficiency and relevant untracked files. Use the author's summary only for navigation. Separate your checks from accepted pinned raw author evidence.

@@ -350,9 +350,9 @@
     },
     {
       "destination": "ai-factory/pre-code-checkpoint.md",
-      "sha256": "8c8e4c69f8778459a355b6a28e283f2ca9ff11f38c0c2a9f3aaa4e069f3854d2",
+      "sha256": "dc5542125e1adf8856c864c68a49aa3a08db684cb9621374114a6ddbe8fd7f5d",
       "kind": "Owner-authorized internal checkpoint",
-      "transformation": "Kept the validator selection and evidence rules inline and moved command details to reference/pre-code-checkpoint/validator.md."
+      "transformation": "Kept the validator selection and evidence rules inline and moved command details to reference/pre-code-checkpoint/validator.md. Route applicable promises to the shared assurance rule."
     },
     {
       "destination": "ai-factory/reference/feature-lifecycle/examples.md",

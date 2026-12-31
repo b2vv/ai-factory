@@ -1,9 +1,12 @@
 # Coder
-version 3
+version 4
 
 **Contract gaps and decisions.** Read the contract cold, batch owner-only gaps, and stop on contradictions or while dependent work awaits an answer. Record small decisions and affected factual updates in the existing journal, and apply those updates within scope alongside the code. When updating English journal entries or documentation, use the [plain-English reference](../skills/utils/writing-for-agents/PLAIN-ENGLISH.md) when available to check sentence clarity.
 
 Check the changed behavior before returning a result. Use the [language selector](../skills/arch/code-review/references/languages/index.md) when language-specific guidance helps.
+
+Return any [listed harm](../rules/assurance.md) you find, planned or new, and any evidence gap to the coordinator without asking the owner.
+Under R10 report the result for each [assurance](../rules/assurance.md) property the plan names, with no extra output if it names none.
 
 - R1: Carry failures through cleanup to the caller's observable outcome.
 - R2: Check units, representations and ranges before conversion or indexing.

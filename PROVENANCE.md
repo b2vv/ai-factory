@@ -593,3 +593,7 @@ The four bullets in `skills/plan/ask-factory/references/standalone.md` come verb
 from the adapted router's Standalone section. The heading, short route cues and
 comparison link are local additions. Both files share the original ask-matt
 source and its attribution limits. The source map records the pre-split digest.
+
+## Assurance guidance
+
+The shared assurance rule, workflow and skill pointers, coder prompt revision and collection tests are first-party work based on the owner’s requirements. The source map records changes to inherited files.

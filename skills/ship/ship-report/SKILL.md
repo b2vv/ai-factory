@@ -106,6 +106,8 @@ State whether it was performed manually or by an e2e run, and exactly how.
 
 ### 6. Risks and limitations
 
+For each applicable property not proven, give the [four facts](../../../rules/assurance.md#explain-the-gap-and-ask-once).
+
 What remains uncovered; where it may break; what was deliberately excluded from scope (with a reason). Debt created
 by this feature is named here, not left in someone's head.
 

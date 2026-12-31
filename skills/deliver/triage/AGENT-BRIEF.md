@@ -27,6 +27,8 @@ Describe **what** the system should do, not **how** to implement it. The agent w
 
 ### Complete acceptance criteria
 
+Before posting, check the [assurance trigger](../../../ai-factory/pre-code-checkpoint.md) even without a plan and include any applicable property, harm and evidence in acceptance criteria.
+
 The agent needs to know when it's done. Every agent brief must have concrete, testable acceptance criteria. Each criterion should be independently verifiable.
 
 - **Good:** "Running `gh issue list --label needs-triage` returns issues that have been through initial classification"
