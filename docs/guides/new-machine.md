@@ -292,9 +292,10 @@ before removing access. Keep the archive running through project removal.
    child id. If the id is missing, stop and reconcile the receipts.
    Keep all writers stopped. Move any newer export aside and put the original
    verified export for that update back at the exact `plan.package` path.
-   Check the release manifest identity against `plan.release_sha256`. If you
-   lack the matching export, stop. Preview the same outer id again and keep
-   the export in place through execution. Restore the displaced folder afterwards.
+   Preview rollback for the same outer id again. The preview verifies the export.
+   `plan.release_sha256` is the digest of the re-encoded manifest, not the checksum
+   of the file on disk. Keep the export in place through execution. Restore the
+   displaced folder afterwards.
 
    If rollback reports `DELEGATION_UNCERTAIN`, keep the pending markers.
    Compare the outer receipt and its recorded child ids with the receipts

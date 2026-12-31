@@ -27,6 +27,8 @@ that need it wait. A damaged project settings file affects that project alone.
 
 CONFIGURED means the settings passed. EXTERNAL means the service
 works outside the kit and the kit has not checked its hooks. OFF means disabled.
+For search, OFF can also mean that setup manages no search grants and the
+check did not examine other routes.
 Agents awaiting owner action and a dashboard without a record or configuration
 are optional. A warning about a leftover dashboard still matters before installation.
 

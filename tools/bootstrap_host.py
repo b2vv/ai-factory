@@ -792,7 +792,7 @@ class StepError(Exception):
 
 def child_error(out):
     """Cut the JSON before a partial word so the path filter sees whole paths."""
-    text = json.dumps(out)
+    text = json.dumps(out, ensure_ascii=False)
     if len(text) > 500 and text[500] != ' ':
         return StepError(text[:500].rpartition(' ')[0])
     return StepError(text[:500])

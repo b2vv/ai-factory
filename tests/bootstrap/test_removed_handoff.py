@@ -138,7 +138,8 @@ class Guard(Base):
                  (self.home / '.codex/hooks.json', spaced), (self.home / '.claude/settings.json', 'python3 ~/kit/' + NATIVE),
                  (self.home / '.claude/settings.json', 'python3 %s --event Stop' % loader),
                  (self.home / '.claude/settings.json', 'sh %s/runtime/session-size-docker/dispatch.sh' % self.root)]
-        cases.append((self.home / '.codex/hooks.json', spaced + " '"))
+        # The unfinished quote defeats shlex. Only the word scan expands ~ here.
+        cases.append((self.home / '.codex/hooks.json', "python3 ~/kit/" + GUARD + " '"))
         cases += [(self.project / name, self.leftover_hook(GUARD)) for name in P.PROJECT_HOOK_FILES]
         for path, command in cases:
             with self.subTest(path=path.name, command=command):

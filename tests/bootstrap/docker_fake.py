@@ -371,14 +371,19 @@ def up(folder, state, name, project, model, preserve):
             raise Failed('No such image: ' + s['image'])
         # Compose finds a container by project and service, whatever its name is, and replaces one that differs.
         old = next((n for n, c in e['containers'].items() if (c['labels'].get(PROJECT), c['labels'].get(SERVICE)) == (project, service)), None)
-        if old == s['container_name'] and e['containers'][old]['labels'].get(LABEL) == s['labels'][LABEL] \
-                and e['containers'][old]['state'] == 'running' and service not in state['sick']:
-            continue
         if old and preserve:
             c = e['containers'][old]
             if c['state'] == 'running':
+                if service in state['sick']:
+                    c['state'], c['status'] = state['sick'][service]
+                    sick = True
+                elif service != 'factory' and 'unhealthy' in c['status']:
+                    sick = True
                 continue
             c.update(state='running', status='Up 1 second')
+        elif old == s['container_name'] and e['containers'][old]['labels'].get(LABEL) == s['labels'][LABEL] \
+                and e['containers'][old]['state'] == 'running' and service not in state['sick']:
+            continue
         else:
             if old:
                 kill(e['containers'].pop(old))

@@ -1017,7 +1017,8 @@ def blocked_reason(exc):
     msg = str(exc)
     if msg == 'capture recovery package changed':
         return ('CAPTURE_PACKAGE_CHANGED: in an exclusive window, restore the original verified export for this update '
-                'at plan.package from the capture receipt. Check plan.release_sha256 and re-plan rollback.')
+                'at plan.package from the capture receipt and re-plan rollback. The rollback preview verifies the export. '
+                'plan.release_sha256 hashes the re-encoded manifest, not the file on disk.')
     if msg == 'uncertain delegated transaction; manual reconciliation required':
         return ('DELEGATION_UNCERTAIN: rollback could not establish which child update started. Nothing was changed. '
                 'Compare the instruction receipt with the kit or capture receipts, pending markers and installed files '

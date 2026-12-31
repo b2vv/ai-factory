@@ -1678,7 +1678,8 @@ def worker(root, args):
         if state == 'CONFLICT' or state == 'WAITING_OWNER' and os.path.isdir(A.BOOTED): raise Blocked(f'{reason}: {fix}')
         out.pop('lingering', None)
     elif state in ('CONFLICT', 'WAITING_OWNER'): raise Blocked(f'{reason}: {fix}')
-    elif not (root / A.WORKER).is_file(): raise Blocked('the capture-bridge component of this release is not installed: update the kit with it first')
+    elif not (root / A.WORKER).is_file() or not (root / A.BRIDGE).is_file():
+        raise Blocked('the capture-bridge component is missing or incomplete: update the kit with it first')
     elif state == 'PRESENT': return {**out, 'status': 'NOOP'}
     else:
         python, data = worker_wanted(root, kind, record)

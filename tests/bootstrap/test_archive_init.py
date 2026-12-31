@@ -555,6 +555,23 @@ class Health(Case):
 
 
 class Finish(Case):
+    def test_finish_reuses_the_port_of_its_running_factory(self):
+        w = self.world()
+        health = w.fake / 'health.json'
+        health.write_text('{"registry_blocked": true}')
+        self.assertIn('registry blocked', w.run(start=0)['error'])
+        self.assertEqual('STARTED', w.record()['state'])
+        driver = DRIVER.replace('count = 0', '''original = m.answer
+def first_answer(folder, port):
+    problem = original(folder, port)
+    pathlib.Path(%r).unlink(missing_ok=True)
+    return problem
+m.answer = first_answer
+count = 0''' % str(health))
+        with patch.object(sys.modules[__name__], 'DRIVER', driver):
+            self.assertIsNone(w.run('finish')['error'])
+        self.assertEqual('HEALTHY', w.record()['state'])
+
     def test_busy_port_preserves_unfinished_archive(self):
         w = self.unfinished()
         record = w.record()
@@ -691,14 +708,50 @@ class Finish(Case):
 class Healthy(Case):
     """After HEALTHY nothing may delete or replace anything."""
 
+    def test_running_unhealthy_dependency_blocks_restart(self):
+        w = self.created()
+        w.edit(lambda s: s.update(sick={'mongo': ['running', 'Up 1 second (unhealthy)']}))
+        error = w.run('start', start=0)['error']
+        self.assertIn('mongo is running, but not healthy', error)
+        self.assertIn('dependency failed to start', error)
+        self.assertLess(error.index('logs ' + P + '-mongo'), error.index('read the log first'))
+        self.assertLess(error.index('read the log first'), error.index(' down'))
+
+    def test_successful_up_requires_each_named_container(self):
+        w = self.created()
+        def rename(engine):
+            containers = engine['containers']
+            containers['other-db'] = containers.pop(P + '-mongo')
+        w.edit_engine(rename)
+        error = w.run('start')['error']
+        self.assertIn('did not provide container ' + P + '-mongo', error)
+        self.assertIn('other-db', error)
+
+    def test_restart_timeout_keeps_service_diagnosis(self):
+        w = self.created()
+        w.edit_engine(lambda e: e['containers'][P + '-mongo'].update(status='Up (starting)'))
+        driver = DRIVER.replace('count = 0', '''run = m.Engine.run
+def timeout(engine, *args, **kwargs):
+    if args[0] == 'compose' and 'up' in args:
+        return None
+    return run(engine, *args, **kwargs)
+m.Engine.run = timeout
+count = 0''')
+        with patch.object(sys.modules[__name__], 'DRIVER', driver):
+            error = w.run('start', start=0)['error']
+        self.assertIn('did not finish in time', error)
+        self.assertLess(error.index('logs ' + P + '-mongo'), error.index(' down'))
+
     def test_failed_restart_keeps_volumes(self):
         w = self.unfinished()
         record = w.record()
         record.update(state='HEALTHY', healthy=record['started'])
         (w.folder / 'archive-init.json').write_text(json.dumps(record))
+        w.edit_engine(lambda e: e['containers'][P + '-factory'].update(state='exited', status='Exited (1)'))
         w.edit(lambda s: s.update(fail=['compose -p']))
         error = w.run('start', start=0)['error']
         self.assertIn('--no-recreate', next(args for cmd, args in reversed(w.calls()) if cmd == 'compose' and 'up' in args))
+        self.assertLess(error.index('logs ' + P + '-factory'), error.index(' down'))
         for text in ('docker compose', 'down', 'setup', 'volumes'):
             self.assertIn(text, error)
 

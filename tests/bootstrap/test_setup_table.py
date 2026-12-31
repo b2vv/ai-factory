@@ -1411,6 +1411,14 @@ class StoppedReasons(unittest.TestCase):
         self.C = REPO
         self.display = host_detect.Text(self.H, self.K)
 
+    def test_child_error_under_unicode_home(self):
+        import bootstrap_host as host
+        import host_detect
+        home = self.H / 'Олена'
+        display = host_detect.Text(home, home / 'kit')
+        error = host.child_error({'reason': 'blocked ' + str(home / 'settings.json')})
+        self.assertIn('~/settings.json', display(error))
+
     def test_child_cuts(self):
         import bootstrap_host as host
         marker = 'hidden' * 88

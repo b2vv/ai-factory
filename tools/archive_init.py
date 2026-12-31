@@ -368,40 +368,49 @@ def bring_up(engine, folder, record):
     preserve = record['state'] != 'HEALTHY' or KEEP_HEALTHY_CONTAINERS
     options = ['--no-recreate'] if preserve else []
     up = engine.run('compose', '-p', PREFIX, '-f', folder / COMPOSE, 'up', '-d', '--pull', 'never', *options, limit=UP)
-    if (up is None or up.returncode) and record['state'] == 'HEALTHY':
+    success = up is not None and not up.returncode
+    recovery = ''
+    if not success and record['state'] == 'HEALTHY':
         stop = shlex.join(['docker', '--context', engine.context, 'compose', '-p', PREFIX, '-f', str(folder / COMPOSE), 'down'])
-        raise Blocked('docker compose up %s; stop the archive with %s (the data stays in the volumes), then run setup again' % (
-            said(up), stop))
-    containers = only_ours(engine, record['run'])
-    if up is not None and not up.returncode:
+        recovery = '; stop the archive with %s (the data stays in the volumes), then run setup again' % stop
+    if not recovery:
+        containers = only_ours(engine, record['run'])
+    if success:
         for service in SERVICES:
             name = named(service)
             if name not in containers:
-                raise Blocked('docker compose up did not provide container ' + name)
+                rows = engine.rows(*detect.DOCKER_ASKS['containers'], limit=QUICK) or []
+                others = [row[0] for row in rows if len(row) == 6 and row[3:5] == [PREFIX, service]]
+                detail = '; found ' + ', '.join(others) + ' for service ' + service if others else ''
+                raise Blocked('docker compose up did not provide container ' + name + detail)
             if containers[name][:2] != (record['run'], PREFIX):
                 raise foreign(engine, 'container', name, containers[name][1])
     deadline = time.monotonic() + WAIT
-    while True:
+    while not recovery:
         problem = answer(folder, record['port'])
         if problem is None:
-            if up is None or up.returncode:
+            if not success:
                 raise Blocked('docker compose up %s; another server may be answering on port %d' % (said(up), record['port']))
             if factory_running(engine, record):
                 return
             problem = ('silent', 'cannot confirm this factory')
-        if up is None or up.returncode or time.monotonic() > deadline:
+        if not success or time.monotonic() > deadline:
             break
         time.sleep(POLL)
     states = engine.rows('ps', '-a', '--format', '{{.Names}}\t{{.State}}\t{{.Status}}', limit=QUICK) or []
     states = {r[0]: r[1:] for r in states if len(r) == 3}
-    failed = '' if up is not None and not up.returncode else '; docker compose up ' + said(up)
+    failed = '' if success else '; docker compose up ' + said(up)
     for service in SERVICES:
         state, status = states.get(named(service), ('absent', ''))
         if state != 'running' or 'unhealthy' in status or 'starting' in status:
             code = re.search(r'\((\d+)\)', status)
+            if recovery:
+                failed += '; read the log first' + recovery
             raise Blocked('the archive did not become healthy in %d minutes: %s is %s%s; its log: docker --context %s logs %s%s' % (
                 WAIT // 60, service, state if state != 'running' else 'running, but not healthy',
                 ' (exit %s)' % code.group(1) if code else '', engine.context, named(service), failed))
+    if recovery:
+        raise Blocked('docker compose up ' + said(up) + recovery)
     if problem[0] in ('silent', 'foreign'):
         raise Blocked('the archive started but 127.0.0.1:%d does not reach it from here%s' % (record['port'], failed))
     raise Blocked(problem[1] + failed)

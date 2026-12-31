@@ -975,6 +975,8 @@ class CaptureInstructionTests(unittest.TestCase):
                     u.rollback_plan(self.ck, self.cf.root, ident)
         self.ck.write_tx(receipt, tx)
         history = next((state/u.capture.RECEIPTS).glob('*.json'))
+        # The fingerprint already covers the registered host files and current record.
+        # check_host_preimage is a second guard against drift before rollback.
         for path in (history, self.cf.root/'docs/version.md', self.cf.home/'.claude/settings.json'):
             with self.subTest(path=path.name):
                 raw = path.read_bytes()

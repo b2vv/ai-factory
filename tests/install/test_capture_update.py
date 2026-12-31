@@ -53,6 +53,8 @@ class UpdateTests(unittest.TestCase):
         reason = k.blocked_reason(caught.exception)
         self.assertIn('plan.package', reason)
         self.assertIn('plan.release_sha256', reason)
+        self.assertIn('re-encoded manifest', reason)
+        self.assertIn('rollback preview verifies the export', reason)
         self.assertIn('re-plan', reason)
         self.release('2')
         self.assertEqual('ROLLED_BACK', self.rollback(first)['status'])

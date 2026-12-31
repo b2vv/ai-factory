@@ -452,6 +452,7 @@ class Shared:
             row = self.ok('list')['capture_worker']
             self.assertEqual('SILENT', row['state'])
             self.assertIn('bridge', row['problem'])
+            self.assertIn('capture-bridge', self.blocked('worker', '--install')['reason'])
             self.assertTrue(self.ok('worker', '--remove')['status'].startswith('PLANNED'))
             self.assertEqual('removed', self.remove()['state'])
             self.assert_off()
