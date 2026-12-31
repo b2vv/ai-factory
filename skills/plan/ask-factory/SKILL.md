@@ -53,6 +53,7 @@ The limit on this is the **smart zone**: the part of the context window (~150k t
 
 A starting situation that generates work, then merges onto the main flow.
 
+- **Find unknown bugs across a project or a large part of it** → **`/bug-audit`**. Choose areas to check in stages.
 - **Bugs and requests piling up** → **`/triage`**. It moves issues through triage roles and produces agent-ready issues, which **`/implement`** later picks up.
 
   Triage is only for issues **you didn't create**: bug reports, incoming feature requests, anything that arrives raw. Tickets that `/to-tickets` produced are already agent-ready, so **don't triage them**.

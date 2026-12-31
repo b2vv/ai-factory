@@ -604,3 +604,8 @@ The decision lookup, item tracking, closing check, skill routes and collection t
 are first-party work based on the owner’s requirements. The source map records
 adaptations to inherited files. The authorized additions list covers the two
 locally authored review skills.
+
+## Staged bug audit
+
+The kit authors wrote the bug-audit skill, search list and audit template
+from the owner's requirements. They added the route to Ask Factory.

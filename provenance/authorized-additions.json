@@ -451,6 +451,21 @@
       "kind": "Owner-authorized internal reference",
       "derived_from": "rules/agent-stream-to-file.md",
       "transformation": "Extracted supporting material and rebased links."
+    },
+    {
+      "destination": "skills/bug-audit/SKILL.md",
+      "sha256": "2941af084fdb2f371e784757526f4f845ad6f4f8a9beb60e8a3b45e087f54cc2",
+      "kind": "Owner-authorized first-party bug audit guidance. See PROVENANCE.md."
+    },
+    {
+      "destination": "skills/bug-audit/references/audit-template.md",
+      "sha256": "bbc10a681fb65e32b581cd8e0ec8c27901bc01100d680d06ac9ecd7dc01221ff",
+      "kind": "Owner-authorized first-party bug audit guidance. See PROVENANCE.md."
+    },
+    {
+      "destination": "skills/bug-audit/references/search-list.md",
+      "sha256": "ce000b3c06fc63d1b2102787c9d825610791e309b4403601d57bba1909ceb45b",
+      "kind": "Owner-authorized first-party bug audit guidance. See PROVENANCE.md."
     }
   ],
   "adaptations": [

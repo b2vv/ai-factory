@@ -1857,7 +1857,7 @@
       "source": "~/.agents/skills/plan/ask-matt/SKILL.md",
       "destination": "skills/plan/ask-factory/SKILL.md",
       "source_sha256": "3322c8a6efca04a193a933093c7d7d0c2a802b1b87edd73b2a70212846aa48c0",
-      "sha256": "679a7711e45867e5e42ac04ce16d25aac4b975464907cad2cb76d6ef517f785b",
+      "sha256": "a2b5bda40f5e328715bee52c3d14fa0da94369c4817c86dac8d1adfa988129ee",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -1871,7 +1871,8 @@
         "Owner-authorized owner request and promises: Route planning to the owner request in the existing record.",
         "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it.",
         "T57 B: Extracted Standalone bullets from skills/plan/ask-factory/SKILL.md (pre-split SHA-256 cbc362fabc3a61f3ac50cc487a4e3be10faf211ba000a68d4ae0b066ae708ce3, lines 135-138) verbatim into skills/plan/ask-factory/references/standalone.md. Retained route cues and a comparison pointer in the router.",
-        "Owner-authorized decision lookup, item tracking and closing review guidance."
+        "Owner-authorized decision lookup, item tracking and closing review guidance.",
+        "Route requests to discover bugs across a project to bug-audit."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/plan/ask-matt/SKILL.md"
