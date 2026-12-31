@@ -735,23 +735,46 @@ def is_transaction(k, root, ident):
 
 
 def unstarted_delegation(k, root, tx, candidates):
-    """A plain kit update delegated but not started: no new receipt, or one zero-progress receipt.
+    """Check whether a delegated update stopped before any child mutation.
 
     The kit writes its receipt before its pending marker and its marker before any payload
     write, so with the dependency fingerprint (installed and pending records) unchanged and
     every planned change still at its before state, nothing was published. The receipt is
     kept as history. A first capture registration counts only without a new receipt (the child
     writes it before anything else) and with settings.json and the mapping unchanged as well.
-    No other capture delegation is treated this way.
+    For existing capture, the child saves its receipt before its first write. Require
+    intact history and check the kit and connector preimages even on rollback resume.
     """
     b = tx['plan']['_instructions']; first = b.get('first_capture')
     resumed = tx.get('rollback_delegating') is True and tx['status'] in ('ROLLING_BACK', 'RESTORED')
-    if (b['capture'] and first is None) or not (tx['status'] == 'DELEGATING' or resumed) or tx.get('base_result') is not None:
+    if not (tx['status'] == 'DELEGATING' or resumed) or tx.get('base_result') is not None:
         return False
     if first is not None:
         if candidates or fingerprint(k, root, capture_context(tx['plan']['base'], True)) != b['dependencies']: return False
         for path, signature in first.items():
             if k.signature(Path(path)) != signature: raise ValueError('rollback target drift: ' + Path(path).name)
+        return True
+    if b['capture']:
+        bp = tx['plan']['base']
+        if (candidates or 'base_result' not in tx or 'post_dependencies' not in tx
+                or tx['post_dependencies'] is not None
+                or inventory(k, root, True) != b['inventory']
+                or private_json(k, root/k.STATE/CURRENT) != b['parent']
+                or private_json(k, root/k.STATE/PENDING) != {'id': tx['id']}
+                or fingerprint(k, root, capture_context(bp, True)) != b['dependencies']):
+            return False
+        child = bp['_capture']
+        kit = child['kit']
+        before = kit['before']['files']
+        for name in before.keys() | kit['files'].keys():
+            if k.signature(root/k.relative(name)) != before.get(name):
+                return False
+        host = child['connector']
+        capture.check_host_preimage(k, child['binding']['spec'], host)
+        if bp['capture'].get('operation') == 'rebuild':
+            archive = host['archive']
+            if k.signature(Path(archive['path'])) != archive['before']:
+                return False
         return True
     if fingerprint(k, root, None) != b['dependencies']:
         return False
@@ -961,7 +984,7 @@ def rollback(k, root, ident, expected, exclusive):
         if p.get('_unstarted_capture'): tx['rollback_unstarted'] = True
         # Keep the proof that delegation never began; a resumed rollback rechecks inventory and dependencies.
         if tx['status'] == 'PREPARED': tx['rollback_prepared'] = True
-        # Likewise for a delegated plain kit update that never started (see unstarted_delegation).
+        # Likewise for a delegated update that never started (see unstarted_delegation).
         if tx['status'] == 'DELEGATING' and p['base_transaction'] is None: tx['rollback_delegating'] = True
         # Resolve the parent lineage before the first rollback write; a moved lineage start has no receipt.
         prior = parent_receipt(k, root, b['parent'], b['baseline'][CURRENT]['signature'])

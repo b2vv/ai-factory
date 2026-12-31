@@ -921,15 +921,91 @@ class CaptureInstructionTests(unittest.TestCase):
         with self.assertRaises(ValueError): u.plan(self.ck,self.cf.pkg,self.cf.root,[],rebuild_path=self.cf.sp)
         self.assertEqual(snapshot,self.cf.snapshot())
 
+    def cut_before_capture_receipt(self, rebuild=False):
+        self.assertEqual('APPLIED', self.apply()['status'])
+        if rebuild:
+            self.cf.rebuild_spec()
+        else:
+            self.cf.release('4')
+            self.add_payload()
+        options = {'rebuild_path': self.cf.sp} if rebuild else {}
+        p = u.plan(self.ck, self.cf.pkg, self.cf.root, [], **options)
+        with patch.object(u.capture, 'write_receipt', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            u.apply(self.ck, self.cf.pkg, self.cf.root, [], None, None, p['plan_id'], True, **options)
+        return self.ck.read_json(self.cf.root/self.ck.STATE/u.PENDING)['id']
+
     @native_trust
-    def test_rebuild_delegating_without_child_receipt_blocks(self):
-        self.apply(); self.cf.rebuild_spec()
-        p = u.plan(self.ck,self.cf.pkg,self.cf.root,[],rebuild_path=self.cf.sp)
-        with patch.object(u.capture,'apply',side_effect=KeyboardInterrupt),self.assertRaises(KeyboardInterrupt):
-            u.apply(self.ck,self.cf.pkg,self.cf.root,[],None,None,p['plan_id'],True,rebuild_path=self.cf.sp)
-        ident = self.ck.read_json(self.cf.root/self.ck.STATE/u.PENDING)['id']
-        with self.assertRaisesRegex(ValueError,'uncertain delegated transaction'):
-            u.rollback_plan(self.ck,self.cf.root,ident)
+    def test_rebuild_delegating_without_child_receipt(self):
+        ident = self.cut_before_capture_receipt(rebuild=True)
+        self.assertEqual('ROLLED_BACK', self.rollback(ident)['status'])
+        p = u.plan(self.ck, self.cf.pkg, self.cf.root, [], rebuild_path=self.cf.sp)
+        result = u.apply(self.ck, self.cf.pkg, self.cf.root, [], None, None, p['plan_id'], True, rebuild_path=self.cf.sp)
+        self.assertEqual('APPLIED', result['status'])
+
+    def test_update_delegating_without_child_receipt_resumes(self):
+        ident = self.cut_before_capture_receipt()
+        save = u.save
+        def cut(*args):
+            save(*args)
+            if args[-1]['status'] == 'RESTORED':
+                raise KeyboardInterrupt()
+        with patch.object(u, 'save', side_effect=cut), self.assertRaises(KeyboardInterrupt):
+            self.rollback(ident)
+        payload = self.cf.root/'docs/version.md'
+        raw = payload.read_bytes()
+        payload.write_bytes(b'4')
+        with self.assertRaisesRegex(ValueError, 'uncertain delegated transaction'):
+            self.rollback(ident)
+        payload.write_bytes(raw)
+        self.assertEqual('ROLLED_BACK', self.rollback(ident)['status'])
+        self.assertFalse((self.cf.root/self.ck.STATE/u.PENDING).exists())
+        self.assertEqual('APPLIED', self.apply()['status'])
+
+    def test_delegation_refuses_missing_history_or_changed_files(self):
+        ident = self.cut_before_capture_receipt()
+        state = self.cf.root/self.ck.STATE
+        receipt = state/u.RECEIPTS/(ident+'.json')
+        tx = self.ck.read_tx(receipt)
+        for field in ('base_result', 'post_dependencies'):
+            with self.subTest(missing=field):
+                legacy = tx.copy()
+                del legacy[field]
+                self.ck.write_tx(receipt, legacy)
+                with self.assertRaisesRegex(ValueError, 'uncertain delegated transaction'):
+                    u.rollback_plan(self.ck, self.cf.root, ident)
+        self.ck.write_tx(receipt, tx)
+        history = next((state/u.capture.RECEIPTS).glob('*.json'))
+        for path in (history, self.cf.root/'docs/version.md', self.cf.home/'.claude/settings.json'):
+            with self.subTest(path=path.name):
+                raw = path.read_bytes()
+                if path == history:
+                    path.unlink()
+                else:
+                    path.write_bytes(raw+b' ')
+                before = self.cf.snapshot()
+                with self.assertRaisesRegex(ValueError, 'uncertain delegated transaction') as caught:
+                    u.rollback_plan(self.ck, self.cf.root, ident)
+                self.assertIn('capture', self.ck.blocked_reason(caught.exception))
+                self.assertEqual(before, self.cf.snapshot())
+                path.write_bytes(raw)
+                if path == history:
+                    path.chmod(0o600)
+        self.assertEqual('ROLLED_BACK', self.rollback(ident)['status'])
+
+    @native_trust
+    def test_delegation_refuses_published_archive(self):
+        ident = self.cut_before_capture_receipt(rebuild=True)
+        current = Path(self.cf.spec['registration_root'])/self.ck.STATE/'current.json'
+        archive = current.parent/'archive'/(self.ck.read_tx(current)['id']+'.json')
+        archive.parent.mkdir(mode=0o700, exist_ok=True)
+        shutil.copyfile(current, archive)
+        archive.chmod(0o600)
+        before = self.cf.snapshot()
+        with self.assertRaises(ValueError):
+            u.rollback_plan(self.ck, self.cf.root, ident)
+        self.assertEqual(before, self.cf.snapshot())
+        archive.unlink()
+        self.assertEqual('ROLLED_BACK', self.rollback(ident)['status'])
 
     @native_trust
     def test_unstarted_rebuild_rollback_cuts(self):

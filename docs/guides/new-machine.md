@@ -222,8 +222,9 @@ for interrupted writes and other states.
 
 Use a clean clone of the newer approved release. Set `SOURCE` to that clone
 and keep the same home and kit. Repeat preview, apply and checks. A kit
-update leaves archive data in place. Keep the old clone and
-`~/.ai-factory-host` for rollback before another setup replaces the export.
+update leaves archive data in place. If you may need to undo several updates,
+keep each approved clone and save a private copy of `~/.ai-factory-host/release`
+before the next setup replaces it. Keep the host records and kit receipts too.
 
 ## Backup and undo
 
@@ -279,9 +280,25 @@ before removing access. Keep the archive running through project removal.
    ```
 
    Queued turns stay on disk.
-4. **Stop here if you updated the kit.** Updates add instruction receipts.
-   In a test the latest update rolled back. The changed export then blocked
-   capture rollback. Full undo after an update is unproven.
+4. **Undo updates newest first.** Use `$SOURCE/tools/kit.py` from the new
+   approved clone even when the installed kit is older. For each update,
+   preview and roll back the current instruction id as shown below. Read
+   the current id again after each rollback. Stop at the original installation
+   before using the fresh install sequence. Full machine undo remains unproven.
+
+   If rollback reports `CAPTURE_PACKAGE_CHANGED` or the export folder is
+   missing, read `base_result.transaction` in the instruction receipt.
+   Open `$KIT/.ai-factory-state/capture-updates/<transaction>.json` for that
+   child id. If the id is missing, stop and reconcile the receipts.
+   Keep all writers stopped. Move any newer export aside and put the original
+   verified export for that update back at the exact `plan.package` path.
+   Check the release manifest identity against `plan.release_sha256`. If you
+   lack the matching export, stop. Preview the same outer id again and keep
+   the export in place through execution. Restore the displaced folder afterwards.
+
+   If rollback reports `DELEGATION_UNCERTAIN`, keep the pending markers.
+   Compare the outer receipt and its recorded child ids with the receipts
+   on disk and check the kit files and capture settings before proceeding.
 
    For this fresh install, keep the source, export and receipts. Keep agents
    and other writers closed. Read the transaction ids in undo order.

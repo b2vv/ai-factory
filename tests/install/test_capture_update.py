@@ -39,6 +39,24 @@ class UpdateTests(unittest.TestCase):
         p=k.plan(self.pkg,self.root,[]);k.apply(self.pkg,self.root,[],p['plan_id'])
         self.release('2')
 
+    def test_older_capture_rollback_requires_original_export(self):
+        first = self.apply()['transaction']
+        self.release('3')
+        latest = self.apply(False)['transaction']
+        self.assertEqual('ROLLED_BACK', self.rollback(latest)['status'])
+        before = self.snapshot()
+        with patch.object(importlib.util, 'module_from_spec') as imported:
+            with self.assertRaisesRegex(ValueError, '^capture recovery package changed$') as caught:
+                u.rollback_plan(k, self.root, first)
+            imported.assert_not_called()
+        self.assertEqual(before, self.snapshot())
+        reason = k.blocked_reason(caught.exception)
+        self.assertIn('plan.package', reason)
+        self.assertIn('plan.release_sha256', reason)
+        self.assertIn('re-plan', reason)
+        self.release('2')
+        self.assertEqual('ROLLED_BACK', self.rollback(first)['status'])
+
     def test_binary_dashboard_requires_compatible_target(self):
         self.release('2', binary_dashboard=False)
         config = self.root / k.STATE / 'dashboard.json'
