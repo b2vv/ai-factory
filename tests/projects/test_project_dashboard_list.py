@@ -166,6 +166,13 @@ class ListCommands(T.Base):
         self.blocked('install', '--project', str(self.a), '--dashboard-update-label', 'x', '--apply')  # needs the id
         self.assertEqual(before, self.gen.read_bytes())
 
+    def test_manual_dashboard_removal(self):
+        self.install(self.a, '--dashboard-id', 'alpha')
+        for flags in ((), ('--apply',)):
+            note = self.ok('remove', '--project', str(self.a), *flags)['dashboard']['restart']
+            self.assertIn('Only if a manual dashboard uses this file', note)
+        self.assertIsNone(self.generated())
+
     def test_remove_drops_the_row(self):
         self.install(self.a, '--dashboard-id', 'alpha')
         self.install(self.b, '--dashboard-id', 'beta')

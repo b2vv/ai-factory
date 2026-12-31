@@ -347,6 +347,27 @@ class Checks(unittest.TestCase):
         db.commit()
         return db
 
+    def test_journal_unlinked_during_validation(self):
+        self.queue()
+        journal = Path(str(self.path) + '-journal')
+        journal.touch(mode=0o600)
+        rules = A.queue_rules()
+        validate = rules.private_path
+
+        def race(path, **kwargs):
+            if path == journal:
+                if vanish:
+                    journal.unlink()
+                raise ValueError('nlink=0')
+            return validate(path, **kwargs)
+
+        with patch.object(A, 'queue_rules', return_value=rules), patch.object(rules, 'private_path', race):
+            vanish = False
+            with self.assertRaisesRegex(ValueError, 'nlink'):
+                A.queue_snapshot(self.path)
+            vanish = True
+            self.assertEqual((2, 1), A.queue_snapshot(self.path)[:2])
+
     def test_read_only_queue(self):
         self.assertEqual(A.queue_snapshot(self.path), (0, 0, None, None))
         self.assertFalse(self.path.exists())
@@ -420,6 +441,19 @@ class Checks(unittest.TestCase):
             with patch.object(check, 'invoke', side_effect=hook), (self.assertRaises(type(failure)) if failure else contextlib.nullcontext()):
                 check.send(self.s, self.e, check.CLAUDE, 'sid', 'marker')
             self.assertFalse(paths[0].exists())
+
+    def test_ignored_hangup(self):
+        def report(args):
+            os.kill(os.getpid(), signal.SIGHUP)
+            return dict(status='CONFIGURED')
+
+        previous = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        try:
+            with patch.object(check, 'check', report), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(0, check.run(SimpleNamespace(json=True)))
+            self.assertEqual(signal.SIG_IGN, signal.getsignal(signal.SIGHUP))
+        finally:
+            signal.signal(signal.SIGHUP, previous)
 
     def test_hangup(self):
         self.signal_cleanup(signal.SIGHUP)
@@ -514,6 +548,8 @@ class Checks(unittest.TestCase):
             client.side_effect = ValueError('never-printed')
             rows = check.probe(self.s, self.e)
             self.assertEqual([r['state'] for r in rows], ['FAILED']*2)
+            for row in rows:
+                self.assertIn('Delivery acknowledged. The search client refused', row['reason'])
             self.assertNotIn('never-printed', str(rows))
 
     def test_codex_command(self):

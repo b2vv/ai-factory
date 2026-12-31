@@ -446,6 +446,16 @@ class Shared:
         self.assertEqual([False] * 3, [os.path.lexists(p) for p in (self.unit, self.record, self.running)])
         self.assertNotIn('capture_worker', self.ok('list')); self.assertFalse((self.state / P.MARKER).exists())
 
+    def test_missing_bridge_allows_guarded_removal(self):
+        self.install()
+        with patch.object(A, 'BRIDGE', self.cf.base / 'missing.py'):
+            row = self.ok('list')['capture_worker']
+            self.assertEqual('SILENT', row['state'])
+            self.assertIn('bridge', row['problem'])
+            self.assertTrue(self.ok('worker', '--remove')['status'].startswith('PLANNED'))
+            self.assertEqual('removed', self.remove()['state'])
+            self.assert_off()
+
     def test_install_repeat_and_remove(self):
         plan = self.ok('worker', '--install')
         self.assertTrue(plan['status'].startswith('PLANNED')); self.assertEqual('MISSING', plan['state']); self.assert_off()

@@ -137,6 +137,7 @@ def queues(s):
 
 
 def inspect_host(s):
+    s.checking = True
     result = s.run()
     for r in s.rows:
         r['verdict'] = verdict(r, s)
@@ -375,7 +376,7 @@ def probe(s, e):
             search(s, e, marker, session, pending)
         except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
             for row in pending.values():
-                row.update(state='FAILED', verdict='PROBLEM', reason='The search client refused the request or response.')
+                row.update(state='FAILED', verdict='PROBLEM', reason='Delivery acknowledged. The search client refused the request or response.')
     if all(r['state'] == 'NOT_PROBED' for r in rows):
         rows.append(dict(module='probe', verdict='PROBLEM', reason='No eligible provider.'))
     return rows
@@ -443,7 +444,9 @@ def print_report(out):
 
 
 def run(a):
-    previous = {sig: signal.signal(sig, terminate) for sig in (signal.SIGTERM, signal.SIGHUP)}
+    previous = {signal.SIGTERM: signal.signal(signal.SIGTERM, terminate)}
+    if signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:
+        previous[signal.SIGHUP] = signal.signal(signal.SIGHUP, terminate)
     try:
         out = check(a)
     except Exception as exc:

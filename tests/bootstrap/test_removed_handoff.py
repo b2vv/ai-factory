@@ -138,6 +138,7 @@ class Guard(Base):
                  (self.home / '.codex/hooks.json', spaced), (self.home / '.claude/settings.json', 'python3 ~/kit/' + NATIVE),
                  (self.home / '.claude/settings.json', 'python3 %s --event Stop' % loader),
                  (self.home / '.claude/settings.json', 'sh %s/runtime/session-size-docker/dispatch.sh' % self.root)]
+        cases.append((self.home / '.codex/hooks.json', spaced + " '"))
         cases += [(self.project / name, self.leftover_hook(GUARD)) for name in P.PROJECT_HOOK_FILES]
         for path, command in cases:
             with self.subTest(path=path.name, command=command):
@@ -151,6 +152,20 @@ class Guard(Base):
         # Removed by hand as the documentation says: the group stays, empty, and the update runs.
         for path in paths: self.private(path, hooks(None, 'echo last'))
         self.assertEqual('APPLIED', self.update('legacy-runtime')['status'])
+
+    def test_shell_quoted_kit_paths(self):
+        for folder in ("kit's", "kit space"):
+            old = self.root
+            self.root = self.home / folder
+            old.rename(self.root)
+            script = str(self.root / NATIVE)
+            cmd = shlex.join(['python3', script]) if "'" in folder else 'python3 ' + script.replace(' ', '\\ ')
+            for name in HOOK_FILES:
+                path = self.private(self.home / name, hooks(cmd))
+                self.refused('HANDOFF_HOOKS_REMAIN', path)
+                path.unlink()
+            self.root.rename(old)
+            self.root = old
 
     def test_a_linked_settings_file_is_read(self):
         real = self.private(self.base / 'dotfiles/settings.json', hooks(self.leftover_hook()))
