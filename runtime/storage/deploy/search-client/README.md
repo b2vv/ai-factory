@@ -65,22 +65,57 @@ Queries are transmitted unchanged using URL encoding. PostgreSQL `simple` parsin
 ANDs query lexemes. Quotation marks are not a phrase operator. ASCII hyphen compounds,
 numeric negative-looking lexemes and Unicode dashes differ. Do not silently turn
 hyphens into spaces or claim that all multiword queries fail.
+The index can treat a path as one word. If a name inside a path gives no hits,
+search for the whole path as written or another word from the text.
 
-Output is one strict JSON object:
+For the newest turns, save the JSON to a private file and read selected fields.
+Dense text can expand to about 90 MB in JSON.
+
+    python3 -I /absolute/installed/client/archive_search.py example 'decision' --recent --max-hits 10 > results.json
+
+`--max-hits N` takes a positive integer and works with both search orders. The client keeps the
+whole page that brings the count to at least N. If another page remains, it stops
+with `stop_reason=hit_limit` and a cursor. On the last page, exhaustion or a source
+gap takes precedence. Resume with the same project, query and order. Repeat
+`--recent` with `--cursor` for a recent search. Each run starts its own hit count.
+
+`--recent` asks for the newest captures first on every page. Each recent result
+reports `sort=recent`, `time_field=captured_at`, an empty `since`, `unknown_times=excluded`
+and `consistency=committed_upper_bound_live_authorization`. Access checks stay live.
+The client rejects pages that fail to confirm these settings or lack a Boolean
+`incomplete`. It never switches order automatically. Rows without capture times
+are excluded, so an entire project can return zero hits. Run an ordinary search
+before reporting that you found no matches.
+
+If any accepted page reports `incomplete=true`, the result keeps `source_gap=true`
+even if later pages are clean. Keep this warning across runs when resuming.
+At the end of the traversal, a gap gives `stop_reason=source_gap` and an empty
+cursor. Earlier stops keep their own reason. A recent HTTP 503 gives
+`recent_unavailable`. The index may be behind, rebuilding or unavailable.
+Retry later or run an ordinary search separately. For HTTP 409
+(`recent_restart`), start again without the cursor. Both errors exit 1.
+
+During a rebuild, the service clears the index first. An ordinary search can
+exhaust a partially rebuilt index. The worker starts a rebuild when the checkpoint
+is missing or the generation or policy changes.
+
+Invalid arguments print usage to standard error and exit 2 before any request.
+A search writes one strict JSON object to standard output:
 
 - Exit 0 / `status=exhausted`: terminal cursor reached in this live traversal.
-- Exit 2 / `status=incomplete`: page, network-time or byte budget reached.
+- Exit 2 / `status=incomplete`: page, time, byte or hit limit reached,
+  or a source gap at the end of a recent search.
 - Exit 1 / `status=error`: denied/unavailable route, credential mismatch, HTTP error,
   network failure, malformed response, cursor cycle or other explicit refusal.
 - `hits` and `snippets` contain only validated, completed pages; `returned_count`
   counts returned hit occurrences, not an exact global total or unique-message count.
 - `pages` counts completed pages. `next_cursor` points after the last completed page
   (or is the caller's validated starting cursor when none completed). It can be reused
-  with the same project/query. A failing/oversized page is not silently skipped.
+  with the same project, query and order unless the server requests a restart. A failing/oversized page is not silently skipped.
 - `traversal_complete` never means complete capture, current indexing or a snapshot.
   `capture_completeness` and `index_freshness` remain `unknown`; `total_exact=false`.
 
-The network traversal budget is 20 pages / 15 seconds, with at most 4 seconds for
+The network traversal budget is 10,000 pages / 15 seconds, with at most 4 seconds for
 one request, 16 MiB per page and 32 MiB across response bodies. These are transport
 budgets, not a whole-process memory/CPU guarantee. File lookup, parsing and output
 are bounded separately by input sizes; there is no background daemon or retry loop.

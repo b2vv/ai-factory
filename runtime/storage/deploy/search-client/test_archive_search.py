@@ -32,6 +32,14 @@ def page(hits=None, cursor=""):
             "next_cursor": cursor, "total_exact": False}
 
 
+RECENT = {"sort": "recent", "time_field": "captured_at", "since": "",
+          "unknown_times": "excluded", "consistency": "committed_upper_bound_live_authorization"}
+
+
+def recent_page(hits=None, cursor="", incomplete=False):
+    return dict(page(hits, cursor), **RECENT, incomplete=incomplete)
+
+
 class FixtureServer:
     def __init__(self, replies):
         self.replies = list(replies)
@@ -274,6 +282,126 @@ class SearchTests(unittest.TestCase):
                 out, code = client.search("project-c", "x", routes_path=self.routes)
                 self.assertEqual((code, out["stop_reason"]), (1, "unsafe_configured_file"))
                 self.assertEqual(server.requests, [])
+
+    def run_cli(self, server, *options):
+        self.configure(server.server.server_port)
+        script = self.root / "archive_search.py"
+        shutil.copyfile(client.__file__, script)
+        return subprocess.run([sys.executable, "-I", str(script), "project-c", "needle", *options],
+                              capture_output=True, timeout=5)
+
+    def test_only_hit_on_page_21(self):
+        replies = [page(cursor=str(i)) for i in range(1, 21)] + [page([hit("needle")])]
+        with FixtureServer(replies) as server:
+            proc = self.run_cli(server)
+        self.assertEqual(proc.returncode, 0)
+        out = json.loads(proc.stdout)
+        self.assertEqual((out["pages"], out["status"], out["hits"]), (21, "exhausted", [hit("needle")]))
+        self.assertEqual(client.Limits().pages, 10000)
+
+    def test_recent_every_page_and_resume(self):
+        with FixtureServer([recent_page(cursor="second"), recent_page([hit()], "third"),
+                            recent_page([hit(message="last")])]) as server:
+            first = self.run_cli(server, "--recent", "--max-hits", "1")
+            self.assertEqual(first.returncode, 2)
+            out = json.loads(first.stdout)
+            self.assertEqual((out["status"], out["stop_reason"], out["next_cursor"]),
+                             ("incomplete", "hit_limit", "third"))
+            last = self.run_cli(server, "--recent", "--cursor", out["next_cursor"], "--max-hits", "1")
+            self.assertEqual(last.returncode, 0)
+            self.assertEqual(json.loads(last.stdout)["status"], "exhausted")
+        self.assertEqual(len(server.requests), 3)
+        for (_, path, _), cursor in zip(server.requests, ["", "second", "third"]):
+            params = {"project": [PROJECT], "q": ["needle"], "sort": ["recent"], "time_field": ["captured_at"]}
+            if cursor:
+                params["cursor"] = [cursor]
+            self.assertEqual(parse_qs(urlsplit(path).query), params)
+
+    def test_max_hits_keeps_whole_page(self):
+        hits = [hit(message="two"), hit(message="three")]
+        with FixtureServer([page([hit()], "a"), page(hits, "b"), page()]) as server:
+            proc = self.run_cli(server, "--max-hits", "2")
+        self.assertEqual(proc.returncode, 2)
+        out = json.loads(proc.stdout)
+        self.assertEqual((out["hits"], out["next_cursor"], out["stop_reason"]), ([hit()] + hits, "b", "hit_limit"))
+        self.assertEqual(len(server.requests), 2)
+
+    def test_max_hits_counts_across_pages(self):
+        with FixtureServer([page([hit()], "a"), page([hit(message="two")], "b"), page()]) as server:
+            proc = self.run_cli(server, "--max-hits", "2")
+        self.assertEqual(proc.returncode, 2)
+        out = json.loads(proc.stdout)
+        self.assertEqual((out["returned_count"], out["next_cursor"], out["stop_reason"]), (2, "b", "hit_limit"))
+        self.assertEqual(len(server.requests), 2)
+
+    def test_invalid_max_hits_before_request(self):
+        with FixtureServer([]) as server:
+            for value in ("0", "-1", "1.5", "many"):
+                proc = self.run_cli(server, "--max-hits", value)
+                self.assertEqual(proc.returncode, 2)
+                self.assertIn(b"positive integer", proc.stderr)
+            self.assertFalse(server.requests)
+
+    def test_recent_gap_at_hit_limit(self):
+        with FixtureServer([recent_page([hit()], "more", incomplete=True)]) as server:
+            proc = self.run_cli(server, "--recent", "--max-hits", "1")
+        self.assertEqual(proc.returncode, 2)
+        out = json.loads(proc.stdout)
+        self.assertEqual((out["stop_reason"], out["source_gap"], out["next_cursor"]), ("hit_limit", True, "more"))
+        self.assertFalse(out["traversal_complete"])
+
+    def test_deadline_after_first_page(self):
+        def slow(handler):
+            time.sleep(.4)
+
+        with FixtureServer([page([hit()], "keep"), slow]) as server:
+            out, code = self.run_search(server, limits=client.Limits(seconds=.2))
+        self.assertEqual((code, out["stop_reason"], out["next_cursor"], out["hits"]),
+                         (2, "time_limit", "keep", [hit()]))
+
+    def test_recent_coverage_and_source_gaps(self):
+        for gaps in ([False], [True], [True, False], [False, True]):
+            replies = [recent_page(cursor="more" if i == 0 and len(gaps) > 1 else "", incomplete=gap)
+                       for i, gap in enumerate(gaps)]
+            with self.subTest(gaps=gaps), FixtureServer(replies) as server:
+                proc = self.run_cli(server, "--recent")
+                self.assertEqual(proc.returncode, 2 if any(gaps) else 0)
+                out = json.loads(proc.stdout)
+                for key, value in RECENT.items():
+                    self.assertEqual(out[key], value)
+                self.assertEqual(out["source_gap"], any(gaps))
+                self.assertEqual(out["status"], "incomplete" if any(gaps) else "exhausted")
+                self.assertEqual(out["stop_reason"], "source_gap" if any(gaps) else "end_of_traversal")
+                self.assertEqual(out["next_cursor"], "")
+                self.assertEqual(out["hits"], [])
+                self.assertTrue(out["traversal_complete"])
+
+    def test_recent_refuses_legacy_and_bad_later_echo(self):
+        for key in [None, *RECENT, "incomplete"]:
+            bad = recent_page([hit()])
+            if key is None:
+                bad = page([hit()])
+            else:
+                bad[key] = 0 if key == "incomplete" else "wrong"
+            with self.subTest(key=key), FixtureServer([recent_page(cursor="keep"), bad]) as server:
+                proc = self.run_cli(server, "--recent")
+                self.assertEqual(proc.returncode, 1)
+                out = json.loads(proc.stdout)
+                self.assertEqual((out["stop_reason"], out["next_cursor"], out["hits"]),
+                                 ("invalid_response", "keep", []))
+                self.assertEqual(len(server.requests), 2)
+
+    def test_recent_http_errors_without_fallback(self):
+        for status, reason in [(400, "http_error"), (403, "http_error"),
+                               (409, "recent_restart"), (503, "recent_unavailable")]:
+            with self.subTest(status=status), FixtureServer([(status, {}, b"private"), page()]) as server:
+                proc = self.run_cli(server, "--recent", "--cursor", "resume")
+                self.assertEqual(proc.returncode, 1)
+                out = json.loads(proc.stdout)
+                self.assertEqual((out["stop_reason"], out["http_status"]), (reason, status))
+                self.assertEqual(out["unknown_times"], "excluded")
+                self.assertNotIn(b"private", proc.stdout)
+                self.assertEqual(len(server.requests), 1)
 
     def test_empty_intermediate_page_is_followed(self):
         with FixtureServer([page([], "cursor-a"), page([hit()])]) as server:

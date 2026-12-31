@@ -20,6 +20,9 @@ from dataclasses import dataclass
 from urllib.parse import urlencode
 
 MODE = "tokenized_simple_nfc_casefold"
+RECENT_PARAMS = {"sort": "recent", "time_field": "captured_at"}
+RECENT_FIELDS = {**RECENT_PARAMS, "since": "", "unknown_times": "excluded",
+                 "consistency": "committed_upper_bound_live_authorization"}
 ROUTES = Path(__file__).resolve().with_name("search-routes.json")
 
 
@@ -31,7 +34,7 @@ class Refused(Exception):
 
 @dataclass(frozen=True)
 class Limits:
-    pages: int = 20
+    pages: int = 10_000
     seconds: float = 15.0
     request_seconds: float = 4.0
     page_bytes: int = 16 * 1024 * 1024
@@ -172,12 +175,15 @@ def safe_value(value, secret, depth=0):
             safe_value(item, secret, depth + 1)
 
 
-def validate_page(page, project, secret):
+def validate_page(page, project, secret, recent=False):
     safe_value(page, secret)
     if (not isinstance(page, dict) or page.get("project") != project
             or page.get("search_mode") != MODE or page.get("derived") is not True
             or not isinstance(page.get("hits"), list)
             or not bounded_string(page.get("next_cursor"), 8192, False)):
+        raise Refused("invalid_response")
+    if recent and (any(page.get(key) != value for key, value in RECENT_FIELDS.items())
+                   or type(page.get("incomplete")) is not bool):
         raise Refused("invalid_response")
     for hit in page["hits"]:
         if not isinstance(hit, dict) or hit.get("Project") != project:
@@ -206,7 +212,7 @@ def validate_page(page, project, secret):
     return page
 
 
-def fetch_page(route, headers, query, cursor, deadline, limit, limits):
+def fetch_page(route, headers, query, cursor, deadline, limit, limits, recent=False):
     remaining = min(deadline - time.monotonic(), limits.request_seconds)
     if remaining <= 0:
         raise Refused("time_limit")
@@ -231,6 +237,8 @@ def fetch_page(route, headers, query, cursor, deadline, limit, limits):
         timer.daemon = True
         timer.start()
         params = {"project": route["project_id"], "q": query}
+        if recent:
+            params.update(RECENT_PARAMS)
         if cursor:
             params["cursor"] = cursor
         conn.request("GET", "/v1/search/query?" + urlencode(params), headers=headers)
@@ -283,13 +291,17 @@ def fetch_page(route, headers, query, cursor, deadline, limit, limits):
         conn.close()
 
 
-def search(alias, query, cursor="", *, routes_path=ROUTES, limits=Limits()):
+def search(alias, query, cursor="", *, routes_path=ROUTES, limits=Limits(), recent=False, max_hits=None):
     result = {"status": "error", "traversal_complete": False, "hits": [],
               "snippets": [], "returned_count": 0, "pages": 0,
               "next_cursor": "", "total_exact": False,
               "consistency": "live_non_snapshot", "capture_completeness": "unknown",
               "index_freshness": "unknown"}
+    if recent:
+        result.update(RECENT_FIELDS, source_gap=False)
     try:
+        if max_hits is not None and (type(max_hits) is not int or max_hits <= 0):
+            raise Refused("invalid_max_hits")
         if (not bounded_string(alias, 128) or not bounded_string(query, 4096, False)
                 or not bounded_string(cursor, 8192, False)):
             raise Refused("invalid_input")
@@ -309,8 +321,8 @@ def search(alias, query, cursor="", *, routes_path=ROUTES, limits=Limits()):
             if remaining <= 0:
                 raise Refused("byte_limit")
             page, size = fetch_page(route, headers, query, cursor, deadline,
-                                    min(limits.page_bytes, remaining), limits)
-            page = validate_page(page, route["project_id"], headers["X-Secret"])
+                                    min(limits.page_bytes, remaining), limits, recent)
+            validate_page(page, route["project_id"], headers["X-Secret"], recent)
             nxt = page["next_cursor"]
             if nxt and nxt in seen:
                 raise Refused("cursor_cycle")
@@ -320,9 +332,16 @@ def search(alias, query, cursor="", *, routes_path=ROUTES, limits=Limits()):
             result["returned_count"] = len(result["hits"])
             result["next_cursor"] = nxt
             spent += size
+            if recent and page["incomplete"]:
+                result["source_gap"] = True
             if not nxt:
-                result.update(status="exhausted", traversal_complete=True, stop_reason="end_of_traversal")
+                result["traversal_complete"] = True
+                if result.get("source_gap"):
+                    raise Refused("source_gap")
+                result.update(status="exhausted", stop_reason="end_of_traversal")
                 return result, 0
+            if max_hits is not None and result["returned_count"] >= max_hits:
+                raise Refused("hit_limit")
             cursor = nxt
             seen.add(cursor)
         raise Refused("page_limit")
@@ -330,10 +349,24 @@ def search(alias, query, cursor="", *, routes_path=ROUTES, limits=Limits()):
         result["stop_reason"] = exc.code
         if exc.http_status is not None:
             result["http_status"] = exc.http_status
-        if exc.code in {"page_limit", "time_limit", "byte_limit"}:
+            if recent and exc.http_status == 503:
+                result["stop_reason"] = "recent_unavailable"
+            elif recent and exc.http_status == 409:
+                result["stop_reason"] = "recent_restart"
+        if exc.code in {"page_limit", "time_limit", "byte_limit", "hit_limit", "source_gap"}:
             result["status"] = "incomplete"
             return result, 2
         return result, 1
+
+
+def positive_integer(value):
+    try:
+        number = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected a positive integer") from None
+    if number <= 0:
+        raise argparse.ArgumentTypeError("expected a positive integer")
+    return number
 
 
 def main():
@@ -341,8 +374,10 @@ def main():
     parser.add_argument("project", help="installed project alias")
     parser.add_argument("query", help="plain text; multiple terms are ANDed")
     parser.add_argument("--cursor", default="", help="resume the same project/query traversal")
+    parser.add_argument("--recent", action="store_true", help="newest captures first, excluding undated rows")
+    parser.add_argument("--max-hits", type=positive_integer, help="stop after a whole page yields at least N hits in total", metavar="N")
     args = parser.parse_args()
-    result, code = search(args.project, args.query, args.cursor)
+    result, code = search(args.project, args.query, args.cursor, recent=args.recent, max_hits=args.max_hits)
     json.dump(result, sys.stdout, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
     sys.stdout.write("\n")
     return code
