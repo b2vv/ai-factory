@@ -15,9 +15,11 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 import unittest.mock
+from types import SimpleNamespace
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -69,6 +71,44 @@ if not hasattr(os, '_real_fsync'):
 
 
 @AR.native_trust
+class ArchiveExport(unittest.TestCase):
+    def test_export_is_protected_until_build_and_cleanup(self):
+        import setup_host as setup
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            owner = setup.Setup(SimpleNamespace(home=home, kit=home / 'kit'))
+            action = {'kind': 'create', 'target': {}}
+            stale = owner.base / '.kit-storage-old'
+            owner.base.mkdir(mode=0o700)
+            stale.mkdir(parents=True, mode=0o700)
+
+            def export(root, package, kind):
+                self.assertFalse(stale.exists())
+                self.assertFalse(list(owner.base.glob(".kit-storage-*/package")))
+                package.mkdir()
+                with self.assertRaisesRegex(setup.archive_init.Blocked, 'another setup is working on the archive'):
+                    owner.do_archive(action)
+                self.assertTrue(package.exists())
+
+            def build(home, folder, root, package, target):
+                self.assertTrue(package.exists())
+                with self.assertRaisesRegex(setup.archive_init.Blocked, 'another setup is working on the archive'):
+                    with setup.archive_init.locked(home):
+                        pass
+                return {'notes': []}
+
+            with unittest.mock.patch.object(setup.export_release, 'export', side_effect=OSError(28, 'export failed')):
+                with self.assertRaisesRegex(ValueError, 'export failed'):
+                    owner.do_archive(action)
+            with unittest.mock.patch.object(setup.export_release, 'export', side_effect=export), \
+                    unittest.mock.patch.object(setup.archive_init, 'build', side_effect=build) as built:
+                owner.do_archive(action)
+                built.assert_called_once()
+            self.assertEqual([], list(owner.base.glob('.kit-storage-*')))
+            with setup.archive_init.locked(home):
+                pass
+
+
 @unittest.skipUnless(AR.GO and sys.version_info >= (3, 13), 'requires Go and Python 3.13 or newer')
 class Apply(unittest.TestCase):
     def setUp(self):

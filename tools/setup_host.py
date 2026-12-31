@@ -545,15 +545,15 @@ class Setup:
             if kind in ('create', 'finish'):
                 self.private_base()
                 # An interrupted build may leave its export. Older setups ignore .kit-*.
-                with archive_init.locked(self.home):
+                with archive_init.locked(self.home) as archive_folder:
                     for folder in self.base.glob('.kit-storage-*'):
                         if stat.S_ISDIR(folder.lstat().st_mode):
                             shutil.rmtree(folder)
-                with tempfile.TemporaryDirectory(dir=self.base, prefix='.kit-storage-') as tmp:
-                    package = Path(tmp) / 'package'
-                    export_release.export(detect.CLONE, package, 'storage')
-                    build = archive_init.create if kind == 'create' else archive_init.finish
-                    out = build(self.home, self.root, package, action['target'])
+                    with tempfile.TemporaryDirectory(dir=self.base, prefix='.kit-storage-') as tmp:
+                        package = Path(tmp) / 'package'
+                        export_release.export(detect.CLONE, package, 'storage')
+                        build = archive_init.create_locked if kind == 'create' else archive_init.finish_locked
+                        out = build(self.home, archive_folder, self.root, package, action['target'])
             else:
                 out = archive_init.start(self.home, self.root, action['target'])
         except (Stop, ValueError):  # a refusal, with its text

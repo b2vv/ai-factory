@@ -348,15 +348,16 @@ def act(folder, state, name, args, data):
         found, rest = options(args[1:], (), ('-p', '-f'))
         if rest not in (['up', '-d', '--pull', 'never'], ['up', '-d', '--pull', 'never', '--no-recreate']):
             raise Unknown(rest)
-        up(folder, state, name, found['-p'][0], json.loads(Path(found['-f'][0]).read_text()))
+        up(folder, state, name, found['-p'][0], json.loads(Path(found['-f'][0]).read_text()), '--no-recreate' in rest)
     else:
         raise Unknown(args)
     return b''
 
 
-def up(folder, state, name, project, model):
+def up(folder, state, name, project, model, preserve):
     import subprocess
     e = state['engines'][name]
+    e['containers'].update(state.pop('at_up', {}))
     for v in model['volumes'].values():
         if v['name'] not in e['volumes']:
             if v.get('external'):
@@ -373,15 +374,21 @@ def up(folder, state, name, project, model):
         if old == s['container_name'] and e['containers'][old]['labels'].get(LABEL) == s['labels'][LABEL] \
                 and e['containers'][old]['state'] == 'running' and service not in state['sick']:
             continue
-        if old:
-            kill(e['containers'].pop(old))
-        if s['container_name'] in e['containers']:
-            raise Failed('Conflict. The container name "/%s" is already in use' % s['container_name'])
-        c = e['containers'][s['container_name']] = {
-            'id': ident('c'), 'image': s['image'], 'labels': {**s['labels'], PROJECT: project, SERVICE: service},
-            'networks': [model['networks'][n]['name'] for n in s['networks']],
-            'mounts': [mount(e, model['volumes'][v.split(':')[0]]['name'] + ':' + v.split(':', 1)[1]) for v in s['volumes']],
-            'state': 'running', 'status': 'Up 1 second (healthy)' if service != 'factory' else 'Up 1 second'}
+        if old and preserve:
+            c = e['containers'][old]
+            if c['state'] == 'running':
+                continue
+            c.update(state='running', status='Up 1 second')
+        else:
+            if old:
+                kill(e['containers'].pop(old))
+            if s['container_name'] in e['containers']:
+                raise Failed('Conflict. The container name "/%s" is already in use' % s['container_name'])
+            c = e['containers'][s['container_name']] = {
+                'id': ident('c'), 'image': s['image'], 'labels': {**s['labels'], PROJECT: project, SERVICE: service},
+                'networks': [model['networks'][n]['name'] for n in s['networks']],
+                'mounts': [mount(e, model['volumes'][v.split(':')[0]]['name'] + ':' + v.split(':', 1)[1]) for v in s['volumes']],
+                'state': 'running', 'status': 'Up 1 second (healthy)' if service != 'factory' else 'Up 1 second'}
         if service in ('postgres', 'mongo'):
             marker = 'PG_VERSION' if service == 'postgres' else 'WiredTiger'
             e['volumes'][c['mounts'][0][0]]['files'].setdefault(marker, {'text': 'version'})
