@@ -61,6 +61,12 @@ class AgentsOwnerRulesTests(unittest.TestCase):
             "These rules apply to GitHub, GitLab and Bitbucket projects",
         ))
 
+    def test_closing_permission(self):
+        self.assertEqual(self.subsection("Closing check").strip(),
+                         "On 2026-12-31 the owner gave standing permission to start one fresh checker "
+                         "without asking at the end of a planned task when no fresh agent performs the final review. "
+                         "Keep any assigned reviewer. The checker never replaces that reviewer.")
+
     def test_codex_workflow(self):
         self.assert_obligations(self.subsection("Code and critique on Codex"), (
             "Use `codex exec` for coding, plan critique, review and verification",
@@ -109,6 +115,8 @@ class AgentsOwnerRulesTests(unittest.TestCase):
             "give each run its own working file",
             "Never use its interactive mode or `--dangerously-skip-permissions`",
             "First-pass researcher",
+            '--settings "<run-settings>" < /dev/null',
+            "Use `--settings` to allow reads only of the kit skills and the dedicated folder for this run under `.scratch`. Save the answer in that folder.",
             "--mode plan",
             "a brief that holds no private content",
             "Check its main claims against primary sources",

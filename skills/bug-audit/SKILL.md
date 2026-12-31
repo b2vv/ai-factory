@@ -29,13 +29,15 @@ Wait for the owner to choose.
 ## Search
 
 Send one fresh reader per chosen area. Run at most three at once.
-Use the same [search list](references/search-list.md) everywhere.
+Use the same [search list](../arch/code-review/references/break-it.md) everywhere.
 Keep every line. If a line cannot apply, give the reason.
 Add project risks and checks from the relevant
 [language references](../arch/code-review/references/languages/index.md).
 
 For each line name the files and cases read. Mark it found, clean or not checked.
-Use clean only after reading the whole case.
+Use clean only after reading the whole case and every part of the line.
+A test alone cannot make a case clean. Check the expected result against an independent source.
+Without one, keep the case unclear even if a test records the result.
 List every unread file and case. A partial return covers only what the reader read.
 
 For each finding give the place, steps, effect and expected behavior.

@@ -609,3 +609,11 @@ locally authored review skills.
 
 The kit authors wrote the bug-audit skill, search list and audit template
 from the owner's requirements. They added the route to Ask Factory.
+
+## Shared test ideas and closing review
+
+The kit authors moved the original audit questions into
+[Ways to break it](skills/arch/code-review/references/break-it.md).
+They wrote the new questions in their own words. The links credit the methods.
+No external text or software was imported. The authors also revised the closing
+check, skill routes, coder guidance and collection tests at the owner's request.

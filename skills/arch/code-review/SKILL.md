@@ -90,6 +90,7 @@ For direct packets, apply the [handoff package's codify item](../../../ai-factor
 
 **Standards sub-agent prompt** should include:
 
+- For changed behavior, use [test ideas](references/break-it.md) to check which faults the tests would miss.
 - The full diff command and commit list.
 - The resolved base, language and confirmed framework paths from step 3. Cover
   the changed behavior, and include the rule ID (`R<k>`) and `disposition: pending`
@@ -101,6 +102,7 @@ For direct packets, apply the [handoff package's codify item](../../../ai-factor
 
 **Spec sub-agent prompt** should include:
 
+- For changed behavior, use [test ideas](references/break-it.md) to challenge the expected result against the request.
 - The diff command and commit list.
 - The path or fetched contents of the spec.
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. (d) whether the tests discriminate the requested behavior, per the behavior-coverage reference, and whether recorded decisions match the requested behavior. Quote the spec line for each finding. One line per finding; no narrative."

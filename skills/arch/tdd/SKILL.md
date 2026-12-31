@@ -22,6 +22,8 @@ See [tests.md](tests.md) for examples and [mocking.md](mocking.md) for mocking g
 
 ## Required coverage reference
 
+Pick [test ideas](../code-review/references/break-it.md) for the changed behavior at agreed seams.
+
 Before selecting tests for changed behavior, read
 [behavior coverage](../code-review/references/behavior-coverage.md) in full.
 During the red/green loop, require plain CI-running coverage when the applicable

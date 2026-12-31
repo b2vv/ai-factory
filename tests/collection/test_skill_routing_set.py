@@ -110,10 +110,14 @@ class RoutingSet(unittest.TestCase):
         self.assertEqual(run_routing.first_skill([init, bash, 'not json', '']), 'none')
         self.assertEqual(run_routing.trace_model([init]), 'm-1')
 
-    def test_recorded_results_cover_every_case(self):
+    def test_recorded_results_cover_cases_at_run_time(self):
         for path in (EVALS / 'results').glob('*.json'):
             data = json.loads(path.read_text())
-            self.assertEqual(sorted(r['id'] for r in data['results']), sorted(c['id'] for c in self.cases), path)
+            expected = {case['id'] for case in self.cases}
+            if path.name == '2026-11-23.json':
+                expected.remove('bug-audit')
+                self.assertEqual(len(expected), 25)
+            self.assertEqual(sorted(r['id'] for r in data['results']), sorted(expected), path)
             for r in data['results']:
                 self.assertIn(r['outcome'], {'PASS', 'NO_SKILL', 'FAIL_NOT_INSTEAD', 'FAIL_OTHER', 'NOT_RUN'})
 

@@ -20,6 +20,10 @@ Before any merge or commit into `main`, run the tests of every changed module: `
 
 `tools/task_archive.py check` is an advisory check for archive readiness and does not parse commit SHAs. These rules apply to GitHub, GitLab and Bitbucket projects.
 
+### Closing check
+
+On 2026-12-31 the owner gave standing permission to start one fresh checker without asking at the end of a planned task when no fresh agent performs the final review. Keep any assigned reviewer. The checker never replaces that reviewer.
+
 ### Code and critique on Codex
 
 Use `codex exec` for coding, plan critique, review and verification. Use only `codex exec` for all Codex work. Keep the Codex Desktop queue and app-server proxy out of this workflow. A fresh coder writes each implementation and fix round.
@@ -33,7 +37,7 @@ These commands match the kit's `coder` (balanced tier, medium effort) and `revie
 
 Use the Antigravity CLI `agy` only in print mode with stdin closed, and give each run its own working file. Never use its interactive mode or `--dangerously-skip-permissions`. It has two roles:
 
-- First-pass researcher: `agy -p "<brief>" --model gemini-helium-high --mode plan --output-format stream-json < /dev/null`, run in an empty folder with a brief that holds no private content. Check its main claims against primary sources before you rely on them.
+- First-pass researcher: `agy -p "<brief>" --model gemini-helium-high --mode plan --output-format stream-json --settings "<run-settings>" < /dev/null`, run in an empty folder with a brief that holds no private content. Use `--settings` to allow reads only of the kit skills and the dedicated folder for this run under `.scratch`. Save the answer in that folder. Check its main claims against primary sources before you rely on them.
 - Fallback coder, on probation: use it only after a Codex coder run refuses, with `--mode accept-edits` in the task's checkout. The usual Codex verifier reviews the result. Record each fallback run and its verdict until the owner accepts its quality.
 
 Never use `agy` as a critic or verifier. Its weekly quota is small, so check `agy usage` before a run.

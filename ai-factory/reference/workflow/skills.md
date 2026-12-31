@@ -12,7 +12,8 @@ Read before choosing a skill for a project gap, interview or architecture review
 | UI | [design-pass](../../../skills/design-pass/SKILL.md) and [UI criteria](../../workflow.md#ui) | Actual rendering, interaction, fixes, rechecking |
 | A new lasting decision / change to an old one | Local ADR rules; if absent, propose [four-gate criteria](../../repo-evidence.md#adr-gates) | The agent drafts unless local rules assign drafting elsewhere. The owner accepts, tightens or rejects the draft after final review. |
 | A fact in an existing ADR is stale | The local currency/supersession rule | Separate a fact from a decision change, verify code and links; do not mechanically create an ADR |
-| Task completion | Local review/report; [ship-report](../../../skills/ship/ship-report/SKILL.md) if needed | Scenarios, verdict, evidence and limitations in the existing artifact |
+| Find unknown bugs across a project or a large part | [bug-audit](../../../skills/bug-audit/SKILL.md) | Read-only search with findings and unread areas |
+| Task completion | [closing check](../../review-handoff.md#closing-check) and local review/report; [ship-report](../../../skills/ship/ship-report/SKILL.md) if needed | Scenarios, verdict, evidence and limitations in the existing artifact |
 | A requested post-deploy check | [post-deploy-check](../../../skills/ship/post-deploy-check/SKILL.md) | Build identity, key scenarios, additions to the same report |
 | A project with its own local work protocol | [Local routes and differences](../../repo-evidence.md#repo-skills) | Do not replace them with global spec-flow; a human reviewer may be the selected local executor |
 

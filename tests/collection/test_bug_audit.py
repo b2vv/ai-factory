@@ -1,11 +1,12 @@
 """Check the staged audit at each point where the reader needs it."""
+import hashlib
 import json
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SKILL = 'skills/bug-audit/SKILL.md'
-SEARCH = 'skills/bug-audit/references/search-list.md'
+SEARCH = 'skills/arch/code-review/references/break-it.md'
 TEMPLATE = 'skills/bug-audit/references/audit-template.md'
 ROUTER = 'skills/plan/ask-factory/SKILL.md'
 
@@ -43,10 +44,11 @@ class BugAudit(unittest.TestCase):
 
     def test_search(self):
         self.anchors(section(SKILL, 'Search'), 'one fresh reader per chosen area',
-                     'at most three at once', 'references/search-list.md',
+                     'at most three at once', '../arch/code-review/references/break-it.md',
                      'same [search list]', 'Keep every line', 'cannot apply', 'give the reason',
                      'project risks', 'language references', 'languages/index.md',
-                     'files and cases read', 'found, clean or not checked', 'clean only after reading the whole case',
+                     'files and cases read', 'found, clean or not checked', 'clean only after reading the whole case', 'every part of the line',
+                     'A test alone cannot make a case clean', 'independent source',
                      'List every unread file and case', 'partial return covers only what the reader read',
                      'place, steps, effect',
                      'expected behavior', 'Cite its source', 'Without a source',
@@ -54,9 +56,9 @@ class BugAudit(unittest.TestCase):
 
     def test_search_examples(self):
         heading, _, body = (ROOT / SEARCH).read_text().partition('\n')
-        self.assertEqual(heading, '# Search list')
+        self.assertEqual(heading, '# Ways to break it')
         self.assertIn('Example. A read-only user can replace a value.', body)
-        lines = body.split('\n#', 1)[0].splitlines()
+        lines = body.split('\n## Is the accepted behavior right?', 1)[0].splitlines()
         checks = {
             'Decision': 'latest decision', 'Design': 'follow the design',
             'Contract': 'match the promise', 'Siblings': '#closing-check',
@@ -73,6 +75,46 @@ class BugAudit(unittest.TestCase):
                 line, = [s for s in lines if s.startswith('- ' + topic + '. ')]
                 self.assertIn(check, line.partition('Example.')[0])
                 self.assertRegex(line, r'[.?] Example\. \S[^.]{5,85}\.$')
+
+    def test_break_checks(self):
+        text = (ROOT / SEARCH).read_text()
+        self.assertFalse((ROOT / 'skills/bug-audit/references/search-list.md').exists())
+        self.anchors(text, 'agreed seams', 'every line', 'each case', 'no permission',
+                     'no target number', 'mutation rules', 'guard elsewhere', 'who suffers',
+                     'keep it unclear', 'two or three events', 'each important handler',
+                     'outcome is unknown', 'between lasting changes', 'check and use',
+                     'each input, output and step', 'one factor', 'in pairs', 'in threes',
+                     'relation between runs', 'independent calculation', 'each claim',
+                     'missing code', 'old, damaged or half-written', 'without a reset',
+                     'scarce resource', 'multiply retries', 'coverage only', 'after success',
+                     'snapshot', 'independent source', 'odd result', 'neither clean nor a bug')
+        # Pin full clauses too. A negation can leave every topic word intact.
+        self.assertEqual(hashlib.sha256(' '.join(text.split()).encode()).hexdigest(),
+                         '5d7c714f80e2825220dfbb009395590bf470e30f83501fe7da3d61e99e8282a9')
+
+    def test_break_routes(self):
+        review = (ROOT / 'skills/arch/code-review/SKILL.md').read_text()
+        standards, spec = review.split('**Spec sub-agent prompt**')
+        self.assertIn('[test ideas](references/break-it.md)', standards.split('**Standards sub-agent prompt**')[1])
+        self.assertIn('[test ideas](references/break-it.md)', spec.split('### ')[0])
+        self.assertIn('[test ideas](../code-review/references/break-it.md)',
+                      section('skills/arch/tdd/SKILL.md', 'Required coverage reference'))
+        self.assertIn('[test ideas](../code-review/references/break-it.md)',
+                      section('skills/arch/diagnosing-bugs/SKILL.md', 'Phase 2: Reproduce + minimise'))
+        prompt = (ROOT / 'prompts/coder.md').read_text()
+        self.assertIn('If installed, use [test ideas](../skills/arch/code-review/references/break-it.md).',
+                      prompt.split('- R6:')[1].splitlines()[0])
+        table = (ROOT / 'ai-factory/reference/workflow/skills.md').read_text()
+        self.assertIn('[closing check](../../review-handoff.md#closing-check)', table.split('| Task completion |')[1].splitlines()[0])
+        self.assertIn('[bug-audit](../../../skills/bug-audit/SKILL.md)', table)
+        cases = json.loads((ROOT / 'evals/skill-routing/scenarios.json').read_text())['cases']
+        case, = [row for row in cases if row['expected_skill'] == 'bug-audit']
+        self.assertEqual(case['id'], 'bug-audit')
+        self.assertEqual(case['input'], 'Search the whole project for unknown bugs in stages. '
+                         'Show what you read and what remains.')
+        self.assertEqual(case['status'], 'NOT_RUN')
+        self.assertEqual(case['not_instead'], ['diagnosing-bugs', 'code-review', 'ui-audit'])
+        self.assertIn('bug-audit is unrun', (ROOT / 'evals/skill-routing/README.md').read_text())
 
     def test_proof(self):
         body = section(SKILL, 'Check and report')

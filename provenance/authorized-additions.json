@@ -336,7 +336,7 @@
     },
     {
       "destination": "ai-factory/reference/workflow/skills.md",
-      "sha256": "031a48368e9e1e441fd81839564b01ef1ac87517060482f0a8fb9bdc68d399a0",
+      "sha256": "fcb005f8be43f4984c7db93a364a60c869739f9ef2594e8396e3929c2173e74a",
       "kind": "Owner-authorized internal reference",
       "derived_from": "ai-factory/workflow.md",
       "transformation": "Extracted procedural detail or background and rebased links."
@@ -454,7 +454,7 @@
     },
     {
       "destination": "skills/bug-audit/SKILL.md",
-      "sha256": "268372ed7c9295ad510b612b429d9f50b02a4207f1b67f79bc01effc1423a4d4",
+      "sha256": "55504c226f1b43fd08da729989e16e7297dd0a23f8dd1e41cb412386897d14e6",
       "kind": "Owner-authorized first-party bug audit guidance. See PROVENANCE.md."
     },
     {
@@ -463,9 +463,9 @@
       "kind": "Owner-authorized first-party bug audit guidance. See PROVENANCE.md."
     },
     {
-      "destination": "skills/bug-audit/references/search-list.md",
-      "sha256": "6382caa541a0090e692eb332cce0a3c819c853d465bf3c957e0e29c26e525757",
-      "kind": "Owner-authorized first-party bug audit guidance. See PROVENANCE.md."
+      "destination": "skills/arch/code-review/references/break-it.md",
+      "sha256": "f3a6996f6a0e690e8423b826a41f1c914457508f912b4fd2a6ac521270a75ca0",
+      "kind": "Owner-authorized first-party test and review guidance. See PROVENANCE.md."
     }
   ],
   "adaptations": [

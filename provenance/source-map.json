@@ -1021,7 +1021,7 @@
       "source": "~/.agents/skills/arch/code-review/SKILL.md",
       "destination": "skills/arch/code-review/SKILL.md",
       "source_sha256": "099e5d787801566f9cd81f2fab4a80e5f9dcda4d13c17b024989920e15cea9c1",
-      "sha256": "04eed3f2164872f9dd303c85163a76312550fc3b1025f10eae244ee682ecbe20",
+      "sha256": "d78dc600e1986fb00f911e25de5efee0d438f290c906675454940c4efc8fc462",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized mandatory behavior-coverage reference: individual scoped mutations and CI-running plain tests; existing workflow preserved.",
@@ -1035,7 +1035,8 @@
         "Owner-authorized (T24, 2026-11-23): the dashboard section also publishes the project's open-task list (`kit.py project queue`) from the task index; no other behavior change.",
         "Owner-authorized original guidance: Select inherited code guidance, qualify seven smell remedies, preserve advisory findings through disposition and convey resolved critical scope to Standards.",
         "Bind both reviewer packets to the reviewer contract and coordinated check evidence, and apply the direct-packet codify gate during assembly.",
-        "Owner-authorized decision lookup, item tracking and closing review guidance."
+        "Owner-authorized decision lookup, item tracking and closing review guidance.",
+        "Owner-authorized shared test ideas and closing review corrections."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/arch/code-review/SKILL.md"
@@ -1101,11 +1102,12 @@
       "source": "~/.agents/skills/arch/diagnosing-bugs/SKILL.md",
       "destination": "skills/arch/diagnosing-bugs/SKILL.md",
       "source_sha256": "8778ed54406ac7c591173f68ae79a530e8a6eda463f9188791400cdd993f42e3",
-      "sha256": "de2377369e890c683d6fe0cf7ec91e067d3d82a8b0f9714db3a35d3906b9cf77",
+      "sha256": "47925d4385965a95959532ac42909d94106cf9a20d15b3ee8cb6c4362d11bc76",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
-        "Owner-authorized decision lookup, item tracking and closing review guidance."
+        "Owner-authorized decision lookup, item tracking and closing review guidance.",
+        "Owner-authorized shared test ideas and closing review corrections."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/arch/diagnosing-bugs/SKILL.md"
@@ -1233,7 +1235,7 @@
       "source": "~/.agents/skills/arch/tdd/SKILL.md",
       "destination": "skills/arch/tdd/SKILL.md",
       "source_sha256": "76fbb39ff35369ef9a8cee5a99755805806d96049d32c1f0cc5ffc9958ba439c",
-      "sha256": "bf0e0eb6ef7fb885cd062acbacd88e6ee82332a310ae31b6dd16a68c83e113d6",
+      "sha256": "d4a8722c5115ce3adf93359e498e0bac12808caaf53d0a5e36198ed0906c4c3a",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized mandatory behavior-coverage reference: individual scoped mutations and CI-running plain tests; existing workflow preserved.",
@@ -1244,7 +1246,8 @@
         "Owner-authorized skill review corrections, 2026-11-19: standards-manifest source and numbered coverage steps in code-review, agent working-file pointers, routing sections, narrowed descriptions, shared CRG runtime contract moved to ai-factory/crg.md, shared anti-pattern pointer kept only where it applies; original identities retained.",
         "Owner-authorized T23 (2026-11-22): appended the conditional 'Dashboard status' section (publish the primary task's status via the managed-block command, evidence only from the task record); existing text unchanged.",
         "Owner-authorized (T24, 2026-11-23): the dashboard section also publishes the project's open-task list (`kit.py project queue`) from the task index; no other behavior change.",
-        "Add test quality and observation layer guidance."
+        "Add test quality and observation layer guidance.",
+        "Owner-authorized shared test ideas and closing review corrections."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/arch/tdd/SKILL.md"
@@ -4532,7 +4535,7 @@
       "source": "~/.agents/ai-factory/review-handoff.md",
       "destination": "ai-factory/review-handoff.md",
       "source_sha256": "d8dd6d8fbabac2e80f02a4525af328a6711b448ad756eee318af1b12fc5d8a6c",
-      "sha256": "cdf7f1adf9dc5d220ee29bd35c042c60d06ef6cf1ed9edac2ee4e0819cad8788",
+      "sha256": "81925265139a52da3bd39dfbcea926decbab0e9bff3eb3749567e336dbe89108",
       "source_mode": "0o644",
       "transformations": [
         "0.4 layout relocation: package links/test imports updated; see layout migration map",
@@ -4554,7 +4557,8 @@
         "Owner-authorized split of c3fced112a644e8adf27b3281d56d9b8c6b472efc4fde43753e6a88a1ad7a439 into live triggers and linked detail under reference/review-handoff/; compatibility headings retained.",
         "Owner-authorized clarification of operational rules after the reference split of 5ba4208b2ebba07257b9c85ea08a8176942ee4785bc820bac1b06a0c3881641d.",
         "Route applicable promises to the shared assurance rule.",
-        "Owner-authorized decision lookup, item tracking and closing review guidance."
+        "Owner-authorized decision lookup, item tracking and closing review guidance.",
+        "Owner-authorized shared test ideas and closing review corrections."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/review-handoff.md"

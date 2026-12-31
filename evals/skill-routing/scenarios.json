@@ -109,6 +109,17 @@
       ]
     },
     {
+      "id": "bug-audit",
+      "status": "NOT_RUN",
+      "input": "Search the whole project for unknown bugs in stages. Show what you read and what remains.",
+      "expected_skill": "bug-audit",
+      "not_instead": [
+        "diagnosing-bugs",
+        "code-review",
+        "ui-audit"
+      ]
+    },
+    {
       "id": "review-diff",
       "input": "Review this branch since main.",
       "expected_skill": "code-review",

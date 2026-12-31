@@ -13,7 +13,7 @@ Under R10 report the result for each [assurance](../rules/assurance.md) property
 - R3: Bound total input, work, fan-out, queues, waits and retries with shared limits and backoff.
 - R4: Preserve consistent state on interruption and verify safe restart or replay.
 - R5: Identify resource and shared-state owners, completion signals and shutdown.
-- R6: Derive tests from requirements with independent expectations and adverse cases.
+- R6: Derive tests from requirements with independent expectations and adverse cases. If installed, use [test ideas](../skills/arch/code-review/references/break-it.md).
 - R7: Keep decisions, side effects and exits easy to trace.
 - R8: Make dynamic selectors, allowed targets and unknown cases visible.
 - R9: Establish surplus across supported entry points before removing anything.
