@@ -17,12 +17,14 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 REPO = Path(__file__).resolve().parents[2]
 FAKE = Path(__file__).resolve().parent / 'docker_fake.py'
 sys.path.insert(0, str(REPO / 'tests'))
 from storage_source import SERVER, storage_package
+sys.path.insert(0, str(REPO / 'tools'))
+import archive_init as archive
 OCI = SERVER / 'deploy/oci'
 P = 'ai-factory-storage'
 VOLUMES = {P + '-' + v for v in ('state', 'pgdata', 'mongodata', 'postgres-setup', 'mongo-setup', 'server-config')}
@@ -714,6 +716,39 @@ count = 0''' % str(health))
         self.assertTrue((w.folder / 'operator.json').exists())
 
 
+class ComposeFailure(unittest.TestCase):
+    def setUp(self):
+        self.engine = Mock(context='default')
+        self.engine.listed.return_value = {}
+        self.engine.run.return_value = subprocess.CompletedProcess([], 1, b'', b'dependency failed')
+        self.engine.rows.return_value = [[P + '-' + service, 'running', 'Up'] for service in archive.SERVICES]
+
+    def test_restart_without_ownership_answer(self):
+        for up, reason in ((self.engine.run.return_value, 'failed (exit 1): dependency failed'), (None, 'did not finish in time')):
+            self.engine.listed.side_effect = [{}, {}, archive.Unavailable('no answer')]
+            self.engine.run.return_value = up
+            with self.assertRaises(archive.Unavailable) as caught:
+                archive.bring_up(self.engine, Path('archive'), {'run': 'ours', 'state': 'HEALTHY'})
+            self.assertEqual(str(caught.exception), 'docker compose up ' + reason
+                             + ', and Docker did not list the containers; check Docker, then run setup again')
+
+    def test_restart_advice_when_all_services_are_running(self):
+        with self.assertRaises(archive.Blocked) as caught:
+            archive.bring_up(self.engine, Path('archive'), {'run': 'ours', 'state': 'HEALTHY'})
+        self.assertIn('; read the container logs first, `down` deletes them; then stop the archive with '
+                      'docker --context default compose -p ' + P + ' -f archive/' + archive.COMPOSE
+                      + ' down (the data stays in the volumes) and run setup again', str(caught.exception))
+
+    def test_failed_up_before_health_wait(self):
+        self.engine.rows.return_value = []
+        with patch.object(archive, 'answer', return_value=('silent', 'no answer')):
+            with self.assertRaises(archive.Blocked) as caught:
+                archive.bring_up(self.engine, Path('archive'), {'run': 'ours', 'state': 'STARTED', 'port': 18900})
+        error = str(caught.exception)
+        self.assertTrue(error.startswith('docker compose up failed (exit 1): dependency failed; postgres is absent'), error)
+        self.assertNotIn('did not become healthy', error)
+
+
 class Healthy(Case):
     """After HEALTHY nothing may delete or replace anything."""
 
@@ -722,9 +757,11 @@ class Healthy(Case):
         w.edit(lambda s: s.update(sick={'mongo': ['running', 'Up 1 second (unhealthy)']}))
         error = w.run('start', start=0)['error']
         self.assertIn('mongo is running, but not healthy', error)
+        self.assertTrue(error.startswith('docker compose up failed'), error)
+        self.assertNotIn('did not become healthy', error)
         self.assertIn('dependency failed to start', error)
-        self.assertLess(error.index('logs ' + P + '-mongo'), error.index('read the log first'))
-        self.assertLess(error.index('read the log first'), error.index(' down'))
+        self.assertLess(error.index('logs ' + P + '-mongo'), error.index('read the container logs first, `down` deletes them'))
+        self.assertLess(error.index('read the container logs first, `down` deletes them'), error.index(' down'))
 
     def test_successful_up_requires_each_named_container(self):
         w = self.created()

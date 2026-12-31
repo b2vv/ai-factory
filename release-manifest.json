@@ -2643,7 +2643,7 @@
     },
     {
       "path": "tools/archive_init.py",
-      "sha256": "5d6d30c704d287080b006622846ceb8c90af530d130bb0820fd40b9bc126194e",
+      "sha256": "10559b4f2dbbb2e20dfd4bc3defefdb5cd98fe6947bc087a7dd393051791808e",
       "component": "core"
     },
     {
@@ -2678,7 +2678,7 @@
     },
     {
       "path": "tests/bootstrap/test_setup_apply.py",
-      "sha256": "595a6b54dfb16682b8b344a5fcb70a99dafc1258930b911c072197e6831ef465",
+      "sha256": "04791012d66ffcbb54b9df5329a2411638956ca7e76887a4fa7ad6ca6b0ee8c9",
       "component": "core"
     },
     {
@@ -2688,7 +2688,7 @@
     },
     {
       "path": "tests/bootstrap/test_archive_init.py",
-      "sha256": "4686e679b23b99ee866c250a783529c7ef96c2e6e5963abdd3daccd9e1db75ff",
+      "sha256": "123fc3f47e689a660a7693c7412235a7249fa176c686a801b67a4870fd0bc376",
       "component": "core"
     },
     {

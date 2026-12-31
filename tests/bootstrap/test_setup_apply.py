@@ -664,7 +664,8 @@ detect.docker_facts = lambda home, chosen: dict(problem=None, cli='docker', chos
         w.edit(lambda s: s.update(fail=['compose -p']))
         out = self.apply(*chosen, *port)
         self.assertEqual(('BLOCKED', 1, []), (out['status'], out['exit'], out['done']))
-        self.assertIn('did not become healthy', out['stopped'])
+        self.assertIn('docker compose up failed', out['stopped'])
+        self.assertNotIn('did not become healthy', out['stopped'])
         w.edit(lambda s: s.update(fail=[]))
         old = w.port
         w.port = AI.free_port(); self.srv.endpoint = 'http://127.0.0.1:%d' % w.port; (w.fake / 'server-token').unlink(missing_ok=True)

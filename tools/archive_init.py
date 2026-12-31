@@ -374,10 +374,12 @@ def bring_up(engine, folder, record):
     except Unavailable:
         if success or record['state'] != 'HEALTHY':
             raise
+        raise Unavailable('docker compose up ' + said(up) + ', and Docker did not list the containers; check Docker, then run setup again')
     recovery = ''
     if not success and record['state'] == 'HEALTHY':
         stop = shlex.join(['docker', '--context', engine.context, 'compose', '-p', PREFIX, '-f', str(folder / COMPOSE), 'down'])
-        recovery = '; stop the archive with %s (the data stays in the volumes), then run setup again' % stop
+        recovery = ('; read the container logs first, `down` deletes them; then stop the archive with %s '
+                    '(the data stays in the volumes) and run setup again') % stop
     if success:
         for service in SERVICES:
             name = named(service)
@@ -402,18 +404,18 @@ def bring_up(engine, folder, record):
         time.sleep(POLL)
     states = engine.rows('ps', '-a', '--format', '{{.Names}}\t{{.State}}\t{{.Status}}', limit=QUICK) or []
     states = {r[0]: r[1:] for r in states if len(r) == 3}
-    failed = '' if success else '; docker compose up ' + said(up)
+    failure = '' if success else 'docker compose up ' + said(up)
     for service in SERVICES:
         state, status = states.get(named(service), ('absent', ''))
         if state != 'running' or 'unhealthy' in status or 'starting' in status:
             code = re.search(r'\((\d+)\)', status)
-            if recovery:
-                failed += '; read the log first' + recovery
-            raise Blocked('the archive did not become healthy in %d minutes: %s is %s%s; its log: docker --context %s logs %s%s' % (
-                WAIT // 60, service, state if state != 'running' else 'running, but not healthy',
-                ' (exit %s)' % code.group(1) if code else '', engine.context, named(service), failed))
+            reason = 'the archive did not become healthy in %d minutes: ' % (WAIT // 60) if success else failure + '; '
+            raise Blocked(reason + '%s is %s%s; its log: docker --context %s logs %s%s' % (
+                service, state if state != 'running' else 'running, but not healthy',
+                ' (exit %s)' % code.group(1) if code else '', engine.context, named(service), recovery))
     if recovery:
-        raise Blocked('docker compose up ' + said(up) + recovery)
+        raise Blocked(failure + recovery)
+    failed = '' if success else '; ' + failure
     if problem[0] in ('silent', 'foreign'):
         raise Blocked('the archive started but 127.0.0.1:%d does not reach it from here%s' % (record['port'], failed))
     raise Blocked(problem[1] + failed)
