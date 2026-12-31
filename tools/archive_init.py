@@ -28,6 +28,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shlex
 import shutil
 import tarfile
 import time
@@ -352,20 +353,40 @@ def answer(folder, port):
     return ('wrong', 'the ingestion of the archive is blocked') if report['ingestion'].get('blocked') else None
 
 
+def factory_running(engine, record):
+    factory = engine.listed('container').get(named('factory'))
+    return (factory and factory[0] == record['run']
+            and engine.rows('container', 'inspect', '--format', '{{.State.Status}}', factory[2]) == [['running']])
+
+
+KEEP_HEALTHY_CONTAINERS = True
+
+
 def bring_up(engine, folder, record):
     """Compose up, then wait until the archive answers from this process."""
     only_ours(engine, record['run'])
-    options = ['--no-recreate'] if record['state'] == 'FILLED' else []
+    preserve = record['state'] != 'HEALTHY' or KEEP_HEALTHY_CONTAINERS
+    options = ['--no-recreate'] if preserve else []
     up = engine.run('compose', '-p', PREFIX, '-f', folder / COMPOSE, 'up', '-d', '--pull', 'never', *options, limit=UP)
+    if (up is None or up.returncode) and record['state'] == 'HEALTHY':
+        stop = shlex.join(['docker', '--context', engine.context, 'compose', '-p', PREFIX, '-f', str(folder / COMPOSE), 'down'])
+        raise Blocked('docker compose up %s; stop the archive with %s (the data stays in the volumes), then run setup again' % (
+            said(up), stop))
+    containers = only_ours(engine, record['run'])
+    if up is not None and not up.returncode:
+        for service in SERVICES:
+            name = named(service)
+            if name not in containers:
+                raise Blocked('docker compose up did not provide container ' + name)
+            if containers[name][:2] != (record['run'], PREFIX):
+                raise foreign(engine, 'container', name, containers[name][1])
     deadline = time.monotonic() + WAIT
     while True:
         problem = answer(folder, record['port'])
         if problem is None:
             if up is None or up.returncode:
                 raise Blocked('docker compose up %s; another server may be answering on port %d' % (said(up), record['port']))
-            factory = engine.listed('container').get(named('factory'))
-            if (factory and factory[0] == record['run']
-                    and engine.rows('container', 'inspect', '--format', '{{.State.Status}}', factory[2]) == [['running']]):
+            if factory_running(engine, record):
                 return
             problem = ('silent', 'cannot confirm this factory')
         if up is None or up.returncode or time.monotonic() > deadline:
@@ -549,10 +570,12 @@ def foreign(engine, kind, name, project=''):
 def only_ours(engine, run):
     """Refuse a container or network of our Compose project that is not of this run. Compose finds its containers by project and
     service label, whatever their name is, and would replace a foreign one."""
-    for kind in ('container', 'network'):
-        for name, (label, project, _) in engine.listed(kind).items():
+    containers = engine.listed('container')
+    for kind, objects_here in (('container', containers), ('network', engine.listed('network'))):
+        for name, (label, project, _) in objects_here.items():
             if project == PREFIX and label != run:
                 raise foreign(engine, kind, name, project)
+    return containers
 
 
 def nothing_here(engine):
@@ -581,10 +604,14 @@ def drop(engine, record, kind, name):
 def create(home, root, package, target):
     """A new archive on the engine of the preview: `target` is `probe(...)['target']`, `package` the exported release."""
     with locked(home) as folder:
-        problem = without_record(folder)
-        if problem or available_record(folder) is not None:
-            raise Blocked(problem or 'the archive changed since the preview: run setup again')
-        return build(home, folder, root, Path(package), target)
+        return create_locked(home, folder, root, package, target)
+
+
+def create_locked(home, folder, root, package, target):
+    problem = without_record(folder)
+    if problem or available_record(folder) is not None:
+        raise Blocked(problem or 'the archive changed since the preview: run setup again')
+    return build(home, folder, root, Path(package), target)
 
 
 def build(home, folder, root, package, target):
@@ -641,14 +668,21 @@ def healthy(folder, record):
 def finish(home, root, package, target):
     """Record an archive that works already; else delete the unfinished one, which holds nothing, and create it again."""
     with locked(home) as folder:
-        record = expect(folder, root, 'STARTED', target)
-        used_nowhere(root)
-        sweep(folder)
-        engine = open_engine(home, record)
-        if answer(folder, record['port']) is None:
-            return healthy(folder, record)
-        discard(engine, folder, record, Path(package))
-        return build(home, folder, root, Path(package), {**record, 'port': target['port']})
+        return finish_locked(home, folder, root, package, target)
+
+
+def finish_locked(home, folder, root, package, target):
+    record = expect(folder, root, 'STARTED', target)
+    used_nowhere(root)
+    sweep(folder)
+    engine = open_engine(home, record)
+    if answer(folder, record['port']) is None:
+        return healthy(folder, record)
+    problem = port_problem(target['port'])
+    if problem and (target['port'] != record['port'] or not factory_running(engine, record)):
+        raise Blocked(problem)
+    discard(engine, folder, record, Path(package))
+    return build(home, folder, root, Path(package), {**record, 'port': target['port']})
 
 
 def used_nowhere(root):
@@ -833,12 +867,15 @@ def recorded(home, folder, root, record, config, port):
     return out
 
 
-def way_to_search(names):
+def way_to_search(names, known):
     """What the owner can do about contexts that were not searched."""
-    silent, steps = [n for n in names if n != detect.HOST_ENGINE], []
+    remote = [n for n in names if n != detect.HOST_ENGINE and not detect.local_endpoint(known[n])]
+    silent, steps = [n for n in names if n != detect.HOST_ENGINE and n not in remote], []
+    if remote:
+        steps.append('remote contexts %s were not asked. Check them separately' % ', '.join(remote))
     if silent:
         steps.append('make %s answer' % ', '.join(silent))
-    if len(silent) < len(names):  # a context for an engine on another machine would not be asked either
+    if detect.HOST_ENGINE in names:  # a context for an engine on another machine would not be asked either
         steps.append('no context leads to the engine of DOCKER_HOST: ' + (
             'make one with `docker context create`, or ' if detect.local_endpoint(os.environ.get('DOCKER_HOST', '')) else '')
             + 'unset DOCKER_HOST when that engine holds no archive of yours')
@@ -873,8 +910,12 @@ def fresh(home, folder, evidence, context, new, port, docker):
     if context and context not in found:
         return row('WAITING_OWNER', 'Docker context %s does not answer: start Docker, then run setup again' % context)
     if not found:
-        return row('WAITING_OWNER', 'no Docker engine answers: start Docker, then run setup again (asked: %s)' % ', '.join(known) + (
-            '; ' + way_to_search([detect.HOST_ENGINE]) if detect.HOST_ENGINE in known else ''))
+        asked = [n for n in known if n != detect.HOST_ENGINE and detect.local_endpoint(known[n])]
+        reason = 'no Docker engine answers: start Docker, then run setup again'
+        if asked:
+            reason += ' (asked: %s)' % ', '.join(asked)
+        remaining = [n for n in known if n not in asked]
+        return row('WAITING_OWNER', reason + ('; ' + way_to_search(remaining, known) if remaining else ''))
     firsts = {}
     for name, facts in found.items():
         firsts.setdefault(facts['id'], name)
@@ -894,7 +935,7 @@ def fresh(home, folder, evidence, context, new, port, docker):
     if unsearched:
         text = 'Docker contexts that were not searched for an archive: ' + ', '.join(unsearched)
         if not new:
-            return row('CONFLICT', text + '; %s; or create a new archive anyway with --new-archive' % way_to_search(unsearched))
+            return row('CONFLICT', text + '; %s; or create a new archive anyway with --new-archive' % way_to_search(unsearched, known))
         notes.append(text)
     engine = Engine(home, name)
     try:

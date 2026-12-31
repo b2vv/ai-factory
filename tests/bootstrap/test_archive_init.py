@@ -357,6 +357,17 @@ class Create(Case):
         self.assertIn('network net exists', w.run('create', target=target)['error'])
         self.assertEqual(w.writes(), [])
 
+    def test_a_foreign_container_that_appears_during_compose_up(self):
+        driver = DRIVER.replace('count = 0', 'm.answer = lambda *args: None\ncount = 0')
+        with patch.object(sys.modules[__name__], 'DRIVER', driver):
+            w = self.world()
+            target = w.run('probe')['probes'][0]['target']
+            w.edit(lambda s: s.update(deaf=True, at_up={'somebody-db': self.stranger()}))
+            error = w.run('create', target=target)['error']
+            self.assertEqual(w.engine['containers'].get('somebody-db'), self.stranger())
+            self.assertIn('container somebody-db exists', error)
+            self.assertEqual(w.record()['state'], 'STARTED')
+
     def test_a_foreign_container_that_appears_before_compose_up(self):
         w = self.world(); target = w.run('probe')['probes'][0]['target']
         (w.fake / 'stranger').write_text(json.dumps(self.stranger()))
@@ -544,6 +555,21 @@ class Health(Case):
 
 
 class Finish(Case):
+    def test_busy_port_preserves_unfinished_archive(self):
+        w = self.unfinished()
+        record = w.record()
+        target = {key: record[key] for key in ('run', 'context', 'engine_id')}
+        driver = DRIVER.replace('count = 0', "m.detect.port_problem = lambda port: 'is in use'\ncount = 0")
+        with patch.object(sys.modules[__name__], 'DRIVER', driver):
+            other = w.port - 1 if w.port == 65535 else w.port + 1
+            for port, state in ((other, 'running'), (w.port, 'exited')):
+                with self.subTest(port=port):
+                    w.edit_engine(lambda e: e['containers'][P + '-factory'].update(state=state))
+                    before = w.engine, {p: p.read_bytes() for p in w.folder.iterdir() if p.is_file()}
+                    out = w.run('finish', target={**target, 'recorded_port': w.port, 'port': port}, start=0)
+                    self.assertIn('port %d is in use: free it' % port, out['error'])
+                    self.assertEqual(before, (w.engine, {p: p.read_bytes() for p in w.folder.iterdir() if p.is_file()}))
+
     def matrix(self, prepare, steps):
         def one(number):
             w = World()
@@ -665,6 +691,17 @@ class Finish(Case):
 class Healthy(Case):
     """After HEALTHY nothing may delete or replace anything."""
 
+    def test_failed_restart_keeps_volumes(self):
+        w = self.unfinished()
+        record = w.record()
+        record.update(state='HEALTHY', healthy=record['started'])
+        (w.folder / 'archive-init.json').write_text(json.dumps(record))
+        w.edit(lambda s: s.update(fail=['compose -p']))
+        error = w.run('start', start=0)['error']
+        self.assertIn('--no-recreate', next(args for cmd, args in reversed(w.calls()) if cmd == 'compose' and 'up' in args))
+        for text in ('docker compose', 'down', 'setup', 'volumes'):
+            self.assertIn(text, error)
+
     def harmless(self, w, start):
         calls = w.calls(start)
         self.assertEqual([c for c, argv in calls if c in ('volume rm', 'volume create', 'network rm', 'rm', 'run', 'create', 'cp') or '-init' in argv], [])
@@ -754,7 +791,13 @@ class Engines(Case):
         for endpoint in ('ssh://user@host', 'tcp://192.0.2.1:2376'):
             w = self.world(); w.context('far', 'engine-2', endpoint)
             self.probe(w, 'WAITING_OWNER', 'Docker context far is not on this machine', context='far', new=True)
-            self.probe(w, 'CONFLICT', 'not searched for an archive: far')
+            reason = self.probe(w, 'CONFLICT', 'not searched for an archive: far')['reason']
+            self.assertNotIn('make far answer', reason)
+            self.assertIn('not asked', reason)
+            w.edit(lambda s: s['contexts'].pop('default'))
+            reason = self.probe(w, 'WAITING_OWNER', 'not asked')['reason']
+            self.assertNotIn('asked: far', reason)
+            w.context('default')
             self.assertFalse([1 for line in (w.fake / 'calls').read_text().splitlines() if 'far' in json.loads(line)['argv']])
             p = self.probe(w, 'MISSING', 'not searched for an archive: far', 'create', new=True)
             out = w.run('create', target={**p['target'], 'context': 'far'})
