@@ -5,7 +5,7 @@ Date: 2026-12-14
 
 # Security checks use commit blobs and a private local store
 
-[ADR 0008](0008-scanner-as-one-go-program.md) supersedes this decision. The Python design below is historical.
+[ADR 0008](../0008-scanner-as-one-go-program.md) supersedes this decision. The Python design below is historical.
 
 The scanner verifies a clean Git checkout and pins its HEAD. It inventories supported paths, reads raw commit blobs,
 and generates its own input attestation and hash map. The scan helper mounts the resulting projection read-only and
