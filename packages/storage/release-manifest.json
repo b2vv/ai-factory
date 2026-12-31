@@ -25,7 +25,7 @@
     {
       "path": "runtime/storage/SESSION-SUMMARIES.md",
       "component": "storage",
-      "sha256": "82016b4ca8c261954db8a6896e91d4bb2b5c0154c70be8a00067268944488478"
+      "sha256": "225f889d239895239e0213427b416e38eda1af3dfb90f064e4a0af94de704ac3"
     },
     {
       "path": "runtime/storage/TAKEOVER-CONTRACT.md",

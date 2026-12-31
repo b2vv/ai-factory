@@ -919,8 +919,8 @@ joined before drain shutdown and before intake/control close.
 The 30m/15m defaults are owner-selected, not empirically tuned production guarantees.
 Boundary, continuous-activity, idle, size and restart behavior are tested with
 synthetic clocks and real isolated services. Representative whole-history captured_at
-and size/role distributions have not been established: the default read-only search
-CLI does not request the supported recent/captured_at mode. Bounded authorized
+and size/role distributions have not been established. The read-only search CLI
+does not request recent/captured_at order by default. `--recent` does. Bounded authorized
 observations through a reviewed private parameter adaptation are recorded below. Do not broaden credentials, use operator access or activate
 summary consent to fill that evidence gap. A local metadata-only
 evaluation and explicit production rollout remain required before claiming real-session

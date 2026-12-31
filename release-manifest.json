@@ -2308,7 +2308,7 @@
     },
     {
       "path": "tests/projects/test_project_archive.py",
-      "sha256": "9be148eeaa85c2e8377af2e24d1d3f7c7247f45bd3cb9813dc67da637e0a408c",
+      "sha256": "9560755b250ee4f9775751343222588a42f494a8546796dc51a6682cb12da79b",
       "component": "core"
     },
     {
@@ -2418,7 +2418,7 @@
     },
     {
       "path": "tools/project_archive.py",
-      "sha256": "53b3f3b33300baf2c886f7465a44647351f28912a89ee40fe1e600fde467d7bd",
+      "sha256": "71c022b24b373c1b7750283cd3b10313bb601dd82aa1b7a39b424576c0241f06",
       "component": "core"
     },
     {
