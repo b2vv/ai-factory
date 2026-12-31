@@ -452,11 +452,11 @@ class SearchGuide(T.Base):
         self.assertEqual(previous, guide.read_text())
         self.assertEqual('APPLIED', self.ok(*args, '--apply')['status'])
         updated = guide.read_text()
-        self.assertIn('--recent --max-hits 10', updated)
-        self.assertIn('without a capture time', updated)
-        self.assertIn('ordinary search', updated)
-        self.assertIn('Repeat `--recent`', updated)
-        self.assertIn(str(self.kit / 'rules/archive-search.md'), updated)
+        self.assertIn(
+            "For the newest captures, add `--recent --max-hits 10`. This skips rows without a capture time. "
+            f"Run an ordinary search before reporting no matches. See `{self.kit / 'rules/archive-search.md'}`.\n\n"
+            "Add `--cursor <next_cursor>` to continue the same query. Repeat `--recent` when resuming a recent search. "
+            "The alias `alpha` selects a search-only grant;", updated)
         self.assertEqual('NOOP', self.ok(*args)['status'])
         self.assertEqual('OK', P.check_projects(self.kit)[0]['status'])
         server.return_value.grant.assert_called_once()
