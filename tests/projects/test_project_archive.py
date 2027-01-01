@@ -436,6 +436,9 @@ class SearchGuide(T.Base):
         server.return_value.mint.return_value = 'minted'
         project = git_init(self.cf.base / 'alpha')
         args = ('install', '--project', str(project), '--no-capture')
+        plan = self.ok(*args)
+        guide = self.kit / k.STATE / 'search-contracts' / f"{plan['project']['id']}.md"
+        self.assertIn({'file': str(guide), 'action': 'create archive search guide'}, plan['archive_changes'])
         entry = self.ok(*args, '--apply')['project']
         guide = self.kit / k.STATE / 'search-contracts' / f"{entry['id']}.md"
         previous = (
@@ -560,6 +563,14 @@ class WorkerBatch(T.Base):
     def assert_unchanged(self):
         self.assertEqual(self.before, self.snapshot(self.config, *self.jobs.values()))
         self.assertFalse(any(call[0] in ('bootout', 'bootstrap') for call in self.calls))
+
+    def test_unloaded_worker_has_start_action(self):
+        entry = P.load(self.kit)['projects'][0]
+        with patch.object(A, 'Server'), patch.object(A, 'probe', return_value=[]), \
+                patch.object(P, 'connect', return_value={'actions': []}), \
+                patch.object(A, 'worker_loaded', return_value=False):
+            plan = self.ok('install', '--project', entry['root'])
+        self.assertIn({'action': 'start archive worker'}, plan['archive_changes'])
 
     @native_trust
     def test_existing_worker_start_with_unchanged_plist_refuses_drift(self):

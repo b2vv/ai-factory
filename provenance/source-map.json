@@ -4534,12 +4534,13 @@
       "source": "~/.agents/ai-factory/review/test_review_package.py",
       "destination": "tests/legacy-review/test_review_package.py",
       "source_sha256": "89ff7acc6863fe6377af5c083b73d5f79aa9d833cc8cc6e5198a4456c591a5e5",
-      "sha256": "9da48e5e51e503c9fb7fa736802fa8b735120b317016fefbeb9140d69fd0a7da",
+      "sha256": "0dffb1b73c0cc701f1ad3b592151d8f8988b5216858d9af6969d19cd92d3d81f",
       "source_mode": "0o644",
       "transformations": [
         "0.4 layout relocation: package links/test imports updated; see layout migration map",
         "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained.",
-        "T67: signal non-PASS assessments through the CLI exit code and test verdicts and blocked inputs."
+        "T67: signal non-PASS assessments through the CLI exit code and test verdicts and blocked inputs.",
+        "T67: test successful capture, route and delta exits."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/review/test_review_package.py"

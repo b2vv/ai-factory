@@ -419,7 +419,7 @@
     {
       "path": "docs/reference/managed-kit-connections/update.md",
       "component": "core",
-      "sha256": "cadaa107560110d468e05c1472c722663a1f69a497cff6ca8d7c575c3f70344c"
+      "sha256": "f57b57a65e63a5d13266a1ad1fc7d444bc59c28f818d0be3ad22a534d1d83f21"
     },
     {
       "path": "docs/migration-0.4.md",
@@ -608,7 +608,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "aeae40c08c381db6d8f859338b2d91cdcc3c412caad42e873b820b826c2250cc",
+      "sha256": "df7f741d26ea5f8724ced7880919ec96322e12a7326a3a56c152388af07b74ad",
       "component": "core"
     },
     {
@@ -678,7 +678,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "4b477d5fc08a0868b8ed01494e727b1752415fbaf3ffc8d46e90f70729689a4e",
+      "sha256": "590b33cc56ea22c960289b7080ca904d1d3ca36cd5f727c9ce837274cbb8754e",
       "component": "core"
     },
     {
@@ -2228,7 +2228,7 @@
     },
     {
       "path": "tests/legacy-review/test_review_package.py",
-      "sha256": "9da48e5e51e503c9fb7fa736802fa8b735120b317016fefbeb9140d69fd0a7da",
+      "sha256": "0dffb1b73c0cc701f1ad3b592151d8f8988b5216858d9af6969d19cd92d3d81f",
       "component": "core"
     },
     {
@@ -2308,7 +2308,7 @@
     },
     {
       "path": "tests/projects/test_project_archive.py",
-      "sha256": "e5454e621f66def8d740f8ab9c0d8263b5aa5b402d0b386e4c3e477db942d489",
+      "sha256": "1cb400659b395ccdba5b8e0800c7543e5ca8e36a05b8c9bbf959773236cdae9e",
       "component": "core"
     },
     {
@@ -2328,7 +2328,7 @@
     },
     {
       "path": "tests/projects/test_projects.py",
-      "sha256": "41dd85dd88b77bfd3b27ac7df9468e7946411dbf608bde12b1cad721f89cdb17",
+      "sha256": "afd16b292a117163bc95b7542deba5cf71f1895e91ac96e7b7bafd34b4e86dff",
       "component": "core"
     },
     {
@@ -2343,7 +2343,7 @@
     },
     {
       "path": "tests/review/test_review_package.py",
-      "sha256": "ab7ee734bcec7199d8dde6ab754c5b18b4610e7a1eab41a9a4143c4724a20e60",
+      "sha256": "0f252a10073cbcd7c3cab241047fa2d031e3ef8d687376c70f4bda878e7cfefa",
       "component": "core"
     },
     {
@@ -2408,7 +2408,7 @@
     },
     {
       "path": "tools/kit.py",
-      "sha256": "ab4a243d937f2b0206640d419be6a9af259dfeef689b3c585f3764191926db87",
+      "sha256": "e94e6729e4bedb1818e8286cc92f165c310d1099d293ef35491853531b122208",
       "component": "core"
     },
     {
@@ -2428,7 +2428,7 @@
     },
     {
       "path": "tools/projects.py",
-      "sha256": "fddf407a1a9941ea28224cfe65dd1a139fa7fd7cb4ca06315ac1eee3ed618370",
+      "sha256": "a84c7525fd0aa54d843b5f85ed98499e6084e1c1f1fcb04dab7d021891cabe2e",
       "component": "core"
     },
     {
@@ -2839,7 +2839,7 @@
     {
       "path": "docs/reference/managed-capture/projects.md",
       "component": "core",
-      "sha256": "bf0203d428d7d952125b46a239d75eb5778e596de037d62ee6b237ca7f36b4f3"
+      "sha256": "64209b8f83ce783d83e8f5897f9dc71aa44323ca1fba2f198b2967d5553fbcfc"
     },
     {
       "path": "docs/reference/managed-capture/registration.md",

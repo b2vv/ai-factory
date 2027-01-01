@@ -31,4 +31,8 @@ Use these commands to build the project list, configure archive access or inspec
   or a hand-kept dashboard config names the old root.
 - `kit.py update` (plan and execute) checks every listed project with the install dry-run and
   adds a `projects` report: OK, NEEDS_REPAIR with the changes and the `project install` command
-  that repairs them, or PROBLEM with its reason. It repairs nothing.
+  that repairs them, or PROBLEM with its reason. After `kit.py rollback --execute`, the kit
+  also reports on listed projects. Both checks are read-only.
+  A `NOT_CHECKED` report means the kit could not check the project list, so read the reason
+  and run `kit.py project install --root <kit> --project <root>` without `--apply` for each project
+  using a release that supports project checks.

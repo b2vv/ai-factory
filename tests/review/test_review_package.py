@@ -29,6 +29,15 @@ class PackageTests(unittest.TestCase):
  def response(self,p):
   return {'package_id':g.load(p)['id'],'reviewer_reference':'reviewer1','completion':'complete','inspected':list(self.m['scope']),
           'findings':[],'verdict':'PASS','checks':[{'name':'targeted','status':'PASS','evidence':'fixture log; exit 0','command':'fixture check','exit_code':0}]}
+ def test_non_assess_cli_exits(self):
+  manifest=self.out.parent/'manifest.json'
+  manifest.write_text(json.dumps(self.m))
+  package=self.package()
+  for command,args in [('capture',[manifest,self.out]),('route',[manifest]),('delta',[package,package])]:
+   with self.subTest(command=command):
+    result=subprocess.run([sys.executable,g.__file__,command,*args],capture_output=True,text=True)
+    self.assertEqual(0,result.returncode,result.stdout+result.stderr)
+    self.assertTrue(json.loads(result.stdout))
  def test_assess_cli_exit(self):
   package=self.package()
   response=package.parent/'response.json'

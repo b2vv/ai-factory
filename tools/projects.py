@@ -712,8 +712,11 @@ def install(root, args):
     dash_changed = k.regular(dashboard_path(root)) != new_dash
     archive_changes = []
     for path, data in surface.items():
-        if k.regular(path) != data:
-            action = 'refresh archive search guide' if str(path) == rec['files']['search_contract'] else 'update archive configuration'
+        current = k.regular(path)
+        if current != data:
+            action = 'update archive configuration'
+            if str(path) == rec['files']['search_contract']:
+                action = 'create archive search guide' if current is None else 'refresh archive search guide'
             archive_changes.append({'file': str(path), 'action': action})
     if bootstrap_needed:
         archive_changes.append({'action': 'start archive worker'})

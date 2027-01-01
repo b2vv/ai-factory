@@ -3,7 +3,7 @@
 import argparse
 import ctypes
 import errno
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout
 import fcntl
 import hashlib
 import json
@@ -1151,8 +1151,12 @@ def project_report(root,out):
         path=root/'tools'/'projects.py'
         if not path.exists():path=Path(__file__).absolute().parent/'projects.py'
         spec=importlib.util.spec_from_file_location('_factory_projects_report',path)
-        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-        rows=module.check_projects(root)
+        module=importlib.util.module_from_spec(spec)
+        with redirect_stdout(sys.stderr):
+            spec.loader.exec_module(module)
+            if not hasattr(module,'check_projects'):
+                raise ValueError('this release cannot check projects')
+            rows=module.check_projects(root)
         if not isinstance(rows,list):raise ValueError('project checker returned no project rows for the existing list')
         json.dumps(rows,indent=2)
     except (Exception,SystemExit) as exc:

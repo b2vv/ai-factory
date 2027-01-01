@@ -1,5 +1,5 @@
 """One project list (T15 P1/P3/P5) on disposable fixtures; no host settings or credentials."""
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
 import io
 import json
@@ -241,13 +241,29 @@ class UpdateReport(Base):
         (root / 'tools').mkdir(parents=True)
         (root / k.STATE).mkdir()
         k.atomic(root / k.STATE / P.LIST, P.encode(P.empty()))
+        checker = root / 'tools/projects.py'
+        checker.write_text("print('loading')\ndef check_projects(root):\n    print('checking')\n    return []\n")
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            print(json.dumps(k.project_report(root, {'status': 'ROLLED_BACK'})))
+        self.assertEqual({'status': 'ROLLED_BACK', 'projects': []}, json.loads(stdout.getvalue()))
+        self.assertEqual('loading\nchecking\n', stderr.getvalue())
         for source in ('', 'def check_projects(root): raise RuntimeError("old format")',
                        'def check_projects(root): return None', 'def check_projects(root): raise SystemExit(2)'):
             with self.subTest(source=source):
-                (root / 'tools/projects.py').write_text(source)
+                checker.write_text(source)
                 report = k.project_report(root, {'status': 'ROLLED_BACK'})
                 self.assertEqual('NOT_CHECKED', report['projects']['status'])
                 self.assertTrue(report['projects']['reason'])
+                if not source:
+                    self.assertIn('this release cannot check projects', report['projects']['reason'])
+
+    def test_update_names_registration_change(self):
+        self.ok('install', '--project', str(self.cf.project), '--apply')
+        k.atomic(self.list_path, self.list_path.read_bytes() + b'\n')
+        row = self.update()['projects'][0]
+        self.assertEqual('NEEDS_REPAIR', row['status'], row)
+        self.assertEqual([{'action': 'update project registration or dashboard list'}], row['changes'])
 
     def test_combined_rollback_reports_projects(self):
         tx = self.cf.apply()['transaction']

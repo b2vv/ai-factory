@@ -4,9 +4,12 @@ Read this when you need to update the kit, select components or recover an inter
 
 Follow [One update writer, complete component selection](../../managed-kit-connections.md#one-update-writer-complete-component-selection) through the reviewed update.
 
-After an update, read its `projects` report: each listed project is OK, NEEDS_REPAIR (run
+After an update or an executed rollback, read the `projects` report. Each listed project is OK, NEEDS_REPAIR (run
 the `kit.py project install` command it names) or PROBLEM (for example a root that no longer
 exists: restore the checkout, `kit.py project move-root`, or `kit.py project remove`).
+A `NOT_CHECKED` report means the kit could not check the project list, so read the reason
+and run `kit.py project install --root <kit> --project <root>` without `--apply` for each project
+using a release that supports project checks.
 
 Older releases had a `kit.py move` command. A kit they moved stays valid: its instruction
 lineage starts with a current record that only the move record in
