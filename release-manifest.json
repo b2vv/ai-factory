@@ -608,7 +608,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "b04dd680e1a880d01003f34c1c861039baab3777a49fe5dccd7a496643b5fe30",
+      "sha256": "d318d44e1cec8739fb88ef8273c2ebd81cd5fb946588cec049f7915e005c0927",
       "component": "core"
     },
     {
@@ -1148,7 +1148,7 @@
     },
     {
       "path": "skills/arch/code-review/references/behavior-coverage.md",
-      "sha256": "427a628a64f505c47b7121236b89a00a79a3ea19bb46db275dbea41ae00477c0",
+      "sha256": "f27495ff02f70e3a2023c1a29295df62df786a48369933d7d8ed8fd68cebeb71",
       "component": "skills"
     },
     {
@@ -2118,7 +2118,7 @@
     },
     {
       "path": "tests/collection/test_language_references.py",
-      "sha256": "452d7edd160c3fba0cd6fc0abba5d4789a7ef7e5be44a44549bcb4623e6b8434",
+      "sha256": "10a8d2f904c40b0a58b8b885bee9bba48fac664a1def8acdebfff2e11d7d2a9a",
       "component": "core"
     },
     {

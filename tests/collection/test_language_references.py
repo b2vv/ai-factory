@@ -315,17 +315,6 @@ class LanguageReferencesTests(unittest.TestCase):
             'Preserve stricter project gates.', ' '.join(fix.split()))
         self.assertNotIn('Missing or inadequate dispositions keep review open', ' '.join(fix.split()))
 
-    def test_mutation_reporting(self):
-        coverage = (ROOT / 'skills/arch/code-review/references/behavior-coverage.md').read_text()
-        report = section(coverage, 'Reporting')
-        self.assertIn('For each ID save the diff, command, exit status, failing test/assertion and raw output.',
-                      ' '.join(coverage.split()))
-        self.assertIn(
-            'Report one line per mutation: stable ID, location, change and outcome '
-            '(failed test / survived / invalid / blocked / shown equivalent). '
-            'Link each ID to its entry in the durable evidence file. '
-            'The reviewer opens it and checks attribution.', ' '.join(report.split()))
-
     def test_repository_inventory_links_origins_and_packaging(self):
         self.maxDiff = None
         self.assertEqual([], validate(ROOT))

@@ -87,7 +87,7 @@
     },
     {
       "destination": "skills/arch/code-review/references/behavior-coverage.md",
-      "sha256": "427a628a64f505c47b7121236b89a00a79a3ea19bb46db275dbea41ae00477c0",
+      "sha256": "f27495ff02f70e3a2023c1a29295df62df786a48369933d7d8ed8fd68cebeb71",
       "kind": "Owner-authorized authored generic review coverage reference; distinct from upstream MIT adaptation; see PROVENANCE.md"
     },
     {

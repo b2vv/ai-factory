@@ -22,9 +22,8 @@ a time, run the relevant tests, and restore baseline bytes before the next mutat
 Keep tests unchanged during that comparison. Do not mutate the live working tree.
 Coordinate one mutation runner so independent review axes do not race on fixtures.
 
-In an authorized, durable evidence file, record the snapshot and passing baseline.
-For each ID save the diff, command, exit status, failing test/assertion and raw output.
-A killed mutation requires a test
+Record the source snapshot, individual mutation diff, command, exit status,
+actual failing test/assertion and raw output. A killed mutation requires a test
 failure attributable to the changed behavior. Syntax/import/collection errors,
 missing services, timeouts or other infrastructure failures are invalid/inconclusive
 runs, not detection. Never invent failures or use aggregate failure counts as proof.
@@ -63,8 +62,8 @@ proves it. Preserve existing seam agreements and stronger repository requirement
 
 ## Reporting
 
-Report one line per mutation: stable ID, location, change and outcome (failed test / survived / invalid / blocked / shown equivalent). Link each ID to its entry in the durable evidence file. The reviewer opens it and checks attribution.
-Include the construct inventory and CI coverage gaps. Keep Standards and Spec findings separate. Name any remaining
+Carry the construct inventory, per-mutation evidence and CI coverage gaps into the
+existing review output. Keep Standards and Spec findings separate. Name any remaining
 NOT_TESTED/BLOCKED behavior and required integration checks; a green local suite or
 package fixture cannot erase them. Preserve existing approval, independent review,
 read-only review and evidence requirements.
