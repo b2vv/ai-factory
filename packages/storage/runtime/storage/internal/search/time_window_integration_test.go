@@ -31,6 +31,7 @@ func TestConversationTimeMixedPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		c.Ordinal = n
+		c.Complete = false
 		if source == &event || (source == nil && capture == &event) {
 			tied = append(tied, hash(archive.IdentityKey(r)))
 		}
@@ -83,6 +84,52 @@ func TestConversationTimeMixedPages(t *testing.T) {
 		if ref.Time != TimestampKey(old) || (ref.Ordinal != upper-2 && ref.Ordinal != upper-1) {
 			t.Fatal("intake time replaced event or late commit leaked", ref)
 		}
+	}
+}
+
+func TestConversationTimeSingleBranchLookahead(t *testing.T) {
+	event := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name   string
+		source *time.Time
+	}{
+		{"capture only", nil},
+		{"source only", &event},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := metadataStore(t)
+			c := Checkpoint{Project: "p", SourceGeneration: "s", ProjectionGeneration: "g", PolicyRevision: "0"}
+			if err := s.BeginRebuild(c, ""); err != nil {
+				t.Fatal(err)
+			}
+			// The active branch must supply the extra row that signals another page.
+			for n := int64(1); n <= MaxWindow+1; n++ {
+				e := archive.Envelope{
+					Version:  2,
+					Record:   archive.Record{Project: "p", SessionID: "s", MessageID: fmt.Sprint(n), Text: "needle"},
+					Metadata: archive.Metadata{Generation: "s", Ordinal: n, CapturedAt: &event, SourceEventTime: tc.source},
+				}
+				if err := s.PutEnvelope(e, c); err != nil {
+					t.Fatal(err)
+				}
+				c.Ordinal = n
+			}
+			if err := s.CompleteCheckpoint(c, c.Ordinal); err != nil {
+				t.Fatal(err)
+			}
+			c.Complete = true
+			first, err := s.TimeWindow(c, "conversation_time", nil, nil, c.Ordinal, "")
+			if err != nil || len(first.References) != MaxWindow || first.Next == nil {
+				t.Fatal("expected full page with continuation", len(first.References), first.Next, err)
+			}
+			last, err := s.TimeWindow(c, "conversation_time", nil, first.Next, c.Ordinal, "")
+			if err != nil || len(last.References) != 1 || last.Next != nil {
+				t.Fatal("expected one remaining row", last, err)
+			}
+			if hash(last.References[0].Identity) <= first.Next.Key {
+				t.Fatal("last row did not advance past the cursor")
+			}
+		})
 	}
 }
 

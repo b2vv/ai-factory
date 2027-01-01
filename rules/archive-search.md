@@ -47,6 +47,7 @@ project, query and order. Repeat `--recent` with `--cursor` for recent searches.
 Check `time_field`. With `conversation_time`, turns use their event time when
 available and archive intake time otherwise. Older servers can return
 `captured_at`, which orders all turns by intake time.
+If a pre-upgrade cursor returns HTTP 400 after a server upgrade, restart without the cursor.
 To see turns captured since the first page, start again without the cursor.
 
 Recent search skips rows without a usable timestamp. If it finds nothing, run an

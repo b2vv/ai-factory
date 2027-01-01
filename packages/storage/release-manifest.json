@@ -555,7 +555,7 @@
     {
       "path": "runtime/storage/internal/api/recent_test.go",
       "component": "storage",
-      "sha256": "4f6604a4f4f95691adfd3fa07eb2d8f3357da5a0a85a02aac0b27c49dbb67052"
+      "sha256": "b03becc1d3069f7f087536e77589d27bc8221a68ba69b66244d960495b6b463d"
     },
     {
       "path": "runtime/storage/internal/api/recent_validation_test.go",
@@ -1590,7 +1590,7 @@
     {
       "path": "runtime/storage/internal/search/time_window_integration_test.go",
       "component": "storage",
-      "sha256": "823f2f91a48077f4b79ffc0e80b3cfe0b472f3d17e6645f62e5fbe8b05d2f201"
+      "sha256": "a74bc256f086cbba7d533ef5223c975e44ab9c6caaefa2ea434d2e3a45cbdf54"
     },
     {
       "path": "runtime/storage/internal/summary/extract.go",

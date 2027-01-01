@@ -659,7 +659,7 @@
     {
       "path": "provenance/search-client.json",
       "component": "core",
-      "sha256": "1ba5828e1cdbfff66d205f21811ea00267ff2cc7410e30799eed00cf597b9a6d"
+      "sha256": "73ccdd7df97d72de08ebbd00d405cc47965d17d42ae87bc1ddb47ee5af36b5e0"
     },
     {
       "path": "provenance/security-sources.json",
@@ -704,7 +704,7 @@
     {
       "path": "rules/archive-search.md",
       "component": "core",
-      "sha256": "4f350f0ffa61cbbdffc3c007a7cf07f4aae89068774301e4b45a9cf39d1af99c"
+      "sha256": "0aac0be8479ac6bf70967726b95c9a19186fda0e78c51f0c7b2d28976d6abd22"
     },
     {
       "path": "rules/assurance.md",
@@ -2464,7 +2464,7 @@
     {
       "path": "work/CTO-RESEARCH.md",
       "component": "core",
-      "sha256": "b5698d3bdd78867f74eb9310f008da741d3dc9a1b1e8c4e8c358138f51d2849e"
+      "sha256": "7dec1ee9d9f660268289f6411cad5c62c59eeef202b434ddd2007c065b913704"
     },
     {
       "path": "tests/collection/test_review_loop_and_handoff.py",

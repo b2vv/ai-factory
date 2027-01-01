@@ -10,7 +10,7 @@ This file is a cache of primary sources. When it disagrees with a cited source, 
 AI Factory is a portable toolkit for working with AI coding agents (Claude Code, Codex): skills, a task workflow and
 local helpers, installed once per machine as a *managed kit* that projects connect to (README.md). The core is release
 0.9.0, status `ALPHA_EXPERIMENTAL_UNTAGGED_CODEX_EVENT_SUBSET`, 11 components with files, 545 manifest files
-(release-manifest.json). The archive server (0.11.0, beta, default off) and the security scanner (2.1.0) are separate
+(release-manifest.json). The archive server (0.12.0, beta, default off) and the security scanner (2.1.0) are separate
 packages in the same repository (packages/*/release-manifest.json; docs/adr/0007-separately-released-packages.md).
 The task index holds no open P0; the nearest risk is that no backup set of the live archive has been restored (section 6).
 

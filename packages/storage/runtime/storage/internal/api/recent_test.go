@@ -43,6 +43,12 @@ func TestRecentCursorMaximumAcceptedBindings(t *testing.T) {
 		if got.matchesRecent(value, value, value, "captured_at", "") || got.matchesRecent(value, value, value, "source_event_time", "") {
 			t.Fatal("cursor accepted another time field")
 		}
+		if got.matchesRecent(value, "different", value, "conversation_time", "") {
+			t.Fatal("cursor accepted another query")
+		}
+		if got.matchesRecent(value, value, value, "conversation_time", "2026-01-01T00:00:00Z") {
+			t.Fatal("cursor accepted another since bound")
+		}
 	}
 }
 
