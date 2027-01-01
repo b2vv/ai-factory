@@ -1149,7 +1149,7 @@ def project_report(root,out):
     try:
         if not (root/STATE/'projects.json').exists():return out
         path=root/'tools'/'projects.py'
-        if not path.exists():path=Path(__file__).absolute().parent/'projects.py'
+        if not path.exists():raise ValueError('this release cannot check projects')
         spec=importlib.util.spec_from_file_location('_factory_projects_report',path)
         module=importlib.util.module_from_spec(spec)
         with redirect_stdout(sys.stderr):

@@ -7,9 +7,11 @@ Follow [One update writer, complete component selection](../../managed-kit-conne
 After an update or an executed rollback, read the `projects` report. Each listed project is OK, NEEDS_REPAIR (run
 the `kit.py project install` command it names) or PROBLEM (for example a root that no longer
 exists: restore the checkout, `kit.py project move-root`, or `kit.py project remove`).
-A `NOT_CHECKED` report means the kit could not check the project list, so read the reason
-and run `kit.py project install --root <kit> --project <root>` without `--apply` for each project
-using a release that supports project checks.
+If you see `NOT_CHECKED`, read the reason. For each project, run
+`<kit>/tools/kit.py project install --root <kit> --project <root>` without `--apply`.
+Use the installed kit's own script, including after a rollback. It compares the project
+with its own release. If the kit lacks the `project` command, checks must wait until
+you update the kit again.
 
 Older releases had a `kit.py move` command. A kit they moved stays valid: its instruction
 lineage starts with a current record that only the move record in

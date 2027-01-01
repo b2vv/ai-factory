@@ -249,14 +249,21 @@ class UpdateReport(Base):
         self.assertEqual({'status': 'ROLLED_BACK', 'projects': []}, json.loads(stdout.getvalue()))
         self.assertEqual('loading\nchecking\n', stderr.getvalue())
         for source in ('', 'def check_projects(root): raise RuntimeError("old format")',
-                       'def check_projects(root): return None', 'def check_projects(root): raise SystemExit(2)'):
+                       'def check_projects(root): return None', 'def check_projects(root): raise SystemExit(2)',
+                       'def check_projects(root): return [object()]'):
             with self.subTest(source=source):
                 checker.write_text(source)
                 report = k.project_report(root, {'status': 'ROLLED_BACK'})
+                self.assertIsInstance(report['projects'], dict)
                 self.assertEqual('NOT_CHECKED', report['projects']['status'])
                 self.assertTrue(report['projects']['reason'])
                 if not source:
                     self.assertIn('this release cannot check projects', report['projects']['reason'])
+
+        checker.unlink()
+        report = k.project_report(root, {'status': 'ROLLED_BACK'})
+        self.assertEqual({'status': 'NOT_CHECKED', 'reason': 'this release cannot check projects'},
+                         report['projects'])
 
     def test_update_names_registration_change(self):
         self.ok('install', '--project', str(self.cf.project), '--apply')

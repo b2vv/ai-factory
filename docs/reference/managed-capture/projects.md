@@ -33,6 +33,8 @@ Use these commands to build the project list, configure archive access or inspec
   adds a `projects` report: OK, NEEDS_REPAIR with the changes and the `project install` command
   that repairs them, or PROBLEM with its reason. After `kit.py rollback --execute`, the kit
   also reports on listed projects. Both checks are read-only.
-  A `NOT_CHECKED` report means the kit could not check the project list, so read the reason
-  and run `kit.py project install --root <kit> --project <root>` without `--apply` for each project
-  using a release that supports project checks.
+  If you see `NOT_CHECKED`, read the reason. For each project, run
+  `<kit>/tools/kit.py project install --root <kit> --project <root>` without `--apply`.
+  Use the installed kit's own script, including after a rollback. It compares the project
+  with its own release. If the kit lacks the `project` command, checks must wait until
+  you update the kit again.

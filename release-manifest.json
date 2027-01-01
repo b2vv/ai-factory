@@ -419,7 +419,7 @@
     {
       "path": "docs/reference/managed-kit-connections/update.md",
       "component": "core",
-      "sha256": "f57b57a65e63a5d13266a1ad1fc7d444bc59c28f818d0be3ad22a534d1d83f21"
+      "sha256": "b95bb2f43d098cbacd43a90e0e8f1d20512c69eb159753ac9b1b12f45a966028"
     },
     {
       "path": "docs/migration-0.4.md",
@@ -608,7 +608,7 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "df7f741d26ea5f8724ced7880919ec96322e12a7326a3a56c152388af07b74ad",
+      "sha256": "d541a6c2cb15806afe5a80d0df541a140828b129920a6f92b6548b7bf526c1ed",
       "component": "core"
     },
     {
@@ -2328,7 +2328,7 @@
     },
     {
       "path": "tests/projects/test_projects.py",
-      "sha256": "afd16b292a117163bc95b7542deba5cf71f1895e91ac96e7b7bafd34b4e86dff",
+      "sha256": "f839f580bf69022c7f7446276a26b6f81fd7025a4fc36a901c07c9e895f2958a",
       "component": "core"
     },
     {
@@ -2408,7 +2408,7 @@
     },
     {
       "path": "tools/kit.py",
-      "sha256": "e94e6729e4bedb1818e8286cc92f165c310d1099d293ef35491853531b122208",
+      "sha256": "772426d557dd81cb3d5558fdc4d41fd643d1709d015b354b7deffeb949fbccec",
       "component": "core"
     },
     {
@@ -2839,7 +2839,7 @@
     {
       "path": "docs/reference/managed-capture/projects.md",
       "component": "core",
-      "sha256": "64209b8f83ce783d83e8f5897f9dc71aa44323ca1fba2f198b2967d5553fbcfc"
+      "sha256": "b1d0e4244b3bd29d113f4b17d1677370eaf2321331f9dca17f2885d770e497bf"
     },
     {
       "path": "docs/reference/managed-capture/registration.md",

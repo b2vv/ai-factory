@@ -412,10 +412,10 @@
     },
     {
       "destination": "docs/reference/managed-capture/projects.md",
-      "sha256": "64209b8f83ce783d83e8f5897f9dc71aa44323ca1fba2f198b2967d5553fbcfc",
+      "sha256": "b1d0e4244b3bd29d113f4b17d1677370eaf2321331f9dca17f2885d770e497bf",
       "kind": "Owner-authorized internal reference",
       "derived_from": "docs/managed-capture.md",
-      "transformation": "Extracted supporting material and rebased links. Explained project reports after rollback and how to retry project checks."
+      "transformation": "Extracted supporting material and rebased links. Explained project reports and how to retry checks with the installed kit after an update or rollback."
     },
     {
       "destination": "docs/reference/managed-capture/registration.md",
