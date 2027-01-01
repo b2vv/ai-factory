@@ -30,20 +30,24 @@ IMPLEMENT_SPEC = 'skills/deliver/implement-spec/SKILL.md'
 LAUNCH = 'Route and fallback at launch'
 ROUTES = (
     ('ai-factory/workflow.md', 'Model roles and CRG',
-     ('Use the launch instructions', 'for every coder brief and its result block')),
+     ('Use the launch instructions', 'for every coder brief and report')),
     (FINAL_HANDOFF, 'Fix round',
-     ('Follow the coder launch instructions', 'for every fresh writer and retry, including the new result block')),
+     ('Follow the coder launch instructions', 'for every fresh writer and retry')),
     (FINAL_HANDOFF, 'Final-review coverage and ADR decisions',
-     ('Check the required coder result block against the current diff', 'apply the reviewer disposition')),
+     ('Check the available coder report against the current diff', 'follow the fix round')),
     (IMPLEMENT_SPEC, 'Steps',
      ('- receives a coder brief under the launch instructions',
-      'including the checklist and result block, for initial work, fixes and retries')),
+      'including the checklist and report, for initial work, fixes and retries')),
 )
 IDS = [f'R{i}' for i in range(1, 11)]
 PRECEDENCE = ('The accepted plan and project rules take precedence, so report conflicts instead of silently redesigning '
               'and never use D1 to drop validation, error handling, security or requested behavior.')
 DESIGN_IDS = [f'D{i}' for i in range(1, 8)]
-DESIGN_RESULT = 'Add a second part labelled **Design rules:** with one entry for each of D1–D7 in order.'
+REPORT = (
+    'Report only exceptions by ID (N/A, deviations and NOT_TESTED with reasons, grouped if helpful), '
+    'check evidence (R10 scope, skips and results per property), D2 reuse or why nothing fit, '
+    'and D7 before and after figures. An unnamed ID counts as not reported, never as done.'
+)
 RULE_ROW = re.compile(r'^- (R\d+):[ \t]*(.*)$', re.M)
 OVERRIDE_MARKER = re.compile(r'^Override[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]+—')
 LINK = re.compile(r'\[([^\]\n]+)\]\(([^)\n]+)\)')
@@ -85,20 +89,20 @@ Read [base.md](base.md) once.
 LAUNCH_FIXTURE = (
     'For every coder brief (initial, ticket, fix round or retry on any host), the '
     'dispatcher supplies the resolved managed-kit path to [prompts/coder.md](../prompts/coder.md), '
-    'version 4, requires the coder to read it, and names where to return its R1–R10 and D1–D7 '
-    "result block. Put the complete block from the current delta in the reviewer's "
-    'package. Return a missing or incomplete block to the writer before completion.'
+    'version 5, requires the coder to read it, and names where to return the coder '
+    "report. Put any report from the current delta in the reviewer's "
+    'package. Ask once for a missing or incomplete report and proceed to [review](review-handoff.md#fix-round).'
 )
 TICKET_FIXTURE = (
     'receives a coder brief under the [launch instructions]'
     '(../../../ai-factory/models.md#route-and-fallback-at-launch), including the checklist '
-    'and result block, for initial work, fixes and retries;'
+    'and report, for initial work, fixes and retries;'
 )
 FINAL_FIXTURE = (
-    'Check the [required coder result block](models.md#route-and-fallback-at-launch) '
-    'against the current diff and apply the reviewer disposition above to every base/language/design finding.'
+    'Check the [available coder report](models.md#route-and-fallback-at-launch) '
+    'against the current diff and follow the fix round above for base/language/design findings.'
 )
-DELIVERY_SENTENCE = "Put the complete block from the current delta in the reviewer's package."
+DELIVERY_SENTENCE = "Put any report from the current delta in the reviewer's package."
 
 
 def section(document, heading):
@@ -177,12 +181,10 @@ def validate_structure(root, documents):
     prompt_file = root / PROMPT
     prompt = prompt_file.read_text() if prompt_file.is_file() else ''
     items = re.findall(r"^- ([RD]\d+):[ \t]*(.*)$", prompt, re.M)
-    if (not re.search(r'^version 4$', prompt, re.M) or [rule for rule, _ in items] != IDS + DESIGN_IDS
+    if (not re.search(r'^version 5$', prompt, re.M) or [rule for rule, _ in items] != IDS + DESIGN_IDS
             or any(not item.strip() for _, item in items)
             or not all(term in ' '.join(prompt.split()) for term in
-                       ('Return a result block labelled **Base rules:** with one entry for each of R1–R10 in order',
-                        PRECEDENCE, DESIGN_RESULT, 'done', 'N/A — reason',
-                        'NOT_TESTED — reason', 'self-report is not verification'))):
+                       (PRECEDENCE, REPORT, 'self-report is not verification'))):
         issues.append('coder-prompt')
 
     models = root / MODELS
@@ -302,6 +304,28 @@ def validate(root):
 
 
 class LanguageReferencesTests(unittest.TestCase):
+    def test_review_exemptions_and_holds(self):
+        fix = section((ROOT / FINAL_HANDOFF).read_text(), 'Fix round')
+        self.assertIn(
+            'Flag missing or incomplete coder reports or advisory dispositions once. Neither delays '
+            'review or delivery if the reviewer independently checks applicable rules and findings '
+            'against the final snapshot and cites equivalent evidence. Keep unresolved advice visible. '
+            'Block affected work for missing required checks, proof, independent verdicts, '
+            'authority or decisions, requirement failures or adopted rule violations. '
+            'Preserve stricter project gates.', ' '.join(fix.split()))
+        self.assertNotIn('Missing or inadequate dispositions keep review open', ' '.join(fix.split()))
+
+    def test_mutation_reporting(self):
+        coverage = (ROOT / 'skills/arch/code-review/references/behavior-coverage.md').read_text()
+        report = section(coverage, 'Reporting')
+        self.assertIn('For each ID save the diff, command, exit status, failing test/assertion and raw output.',
+                      ' '.join(coverage.split()))
+        self.assertIn(
+            'Report one line per mutation: stable ID, location, change and outcome '
+            '(failed test / survived / invalid / blocked / shown equivalent). '
+            'Link each ID to its entry in the durable evidence file. '
+            'The reviewer opens it and checks attribution.', ' '.join(report.split()))
+
     def test_repository_inventory_links_origins_and_packaging(self):
         self.maxDiff = None
         self.assertEqual([], validate(ROOT))
@@ -338,18 +362,15 @@ class StructuralNegativeTests(unittest.TestCase):
         for name in {PROMPT, MODELS, *(name for name, _, _ in ROUTES)}:
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             (self.root / name).touch()
-        (self.root / PROMPT).write_text('version 4\n\n' + ''.join(f'- {rule}: Inspect it.\n' for rule in IDS + DESIGN_IDS)
-            + '\nReturn a result block labelled **Base rules:** with one entry for each of R1–R10 in order.\n'
-            + PRECEDENCE + '\n' + DESIGN_RESULT + '\n'
-              'Use `done`, `N/A — reason` or `NOT_TESTED — reason` when a check was unavailable. '
-              'A self-report is not verification.\n')
+        (self.root / PROMPT).write_text('version 5\n\n' + ''.join(f'- {rule}: Inspect it.\n' for rule in IDS + DESIGN_IDS)
+            + '\n' + PRECEDENCE + '\n' + REPORT + '\nA self-report is not verification.\n')
         (self.root / MODELS).write_text(f'### {LAUNCH}\n\n{LAUNCH_FIXTURE}\n')
         for name, heading, _ in ROUTES:
             paragraph = {
                 'Model roles and CRG': 'Use the [launch instructions](models.md#route-and-fallback-at-launch) '
-                                       'for every coder brief and its result block.',
+                                       'for every coder brief and report.',
                 'Fix round': 'Follow the [coder launch instructions](models.md#route-and-fallback-at-launch) '
-                             'for every fresh writer and retry, including the new result block.',
+                             'for every fresh writer and retry.',
                 'Final-review coverage and ADR decisions': FINAL_FIXTURE,
                 'Steps': '   - ' + TICKET_FIXTURE,
             }[heading]
@@ -482,27 +503,28 @@ class StructuralNegativeTests(unittest.TestCase):
                                  'base-rules'], validate(self.root))
 
     def test_prompt_version_order_and_report_contract(self):
-        for old, new in (('version 4', 'version 3'), ('- R3: Inspect it.', '- R5: Inspect it.'),
+        for old, new in (('version 5', 'version 4'), ('- R3: Inspect it.', '- R5: Inspect it.'),
                          ('- D3: Inspect it.\n', ''), ('- D4: Inspect it.', '- D4: '),
                          ('- D2: Inspect it.\n- D3: Inspect it.', '- D3: Inspect it.\n- D2: Inspect it.'),
-                         (PRECEDENCE, ''), (DESIGN_RESULT, ''),
-                         ('result block', 'report'), ('NOT_TESTED — reason', 'unchecked')):
+                         (PRECEDENCE, ''), ('never as done', ''), ('NOT_TESTED', 'unchecked'),
+                         ('D2 reuse or why nothing fit', ''), ('skips and results per property', ''),
+                         ('D7 before and after figures', '')):
             with self.subTest(old=old):
                 self.assert_mutation(PROMPT, old, new, ['coder-prompt'])
 
     def test_operational_launch_and_route_links(self):
         self.assertEqual([], validate(self.root))
         for clause in ('the resolved managed-kit path to ', 'requires the coder to read it, and ',
-                       'and names where to return its R1–R10 and D1–D7 result block.',
+                       'and names where to return the coder report.',
                        DELIVERY_SENTENCE + ' ',
-                       'Return a missing or incomplete block to the writer before completion.'):
+                       'Ask once for a missing or incomplete report and proceed to [review](review-handoff.md#fix-round).'):
             with self.subTest(clause=clause):
                 self.assert_mutation(MODELS, clause, '', ['coder-launch'])
         historical = ('The old coder brief asked the writer to read '
-                      '[prompts/coder.md](../prompts/coder.md) version 4 and return a result block.')
+                      '[prompts/coder.md](../prompts/coder.md) version 5 and return a coder report.')
         launch_tail = (
-            'and names where to return its R1–R10 and D1–D7 result block. '
-            f'{DELIVERY_SENTENCE} Return a missing or incomplete block to the writer before completion.'
+            'and names where to return the coder report. '
+            f'{DELIVERY_SENTENCE} Ask once for a missing or incomplete report and proceed to [review](review-handoff.md#fix-round).'
         )
         historical_tail = launch_tail.replace('and names', 'The dispatcher names', 1)
         for label, filename, old, new, issues in (
@@ -513,10 +535,10 @@ class StructuralNegativeTests(unittest.TestCase):
              f'and quotes the retired rule “{historical_tail}”', ['coder-launch']),
             ('parenthesized historical tail', MODELS, launch_tail,
              f'(Formerly: {historical_tail})', ['coder-launch']),
-            ('wrong version', MODELS, 'version 4', 'version 3', ['coder-launch']),
+            ('wrong version', MODELS, 'version 5', 'version 4', ['coder-launch']),
             ('wrong path', MODELS, '../prompts/coder.md', 'coder.md', ['coder-launch']),
-            ('reflow', MODELS, 'result block', 'result\nblock', []),
-            ('per-ID return', PROMPT, ' with one entry for each of R1–R10 in order', '', ['coder-prompt']),
+            ('reflow', MODELS, 'coder report', 'coder\nreport', []),
+            ('exception IDs', PROMPT, ' by ID', '', ['coder-prompt']),
             ('current diff', FINAL_HANDOFF, 'against the current diff and ', '',
              ['coder-route:Final-review coverage and ADR decisions']),
             ('historical ticket', IMPLEMENT_SPEC, TICKET_FIXTURE,

@@ -182,7 +182,7 @@ def channels(files):
              contains(normalize(at(SHIP_HANDOFF, "Where it goes")), "source of truth", "goes only to the file", "no link"),
         "C": contains(contracts, "Read the contract cold", "batch owner-only gaps", "stop on contradictions",
                       "small decisions", "affected factual updates", "existing journal") and
-             before(files[PROMPT], contracts, "- R1:") and "\nversion 4\n" in files[PROMPT],
+             before(files[PROMPT], contracts, "- R1:") and "\nversion 5\n" in files[PROMPT],
         "F": contains(live_block(pending, "**Repeat work.**"), "failed check", "new evidence",
                       "partial retry", "completed fix round", "owner decision reference",
                       "two cycles without progress", "one automatic completed round"),

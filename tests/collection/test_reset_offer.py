@@ -150,7 +150,7 @@ Compaction preserves confirmed active work. Resume the specific action without a
 
 Read the [pending fields](reference/review-handoff/package.md#pending-action) before writing the short block in that record.
 
-**Repeat work.** In the next-action block record the failed check, new evidence, whether this is a partial retry or completed fix round, and any owner decision reference. One justified bounded retry of partial work uses no completed round; journal the stall and escalate after two cycles without progress. After one automatic completed round, take any remaining findings to the owner.
+**Repeat work.** In the next-action block record the failed check, new evidence, whether this is a partial retry or completed fix round, and any owner decision reference. One justified bounded retry of partial work uses no completed round; journal the stall and escalate after two cycles without progress. After one automatic completed round, take remaining findings to the owner under the [fix round](#fix-round).
 
 After each stage update the block. Perform only the applicable authorized next action under Small/full and local gates. Wait and record blockers for missing permission or executors. Skip unrelated skills and stages.
 

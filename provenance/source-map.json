@@ -1021,7 +1021,7 @@
       "source": "~/.agents/skills/arch/code-review/SKILL.md",
       "destination": "skills/arch/code-review/SKILL.md",
       "source_sha256": "099e5d787801566f9cd81f2fab4a80e5f9dcda4d13c17b024989920e15cea9c1",
-      "sha256": "948ff9d1e246b80e3fd68363a7b85d7e9163d91122341a09c7b4cf21b8ccc8c7",
+      "sha256": "75953d8d78fbbf93015934ab4b3a18cd3e5441de6dd2849859dc0b6f369684de",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized mandatory behavior-coverage reference: individual scoped mutations and CI-running plain tests; existing workflow preserved.",
@@ -1037,7 +1037,8 @@
         "Bind both reviewer packets to the reviewer contract and coordinated check evidence, and apply the direct-packet codify gate during assembly.",
         "Owner-authorized decision lookup, item tracking and closing review guidance.",
         "Owner-authorized shared test ideas and closing review corrections.",
-        "Owner-authorized shorter closing check and review instructions."
+        "Owner-authorized shorter closing check and review instructions.",
+        "T65: Route advisory findings and coder reports through the fix round."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/arch/code-review/SKILL.md"
@@ -1346,7 +1347,7 @@
       "source": "~/.agents/skills/deliver/implement-spec/SKILL.md",
       "destination": "skills/deliver/implement-spec/SKILL.md",
       "source_sha256": "929d7bbac4601276ec84038ce4ed925592bb82bc56f576a0337b5cd60dfec4ba",
-      "sha256": "2da830ea4b1741148e1cad33658bfc4d696abe5f3f53526f72f16ce9088f1955",
+      "sha256": "bcee89945096f1188f8849ff360b8d59272556908f14c7f9275234e2293344fa",
       "source_mode": "0o644",
       "transformations": [
         "Owner-authorized English translation; original identities/digests, compatibility literals and normative contracts preserved; translation is an authored adaptation, not original bytes.",
@@ -1356,7 +1357,8 @@
         "Owner-authorized original guidance: Route ticket implementers and fix/retry briefs through the versioned coder checklist and send required fixes while preserving reviewer dispositions.",
         "Select serial task-branch work or explicitly authorized isolation before ticket execution and scope cleanup to owned worktrees.",
         "Owner-authorized decision lookup, item tracking and closing review guidance.",
-        "Owner-authorized shorter closing check and review instructions."
+        "Owner-authorized shorter closing check and review instructions.",
+        "T65: Route advisory findings and coder reports through the fix round."
       ],
       "category": "shared",
       "previous_release_destination": "collection/agents/skills/deliver/implement-spec/SKILL.md"
@@ -4308,7 +4310,7 @@
       "source": "~/.agents/ai-factory/feature-lifecycle.md",
       "destination": "ai-factory/feature-lifecycle.md",
       "source_sha256": "c01ea920e05f3eb03357d024f3499ec728b4866ba11ddafb0cc8cdaeec3bfd06",
-      "sha256": "21367ebad374fa95e163a75bd7f8d73ec1ecc2e17db47f6061e485f0d57d7661",
+      "sha256": "ef6003af4762605fc7a7646a04bbf60927ab800757fa6c3d0feca5c3b114e1be",
       "source_mode": "0o644",
       "transformations": [
         "home path and machine identifiers normalized",
@@ -4334,7 +4336,8 @@
         "Reference the shared base comparison at QA handoff and landing.",
         "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it.",
         "Owner-authorized T57: kept the rules at their triggers and moved supporting material to ai-factory/reference/feature-lifecycle/examples.md.",
-        "T57: Clarify instructions and reference links after the documentation split."
+        "T57: Clarify instructions and reference links after the documentation split.",
+        "T65: Route advisory findings and coder reports through the fix round."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/feature-lifecycle.md"
@@ -4343,7 +4346,7 @@
       "source": "~/.agents/ai-factory/models.md",
       "destination": "ai-factory/models.md",
       "source_sha256": "c6be2aecf00624d04155b0ecc3fff34501518faa1e771da7850ecee462fc5878",
-      "sha256": "ead860da217022fd6967ea1fd8df85d9f946fcd2c87eea342870c6a5f769a3e5",
+      "sha256": "b2ccc4bb3cd926f3c9dac7f95b7e79f4c7816c8fc2bbc31a66cbd280281e2775",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4358,7 +4361,8 @@
         "Require coder prompt version 3 and both result sections.",
         "Owner-authorized T57: kept the rules at their triggers and moved supporting material to ai-factory/reference/models/setup.md.",
         "T57: Clarify instructions and reference links after the documentation split.",
-        "Route applicable promises to the shared assurance rule."
+        "Route applicable promises to the shared assurance rule.",
+        "T65: Route the version 5 coder report."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/models.md"
@@ -4541,7 +4545,7 @@
       "source": "~/.agents/ai-factory/review-handoff.md",
       "destination": "ai-factory/review-handoff.md",
       "source_sha256": "d8dd6d8fbabac2e80f02a4525af328a6711b448ad756eee318af1b12fc5d8a6c",
-      "sha256": "4d2be158aefa937ae3b6aa47c754d310bb66c84021c5fbb4f5e069df25e2e60d",
+      "sha256": "408f5d652d393b2fe89af1a810075cb9ea8201671dc5fc0972417921fc59c267",
       "source_mode": "0o644",
       "transformations": [
         "0.4 layout relocation: package links/test imports updated; see layout migration map",
@@ -4565,7 +4569,8 @@
         "Route applicable promises to the shared assurance rule.",
         "Owner-authorized decision lookup, item tracking and closing review guidance.",
         "Owner-authorized shared test ideas and closing review corrections.",
-        "Owner-authorized shorter closing check and review instructions."
+        "Owner-authorized shorter closing check and review instructions.",
+        "T65: Route advisory findings and coder reports through the fix round."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/review-handoff.md"
@@ -4574,7 +4579,7 @@
       "source": "~/.agents/ai-factory/workflow.md",
       "destination": "ai-factory/workflow.md",
       "source_sha256": "486bedd21354d25a766a1e7b8577d0ab5d055621e7ad0ce62ae8f7238be961b7",
-      "sha256": "d2f0e1d92f9137f179eb4a1523ee38829247669b653d4ecb622b53e3a22609e3",
+      "sha256": "01b269e26489b60094d6fd7e02dd23a70b0c362626393ffeba41f61286a347df",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4604,7 +4609,8 @@
         "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it.",
         "Owner-authorized split of da245701d5714c07c6c9d32c1659e497fbf7131a158fe33625881403de287d8a into live triggers and linked detail under reference/workflow/; compatibility headings retained.",
         "Owner-authorized clarification of operational rules after the reference split of f83f99441127b7de47b7a8ea33bcd132c58e9f221a841104ab985e79b61b312c.",
-        "Owner-authorized shorter closing check and review instructions."
+        "Owner-authorized shorter closing check and review instructions.",
+        "T65: Route the version 5 coder report."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/workflow.md"

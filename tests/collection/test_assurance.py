@@ -62,9 +62,9 @@ class AssuranceTests(unittest.TestCase):
         self.assertNotRegex(rule.lower(), r"\b(?:install|run|use|requires?)\s+`[a-z0-9_-]+`")
 
     def test_coder_and_review(self):
-        self.anchors(read("ai-factory/models.md"), "version 4", "planned properties", "coordinator")
+        self.anchors(read("ai-factory/models.md"), "version 5", "planned properties", "coordinator")
         prompt = read("prompts/coder.md")
-        self.anchors(prompt, "version 4", "coordinator", "owner", "r10", "property the plan names",
+        self.anchors(prompt, "version 5", "coordinator", "owner", "r10", "property the plan names",
                      "no extra output if it names none", "any evidence gap, planned or new",
                      "[listed harm](../ai-factory/pre-code-checkpoint.md)")
         contract = read("ai-factory/review-handoff.md").split("## Reviewer contract")[1].split("### Fix round")[0]

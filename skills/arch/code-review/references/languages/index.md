@@ -97,7 +97,7 @@ installation or global configuration change follows from selecting a reference.
 ## Sources and project precedence
 
 Accepted project rules take precedence. The base and language references are
-advisory and each finding needs a [reviewer disposition](../../../../../ai-factory/review-handoff.md#fix-round).
+advisory. Follow the [fix round](../../../../../ai-factory/review-handoff.md#fix-round).
 The [provenance records](../../../../../provenance/language-reference-origins.json)
 identify the conceptual sources and current digests. The historical Pocock file
 preserves earlier guidance. Active TypeScript advice follows the selector above.

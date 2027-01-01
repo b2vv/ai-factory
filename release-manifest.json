@@ -188,12 +188,12 @@
     },
     {
       "path": "ai-factory/feature-lifecycle.md",
-      "sha256": "21367ebad374fa95e163a75bd7f8d73ec1ecc2e17db47f6061e485f0d57d7661",
+      "sha256": "ef6003af4762605fc7a7646a04bbf60927ab800757fa6c3d0feca5c3b114e1be",
       "component": "core"
     },
     {
       "path": "ai-factory/models.md",
-      "sha256": "ead860da217022fd6967ea1fd8df85d9f946fcd2c87eea342870c6a5f769a3e5",
+      "sha256": "b2ccc4bb3cd926f3c9dac7f95b7e79f4c7816c8fc2bbc31a66cbd280281e2775",
       "component": "core"
     },
     {
@@ -228,7 +228,7 @@
     },
     {
       "path": "ai-factory/review-handoff.md",
-      "sha256": "4d2be158aefa937ae3b6aa47c754d310bb66c84021c5fbb4f5e069df25e2e60d",
+      "sha256": "408f5d652d393b2fe89af1a810075cb9ea8201671dc5fc0972417921fc59c267",
       "component": "core"
     },
     {
@@ -238,7 +238,7 @@
     },
     {
       "path": "ai-factory/workflow.md",
-      "sha256": "d2f0e1d92f9137f179eb4a1523ee38829247669b653d4ecb622b53e3a22609e3",
+      "sha256": "01b269e26489b60094d6fd7e02dd23a70b0c362626393ffeba41f61286a347df",
       "component": "core"
     },
     {
@@ -593,7 +593,7 @@
     },
     {
       "path": "prompts/coder.md",
-      "sha256": "b47b9e78ca102ed620d5a259f21ca61125af0b54fd01f08c5138d8c36e682055",
+      "sha256": "da085aa22dc3af39d923257c7e41a2121ad34ee2045609825f3a47f5eb6ee6a1",
       "component": "core"
     },
     {
@@ -608,12 +608,12 @@
     },
     {
       "path": "provenance/authorized-additions.json",
-      "sha256": "8108682933ebc3ced7fd328febf1129f4aa98aa55b2ced5d19e135dc8c9682b1",
+      "sha256": "b04dd680e1a880d01003f34c1c861039baab3777a49fe5dccd7a496643b5fe30",
       "component": "core"
     },
     {
       "path": "provenance/language-reference-origins.json",
-      "sha256": "b087a662cb61c54a300ce54b9e0f96d2e7a277a69f7101834377f472f3f4940d",
+      "sha256": "7bd2107172a01cd9253e9ae8fad3bfaaca78e9c0577dcad99cd53077e74f83e2",
       "component": "core"
     },
     {
@@ -678,7 +678,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "a379ae107ff8c1f32da8d74833ff640e6ab1f83c24a112535375e84ed948d77d",
+      "sha256": "31d07379bcdf47191ed1d81f48f3157e700076e2a6cf4e202dc41bf5f13d3409",
       "component": "core"
     },
     {
@@ -1138,7 +1138,7 @@
     },
     {
       "path": "skills/arch/code-review/SKILL.md",
-      "sha256": "948ff9d1e246b80e3fd68363a7b85d7e9163d91122341a09c7b4cf21b8ccc8c7",
+      "sha256": "75953d8d78fbbf93015934ab4b3a18cd3e5441de6dd2849859dc0b6f369684de",
       "component": "skills"
     },
     {
@@ -1148,7 +1148,7 @@
     },
     {
       "path": "skills/arch/code-review/references/behavior-coverage.md",
-      "sha256": "f27495ff02f70e3a2023c1a29295df62df786a48369933d7d8ed8fd68cebeb71",
+      "sha256": "427a628a64f505c47b7121236b89a00a79a3ea19bb46db275dbea41ae00477c0",
       "component": "skills"
     },
     {
@@ -1158,7 +1158,7 @@
     },
     {
       "path": "skills/arch/code-review/references/languages/base.md",
-      "sha256": "2ce3dbdd5058c3831c3e0da10a1d91b4d6b9a60ad9e57c3e4da96cb0aaad59fb",
+      "sha256": "829cb0338d2676793172b0d2cf61031af2960822afe81d100db9189930a94e14",
       "component": "skills"
     },
     {
@@ -1198,7 +1198,7 @@
     },
     {
       "path": "skills/arch/code-review/references/languages/index.md",
-      "sha256": "85cc0d1b0793f5b329212f5b3fb7f06e83fac64f9b368c4e1088c0da64f3e2ce",
+      "sha256": "26176cfefae1dba15b32a68797f95fbaaf336e91041b5f2d5603514e3de0932c",
       "component": "skills"
     },
     {
@@ -1413,7 +1413,7 @@
     },
     {
       "path": "skills/deliver/implement-spec/SKILL.md",
-      "sha256": "2da830ea4b1741148e1cad33658bfc4d696abe5f3f53526f72f16ce9088f1955",
+      "sha256": "bcee89945096f1188f8849ff360b8d59272556908f14c7f9275234e2293344fa",
       "component": "skills"
     },
     {
@@ -2073,7 +2073,7 @@
     },
     {
       "path": "tests/collection/test_assurance.py",
-      "sha256": "c6f6d50b93103d7061ce25edfcc0dad6947e705d798f879203680fce8a61c0b6",
+      "sha256": "2b45be5ad8b28ca76ccc71b0cdb2a0699cb5e530f5f6f3c959fe96b5a2270a1f",
       "component": "core"
     },
     {
@@ -2118,7 +2118,7 @@
     },
     {
       "path": "tests/collection/test_language_references.py",
-      "sha256": "ef61bd80a6344f6c8a7288b486145796c912d1ae6e1212afee46d5a6996d76d9",
+      "sha256": "452d7edd160c3fba0cd6fc0abba5d4789a7ef7e5be44a44549bcb4623e6b8434",
       "component": "core"
     },
     {
@@ -2538,7 +2538,7 @@
     },
     {
       "path": "tests/collection/test_c14_channels.py",
-      "sha256": "e9cd5d6c317fcce679f273ac94ca5a4a74a216688e67d24efceb7ed07cc63a09",
+      "sha256": "b61a1171aa49e1c24ddf01c8dc3905c9bf712a2f8413d437b287c06195ef7bca",
       "component": "core"
     },
     {
@@ -2548,7 +2548,7 @@
     },
     {
       "path": "tests/collection/test_reset_offer.py",
-      "sha256": "30c02b5864e472372b167d5db6ce229edf3f026ccde75b446571dfc292aaa294",
+      "sha256": "219f9b49f434f17031b5e9e307214f3f08e3f9d2066ba5a3eaf74067de3e84ba",
       "component": "core"
     },
     {

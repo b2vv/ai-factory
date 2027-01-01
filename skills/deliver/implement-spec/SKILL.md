@@ -34,7 +34,7 @@ Every subagent here (exploration, implementer, merger) appends to its own workin
 
 4. Use **implementer subagents** to implement each ticket, each in its own worktree on its own branch. Each implementer subagent:
    - confirms its worktree is based on the integration branch before starting; if not, preserves existing work and creates a fresh isolated worktree from the integration branch instead of resetting an existing checkout;
-   - receives a coder brief under the [launch instructions](../../../ai-factory/models.md#route-and-fallback-at-launch), including the checklist and result block, for initial work, fixes and retries;
+   - receives a coder brief under the [launch instructions](../../../ai-factory/models.md#route-and-fallback-at-launch), including the checklist and report, for initial work, fixes and retries;
    - calls the Skill tool with `tdd` to build the ticket;
    - merges the integration branch tip into its own branch before reporting done
 
@@ -44,7 +44,7 @@ Every subagent here (exploration, implementer, merger) appends to its own workin
 
 Before step 7, assign the [closing check](../../../ai-factory/review-handoff.md#closing-check) to Spec.
 
-7. Once all tickets are complete, call the Skill tool with `code-review` on the integration branch. Send required fixes to a single **implementer subagent** and carry pending responses through the [Fix round](../../../ai-factory/review-handoff.md#fix-round). A reviewer-closed rejection needs no edit.
+7. Once all tickets are complete, call the Skill tool with `code-review` on the integration branch. Send required fixes to a single **implementer subagent** and handle advice under the [Fix round](../../../ai-factory/review-handoff.md#fix-round). A reviewer-closed rejection needs no edit.
 
 8. If a draft PR exists, mark it ready for review. Otherwise, resolve each ticket the way the issue tracker closes work, and report the integration branch.
 

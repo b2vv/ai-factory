@@ -40,8 +40,7 @@ Read the [repository standards manifest](../../../rules/repo-standards-manifest.
 
 For a code diff, use the [language selector](references/languages/index.md) to
 read the base once and select the touched languages and confirmed frameworks.
-Apply these advisory rules to changed behavior and record a disposition for
-every finding. Accepted project rules take precedence. An issue is blocking when
+Apply these advisory rules to changed behavior under the [fix round](../../../ai-factory/review-handoff.md#fix-round). Accepted project rules take precedence. An issue is blocking when
 it violates an adopted rule or demonstrates a requirement failure.
 
 On top of whatever the repo documents, the Standards axis always carries the **smell baseline** below: a fixed set of Fowler code smells (_Refactoring_, ch.3) that applies even when a repo documents nothing. Two rules bind it:
@@ -119,8 +118,7 @@ Present the two reports under `## Standards` and `## Spec` headings, verbatim or
 
 Carry unresolved base/language findings forward by location and rule ID, keeping
 `disposition: pending` visible through aggregation and subsequent fix rounds.
-Apply the [reviewer disposition contract](../../../ai-factory/review-handoff.md#fix-round)
-before closing the review.
+Follow the [fix round](../../../ai-factory/review-handoff.md#fix-round) at closure.
 
 Include the behavior-coverage inventory/evidence and remaining gaps without merging the two axes.
 

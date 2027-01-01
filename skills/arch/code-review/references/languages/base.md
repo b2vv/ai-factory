@@ -1,7 +1,7 @@
 # Base code rules (parent of every language file)
 
 Apply these advisory rules to the changed behavior. Accepted project rules take
-precedence. Record a disposition for every finding through [review handoff](../../../../../ai-factory/review-handoff.md#fix-round).
+precedence. Handle advice through [review handoff](../../../../../ai-factory/review-handoff.md#fix-round).
 A finding blocks on its merits when it shows a requirement failure or violates
 an adopted project rule. These adaptations carry no NASA, JPL or MISRA compliance claim.
 

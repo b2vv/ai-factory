@@ -3,7 +3,7 @@
   "records": [
     {
       "destination": "skills/arch/code-review/references/languages/base.md",
-      "sha256": "2ce3dbdd5058c3831c3e0da10a1d91b4d6b9a60ad9e57c3e4da96cb0aaad59fb",
+      "sha256": "829cb0338d2676793172b0d2cf61031af2960822afe81d100db9189930a94e14",
       "origin_kind": "owner-authored",
       "conceptual_sources": [
         {
@@ -125,7 +125,7 @@
     },
     {
       "destination": "skills/arch/code-review/references/languages/index.md",
-      "sha256": "85cc0d1b0793f5b329212f5b3fb7f06e83fac64f9b368c4e1088c0da64f3e2ce",
+      "sha256": "26176cfefae1dba15b32a68797f95fbaaf336e91041b5f2d5603514e3de0932c",
       "origin_kind": "owner-authored",
       "conceptual_sources": [
         {

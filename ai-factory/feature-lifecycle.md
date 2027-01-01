@@ -158,14 +158,14 @@ Run the selected skill with its own gates, not just its name in the journal. `ct
 - **Applicability:** for changes to abstractions, responsibilities, dependencies or duplication (including test helpers), explicitly assess [pattern-architecture-review](../skills/pattern-architecture-review/SKILL.md). In the current plan/report record a short `applied` with an evidence link or `N/A` with a reason; ordinary docs/typo edits without such a change do not need this pass. Local review is not a full equivalent of specialized lenses. Preserve local precedence; combine the required assessment with independent review of the same pinned diff or add only missing lenses as a separate supplement, without repeating already confirmed checks/cycles.
 - **Owner:** independent reviewer in a fresh context; the author provides sources, not self-review as a replacement.
 - **Result:** raw findings with file:line, evidence, confidence and blocking status; separate verdict for the required axes. Cover the [final-review questions and both ADR checks](review-handoff.md#final-review-coverage-and-adr-decisions) in that same report; omitted ADR assessment is not N/A.
-- **Gate → next:** no open blocking findings; missing/empty reviewer → BLOCKED, not clean review. Do not invent a spec; mark absence skipped/BLOCKED depending on the contract. Next 9 if findings, otherwise 10.
+- **Gate → next:** no open blocking findings; missing/empty reviewer → BLOCKED, not clean review. Do not invent a spec; mark absence skipped/BLOCKED depending on the contract. Apply the [fix round](review-handoff.md#fix-round). Next 9 for required fixes, otherwise 10.
 
 ### 9. Fixes and repeated gate
 
-- **Input / when:** findings; only when present.
+- **Input / when:** required fixes.
 - **Skills:** [receiving-code-review](../skills/arch/receiving-code-review/SKILL.md).
 - **Owner:** Coder verifies and fixes; reviewer checks closure.
-- **Result:** each finding → fix+verification or evidenced disagreement/accepted owner decision; no unconditional execution of advice.
+- **Result:** each required fix → fix+verification or evidenced disagreement/accepted owner decision; no unconditional execution of advice.
 - **Gate → next:** first clarify unclear related findings under the skill contract. Repeat affected 7–8 on the new diff. Under the [limits](models.md): no more than two fruitless fixes of one check without new evidence; reviewer initial + one fixes pass; null — one retry. Then escalation/BLOCKED, not automatic PASS. Scope change returns to 1–3 through the contract owner. Closed → 10.
 
 ### 10. Documentation, handoff and readiness for landing

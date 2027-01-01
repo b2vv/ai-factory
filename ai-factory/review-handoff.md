@@ -32,7 +32,7 @@ Compaction preserves confirmed active work. Resume the specific action without a
 
 Read the [pending fields](reference/review-handoff/package.md#pending-action) before writing the short block in that record.
 
-**Repeat work.** In the next-action block record the failed check, new evidence, whether this is a partial retry or completed fix round, and any owner decision reference. One justified bounded retry of partial work uses no completed round; journal the stall and escalate after two cycles without progress. After one automatic completed round, take any remaining findings to the owner.
+**Repeat work.** In the next-action block record the failed check, new evidence, whether this is a partial retry or completed fix round, and any owner decision reference. One justified bounded retry of partial work uses no completed round; journal the stall and escalate after two cycles without progress. After one automatic completed round, take remaining findings to the owner under the [fix round](#fix-round).
 
 After each stage update the block. Perform only the applicable authorized next action under Small/full and local gates. Wait and record blockers for missing permission or executors. Skip unrelated skills and stages.
 
@@ -77,7 +77,7 @@ Default to read-only. Never edit source/config/index. Write locally authorized a
 
 Rerun the plan's success-criteria commands verbatim. The author may identify the kit check run directory. Rerun those checks. Record commands you cannot run as BLOCKED with reasons. Carry accepted journaled deviations to delivery.
 
-Each finding: `file:line`, specific consequence, evidence/reproduction or verification method, blocking/nonblocking, confidence. Verdict: reviewer reference, package/snapshot ID, checked scope/axes, findings, checks/evidence and limitation. The verdict message names the model and effort that produced it. An absent/empty/incomplete response means **review NOT_TESTED, required gate BLOCKED**. Structural checks cannot prove independence or truth.
+Each finding: `file:line`, specific consequence, evidence/reproduction or verification method, blocking/nonblocking, confidence. Verdict: reviewer reference, package/snapshot ID, checked scope/axes, findings, checks/evidence and limitation. The verdict message names the model and effort that produced it. An absent/empty/incomplete reviewer response means **review NOT_TESTED, required gate BLOCKED**. Structural checks cannot prove independence or truth.
 
 ### Closing check
 
@@ -93,17 +93,15 @@ Without a fresh final review, a separate plan, children or several requirements 
 
 ### Fix round
 
-A changes-needed verdict ends with a self-contained fix brief. Give the location, expected result and proving check for every blocking finding. A fresh writer in a separate context applies the brief and records a fix or rejection with a reason for each non-blocking finding. Use the authorized independent route for a fresh review of the complete delta.
-Follow the [coder launch instructions](models.md#route-and-fallback-at-launch) for every fresh writer and retry, including the new result block.
+A changes-needed verdict ends with a self-contained fix brief. Give the location, expected result and proving check for every blocking finding. A fresh writer in a separate context applies the brief. Use the authorized independent route for a fresh review of the complete delta.
+Follow the [coder launch instructions](models.md#route-and-fallback-at-launch) for every fresh writer and retry.
 
-Carry each advisory finding forward by location and rule ID (R or D) until the reviewer
-records a disposition: fixed (verified on the new diff), rejected (reason and
-evidence checked), or N/A (reason). Missing or inadequate dispositions keep
-review open. The underlying issue blocks if it violates an adopted rule or
-demonstrates a requirement failure.
+Track advice by location and rule ID (R or D). Writers record fixes or explain rejections.
+Reviewers verify fixes on the new diff, check rejection reasons and evidence, and explain N/A.
 
+Flag missing or incomplete coder reports or advisory dispositions once. Neither delays review or delivery if the reviewer independently checks applicable rules and findings against the final snapshot and cites equivalent evidence. Keep unresolved advice visible. Block affected work for missing required checks, proof, independent verdicts, authority or decisions, requirement failures or adopted rule violations. Preserve stricter project gates.
 
-Run one automatic fix round under current authorization. The owner arbitrates remaining findings after that round. A writer who fails to return or leaves the brief partly applied does not consume the round. Allow one bounded retry in a fresh context using the writer's working file. If the delta is still incomplete, record the block for the owner. Re-review starts only once the delta is complete.
+Run one automatic fix round under current authorization. After that round the owner arbitrates remaining findings, subject to the exceptions above. A writer who fails to return or leaves the brief partly applied does not consume the round. Allow one bounded retry in a fresh context using the writer's working file. If the delta is still incomplete, record the block for the owner. Re-review starts only once the delta is complete.
 
 For an unfinished batch, all pairs stay pending on a partial return. Use the working file for one bounded retry in a fresh context. If it finishes, re-check the completed batch; if still incomplete, block for the owner. Independent rechecks use completed deltas.
 
@@ -113,7 +111,7 @@ Re-check every agreed promise × route pair after each completed fix batch, incl
 
 Before dispatch or direct final review, read the [eight coverage questions](reference/review-handoff/coverage.md). Answer all in the existing independent review without extra agents or trackers. Keep the five planning lenses separate. With `code-review`, Standards covers rules/docs/decisions and Spec covers acceptance/plan behavior. Both may flag overlapping evidence. Keep verdicts separate and reuse executed evidence. Local contracts prevail. Record evidence or explicit N/A with reason in the existing report. Omission never counts as N/A.
 
-Check the [required coder result block](models.md#route-and-fallback-at-launch) against the current diff and apply the reviewer disposition above to every base/language/design finding.
+Check the [available coder report](models.md#route-and-fallback-at-launch) against the current diff and follow the fix round above for base/language/design findings.
 
 If the diff touches the mapped `rules` or `adr` directories, or the kit's `rules/` or `ai-factory/`, `docs/`
 or tracked `AGENTS.md` files, apply this gate whenever it adds, changes, removes or renames a file in that

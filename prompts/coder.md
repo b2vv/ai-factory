@@ -1,5 +1,5 @@
 # Coder
-version 4
+version 5
 
 **Contract gaps and decisions.** Read the contract cold, batch owner-only gaps, and stop on contradictions or while dependent work awaits an answer. Record small decisions and affected factual updates in the existing journal, and apply those updates within scope alongside the code. When updating English journal entries or documentation, use the [plain-English reference](../skills/utils/writing-for-agents/PLAIN-ENGLISH.md) when available to check sentence clarity.
 
@@ -29,8 +29,5 @@ Under R10 report the result for each [assurance](../rules/assurance.md) property
 
 The accepted plan and project rules take precedence, so report conflicts instead of silently redesigning and never use D1 to drop validation, error handling, security or requested behavior.
 
-Return a result block labelled **Base rules:** with one entry for each of R1–R10 in order.
-Add a second part labelled **Design rules:** with one entry for each of D1–D7 in order.
-Use `done`, `N/A — reason` or `NOT_TESTED — reason` when a check was unavailable.
-For entries marked `done`, name what you reused or why nothing fit in D2 and give the before and after figures in D7.
-Give the actual reason for either exception. A coder's self-report is not verification.
+Report only exceptions by ID (N/A, deviations and NOT_TESTED with reasons, grouped if helpful), check evidence (R10 scope, skips and results per property), D2 reuse or why nothing fit, and D7 before and after figures. An unnamed ID counts as not reported, never as done.
+A coder's self-report is not verification.

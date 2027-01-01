@@ -49,7 +49,7 @@ When writing a finding in English, use the [plain-English reference](../skills/u
 ### Model roles and CRG
 
 For the current manual route, use the [model roles](models.md) (`orchestrator`, `author`, `reviewer`, `coder`, `helper`, `mechanical`). Assign one role per necessary step, confirm the binding, bound retries and give each reviewer an independent context. This is not an automatic router or permission for new paid access; local gates remain in effect.
-Use the [launch instructions](models.md#route-and-fallback-at-launch) for every coder brief and its result block.
+Use the [launch instructions](models.md#route-and-fallback-at-launch) for every coder brief and report.
 
 CRG provides context candidates, not a verdict. Before trusting the graph, check [root/branch/revision, hashes and coverage](crg.md), including untracked files; after unsuccessful bounded recovery, work through files and deterministic checks. Build/test/browser QA is not replaced by a graph score or a model's opinion.
 
