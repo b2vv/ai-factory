@@ -2459,12 +2459,12 @@
     {
       "path": "work/AGENDA.md",
       "component": "core",
-      "sha256": "cdb4a6dc07c25e1885bbe3c24fb3c3bf492d5b177b60487e40e09ead6b05c481"
+      "sha256": "dcc6431d47ba61fb7ee1c0f853bf73f1ca0c1871156bb153dda47aa9157cdb4a"
     },
     {
       "path": "work/CTO-RESEARCH.md",
       "component": "core",
-      "sha256": "6880a28f290afa9b5170240427cd6b8ab2cdf579d55080590087f83976dbf53e"
+      "sha256": "b5698d3bdd78867f74eb9310f008da741d3dc9a1b1e8c4e8c358138f51d2849e"
     },
     {
       "path": "tests/collection/test_review_loop_and_handoff.py",

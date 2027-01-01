@@ -1,17 +1,18 @@
 # Agenda — next move
 
-**Date:** 2026-12-31 · **Based on briefing:** work/CTO-RESEARCH.md of 2026-12-31, source base b36098f. Rebuilt, not appended: when the
-briefing is rewritten, re-check the move below.
+**Date:** 2027-01-01 · **Based on briefing:** work/CTO-RESEARCH.md, source base c3089c8 (risks and the changes since b36098f
+refreshed, the rest not read again). Rebuilt, not appended: when the briefing is rewritten, re-check the move below.
 
 ## Sources visited (candidate count)
 
 | Source | Candidates | Note |
 |---|---|---|
-| Open tasks (task index outside the repository; GitHub issues) | 3 | T45, T51, T52; 0 open issues |
-| Recorded debt and leftovers in task records | 9 | no `tech-debt/` directory |
+| Open tasks (task index outside the repository; GitHub issues) | 3 | T45, T51, T52; 0 open issues, 0 open pull requests |
+| Recorded debt and leftovers in task records | 8 | no `tech-debt/` directory |
 | Briefing "Risks" | 2 | release text, stale cards; the others are covered above or accepted |
 | Unchecked boxes | 0 | tracked boxes are reusable checklists |
 | Skipped tests, disabled gates, TODO anchors | 0 | skips are environment guards; no TODO/FIXME in code |
+| Live state read today | 1 | B9, one log line |
 | Unresolved product choices | 4 | listed under "Owner decisions" |
 
 Candidates without a source: 0. A candidate found in two sources is counted once, in the first.
@@ -20,56 +21,56 @@ Candidates without a source: 0. A candidate found in two sources is counted once
 
 | # | Candidate | Source | Unblocks | Reversibility |
 |---|---|---|---|---|
-| A1 | First `backup` of the live archive with the kit's command, set checked | briefing §6; task record T56 | A2, any later server upgrade | cheap: agents closed, workers paused, a short stop; the set is unencrypted and holds secrets |
-| A2 | Remove the stopped old archive containers and volumes | task record T56 | nothing; frees disk | irreversible; not before 2027-01-06, after A1, owner's word; both old folder trees stay |
-| A3 | Rehearse the setup on the second machine | task record T52; new-machine guide "Tried and untried" | the main open part of T52; evidence for WSL2 and amd64 (not for a clean machine) | first step only reads; that machine already has a kit and an archive, so each later step needs the owner |
-| A4 | Shared ledger for the drain intent and schema writers | task record T45 | a shorter list of storage limits | expensive: data path and start-up; needs the owner's go-ahead |
-| A5 | Search finds the newest turns of a large project, or says plainly what it skipped | task record T56; search-client README | trust in "nothing found" | cheap to moderate; read path only |
-| A6 | Update x/crypto in the storage package | task record T50 (21 advisories; the server does not build the affected packages) | 21 fewer entries in this repository's scan | cheap in code; the live server changes only by a separate upgrade |
-| A7 | Setup, check and worker faults, in two parts: recovery first (undo of capture after an update, receipts of an interrupted capture registration, a worker crash loop hidden by a second worker, unrotated worker logs), then answers (search called "off", X1-X4, V6, W1, unclear messages) | task record T52, debt lines; tools/host_detect.py:1222-1244 | a dependable A3 | cheap to moderate |
-| A8 | Faster and steadier bootstrap tests (one kill test failed once; the port cause is not proven) | task records T50, T52 | quicker landing of every setup change | cheap |
-| A9 | Remaining test and recovery items of the first setup phase (E2d, E3b, E4b) | task record T52 | nothing now; E2d needs about 4,095 receipts to occur | cheap |
-| A10 | Check lists: two projects whose format check fails; this repository's list still names the bare test command that the runner now refuses | task record T51 | usable check lists | cheap; two of the trees had work in progress |
-| A11 | Manifest text and version describe the November release | briefing §6 "Release text lags" | an honest package description, a tag to install from | text cheap; a published tag is hard to take back |
-| A12 | Stale dashboard cards | briefing §6 | a trustworthy overview | cheap; refreshed only by work in those projects |
-| A13 | Wording and routing leftovers (M1, M2, N3) | task record T52, 28 December | nothing | cheap |
-| A14 | Scanner on Linux and amd64; old scanner data (3.7 GB) and images | task record T50 | evidence for the second platform; disk | the trial is cheap; removal needs the owner's word |
+| B1 | Restore the newest backup set of the live archive into a separate trial archive and compare it | task records T56, T61 ("restore of this set not tried") | B2, trust in every backup, B3 | cheap: the live archive is only read; the trial copy holds private data and secrets and must be removed afterwards |
+| B2 | Remove the stopped old archive containers and volumes | task record T56 | nothing; frees disk | irreversible; not before 2027-01-06, after B1, owner's word; both old folder trees stay |
+| B3 | Rehearse the setup on the second machine | task record T52; new-machine guide "Tried and untried" | the main open part of T52; evidence for WSL2 and amd64 | the first step only reads; that machine already has a kit and an archive, so each later step needs the owner |
+| B4 | A storage maintenance release: x/crypto, a version for the changed test files, a wrong sentence about recent mode | task records T50, T61, T64 | 21 fewer entries in this repository's scan | cheap in code; the live server changes only by a separate upgrade |
+| B5 | A command that updates a running archive server | task record T61 (done once by a script outside the product) | server updates on any machine, B4 in use | moderate: data path; needs its own plan |
+| B6 | Clear exits and messages: `review_package.py assess` exits 0 for BLOCKED and FAIL, `check` does not name the search guide, `kit.py rollback` prints no project rows | task records T61, T62 | the first one: that command as evidence under rules/assurance.md "Check the verdict" | cheap; the review helper is frozen by hash and needs a deliberate update |
+| B7 | Steadier bootstrap tests (two parallel parts may take the same port; suspected, not proven) | task records T50, T61 | quicker landing of every setup change | cheap |
+| B8 | Clean-up on the owner's machine: about 60 finished worktrees, 24 GB of trial folders, old scanner data | task records T50 to T65 | disk, a readable worktree list | irreversible for folders; each needs a look and the owner's word; the folder with the way back of the server update stays |
+| B9 | One failed capacity measurement in the live server log ("unresolved or corrupt accounting"), recovered in half a second, none in the 12 hours after | live log of 2027-01-01 | certainty that it was harmless | read only |
+| B10 | Shared ledger for the drain intent and schema writers | task record T45 | a shorter list of storage limits | expensive: data path and start-up |
+| B11 | Check lists: two projects whose format check fails | task record T51 | usable check lists there | cheap; their trees had work in progress |
+| B12 | Manifest text and version describe the November release | briefing §6 "Release text lags" | an honest package description, a tag to install from | text cheap; a published tag is hard to take back |
+| B13 | Stale dashboard cards, 4 of 8 | briefing §6 | a trustworthy overview | cheap; refreshed only by work in those projects |
+| B14 | Scanner on Linux and amd64 | task record T50 | evidence for the second platform | cheap; best together with B3 |
 
-Not now: A4 (nothing waits for it, expensive to undo), A9 and A13 (no practical effect).
+Not now: B10 (nothing waits for it, expensive to undo), B13 (solved by work in those projects).
 
-Filtered out as already answered: capture queues after the November outage (0 pending, 0 blocked in all projects on
-2026-12-31); shortening the remaining documents and skills (closed with T57); old-version storage compatibility (declined by
-the owner) and kit move (removed, 1b89047).
+Filtered out as already answered: a verification package (T64: a trial did not support it; its record names when to reopen it);
+shorter mutation evidence (T65: made reports longer); receipts limit, recovery tests and wording leftovers of the first setup
+phase (no practical effect).
 
 ## Owner decisions
 
 | Question | Options and cost | Recommendation |
 |---|---|---|
-| D1. Where does the archive copy live? | (a) encrypted external disk: buy or connect one; (b) this disk: no protection against its failure; (c) none | (a); until it is there (b), because a copy on the same disk still protects against a mistake or a bad upgrade. The existing unencrypted sets need the same place |
-| D2. Delete the old scanner data and images (A14)? | (a) delete, 3.7 GB back; (b) keep | (a): scanner 2.1.0 does not read them |
-| D3. Publish a new release (A11)? | (a) correct the text only; (b) text, version and tag; (c) wait | (a) now, (b) after A3, when Linux and a clean machine have evidence |
+| D1. Where do the archive copies live? | (a) encrypted external disk: buy or connect one; (b) this disk: no protection against its failure | (a); until then (b). Three unencrypted sets lie on the same disk as the archive; after B1 the two older ones can go |
+| D2. What happens to the 122 old undelivered turns in the folder of the former archive? | (a) look at them and deliver what the archive lacks; (b) leave them; (c) delete | (a) as a small read-only look first: nobody has checked whether the archive already holds them |
+| D3. Publish a new release (B12)? | (a) correct the text only; (b) text, version and tag; (c) wait | (a) now, (b) after B3 |
 | D4. Vulnerable libraries reported in connected projects (scan of 2026-12-31, use not checked)? | (a) update them in each project as its own task; (b) triage first; (c) leave | (a) for the two high-severity advisories of a WebSocket library, (b) for the rest |
 
 ## Next move
 
-**A1 — make the first backup of the live archive with the kit's own command and check the set.**
-No copy is recorded since the switch on 30 December, and the command has been tried on a trial host, not on this archive.
-One run closes both gaps and should come before anything old is deleted or the server is upgraded. It needs the owner's
-word and a place for the set (D1). The check of the set proves the files are there, not that a restore works.
+**B1 — restore the newest backup of the live archive into a separate trial archive and compare every record.**
+Three sets exist and their checksums are right, but none of them was ever restored. The restore command worked on a set made on
+the day of the switch and on synthetic archives. From 6 January the stopped old archive may be deleted, and that step cannot be
+undone; before it, one of these sets should be proven to come back. It needs the owner's word, a few gigabytes, and the
+removal of the trial copy at the end.
 
 Why not the others:
-- **A3** is the largest open step, but the second machine had no power when last asked (29 December); its result also gets better after A7.
-- **A7** touches only the repository until it is released and is the natural second move while A1 or A3 waits.
-- **A5** helps every day, but a search that is cut short already says so.
+- **B3** is the largest open step, but the second machine had no power when last asked (29 December).
+- **B6** is small and useful, but nothing waits for it. It is the natural second move.
+- **B5** matters when a second archive needs an update; until B3 there is only one, and it is up to date.
 
-Goes to: a short operations checklist (preview, owner's OK, copy, check of the set, archive and queues healthy again).
+Goes to: a short operations checklist (trial names, owner's OK, restore, comparison, removal).
 
 ## Done since the last agenda
 
-- Storage left alpha; backup, restore and rollback → T43, T44 (bd70e85).
-- Kit gaps from the December research, coder and critic rules → T48 (0500b2a, 0224702).
-- One command sets up, checks and backs up a machine → T52 phases 1 and 2 (aaa0576, 951801e).
-- Storage and scanner are packages; ADR 0007 → T54 (c7f2a1f). Faster installer → T55 (0757768).
-- The live archive is managed by setup → T56 (96b679f).
-- Scanner in Go, then a second matcher; ADR 0008, 0009 → T50 (5f54d80), T58 (2d5dec9).
-- 13 documents and one skill shortened, ADR archive → T57 (b36098f).
+- First live backup, two more sets since → former A1, T56.
+- Search reaches the newest turns and finds names inside paths, also on the live server → former A5, T61 (ab542d1, 6262c87).
+- Faults of setup, check and workers → former A7, T60 (8f7db3e).
+- Assurance principles, closing check, staged bug audit → T62, T63 (625783e).
+- A missing record alone no longer holds a review → T65 (83ac89d).
+- A property check passes only on a real verdict; archive tests for restore limits and a cut journal → T64 (c3089c8).

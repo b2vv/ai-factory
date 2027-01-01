@@ -1,7 +1,7 @@
 # CTO research — pre-implementation briefing
 
-**Date:** 2026-12-31 · **Base commit:** b36098f (the state described; this text is committed after it) · **Local state:** clean before the rewrite. Freshness gate: compare
-`git log --oneline b36098f..HEAD` and `git status --short`. Rebuilt from f9603cf after 235 commits.
+**Date:** 2027-01-01 · **Base commit:** c3089c8 for section 6 and "What changed"; the other sections were read at b36098f and
+only checked against the later commit list. Freshness gate: compare `git log --oneline c3089c8..HEAD` and `git status --short`.
 
 This file is a cache of primary sources. When it disagrees with a cited source, the source governs; rewrite this file.
 
@@ -12,7 +12,7 @@ local helpers, installed once per machine as a *managed kit* that projects conne
 0.9.0, status `ALPHA_EXPERIMENTAL_UNTAGGED_CODEX_EVENT_SUBSET`, 11 components with files, 545 manifest files
 (release-manifest.json). The archive server (0.11.0, beta, default off) and the security scanner (2.1.0) are separate
 packages in the same repository (packages/*/release-manifest.json; docs/adr/0007-separately-released-packages.md).
-The task index holds no open P0; the nearest risk is the missing recent copy of the live archive (section 6).
+The task index holds no open P0; the nearest risk is that no backup set of the live archive has been restored (section 6).
 
 **Architectural fact #1 — the checkout is not what agents run.** Agents and connected projects use the *installed kit* at
 its stable root. A source change reaches them only through: commit → `tools/export_release.py` →
@@ -23,7 +23,8 @@ not change a running archive server.
 **What changed since the last briefing.** One command prepares a machine (`bootstrap_host.py setup`), checks it
 (`check`) and backs up or restores its archive. Storage and scanner left the core release. The scanner is one Go
 program with two dependency matchers. Native handoff and kit move are gone. Only the tests of changed modules run.
-Long documents point to `reference/` folders.
+Long documents point to `reference/` folders. Since b36098f: archive search reads to the end and finds names inside paths;
+rules on evidence, a closing check and a staged bug audit; a missing record alone no longer holds a review.
 
 ## 2. Product
 
@@ -79,15 +80,13 @@ Long documents point to `reference/` folders.
 
 | Risk | State | Source |
 |---|---|---|
-| No recorded copy of the live archive since its switch | The archive of the owner's machine moved to setup management on 2026-12-30. The copies of 29 and 30 December predate later turns, lie on the same disk and are unencrypted; the `backup` command has not run on this archive | task records T52, T56; docs/reference/managed-kit-connections/backup.md |
+| Backups of the live archive never restored | Three sets of 2026-12-31 and 2027-01-01 passed the checksum check; none was restored. They lie on the same disk and are unencrypted | task records T56, T61; docs/reference/managed-kit-connections/backup.md |
 | Second machine | macOS arm64 only. Real launchd from setup, systemd, WSL2, native Linux and amd64 are untried | docs/guides/new-machine.md "Tried and untried" |
 | Storage beta | No power-loss evidence; schema writers run before ledger admission, and one legacy drain intent has no recovery after a successful publication | packages/storage/release-manifest.json `storage_acceptance.known_limits`; task record T45 |
 | Host acceptance | PARTIAL: Codex native skill invocation and a clean machine NOT_TESTED | release-manifest.json `host_acceptance` |
 | Release text lags | By policy the version rises only at a release, so 0.9.0 is still that of November. The review text mixes alpha blockers with the beta verdict; `platform` says Python 3.9+ while the installed kit needs 3.13+ | release-manifest.json; docs/release-0.9.0.md:14-16 |
-| `check` understates search | It calls search "off" for projects connected before setup managed the archive, although their routes work | tools/host_detect.py:1222-1244; task record T56 |
-| Search can miss new turns | A search reads at most 20 pages or 15 seconds and then says it is incomplete | runtime/storage/deploy/search-client/README.md:83 |
-| Dashboard depends on agents | 5 of 8 cards were stale on 2026-12-31 | dashboard `/api/status`; rules/agent-entry.md §7 |
+| Dashboard depends on agents | 4 of 8 cards were stale on 2027-01-01 | dashboard `/api/status`; rules/agent-entry.md §7 |
 | Rules are prose | Nothing forces an agent to follow a rule. A reusable routing set exists; behaviour tests of the contracts were one-off trials | evals/skill-routing/README.md; task record T57 |
 | Translation provenance | Full source-bound proof needs an external baseline (`REQUIRED_EXTERNAL_REVIEW`, an enduring requirement) | PROVENANCE.md:129 |
 
-Task records are kept outside the repository. Facts about the owner's machine were read on 2026-12-31 without changing it.
+Task records are kept outside the repository. Facts about the owner's machine in section 6 were read on 2027-01-01 without changing it.
