@@ -28,6 +28,24 @@ the cheapest one that covers it. Check support for the actual language construct
 For example, two simultaneous payments could overdraw an account. Tests that run
 one payment at a time leave that property open.
 
+## Check the verdict
+
+Apply this rule only when the project has agreed to use a command from the
+check list as evidence for a named property. Other lint, type and test checks
+need no changes.
+
+Exit 0 only if the tool reports a pass for that property. If the method counts
+cases, require at least the stated minimum of evaluated cases. Exit nonzero
+for an unknown verdict, a timeout, zero cases or a missing harness. If you
+claim fresh generation, replaying saved seeds alone must also give a nonzero exit.
+
+If the tool breaks these rules, add a small wrapper to the project. The runner
+keeps command output only on failure. Have the wrapper write the property,
+verdict, counts, bounds, tool version and seed to a file in the folder the
+runner supplies through `AI_FACTORY_CHECK_OUT`. Without that file, do not
+cite the result. The reviewer reads the wrapper and tries it on a case that
+must fail.
+
 ## Report the run
 
 Give the exact assertion or statement, subject, bounds, assumptions, command,

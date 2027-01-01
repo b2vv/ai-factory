@@ -64,6 +64,8 @@ gate and record unrun checks as NOT_TESTED. The optional ignored
 `.ai-factory/checks.json` list holds owner-approved named argv checks with optional
 JUnit configuration under [ADR 0005](../docs/adr/0005-check-run-store.md). Selecting a
 reference does not write project configuration or run checks.
+For a listed command agreed as evidence for a named property, follow
+[Check the verdict](assurance.md#check-the-verdict).
 
 ### Constitution
 

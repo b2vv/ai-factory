@@ -124,6 +124,43 @@ class CheckRunTests(unittest.TestCase):
         self.assertEqual(data['exit'], expected)
         return data
 
+    def test_property_wrapper_checks_the_verdict_before_exiting_zero(self):
+        self.put('probe.py', """import json, sys, time
+mode = sys.argv[1]
+if mode == 'hang':
+    time.sleep(15)
+print(json.dumps(dict(property='sorted', verdict='UNKNOWN' if mode == 'unknown' else 'PASS',
+                      evaluated=0 if mode == 'empty' else 3, bound=8, version='1', seed=42)))
+""")
+        self.put('wrapper.py', """import json, os, subprocess, sys
+from pathlib import Path
+output = subprocess.check_output([sys.executable, '-I', '-B', 'probe.py', sys.argv[1]])
+result = json.loads(output)
+(Path(os.environ['AI_FACTORY_CHECK_OUT']) / 'verdict.json').write_bytes(output)
+if result['property'] != 'sorted' or result['verdict'] != 'PASS' or result['evaluated'] < 3:
+    sys.exit(1)
+""")
+        self.commit()
+        modes = ['cases', 'unknown', 'empty', 'hang']
+        wrapped = [dict(name=mode, argv=[sys.executable, '-I', '-B', 'wrapper.py', mode])
+                   for mode in modes]
+        bare = dict(name='bare', argv=[sys.executable, '-I', '-B', 'probe.py', 'unknown'])
+        self.checks(bare, *wrapped)
+        record = self.call(1, '--timeout', '1')
+        control, *checks = record['checks']
+        self.assertEqual(control['status'], 'passed')
+        self.assertEqual([(item['name'], item['status']) for item in checks],
+                         [('cases', 'passed'), ('unknown', 'failed'), ('empty', 'failed'), ('hang', 'failed')])
+        self.assertTrue(checks[3]['timeout'])
+        directory = self.root / record['run_directory'] / 'checks'
+        for item in checks[1:3]:
+            self.assertEqual(item['exit_code'], 1)
+            result = json.loads((directory / item['name'] / 'verdict.json').read_bytes())
+            self.assertEqual((result['verdict'], result['evaluated']),
+                             ('UNKNOWN', 3) if item['name'] == 'unknown' else ('PASS', 0))
+        self.assertEqual(json.loads((directory / 'cases/verdict.json').read_bytes()),
+                         dict(property='sorted', verdict='PASS', evaluated=3, bound=8, version='1', seed=42))
+
     def start(self, *args, **kwargs):
         process = subprocess.Popen(self.invocation(*args, **kwargs), cwd=self.cwd, env=ENV,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)

@@ -61,6 +61,27 @@ class AssuranceTests(unittest.TestCase):
                      "continue permitted work while waiting")
         self.assertNotRegex(rule.lower(), r"\b(?:install|run|use|requires?)\s+`[a-z0-9_-]+`")
 
+    def test_property_verdict(self):
+        rule = read(RULE).split("## Check the verdict")[1].split("## ")[0]
+        self.assertIn("`AI_FACTORY_CHECK_OUT`", rule)
+        self.anchors(rule,
+                     "apply this rule only when the project has agreed to use a command from the check list "
+                     "as evidence for a named property.",
+                     "other lint, type and test checks need no changes.",
+                     "exit 0 only if the tool reports a pass for that property.",
+                     "if the method counts cases, require at least the stated minimum of evaluated cases.",
+                     "exit nonzero for an unknown verdict, a timeout, zero cases or a missing harness.",
+                     "if you claim fresh generation, replaying saved seeds alone must also give a nonzero exit.",
+                     "if the tool breaks these rules, add a small wrapper to the project.",
+                     "the runner keeps command output only on failure.",
+                     "have the wrapper write the property, verdict, counts, bounds, tool version and seed "
+                     "to a file in the folder the runner supplies through `ai_factory_check_out`.",
+                     "without that file, do not cite the result.",
+                     "the reviewer reads the wrapper and tries it on a case that must fail.")
+        gates = read("rules/repo-standards-manifest.md").split("### Machine gates")[1].split("### ")[0]
+        self.anchors(gates, "for a listed command agreed as evidence for a named property, "
+                     "follow [check the verdict](assurance.md#check-the-verdict).")
+
     def test_coder_and_review(self):
         self.anchors(read("ai-factory/models.md"), "version 5", "planned properties", "coordinator")
         prompt = read("prompts/coder.md")

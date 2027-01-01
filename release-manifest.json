@@ -678,7 +678,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "cb11b01cca272aa7e6c5c03898e119c7b58cdc0ea76a1956d606dd79f459105a",
+      "sha256": "2f53f76afcde7a0e69c041f2b3bcc9591786c49067dfbcaaa0cc3f1c3a53e60e",
       "component": "core"
     },
     {
@@ -708,7 +708,7 @@
     },
     {
       "path": "rules/assurance.md",
-      "sha256": "ed32a61d3f7bf777efc42e08a9ac207d938744731c7a8a12ac8ec0c970114d47",
+      "sha256": "07d85a8a9fb36506f44b982ee96c151eb7ddb83fea4730a8338cb60b9e9c452c",
       "component": "core"
     },
     {
@@ -718,7 +718,7 @@
     },
     {
       "path": "rules/repo-standards-manifest.md",
-      "sha256": "4bf7b0f4719966f338bd37691f2cb590de254f3ee9ee795794d7f87fcec87307",
+      "sha256": "dca4af172c3cc739387fab283943d40ed2e209848d8bbc64ceea05f0f0f89a39",
       "component": "core"
     },
     {
@@ -2073,7 +2073,7 @@
     },
     {
       "path": "tests/collection/test_assurance.py",
-      "sha256": "2b45be5ad8b28ca76ccc71b0cdb2a0699cb5e530f5f6f3c959fe96b5a2270a1f",
+      "sha256": "ec40651d35f042cdadc00bf0a9b4356532e2bbc4bebec4a81a1c070e348c9ece",
       "component": "core"
     },
     {
@@ -2593,7 +2593,7 @@
     },
     {
       "path": "tests/projects/test_check_run.py",
-      "sha256": "af7d6b60df6115424bc4a8cf40889abc5e082388abc23586c159e125c6149a63",
+      "sha256": "2851912906b2f291c57b4dc20efde526a6e64675ebb46d079b2253d2ce1fe76f",
       "component": "core"
     },
     {
