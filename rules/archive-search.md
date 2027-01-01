@@ -44,10 +44,12 @@ out of pages or budget. It allows 10,000 pages in 15 seconds, up to 4 seconds pe
 request, 16 MiB per page and 32 MiB across response bodies. Resume with the same
 project, query and order. Repeat `--recent` with `--cursor` for recent searches.
 
-Order is by archive intake time, not by when the text was written.
+Check `time_field`. With `conversation_time`, turns use their event time when
+available and archive intake time otherwise. Older servers can return
+`captured_at`, which orders all turns by intake time.
 To see turns captured since the first page, start again without the cursor.
 
-Recent search skips rows without capture times. If it finds nothing, run an
+Recent search skips rows without a usable timestamp. If it finds nothing, run an
 ordinary search before reporting no matches. Keep any `source_gap=true` warning
 across runs, even when the cursor is empty. On recent HTTP 503, try later or run
 an ordinary search separately. On recent HTTP 409, restart without the cursor.

@@ -27,6 +27,21 @@ type timedHit struct {
 	SourceEventTime *time.Time `json:"source_event_time"`
 }
 
+func (c pageCursor) matchesRecent(project, query, provider, field, since string) bool {
+	return c.Time != nil && c.Project == recentBinding(project) &&
+		c.Query == recentBinding(query) &&
+		c.Provider == recentBinding(provider) &&
+		c.Time.Field == field &&
+		c.Time.Since == since
+}
+
+func recentStamp(m archive.Metadata, field string) *time.Time {
+	if field == "captured_at" || (field == "conversation_time" && m.SourceEventTime == nil) {
+		return m.CapturedAt
+	}
+	return m.SourceEventTime
+}
+
 func validRecentBinding(state control.ArchiveState, current search.Checkpoint, cursor timeCursor, project string) bool {
 	c := cursor.Checkpoint
 	return state.MigrationComplete && c.Project == project && current.Project == project && c.SourceGeneration == state.Generation && current.SourceGeneration == c.SourceGeneration && c.PolicyRevision == strconv.FormatUint(state.PolicyRevision, 10) && current.PolicyRevision == c.PolicyRevision && current.ProjectionGeneration == c.ProjectionGeneration && cursor.Upper >= 0 && cursor.Upper <= state.CommittedOrdinal && cursor.Upper <= c.Ordinal && current.Ordinal >= cursor.Upper
@@ -61,7 +76,7 @@ func (s *Server) handleRecentSearch(w http.ResponseWriter, r *http.Request) {
 	if field == "" {
 		field = "source_event_time"
 	}
-	if field != "source_event_time" && field != "captured_at" {
+	if field != "source_event_time" && field != "captured_at" && field != "conversation_time" {
 		writeErr(w, 400, "unknown time field")
 		return
 	}
@@ -107,7 +122,7 @@ func (s *Server) handleRecentSearch(w http.ResponseWriter, r *http.Request) {
 	cursor := timeCursor{Field: field, Since: canonicalSince, Checkpoint: current, Upper: state.CommittedOrdinal}
 	if raw := q.Get("cursor"); raw != "" {
 		decoded, err := s.decodeCursor(raw)
-		if err != nil || decoded.Time == nil || decoded.Project != recentBinding(project) || decoded.Query != recentBinding(query) || decoded.Provider != recentBinding(provider) || decoded.Time.Field != field || decoded.Time.Since != canonicalSince {
+		if err != nil || !decoded.matchesRecent(project, query, provider, field, canonicalSince) {
 			writeErr(w, 400, "invalid or mismatched time cursor")
 			return
 		}
@@ -149,10 +164,7 @@ func (s *Server) handleRecentSearch(w http.ResponseWriter, r *http.Request) {
 				readErr = err
 				break
 			}
-			stamp := e.Metadata.SourceEventTime
-			if field == "captured_at" {
-				stamp = e.Metadata.CapturedAt
-			}
+			stamp := recentStamp(e.Metadata, field)
 			if search.RecordHash(e.Record) != ref.PayloadHash || digest != ref.MetadataHash || e.Metadata.Generation != cursor.Checkpoint.SourceGeneration || e.Metadata.Ordinal != ref.Ordinal || stamp == nil || search.TimestampKey(*stamp) != ref.Time {
 				incomplete = true
 				continue

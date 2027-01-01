@@ -20,10 +20,14 @@ from dataclasses import dataclass
 from urllib.parse import urlencode
 
 MODE = "tokenized_simple_nfc_casefold"
-RECENT_PARAMS = {"sort": "recent", "time_field": "captured_at"}
-RECENT_FIELDS = {**RECENT_PARAMS, "since": "", "unknown_times": "excluded",
+RECENT_FIELDS = {"sort": "recent", "since": "", "unknown_times": "excluded",
                  "consistency": "committed_upper_bound_live_authorization"}
 ROUTES = Path(__file__).resolve().with_name("search-routes.json")
+
+
+class UnknownTimeField(Exception):
+    def __init__(self, size):
+        self.size = size
 
 
 class Refused(Exception):
@@ -175,15 +179,16 @@ def safe_value(value, secret, depth=0):
             safe_value(item, secret, depth + 1)
 
 
-def validate_page(page, project, secret, recent=False):
+def validate_page(page, project, secret, time_field=None):
     safe_value(page, secret)
     if (not isinstance(page, dict) or page.get("project") != project
             or page.get("search_mode") != MODE or page.get("derived") is not True
             or not isinstance(page.get("hits"), list)
             or not bounded_string(page.get("next_cursor"), 8192, False)):
         raise Refused("invalid_response")
-    if recent and (any(page.get(key) != value for key, value in RECENT_FIELDS.items())
-                   or type(page.get("incomplete")) is not bool):
+    if time_field and (page.get("time_field") != time_field
+                       or any(page.get(key) != value for key, value in RECENT_FIELDS.items())
+                       or type(page.get("incomplete")) is not bool):
         raise Refused("invalid_response")
     for hit in page["hits"]:
         if not isinstance(hit, dict) or hit.get("Project") != project:
@@ -212,7 +217,7 @@ def validate_page(page, project, secret, recent=False):
     return page
 
 
-def fetch_page(route, headers, query, cursor, deadline, limit, limits, recent=False):
+def fetch_page(route, headers, query, cursor, deadline, limit, limits, time_field=None):
     remaining = min(deadline - time.monotonic(), limits.request_seconds)
     if remaining <= 0:
         raise Refused("time_limit")
@@ -221,6 +226,7 @@ def fetch_page(route, headers, query, cursor, deadline, limit, limits, recent=Fa
     request_deadline = time.monotonic() + remaining
     expired = threading.Event()
     timer = None
+    probe = False
     try:
         conn.connect()
         sock = conn.sock
@@ -237,15 +243,18 @@ def fetch_page(route, headers, query, cursor, deadline, limit, limits, recent=Fa
         timer.daemon = True
         timer.start()
         params = {"project": route["project_id"], "q": query}
-        if recent:
-            params.update(RECENT_PARAMS)
+        if time_field:
+            params.update(sort="recent", time_field=time_field)
         if cursor:
             params["cursor"] = cursor
         conn.request("GET", "/v1/search/query?" + urlencode(params), headers=headers)
         response = conn.getresponse()
         if expired.is_set() or time.monotonic() >= min(deadline, request_deadline):
             raise Refused("time_limit")
-        if response.status != 200:
+        probe = response.status == 400 and time_field == "conversation_time"
+        if probe:
+            limit = min(limit, 256)
+        elif response.status != 200:
             raise Refused("http_error", response.status)
         if (response.getheader("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json"
                 or response.getheader("Content-Encoding", "identity").lower() != "identity"):
@@ -278,8 +287,15 @@ def fetch_page(route, headers, query, cursor, deadline, limit, limits, recent=Fa
                 raise Refused("byte_limit")
         if declared is not None and len(raw) != declared:
             raise Refused("truncated_response")
-        return strict_json(bytes(raw)), len(raw)
-    except Refused:
+        body = strict_json(bytes(raw))
+        if probe:
+            if body == {"error": "unknown time field"}:
+                raise UnknownTimeField(len(raw))
+            raise Refused("http_error", 400)
+        return body, len(raw)
+    except Refused as exc:
+        if probe and exc.code != "time_limit":
+            raise Refused("http_error", 400) from None
         raise
     except (OSError, http.client.HTTPException):
         if time.monotonic() >= min(deadline, request_deadline):
@@ -298,7 +314,7 @@ def search(alias, query, cursor="", *, routes_path=ROUTES, limits=Limits(), rece
               "consistency": "live_non_snapshot", "capture_completeness": "unknown",
               "index_freshness": "unknown"}
     if recent:
-        result.update(RECENT_FIELDS, source_gap=False)
+        result.update(RECENT_FIELDS, time_field="conversation_time", source_gap=False)
     try:
         if max_hits is not None and (type(max_hits) is not int or max_hits <= 0):
             raise Refused("invalid_max_hits")
@@ -320,9 +336,21 @@ def search(alias, query, cursor="", *, routes_path=ROUTES, limits=Limits(), rece
             remaining = limits.total_bytes - spent
             if remaining <= 0:
                 raise Refused("byte_limit")
-            page, size = fetch_page(route, headers, query, cursor, deadline,
-                                    min(limits.page_bytes, remaining), limits, recent)
-            validate_page(page, route["project_id"], headers["X-Secret"], recent)
+            time_field = result.get("time_field")
+            try:
+                page, size = fetch_page(route, headers, query, cursor, deadline,
+                                        min(limits.page_bytes, remaining), limits, time_field)
+            except UnknownTimeField as exc:
+                if result["pages"]:
+                    raise Refused("http_error", 400) from None
+                remaining -= exc.size
+                spent += exc.size
+                if remaining <= 0:
+                    raise Refused("byte_limit")
+                time_field = result["time_field"] = "captured_at"
+                page, size = fetch_page(route, headers, query, cursor, deadline,
+                                        min(limits.page_bytes, remaining), limits, time_field)
+            validate_page(page, route["project_id"], headers["X-Secret"], time_field)
             nxt = page["next_cursor"]
             if nxt and nxt in seen:
                 raise Refused("cursor_cycle")
@@ -374,7 +402,7 @@ def main():
     parser.add_argument("project", help="installed project alias")
     parser.add_argument("query", help="plain text; multiple terms are ANDed")
     parser.add_argument("--cursor", default="", help="resume the same project/query traversal")
-    parser.add_argument("--recent", action="store_true", help="newest captures first, excluding undated rows")
+    parser.add_argument("--recent", action="store_true", help="newest conversations first, using capture time for missing dates")
     parser.add_argument("--max-hits", type=positive_integer, help="stop after a whole page yields at least N hits in total", metavar="N")
     args = parser.parse_args()
     result, code = search(args.project, args.query, args.cursor, recent=args.recent, max_hits=args.max_hits)

@@ -97,15 +97,18 @@ with `stop_reason=hit_limit` and a cursor. On the last page, exhaustion or a sou
 gap takes precedence. Resume with the same project, query and order. Repeat
 `--recent` with `--cursor` for a recent search. Each run starts its own hit count.
 
-`--recent` asks for the newest captures first on every page. Each recent result
-reports `sort=recent`, `time_field=captured_at`, an empty `since`, `unknown_times=excluded`
-and `consistency=committed_upper_bound_live_authorization`. Access checks stay live.
-The client rejects pages that fail to confirm these settings or lack a Boolean
-`incomplete`. It never switches order automatically. Rows without capture times
-are excluded, so an entire project can return zero hits. Run an ordinary search
-before reporting that you found no matches.
+`--recent` requests `time_field=conversation_time`. Each turn uses its source event
+time when available and its archive intake time otherwise. Rows missing both
+times are excluded. If an older server returns HTTP 400 with the exact error
+`unknown time field` on the first request, the client retries once with
+`time_field=captured_at`. In that order, late arrivals appear at intake time.
+Check the result's `time_field` for the order used. A server upgrade can invalidate
+an intake-order cursor. Restart without the cursor if the server rejects it.
 
-Order is by archive intake time, not by when the text was written.
+Each page must confirm the requested field, `sort=recent`, an empty `since`,
+`unknown_times=excluded`, `consistency=committed_upper_bound_live_authorization`
+and a Boolean `incomplete`. Access checks stay live.
+If recent search returns no hits, run an ordinary search to include undated rows.
 To see turns captured since the first page, start again without the cursor.
 
 If any accepted page reports `incomplete=true`, the result keeps `source_gap=true`

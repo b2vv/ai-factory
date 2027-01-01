@@ -12,6 +12,80 @@ import (
 	"time"
 )
 
+func TestConversationTimeMixedPages(t *testing.T) {
+	s := metadataStore(t)
+	c := Checkpoint{Project: "p", SourceGeneration: "s", ProjectionGeneration: "g", PolicyRevision: "0"}
+	if err := s.BeginRebuild(c, ""); err != nil {
+		t.Fatal(err)
+	}
+	event := time.Date(2026, 11, 5, 12, 0, 0, 123456789, time.UTC)
+	old := event.Add(-time.Nanosecond)
+	newer := event.Add(time.Hour)
+	var tied []string
+	put := func(source, capture *time.Time) {
+		t.Helper()
+		n := c.Ordinal + 1
+		r := archive.Record{Project: "p", SessionID: "s", MessageID: fmt.Sprint(n), Text: "needle"}
+		e := archive.Envelope{Version: 2, Record: r, Metadata: archive.Metadata{Generation: "s", Ordinal: n, Legacy: capture == nil, CapturedAt: capture, SourceEventTime: source}}
+		if err := s.PutEnvelope(e, c); err != nil {
+			t.Fatal(err)
+		}
+		c.Ordinal = n
+		if source == &event || (source == nil && capture == &event) {
+			tied = append(tied, hash(archive.IdentityKey(r)))
+		}
+	}
+	for range 102 {
+		put(&event, &newer)
+		put(nil, &event)
+	}
+	sort.Strings(tied)
+	put(&old, &newer)
+	put(nil, &old)
+	put(nil, nil)
+	upper := c.Ordinal
+	if err := s.CompleteCheckpoint(c, upper); err != nil {
+		t.Fatal(err)
+	}
+	c.Complete = true
+	var after *TimePosition
+	for start := 0; start < len(tied); start += MaxWindow {
+		end := min(start+MaxWindow, len(tied))
+		page, err := s.TimeWindow(c, "conversation_time", &event, after, upper, "needle")
+		if err != nil || len(page.References) != end-start {
+			t.Fatal(start, len(page.References), err)
+		}
+		for j, ref := range page.References {
+			if ref.Time != TimestampKey(event) || hash(ref.Identity) != tied[start+j] || !reflect.DeepEqual(ref.Before, after) {
+				t.Fatal("wrong time, tie order or predecessor", start+j, ref)
+			}
+			after = &TimePosition{Time: ref.Time, Key: tied[start+j]}
+		}
+		if end == len(tied) {
+			if page.Next != nil {
+				t.Fatal("extra page", page.Next)
+			}
+		} else if !reflect.DeepEqual(page.Next, after) {
+			t.Fatal("lost position", page.Next, after)
+		}
+	}
+	// Both new rows would sort after the cursor on a live traversal.
+	put(&old, &newer)
+	put(nil, &old)
+	tail, err := s.TimeWindow(c, "conversation_time", nil, after, upper, "")
+	if err != nil || len(tail.References) != 2 || tail.Next != nil {
+		t.Fatal("undated, duplicate or late rows", tail, err)
+	}
+	if tail.References[0].Ordinal == tail.References[1].Ordinal {
+		t.Fatal("repeated tail row")
+	}
+	for _, ref := range tail.References {
+		if ref.Time != TimestampKey(old) || (ref.Ordinal != upper-2 && ref.Ordinal != upper-1) {
+			t.Fatal("intake time replaced event or late commit leaked", ref)
+		}
+	}
+}
+
 func TestTimeWindowBoundsCandidatesAndExcludesLateCommit(t *testing.T) {
 	s := metadataStore(t)
 	c := Checkpoint{Project: "p", SourceGeneration: "s", ProjectionGeneration: "g", PolicyRevision: "0"}

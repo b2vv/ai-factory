@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "version": "0.11.0",
+  "version": "0.12.0",
   "status": "BETA_DEFAULT_OFF",
   "license_status": "NO_IDENTIFIED_BLOCKER_FOR_USER_DIRECTED_PRIVATE_STORAGE; historical origin limitations in PROVENANCE.md",
   "platform": "POSIX/macOS; Python >=3.9; Windows unsupported",
@@ -14,7 +14,7 @@
   "files": [
     {
       "path": "PROVENANCE.md",
-      "sha256": "129b28670c5ca0360755878cd99f2aff1e8d052110884fa284e80e67b0315101",
+      "sha256": "82dc72bf71e75146fb5958c472f7165fe3d396aa938803c4bce176b13b253d86",
       "component": "storage"
     },
     {
@@ -30,7 +30,7 @@
     {
       "path": "runtime/storage/TAKEOVER-CONTRACT.md",
       "component": "storage",
-      "sha256": "3aadbdecbf82e01f14c88075d61b5113e20917e0afa6cf9876756187f1187753"
+      "sha256": "76b51b35428a6759c1a6f6e840344f829942c58d576912bccc5c09e065c9f64b"
     },
     {
       "path": "runtime/storage/THIRD-PARTY/THIRD-PARTY-NOTICES.md",
@@ -495,7 +495,7 @@
     {
       "path": "runtime/storage/internal/api/metadata_index_integration_test.go",
       "component": "storage",
-      "sha256": "496b3b5908bba03fffaa0eb94a5df1442ff69ba4c016a8d9997ee3aac79c255d"
+      "sha256": "aadc0eb9b7ec73b82f411f401c42465925e0cf203143a73454dcc84b5eb5ce63"
     },
     {
       "path": "runtime/storage/internal/api/metadata_outage_test.go",
@@ -550,12 +550,12 @@
     {
       "path": "runtime/storage/internal/api/recent.go",
       "component": "storage",
-      "sha256": "2030cb478c887333f3c191e98f74405a0f3064782bcec354e32fe5762cc2364e"
+      "sha256": "b91cba00ac76a144bdc61a8d87fb340e3e9259da9027375f0f980be3dbaf9ea2"
     },
     {
       "path": "runtime/storage/internal/api/recent_test.go",
       "component": "storage",
-      "sha256": "2b5cb46f5e6aebb668493624f688618654da561d3f2f921dc7876eddf11ac386"
+      "sha256": "4f6604a4f4f95691adfd3fa07eb2d8f3357da5a0a85a02aac0b27c49dbb67052"
     },
     {
       "path": "runtime/storage/internal/api/recent_validation_test.go",
@@ -1585,12 +1585,12 @@
     {
       "path": "runtime/storage/internal/search/time_window.go",
       "component": "storage",
-      "sha256": "9e43c38a3013540ba30bffe3e5d82db0f976d3163ea22ea9e799b03a2e4897dd"
+      "sha256": "86052d7c59a8e6901c705b7b971ff7624699037235f2e4baeba2f332959324fa"
     },
     {
       "path": "runtime/storage/internal/search/time_window_integration_test.go",
       "component": "storage",
-      "sha256": "69937097147d3e6b76414c06e0e2e1bb8137028af6c729bab4f645e5825bebb6"
+      "sha256": "823f2f91a48077f4b79ffc0e80b3cfe0b472f3d17e6645f62e5fbe8b05d2f201"
     },
     {
       "path": "runtime/storage/internal/summary/extract.go",

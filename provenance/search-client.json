@@ -5,10 +5,10 @@
   "overlay_rule_original_sha256": "51d1fee1f0ad79564170a73cbeed7a3be3de93f76150c3a3d765785f4742a66f",
   "scope": "Optional source client and canonical guidance only; no installation, access, capture or native acceptance implied.",
   "files": {
-    "rules/archive-search.md": "5cd207cbd01454172608624ea5b3d3fd18d59ed65f195e955ddf68c5b9136995",
-    "runtime/storage/deploy/search-client/archive_search.py": "f64d91c803b6cb7f2c2d48925d555bb616d90dd0751d665a5a6722ae44071034",
-    "runtime/storage/deploy/search-client/test_archive_search.py": "d6a527236b93d0ba426a3b2f7e8e259cbd090632fc48cc0441f132e14dc8554e",
-    "runtime/storage/deploy/search-client/README.md": "58948ded4f3f318ac9b766004b819293c9de83318f708ccdba1bb0c689330c1c",
+    "rules/archive-search.md": "4f350f0ffa61cbbdffc3c007a7cf07f4aae89068774301e4b45a9cf39d1af99c",
+    "runtime/storage/deploy/search-client/archive_search.py": "bc47e719fb04335166684746caf899f3dce0e866b573b4f6e109c70693ba545a",
+    "runtime/storage/deploy/search-client/test_archive_search.py": "1e1e58245643f73d10dd49fa129f24e4f01f596b231451431d3bf06b2b96c654",
+    "runtime/storage/deploy/search-client/README.md": "d96bef5c0e921277fa8ebf802a9ba9d86bf285a351f2c0db51e1843a11dfdb95",
     "runtime/storage/deploy/search-client/search-routes.example.json": "9071d84aa1d73408bb414645a6b58556b900f97445c765431c04351e8236e00a"
   }
 }

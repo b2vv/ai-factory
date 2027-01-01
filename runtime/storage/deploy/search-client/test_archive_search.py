@@ -32,7 +32,7 @@ def page(hits=None, cursor=""):
             "next_cursor": cursor, "total_exact": False}
 
 
-RECENT = {"sort": "recent", "time_field": "captured_at", "since": "",
+RECENT = {"sort": "recent", "time_field": "conversation_time", "since": "",
           "unknown_times": "excluded", "consistency": "committed_upper_bound_live_authorization"}
 
 
@@ -306,6 +306,41 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(limits.page_bytes, 16 * 1024 * 1024)
         self.assertEqual(limits.total_bytes, 32 * 1024 * 1024)
 
+    def test_recent_field_negotiation(self):
+        unsupported = {"error": "unknown time field"}
+        legacy = dict(recent_page(cursor="more"), time_field="captured_at")
+        end = dict(recent_page([hit()]), time_field="captured_at")
+        for replies, fields, code in [
+            ([(400, unsupported), (200, legacy), (200, end)], ["conversation_time", "captured_at", "captured_at"], 0),
+            ([(400, unsupported), (400, unsupported)], ["conversation_time", "captured_at"], 1),
+            ([(400, {"error": "invalid cursor"})], ["conversation_time"], 1),
+            ([(400, {"error": "unknown time field", "extra": True})], ["conversation_time"], 1),
+            ([(400, unsupported), (200, recent_page())], ["conversation_time", "captured_at"], 1),
+            ([(403, unsupported)], ["conversation_time"], 1),
+            ([(200, end)], ["conversation_time"], 1),
+            ([(200, recent_page(cursor="more")), (400, unsupported)], ["conversation_time"] * 2, 1),
+        ]:
+            with self.subTest(replies=replies), patch.object(client.http.client, "HTTPConnection") as connect:
+                responses = []
+                # A spare success makes an unintended retry observable.
+                for status, body in [*replies, (200, end)]:
+                    response = unittest.mock.Mock(status=status)
+                    response.getheader.side_effect = lambda name, default: "application/json" if name == "Content-Type" else default
+                    response.headers.get_all.return_value = []
+                    response.read1.side_effect = [json.dumps(body).encode(), b""]
+                    responses.append(response)
+                conn = connect.return_value
+                conn.getresponse.side_effect = responses
+                result, actual = client.search("project-c", "needle", "resume", routes_path=self.routes, recent=True)
+                self.assertEqual(actual, code)
+                self.assertEqual(result["time_field"], fields[-1])
+                requests = [parse_qs(urlsplit(call.args[1]).query) for call in conn.request.call_args_list]
+                self.assertEqual([q["time_field"][0] for q in requests], fields)
+                cursor = "resume"
+                for request, (_, body) in zip(requests, replies):
+                    self.assertEqual(request["cursor"], [cursor])
+                    cursor = body.get("next_cursor", cursor)
+
     def test_recent_every_page_and_resume(self):
         with FixtureServer([recent_page(cursor="second"), recent_page([hit()], "third"),
                             recent_page([hit(message="last")])]) as server:
@@ -319,7 +354,7 @@ class SearchTests(unittest.TestCase):
             self.assertEqual(json.loads(last.stdout)["status"], "exhausted")
         self.assertEqual(len(server.requests), 3)
         for (_, path, _), cursor in zip(server.requests, ["", "second", "third"]):
-            params = {"project": [PROJECT], "q": ["needle"], "sort": ["recent"], "time_field": ["captured_at"]}
+            params = {"project": [PROJECT], "q": ["needle"], "sort": ["recent"], "time_field": ["conversation_time"]}
             if cursor:
                 params["cursor"] = [cursor]
             self.assertEqual(parse_qs(urlsplit(path).query), params)

@@ -604,8 +604,10 @@ unknown: caught_up means only that the index covers this archive's committed
 source, not that all native conversations were captured.
 
 GET /v1/search/query?project=...&sort=recent requires search. time_field defaults
-to source_event_time; captured_at is an explicit alternative. Unknown selected
-timestamps are excluded. Optional since is inclusive RFC3339 with timezone.
+to source_event_time. Choose captured_at for archive intake order or conversation_time
+for source_event_time when present and captured_at otherwise. The latter merges
+two index walks and uses the selected time for both ordering and filtering.
+Rows without a selected timestamp are excluded. Optional since is inclusive RFC3339 with timezone.
 Ordering is selected timestamp descending, identity hash ascending for ties.
 The first request requires a caught-up complete checkpoint. Its encrypted cursor
 pins a committed source upper bound, project, query, provider, selected field and

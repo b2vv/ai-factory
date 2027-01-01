@@ -32,17 +32,34 @@ func validTimePosition(p *TimePosition) bool {
 	return err == nil && stamp.Format(timeKeyLayout) == p.Time
 }
 
+// Only fixed column names and predicates enter this SQL. windowSQL supplies
+// the shared lookahead limit and applies token and byte budgets after the merge.
+func timeCandidates(field string) string {
+	walk := func(column, predicate string) string {
+		return `SELECT key_hash,identity,payload_hash,metadata_hash,source_ordinal,` + column + ` AS time_key,terms FROM archive_index
+ WHERE project_hash=$1 AND project=$2 AND source_generation=$3 AND source_ordinal<=$4 AND ` + column + ` IS NOT NULL` + predicate + `
+ AND ($5::text IS NULL OR ` + column + ` >= $5) AND ($6='' OR ` + column + ` < $6 OR (` + column + `=$6 AND key_hash>$7))
+ ORDER BY ` + column + ` DESC,key_hash ASC`
+	}
+	switch field {
+	case "source_event_time":
+		return walk("source_time_key", "")
+	case "captured_at":
+		return walk("captured_key", "")
+	case "conversation_time":
+		return "(" + walk("source_time_key", "") + " LIMIT @lookahead) UNION ALL (" +
+			walk("captured_key", " AND source_time_key IS NULL") + " LIMIT @lookahead) ORDER BY time_key DESC,key_hash ASC"
+	default:
+		return ""
+	}
+}
+
 // TimeWindow preserves a committed source upper bound across late writes. It
 // bounds raw candidates before token matching; an empty page may have Next.
 // Current authorization and exact source metadata must still be checked by callers.
 func (s *Store) TimeWindow(expected Checkpoint, field string, since *time.Time, after *TimePosition, upper int64, query string) (TimeWindowResult, error) {
-	column := ""
-	switch field {
-	case "source_event_time":
-		column = "source_time_key"
-	case "captured_at":
-		column = "captured_key"
-	default:
+	candidates := timeCandidates(field)
+	if candidates == "" {
 		return TimeWindowResult{}, ErrCheckpoint
 	}
 	if s.schemaVersion != 2 || !validCheckpoint(expected) || upper < 0 || upper > expected.Ordinal || len(query) > 4096 || !validTimePosition(after) {
@@ -75,10 +92,7 @@ func (s *Store) TimeWindow(expected Checkpoint, field string, since *time.Time, 
 	if !found || !sameBinding(current, expected) || current.Ordinal < upper {
 		return TimeWindowResult{}, ErrCheckpoint
 	}
-	sql := windowSQL(`SELECT key_hash,identity,payload_hash,metadata_hash,source_ordinal,`+column+` AS time_key,terms FROM archive_index
- WHERE project_hash=$1 AND project=$2 AND source_generation=$3 AND source_ordinal<=$4 AND `+column+` IS NOT NULL
- AND ($5::text IS NULL OR `+column+` >= $5) AND ($6='' OR `+column+` < $6 OR (`+column+`=$6 AND key_hash>$7))
- ORDER BY `+column+` DESC,key_hash ASC`, "time_key DESC,key_hash", "key_hash,identity,payload_hash,metadata_hash,source_ordinal,time_key", "$8")
+	sql := windowSQL(candidates, "time_key DESC,key_hash", "key_hash,identity,payload_hash,metadata_hash,source_ordinal,time_key", "$8")
 	rows, err := tx.Query(ctx, sql, hash(expected.Project), expected.Project, expected.SourceGeneration, upper, sinceKey, afterTime, afterKey, normalized(query))
 	if err != nil {
 		return TimeWindowResult{}, err

@@ -133,10 +133,10 @@ func TestMetadataRuntimeIndexUsesCommittedSourceCheckpoint(t *testing.T) {
 
 	// Multiple raw pages and a later commit must not duplicate or inject a record
 	// into the cursor's committed upper bound.
-	add := func(id string) {
+	add := func(id string, event *time.Time) {
 		t.Helper()
 		if err := ctl.WithArchiveTransaction(op, "p", func(tx *control.ArchiveTransaction) error {
-			e, err := tx.Reserve(archive.Record{Project: "p", Provider: "synthetic", SourceInstance: "i", SessionID: "s", MessageID: id, Text: "needle", ConsentEpoch: 1}, nil, false)
+			e, err := tx.Reserve(archive.Record{Project: "p", Provider: "synthetic", SourceInstance: "i", SessionID: "s", MessageID: id, Text: "needle", ConsentEpoch: 1}, event, false)
 			if err != nil {
 				return err
 			}
@@ -147,31 +147,45 @@ func TestMetadataRuntimeIndexUsesCommittedSourceCheckpoint(t *testing.T) {
 		}
 	}
 	for n := 0; n < 103; n++ {
-		add(fmt.Sprintf("page-%03d", n))
+		var event *time.Time
+		if n == 102 {
+			// Last intake, oldest event.
+			old := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
+			event = &old
+		}
+		add(fmt.Sprintf("page-%03d", n), event)
 	}
 	for n := 0; n < 103; n++ {
 		if count, err := srv.IndexOnce(); err != nil || count > 1 {
 			t.Fatal("incremental index slice", count, err)
 		}
 		if n == 1 {
-			if code, _ := agentQuery(t, ts.URL, "/v1/search/query?project=p&sort=recent&time_field=captured_at&q=needle", "metadata-reader", epoch, "synthetic-only"); code != 503 {
+			if code, _ := agentQuery(t, ts.URL, "/v1/search/query?project=p&sort=recent&time_field=conversation_time&q=needle", "metadata-reader", epoch, "synthetic-only"); code != 503 {
 				t.Fatal("unfinished incremental index claimed query readiness", code)
 			}
 		}
 	}
-	code, first := agentQuery(t, ts.URL, "/v1/search/query?project=p&sort=recent&time_field=captured_at&q=needle", "metadata-reader", epoch, "synthetic-only")
+	code, first := agentQuery(t, ts.URL, "/v1/search/query?project=p&sort=recent&time_field=conversation_time&q=needle", "metadata-reader", epoch, "synthetic-only")
 	if code != 200 || len(first["hits"].([]any)) != 100 || first["next_cursor"] == "" {
 		t.Fatal("first page", code, first)
 	}
 	cursor := first["next_cursor"].(string)
-	add("late")
+	older := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	add("late", &older)
 	if _, err := srv.IndexOnce(); err != nil {
 		t.Fatal(err)
 	}
-	path := "/v1/search/query?project=p&sort=recent&time_field=captured_at&q=needle&cursor=" + url.QueryEscape(cursor)
+	path := "/v1/search/query?project=p&sort=recent&time_field=conversation_time&q=needle&cursor=" + url.QueryEscape(cursor)
+	if code, _ := agentQuery(t, ts.URL, strings.Replace(path, "conversation_time", "captured_at", 1), "metadata-reader", epoch, "synthetic-only"); code != 400 {
+		t.Fatal("cross-field cursor accepted", code)
+	}
 	code, second := agentQuery(t, ts.URL, path, "metadata-reader", epoch, "synthetic-only")
 	if code != 200 || len(second["hits"].([]any)) != 4 || second["next_cursor"] != "" {
 		t.Fatal("continuation", code, second)
+	}
+	last := second["hits"].([]any)[3].(map[string]any)
+	if first["time_field"] != "conversation_time" || last["MessageID"] != "page-102" || first["incomplete"] != false || second["incomplete"] != false {
+		t.Fatal("conversation order or stamp validation", first, second)
 	}
 	seen := map[string]bool{}
 	for _, hit := range append(first["hits"].([]any), second["hits"].([]any)...) {

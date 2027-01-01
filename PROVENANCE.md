@@ -617,3 +617,10 @@ The kit authors moved the original audit questions into
 They wrote the new questions in their own words. The links credit the methods.
 No external text or software was imported. The authors also revised the closing
 check, skill routes, coder guidance and collection tests at the owner's request.
+
+## Conversation time in recent search
+
+The first-party search client requests event order with an intake fallback
+from storage 0.12.0. It reports intake order when an older server rejects
+the field. The search rule, guide, fixtures and client documentation follow
+this change. Current file digests are in `provenance/search-client.json`.
