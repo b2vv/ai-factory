@@ -99,7 +99,7 @@ Follow the [coder launch instructions](models.md#route-and-fallback-at-launch) f
 Track advice by location and rule ID (R or D). Writers record fixes or explain rejections.
 Reviewers verify fixes on the new diff, check rejection reasons and evidence, and explain N/A.
 
-Flag missing or incomplete coder reports or advisory dispositions once. Neither delays review or delivery if the reviewer independently checks applicable rules and findings against the final snapshot and cites equivalent evidence. Keep unresolved advice visible. Block affected work for missing required checks, proof, independent verdicts, authority or decisions, requirement failures or adopted rule violations. Preserve stricter project gates.
+Flag missing or incomplete coder reports or writer answers to advice once. Neither delays review or delivery if the reviewer independently checks applicable rules and findings against the final snapshot and cites equivalent evidence. Keep unresolved advice visible. Block affected work for missing required checks, proof, independent verdicts, authority or decisions, requirement failures or adopted rule violations. Preserve stricter project gates.
 
 Run one automatic fix round under current authorization. After that round the owner arbitrates remaining findings, subject to the exceptions above. A writer who fails to return or leaves the brief partly applied does not consume the round. Allow one bounded retry in a fresh context using the writer's working file. If the delta is still incomplete, record the block for the owner. Re-review starts only once the delta is complete.
 
@@ -111,7 +111,7 @@ Re-check every agreed promise × route pair after each completed fix batch, incl
 
 Before dispatch or direct final review, read the [eight coverage questions](reference/review-handoff/coverage.md). Answer all in the existing independent review without extra agents or trackers. Keep the five planning lenses separate. With `code-review`, Standards covers rules/docs/decisions and Spec covers acceptance/plan behavior. Both may flag overlapping evidence. Keep verdicts separate and reuse executed evidence. Local contracts prevail. Record evidence or explicit N/A with reason in the existing report. Omission never counts as N/A.
 
-Check the [available coder report](models.md#route-and-fallback-at-launch) against the current diff and follow the fix round above for base/language/design findings.
+Check the [available coder report](models.md#route-and-fallback-at-launch) against the current diff and follow the fix round above for base/language/design findings. Check every applicable ID the report does not name yourself. Silence never means done, and an unnamed ID alone does not make the report incomplete.
 
 If the diff touches the mapped `rules` or `adr` directories, or the kit's `rules/` or `ai-factory/`, `docs/`
 or tracked `AGENTS.md` files, apply this gate whenever it adds, changes, removes or renames a file in that

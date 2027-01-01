@@ -80,7 +80,7 @@ For every coder brief (initial, ticket, fix round or retry on any host), the
 dispatcher supplies the resolved managed-kit path to [prompts/coder.md](../prompts/coder.md),
 version 5, requires the coder to read it, and names where to return the coder
 report. Put any report from the current delta in the reviewer's
-package. Ask once for a missing or incomplete report and proceed to [review](review-handoff.md#fix-round).
+package. If the change is complete, ask once for a missing or incomplete report and proceed to [review](review-handoff.md#fix-round).
 
 Include planned properties in every brief and check their [assurance results](../rules/assurance.md) under R10 when they apply.
 The coder returns planned or newly found harms and gaps to the coordinator without asking the owner.

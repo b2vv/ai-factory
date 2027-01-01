@@ -4310,7 +4310,7 @@
       "source": "~/.agents/ai-factory/feature-lifecycle.md",
       "destination": "ai-factory/feature-lifecycle.md",
       "source_sha256": "c01ea920e05f3eb03357d024f3499ec728b4866ba11ddafb0cc8cdaeec3bfd06",
-      "sha256": "ef6003af4762605fc7a7646a04bbf60927ab800757fa6c3d0feca5c3b114e1be",
+      "sha256": "fcea17d47fc1b6e893473a73405652b59c3ec0713289c38a7b5537b66be2e1cb",
       "source_mode": "0o644",
       "transformations": [
         "home path and machine identifiers normalized",
@@ -4346,7 +4346,7 @@
       "source": "~/.agents/ai-factory/models.md",
       "destination": "ai-factory/models.md",
       "source_sha256": "c6be2aecf00624d04155b0ecc3fff34501518faa1e771da7850ecee462fc5878",
-      "sha256": "b2ccc4bb3cd926f3c9dac7f95b7e79f4c7816c8fc2bbc31a66cbd280281e2775",
+      "sha256": "3819ee765967b16de3b3a7c049510fd38f43819b2e29bb270c8dbd9d35d7d63c",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4545,7 +4545,7 @@
       "source": "~/.agents/ai-factory/review-handoff.md",
       "destination": "ai-factory/review-handoff.md",
       "source_sha256": "d8dd6d8fbabac2e80f02a4525af328a6711b448ad756eee318af1b12fc5d8a6c",
-      "sha256": "408f5d652d393b2fe89af1a810075cb9ea8201671dc5fc0972417921fc59c267",
+      "sha256": "e5db1a7b68866bc13aead7291a5425587dad9fa6000c5bba4b1fe15054a74076",
       "source_mode": "0o644",
       "transformations": [
         "0.4 layout relocation: package links/test imports updated; see layout migration map",

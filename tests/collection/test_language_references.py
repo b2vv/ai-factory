@@ -91,7 +91,7 @@ LAUNCH_FIXTURE = (
     'dispatcher supplies the resolved managed-kit path to [prompts/coder.md](../prompts/coder.md), '
     'version 5, requires the coder to read it, and names where to return the coder '
     "report. Put any report from the current delta in the reviewer's "
-    'package. Ask once for a missing or incomplete report and proceed to [review](review-handoff.md#fix-round).'
+    'package. If the change is complete, ask once for a missing or incomplete report and proceed to [review](review-handoff.md#fix-round).'
 )
 TICKET_FIXTURE = (
     'receives a coder brief under the [launch instructions]'
@@ -100,7 +100,9 @@ TICKET_FIXTURE = (
 )
 FINAL_FIXTURE = (
     'Check the [available coder report](models.md#route-and-fallback-at-launch) '
-    'against the current diff and follow the fix round above for base/language/design findings.'
+    'against the current diff and follow the fix round above for base/language/design findings. '
+    'Check every applicable ID the report does not name yourself. Silence never means done, '
+    'and an unnamed ID alone does not make the report incomplete.'
 )
 DELIVERY_SENTENCE = "Put any report from the current delta in the reviewer's package."
 
@@ -307,13 +309,33 @@ class LanguageReferencesTests(unittest.TestCase):
     def test_review_exemptions_and_holds(self):
         fix = section((ROOT / FINAL_HANDOFF).read_text(), 'Fix round')
         self.assertIn(
-            'Flag missing or incomplete coder reports or advisory dispositions once. Neither delays '
+            'Flag missing or incomplete coder reports or writer answers to advice once. Neither delays '
             'review or delivery if the reviewer independently checks applicable rules and findings '
             'against the final snapshot and cites equivalent evidence. Keep unresolved advice visible. '
             'Block affected work for missing required checks, proof, independent verdicts, '
             'authority or decisions, requirement failures or adopted rule violations. '
             'Preserve stricter project gates.', ' '.join(fix.split()))
         self.assertNotIn('Missing or inadequate dispositions keep review open', ' '.join(fix.split()))
+
+    def test_fix_round_responsibilities(self):
+        fix = section((ROOT / FINAL_HANDOFF).read_text(), 'Fix round')
+        final = section((ROOT / FINAL_HANDOFF).read_text(), 'Final-review coverage and ADR decisions')
+        self.assertIn(FINAL_FIXTURE, ' '.join(final.split()))
+        self.assertIn('Writers record fixes or explain rejections.', fix)
+        self.assertIn('Reviewers verify fixes on the new diff, check rejection reasons and evidence, '
+                      'and explain N/A.', ' '.join(fix.split()))
+
+    def test_blocking_findings_route(self):
+        lifecycle = (ROOT / 'ai-factory/feature-lifecycle.md').read_text()
+        review = section(lifecycle, '8. Independent review')
+        gate = next(line for line in review.splitlines() if line.startswith('- **Gate → next:**'))
+        self.assertIn('no open blocking findings', gate)
+        self.assertIn('Apply the [fix round](review-handoff.md#fix-round). '
+                      'Next 9 for any open blocking finding, otherwise 10.', gate)
+        fixes = section(lifecycle, '9. Fixes and repeated gate')
+        self.assertIn('- **Input / when:** open blocking findings.', fixes)
+        self.assertIn('- **Result:** each blocking finding → fix+verification or evidenced '
+                      'disagreement/accepted owner decision; no unconditional execution of advice.', fixes)
 
     def test_repository_inventory_links_origins_and_packaging(self):
         self.maxDiff = None
@@ -506,14 +528,14 @@ class StructuralNegativeTests(unittest.TestCase):
         for clause in ('the resolved managed-kit path to ', 'requires the coder to read it, and ',
                        'and names where to return the coder report.',
                        DELIVERY_SENTENCE + ' ',
-                       'Ask once for a missing or incomplete report and proceed to [review](review-handoff.md#fix-round).'):
+                       'If the change is complete, ask once for a missing or incomplete report and proceed to [review](review-handoff.md#fix-round).'):
             with self.subTest(clause=clause):
                 self.assert_mutation(MODELS, clause, '', ['coder-launch'])
         historical = ('The old coder brief asked the writer to read '
                       '[prompts/coder.md](../prompts/coder.md) version 5 and return a coder report.')
         launch_tail = (
             'and names where to return the coder report. '
-            f'{DELIVERY_SENTENCE} Ask once for a missing or incomplete report and proceed to [review](review-handoff.md#fix-round).'
+            f'{DELIVERY_SENTENCE} If the change is complete, ask once for a missing or incomplete report and proceed to [review](review-handoff.md#fix-round).'
         )
         historical_tail = launch_tail.replace('and names', 'The dispatcher names', 1)
         for label, filename, old, new, issues in (
