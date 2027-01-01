@@ -4720,7 +4720,7 @@
       "source": "~/.agents/AGENTS.md",
       "destination": "rules/agent-entry.md",
       "source_sha256": "b7dffab20ba9d6cc341173912fe192e4df217023a922299f338b3407b915b4fa",
-      "sha256": "2680ba8e4628e00358c305122f7af6f1d619e8fedb575145863f26294b636ac4",
+      "sha256": "cf3da571fc9cbdc156f27009b59ee8d5d5beb3f2bbe87822dd22f604eacfe885",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4744,7 +4744,8 @@
         "Owner-authorized (#52, 2026-12-25): native handoff removed; the handoff skill writes to .scratch/handoff/, or to a temporary folder when Git does not ignore it.",
         "Owner-authorized split of 9dd8346435710dfe47c0fc0fd3dce828d15f4611d6e666b31d35c82ac49b5930 into live triggers and linked detail under reference/agent-entry/; compatibility headings retained.",
         "Owner-authorized clarification of operational rules after the reference split of 50d50fdb9200dfdb90420beb4a77dfd30e92b6ee6d167a17a677273863df2881.",
-        "Owner-authorized decision lookup, item tracking and closing review guidance."
+        "Owner-authorized decision lookup, item tracking and closing review guidance.",
+        "Owner-authorized proposal guidance based on verified data and working routes, with shorter skill link and task record instructions."
       ],
       "category": "canonical-instructions-and-guides",
       "previous_release_destination": "collection/agents/AGENTS.md"

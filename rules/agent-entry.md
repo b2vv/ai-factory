@@ -125,26 +125,32 @@ only that lookup, never authorizes another project grant or a new credential.
 
 ### 5. Open a skill's relative links from its real location
 
-A host may report a skill's base directory (`<base>`) through a symlink such as `~/.claude/skills/<name>`. Resolve the real directory first
-(`realpath <base>` or `cd -P <base> && pwd`). Join relative links there and never join `..` to the symlinked
-path because normalization can send you elsewhere. Without a shell, use the kit root
-in the project's managed block to locate `<kit>/skills/**/<name>/SKILL.md`.
-Join links from its directory. Linked skills are already in the real tree.
-Keep using real paths. A link that fails from the symlinked path is not missing until it also fails from the real path.
+Resolve the host's skill directory first (`realpath <base>` or `cd -P <base> && pwd`).
+Without a shell, find `<kit>/skills/**/<name>/SKILL.md` under the kit root in the project's managed block.
+Linked skills already sit in the real tree. Resolve links from each skill's real directory and
+never join `..` to the symlinked path. A link is not missing until it also fails from the real path.
 
 ### 6. Small work leaves a record
 
 For all work, [look up earlier decisions](../ai-factory/task-continuation.md#before-asking) before asking, [track item IDs](subagent-orchestration-ledger.md#accepted-items) with even one child and [check delivery](../ai-factory/review-handoff.md#closing-check) before reporting ready. Answer the exact question with evidence or say "unknown".
 
 Below the project's spec/plan threshold, only trivial one-step work needs no record.
-If the task took more than one step, append a short entry before you report the result.
-Use the existing task record (task, plan or phase). If none fits, create a short record in the project's task directory
-in its `work/` layout. Use no second tracker.
+For more than one step, append a short entry before you report the result.
+Use the existing task record (task, plan or phase). If none fits, start one
+in the project's `work/` task directory. Use no second tracker.
 
-Include the owner's words requesting or allowing the work, what changed (files, commits,
-settings), what you checked and what you have not checked. Include work outside the repository
-(notes vaults, host files, other projects' local files). Use this same record for the
-[Small checkpoint](../ai-factory/pre-code-checkpoint.md) before the change and the result.
+Record the owner's words requesting or authorizing work, what changed (files, commits,
+settings), what you checked and have not checked. Cover work outside the repository
+(notes vaults, host files, other projects' local files). Use this record for the
+[Small checkpoint](../ai-factory/pre-code-checkpoint.md) before changes and for results.
+
+**Start proposals to the owner** with three short lines:
+
+1. What you already have. Verify data and working routes.
+2. The smallest change that meets the request.
+3. If you propose more, the fact that rules out less.
+
+Immediately share facts that reduce the work.
 
 ### 7. Projects on the dashboard publish their status
 
