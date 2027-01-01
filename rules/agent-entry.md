@@ -125,7 +125,7 @@ only that lookup, never authorizes another project grant or a new credential.
 
 ### 5. Open a skill's relative links from its real location
 
-Resolve the host's skill directory first (`realpath <base>` or `cd -P <base> && pwd`).
+Resolve the skill directory the host reports (`<base>`, often a symlink) first (`realpath <base>` or `cd -P <base> && pwd`).
 Without a shell, find `<kit>/skills/**/<name>/SKILL.md` under the kit root in the project's managed block.
 Linked skills already sit in the real tree. Resolve links from each skill's real directory and
 never join `..` to the symlinked path. A link is not missing until it also fails from the real path.
@@ -144,10 +144,11 @@ settings), what you checked and have not checked. Cover work outside the reposit
 (notes vaults, host files, other projects' local files). Use this record for the
 [Small checkpoint](../ai-factory/pre-code-checkpoint.md) before changes and for results.
 
-**Start proposals to the owner** with three short lines:
+**Proposals for new or larger work, whatever its size,** open with three short lines to the owner.
+Skip them for answers, trivial one-step work and work the owner already approved.
 
-1. What you already have. Verify data and working routes.
-2. The smallest change that meets the request.
+1. What you already have. Look at the data and working routes.
+2. The smallest change that meets the request, including required checks and safeguards.
 3. If you propose more, the fact that rules out less.
 
 Immediately share facts that reduce the work.
@@ -156,11 +157,11 @@ Immediately share facts that reduce the work.
 
 When the project's managed block contains "Dashboard status for this project", the project is on the host's dashboard.
 After your own commit that records a stage of the primary task in its task record, publish the status (and the
-open-task list) with the `kit.py project status` command from that block, as `docs/dashboard-status.md` in the kit
-describes, before you report the stage. A commit that records no stage needs no publish. A project without that line
-publishes nothing. Where the dashboard is set up, the kit's Stop reminder (Claude Code and Codex) is the check: once
-per new commit it asks you to publish, or to say in one line why no publish is needed; answer it, do not ignore it or
-work around it.
+open-task list) using that block's `kit.py project status` command per the kit's `docs/dashboard-status.md`
+before you report the stage. A commit that records no stage needs no publish. A project without that line
+publishes nothing. On dashboard projects, the kit's Stop reminder (Claude Code and Codex)
+asks once per new commit to publish or explain in one line why no publish is needed.
+Answer it. Never bypass it.
 
 ### 8. Commit message format
 

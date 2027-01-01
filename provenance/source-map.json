@@ -4720,7 +4720,7 @@
       "source": "~/.agents/AGENTS.md",
       "destination": "rules/agent-entry.md",
       "source_sha256": "b7dffab20ba9d6cc341173912fe192e4df217023a922299f338b3407b915b4fa",
-      "sha256": "cf3da571fc9cbdc156f27009b59ee8d5d5beb3f2bbe87822dd22f604eacfe885",
+      "sha256": "b67097deeff48dd41a47dbc63ac0aae3574cf2e41378a5cb2e85e1f48add5742",
       "source_mode": "0o644",
       "transformations": [
         "source/alias local links mapped to included portable destination",
@@ -4745,7 +4745,8 @@
         "Owner-authorized split of 9dd8346435710dfe47c0fc0fd3dce828d15f4611d6e666b31d35c82ac49b5930 into live triggers and linked detail under reference/agent-entry/; compatibility headings retained.",
         "Owner-authorized clarification of operational rules after the reference split of 50d50fdb9200dfdb90420beb4a77dfd30e92b6ee6d167a17a677273863df2881.",
         "Owner-authorized decision lookup, item tracking and closing review guidance.",
-        "Owner-authorized proposal guidance based on verified data and working routes, with shorter skill link and task record instructions."
+        "Owner-authorized proposal guidance based on verified data and working routes, with shorter skill link and task record instructions.",
+        "Owner-authorized clarification of proposal scope, exceptions, required checks and safeguards, the host-reported skill path and dashboard wording."
       ],
       "category": "canonical-instructions-and-guides",
       "previous_release_destination": "collection/agents/AGENTS.md"

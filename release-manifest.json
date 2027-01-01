@@ -678,7 +678,7 @@
     },
     {
       "path": "provenance/source-map.json",
-      "sha256": "8b2f25fd8e581cabe64fa61a61655a23f6879ce6511044eb1d9cc50a28e5c7a8",
+      "sha256": "f537f84bb68e5cb685ec5a51864aca423488cb2f047fac5210fa8f17dceb79ad",
       "component": "core"
     },
     {
@@ -693,7 +693,7 @@
     },
     {
       "path": "rules/agent-entry.md",
-      "sha256": "cf3da571fc9cbdc156f27009b59ee8d5d5beb3f2bbe87822dd22f604eacfe885",
+      "sha256": "b67097deeff48dd41a47dbc63ac0aae3574cf2e41378a5cb2e85e1f48add5742",
       "component": "core"
     },
     {
