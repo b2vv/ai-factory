@@ -710,11 +710,18 @@ def install(root, args):
     files = [project / n for n in ('AGENTS.local.md', 'CLAUDE.local.md', '.gitignore')]
     new_list = encode(doc)
     dash_changed = k.regular(dashboard_path(root)) != new_dash
-    unchanged = (k.regular(root / k.STATE / LIST) == new_list and not bootstrap_needed and not dash_changed
-                 and all(k.regular(p) == data for p, data in surface.items())
+    archive_changes = []
+    for path, data in surface.items():
+        if k.regular(path) != data:
+            action = 'refresh archive search guide' if str(path) == rec['files']['search_contract'] else 'update archive configuration'
+            archive_changes.append({'file': str(path), 'action': action})
+    if bootstrap_needed:
+        archive_changes.append({'action': 'start archive worker'})
+    unchanged = (k.regular(root / k.STATE / LIST) == new_list and not archive_changes and not dash_changed
                  and all(a['action'] in ('noop', 'present') for a in report['actions']))
     out = {'status': 'NOOP' if unchanged else 'PLANNED', 'project': public_entry(entry),
            'connection': report['actions'], 'capture_rows': len(mapping_rows(doc))}
+    if archive_changes: out['archive_changes'] = archive_changes
     if report.get('obsidian'): out['obsidian'] = report['obsidian']
     if dash_cfg: out['dashboard'] = {'project': dash_id} if dash_id else {'project': None, 'note': 'root is not in the dashboard projects config'}
     if dash_changed:
@@ -2319,6 +2326,9 @@ def check_projects(root, *, report_unavailable=False):
             rows.append({**row, 'status': 'OK'})
         else:
             changes = [a for a in out['connection'] if a['action'] not in ('noop', 'present')]
+            changes.extend(out.get('archive_changes', []))
+            if not changes:
+                changes.append({'action': 'update project registration or dashboard list'})
             rows.append({**row, 'status': 'NEEDS_REPAIR', 'changes': changes, 'fix': fix})
     try:
         codex = codex_health(root, doc)

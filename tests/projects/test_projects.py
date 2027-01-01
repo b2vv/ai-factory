@@ -196,6 +196,26 @@ class Groups(Base):
         self.assertEqual(before, self.list_path.read_bytes())
 
 
+def rollback_cli(test, transaction):
+    cmd = [sys.executable, '-B', str(test.kit / 'tools/kit.py'), 'rollback', '--root', str(test.kit),
+           '--transaction', transaction]
+
+    def run(*args, code=0):
+        result = subprocess.run([*cmd, *args], capture_output=True, text=True)
+        test.assertEqual(code, result.returncode, result.stdout + result.stderr)
+        return json.loads(result.stdout)
+
+    preview = run()
+    test.assertNotIn('projects', preview)
+    flags = ['--execute', '--exclusive-window', '--plan-id']
+    blocked = run(*flags, '0' * 64, code=1)
+    test.assertEqual('BLOCKED', blocked['status'])
+    test.assertNotIn('projects', blocked)
+    result = run(*flags, preview['plan_id'])
+    test.assertEqual('ROLLED_BACK', result['status'], result)
+    return result['projects']
+
+
 class UpdateReport(Base):
     """A6: update checks every listed project and reports each one; it repairs nothing and keeps the list bytes."""
     capture = False
@@ -206,6 +226,33 @@ class UpdateReport(Base):
         out = json.loads(r.stdout)
         self.assertEqual(1 if out['status'] == 'BLOCKED' else 0, r.returncode, r.stdout + r.stderr)
         return out
+
+    def test_rollback_reports_restored_plan(self):
+        self.ok('install', '--project', str(self.cf.project), '--apply')
+        plan = self.update()
+        out = self.update('--execute', '--exclusive-window', '--plan-id', plan['plan_id'])
+        (self.cf.project / 'CLAUDE.local.md').write_text('# missing import\n')
+        rows = rollback_cli(self, out['transaction'])
+        self.assertEqual('NEEDS_REPAIR', rows[0]['status'], rows)
+        self.assertIn('CLAUDE.local.md', [c['file'] for c in rows[0]['changes']])
+
+    def test_rollback_with_older_project_checker(self):
+        root = self.cf.base / 'restored'
+        (root / 'tools').mkdir(parents=True)
+        (root / k.STATE).mkdir()
+        k.atomic(root / k.STATE / P.LIST, P.encode(P.empty()))
+        for source in ('', 'def check_projects(root): raise RuntimeError("old format")',
+                       'def check_projects(root): return None', 'def check_projects(root): raise SystemExit(2)'):
+            with self.subTest(source=source):
+                (root / 'tools/projects.py').write_text(source)
+                report = k.project_report(root, {'status': 'ROLLED_BACK'})
+                self.assertEqual('NOT_CHECKED', report['projects']['status'])
+                self.assertTrue(report['projects']['reason'])
+
+    def test_combined_rollback_reports_projects(self):
+        tx = self.cf.apply()['transaction']
+        k.atomic(self.list_path, P.encode(P.empty()))
+        self.assertEqual([], rollback_cli(self, tx))
 
     def test_update_reports_each_project_and_repairs_nothing(self):
         roots = [git_init(self.cf.base / n) for n in ('alpha', 'beta', 'gamma')]
@@ -428,7 +475,8 @@ class WithInstructions(unittest.TestCase):
     def setUp(self):
         self.ci = instructions.CaptureInstructionTests('test_combined_capture_no_hook_change_and_rollback')
         self.ci.setUp(); self.addCleanup(self.ci.doCleanups)
-        self.assertEqual('APPLIED', self.ci.apply()['status'])
+        self.applied = self.ci.apply()
+        self.assertEqual('APPLIED', self.applied['status'])
         self.cf = self.ci.cf; self.kit = self.cf.root
 
     def cli(self, *argv):
@@ -436,6 +484,10 @@ class WithInstructions(unittest.TestCase):
         with redirect_stdout(buf):
             P.main([argv[0], '--root', str(self.kit), *argv[1:]])
         return json.loads(buf.getvalue())
+
+    def test_instruction_rollback_reports_projects(self):
+        k.atomic(self.kit / k.STATE / P.LIST, P.encode(P.empty()))
+        self.assertEqual([], rollback_cli(self, self.applied['transaction']))
 
     def test_add_and_remove_project_while_instructions_registered(self):
         out = self.cli('migrate', '--include-root', str(self.ci.project), '--apply')

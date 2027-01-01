@@ -3,6 +3,7 @@ import importlib.util
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -28,6 +29,25 @@ class PackageTests(unittest.TestCase):
  def response(self,p):
   return {'package_id':g.load(p)['id'],'reviewer_reference':'reviewer1','completion':'complete','inspected':list(self.m['scope']),
           'findings':[],'verdict':'PASS','checks':[{'name':'targeted','status':'PASS','evidence':'fixture log; exit 0','command':'fixture check','exit_code':0}]}
+ def test_assess_cli_exit(self):
+  package=self.package()
+  response=package.parent/'response.json'
+  command=[sys.executable,g.__file__,'assess',str(package)]
+  for case,status,code in [('PASS','PASS',0),('FAIL','FAIL',1),('NOT_TESTED','NOT_TESTED',1),
+                           ('missing','BLOCKED',1),('stale','BLOCKED',1)]:
+   with self.subTest(case=case):
+    args=command.copy()
+    if case!='missing':
+     reply=self.response(package)
+     if case=='stale':(self.root/'a.py').write_text('changed = 3\n')
+     else:reply['verdict']=case
+     response.write_text(json.dumps(reply));args.extend(['--response',str(response)])
+    result=subprocess.run(args,capture_output=True,text=True)
+    out=json.loads(result.stdout)
+    self.assertEqual(status,out['status'])
+    if case=='missing':self.assertEqual('NOT_TESTED',out['review'])
+    if case=='stale':self.assertIn('STALE',out['reason'])
+    self.assertEqual(code,result.returncode)
  def test_subagent_route(self):self.assertEqual('SELECTED',g.routes(self.m)[0]['status'])
  def test_existing_named_session(self):
   self.m['routes'][0].update(mode='existing-session',reference='ExistingReviewer:exact-id')

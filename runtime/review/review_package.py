@@ -307,7 +307,7 @@ def main():
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as e:
         print(json.dumps({'status': 'BLOCKED', 'reason': type(e).__name__ + ': explicit input/snapshot unavailable or invalid'}))
         return 1
-    return 0
+    return 1 if a.command == 'assess' and out['status'] != 'PASS' else 0
 
 
 if __name__ == '__main__':

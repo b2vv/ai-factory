@@ -4,7 +4,8 @@ ROOT=Path(__file__).resolve().parents[2]
 # new_sha256 / proof digests are history (bytes at migration or review time). Only these must stay
 # byte-identical today: third-party notices/licenses and the frozen helpers. Other files evolve and are
 # pinned by release-manifest.json instead.
-FROZEN_HELPERS=['onboarding/preflight.py','review/review_package.py','collection/agents/ai-factory/review/review_package.py']
+# Both review helpers now signal non-PASS assessments through their exit code.
+FROZEN_HELPERS=['onboarding/preflight.py']
 def frozen(old_path):return old_path in FROZEN_HELPERS or any(s in Path(old_path).name.lower() for s in ['license','-ofl','notice'])
 class LayoutIntegrityTests(unittest.TestCase):
  def test_every_old_file_accounted_and_no_second_discoverable_tree(self):

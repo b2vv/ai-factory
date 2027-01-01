@@ -51,6 +51,8 @@ python3 "$KIT"/review/review_package.py delta /absolute/old-ID /absolute/new-ID
 
 The [manifest example](../../examples/review/manifest.json) and [response example](../../examples/review/response.json) are forms, not ready approvals or PASS. Replace paths/IDs and declarations with actual ones. The package contains `package.json` and `objects/<SHA256>`; open the diff blob and source/reference blobs through the manifest. Metadata/package ID and every blob are checked on load; repeated capture of unchanged scope yields the same ID/NOOP. Two collection passes reject observed concurrent edits; they do not lock the writer after capture, so recheck freshness before verdict/apply. A snapshot is explicit file scope, not a full repo audit; ignored/out-of-scope files are not automatically covered. Irrelevant changes outside scope do not invalidate it.
 
+`assess` exits with code 0 for PASS and 1 for every other status.
+
 `assess` checks integrity, current scope/reference/evidence hashes, route, response identity/coverage and required check declarations. This is a **structural status**, not a tool-created review. Empty response, missing evidence, wrong reviewer or stale package are blocked. Unsupported format means a manual equivalent with the same fields and honest NOT_TESTED, not installing new tools.
 
 Tests: `python3 -B "$KIT"/review/test_review_package.py`; all Git fixtures are disposable. Other live sessions/CLI/test environments are not used for simulation.

@@ -301,10 +301,10 @@
     },
     {
       "destination": "ai-factory/reference/review-handoff/helper.md",
-      "sha256": "4abb21951ffe2db86d5ee3deda27fcf455f431e254e51fefb817750f3eee5ffd",
+      "sha256": "e9b64d72b77f167b4a01ceb1a4de444a7286082a96dae50ab10b495ae5ccf84b",
       "kind": "Owner-authorized internal reference",
       "derived_from": "ai-factory/review-handoff.md",
-      "transformation": "Extracted procedural detail or background and rebased links."
+      "transformation": "Extracted procedural detail or background and rebased links. Documented assessment exit codes and corrected the test path."
     },
     {
       "destination": "ai-factory/reference/review-handoff/package.md",

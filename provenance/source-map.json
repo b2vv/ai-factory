@@ -4522,9 +4522,11 @@
       "source": "~/.agents/ai-factory/review/review_package.py",
       "destination": "runtime/legacy/review/review_package.py",
       "source_sha256": "7552ed113b6f92909be68e091bb60520c1a57a4841c2c121ad9fbb5506c8dcc1",
-      "sha256": "7552ed113b6f92909be68e091bb60520c1a57a4841c2c121ad9fbb5506c8dcc1",
+      "sha256": "f2acf8ab36b26667be0575fa76b7626ad689cb1f7147e0bf63b1ed162e52ffd9",
       "source_mode": "0o644",
-      "transformations": [],
+      "transformations": [
+        "T67: signal non-PASS assessments through the CLI exit code and test verdicts and blocked inputs."
+      ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/review/review_package.py"
     },
@@ -4532,11 +4534,12 @@
       "source": "~/.agents/ai-factory/review/test_review_package.py",
       "destination": "tests/legacy-review/test_review_package.py",
       "source_sha256": "89ff7acc6863fe6377af5c083b73d5f79aa9d833cc8cc6e5198a4456c591a5e5",
-      "sha256": "1bd81b0fbc0a4ac64f01e147c045e39cc0311c89d4b8673a431a3f6f58fc266e",
+      "sha256": "9da48e5e51e503c9fb7fa736802fa8b735120b317016fefbeb9140d69fd0a7da",
       "source_mode": "0o644",
       "transformations": [
         "0.4 layout relocation: package links/test imports updated; see layout migration map",
-        "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained."
+        "Owner-authorized public privacy cleanup, 2026-11-21: private project, person and host identifiers neutralized or removed before republication; original identities retained.",
+        "T67: signal non-PASS assessments through the CLI exit code and test verdicts and blocked inputs."
       ],
       "category": "full-plan-and-rules",
       "previous_release_destination": "collection/agents/ai-factory/review/test_review_package.py"
