@@ -958,6 +958,11 @@
       "sha256": "2b89516605656d58281963fb28b68cf9baf660d2875df5556ace79364e94b280"
     },
     {
+      "path": "runtime/storage/internal/budget/resume_covering_test.go",
+      "sha256": "4067609465e9fa49a45a273ec7093856e88ca47d53785782dce4fc6af433a521",
+      "component": "storage"
+    },
+    {
       "path": "runtime/storage/internal/budgetenv/cache_test.go",
       "sha256": "c9b9764a5eec2dfa0279dce131d988263781690628aeca60022730a8dc78e62e",
       "component": "storage"
@@ -1311,6 +1316,11 @@
       "path": "runtime/storage/internal/ingest/receipt_journal.go",
       "component": "storage",
       "sha256": "3291163bc0ef36ef04dae7a5b02bf3d917d36522d101c47726ea2fe5e8f12e7b"
+    },
+    {
+      "path": "runtime/storage/internal/ingest/receipt_journal_commit_test.go",
+      "sha256": "e08e9c8a1918a5cbb3779881b04dadb3fb7ca80ed246004c18437f1d53cfe026",
+      "component": "storage"
     },
     {
       "path": "runtime/storage/internal/ingest/receipt_journal_review_test.go",
