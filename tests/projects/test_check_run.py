@@ -129,7 +129,8 @@ class CheckRunTests(unittest.TestCase):
 mode = sys.argv[1]
 if mode == 'hang':
     time.sleep(15)
-print(json.dumps(dict(property='sorted', verdict='UNKNOWN' if mode == 'unknown' else 'PASS',
+print(json.dumps(dict(property='unique' if mode == 'wrong' else 'sorted',
+                      verdict='UNKNOWN' if mode == 'unknown' else 'PASS',
                       evaluated=0 if mode == 'empty' else 3, bound=8, version='1', seed=42)))
 """)
         self.put('wrapper.py', """import json, os, subprocess, sys
@@ -141,7 +142,7 @@ if result['property'] != 'sorted' or result['verdict'] != 'PASS' or result['eval
     sys.exit(1)
 """)
         self.commit()
-        modes = ['cases', 'unknown', 'empty', 'hang']
+        modes = ['cases', 'unknown', 'empty', 'wrong', 'hang']
         wrapped = [dict(name=mode, argv=[sys.executable, '-I', '-B', 'wrapper.py', mode])
                    for mode in modes]
         bare = dict(name='bare', argv=[sys.executable, '-I', '-B', 'probe.py', 'unknown'])
@@ -150,14 +151,20 @@ if result['property'] != 'sorted' or result['verdict'] != 'PASS' or result['eval
         control, *checks = record['checks']
         self.assertEqual(control['status'], 'passed')
         self.assertEqual([(item['name'], item['status']) for item in checks],
-                         [('cases', 'passed'), ('unknown', 'failed'), ('empty', 'failed'), ('hang', 'failed')])
-        self.assertTrue(checks[3]['timeout'])
+                         [('cases', 'passed'), ('unknown', 'failed'), ('empty', 'failed'),
+                          ('wrong', 'failed'), ('hang', 'failed')])
+        self.assertTrue(checks[-1]['timeout'])
         directory = self.root / record['run_directory'] / 'checks'
-        for item in checks[1:3]:
+        expected = {
+            'unknown': ('sorted', 'UNKNOWN', 3),
+            'empty': ('sorted', 'PASS', 0),
+            'wrong': ('unique', 'PASS', 3),
+        }
+        for item in checks[1:-1]:
             self.assertEqual(item['exit_code'], 1)
             result = json.loads((directory / item['name'] / 'verdict.json').read_bytes())
-            self.assertEqual((result['verdict'], result['evaluated']),
-                             ('UNKNOWN', 3) if item['name'] == 'unknown' else ('PASS', 0))
+            self.assertEqual((result['property'], result['verdict'], result['evaluated']),
+                             expected[item['name']])
         self.assertEqual(json.loads((directory / 'cases/verdict.json').read_bytes()),
                          dict(property='sorted', verdict='PASS', evaluated=3, bound=8, version='1', seed=42))
 

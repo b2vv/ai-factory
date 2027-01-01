@@ -708,7 +708,7 @@
     },
     {
       "path": "rules/assurance.md",
-      "sha256": "07d85a8a9fb36506f44b982ee96c151eb7ddb83fea4730a8338cb60b9e9c452c",
+      "sha256": "d316e7e6a1b328b256d9cfb571ff4f80ffda2bb695594509254f5788bb17f656",
       "component": "core"
     },
     {
@@ -2073,7 +2073,7 @@
     },
     {
       "path": "tests/collection/test_assurance.py",
-      "sha256": "ec40651d35f042cdadc00bf0a9b4356532e2bbc4bebec4a81a1c070e348c9ece",
+      "sha256": "0b07dba786bf163bc2a91c2d550e44e7aad2cca62718afd6565db44c2e048f7d",
       "component": "core"
     },
     {
@@ -2593,7 +2593,7 @@
     },
     {
       "path": "tests/projects/test_check_run.py",
-      "sha256": "2851912906b2f291c57b4dc20efde526a6e64675ebb46d079b2253d2ce1fe76f",
+      "sha256": "efd60104df53d52738cc8b7b43dcb1bcca899512ab255950e9019d73c124c24e",
       "component": "core"
     },
     {

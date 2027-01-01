@@ -39,12 +39,16 @@ cases, require at least the stated minimum of evaluated cases. Exit nonzero
 for an unknown verdict, a timeout, zero cases or a missing harness. If you
 claim fresh generation, replaying saved seeds alone must also give a nonzero exit.
 
-If the tool breaks these rules, add a small wrapper to the project. The runner
-keeps command output only on failure. Have the wrapper write the property,
-verdict, counts, bounds, tool version and seed to a file in the folder the
-runner supplies through `AI_FACTORY_CHECK_OUT`. Without that file, do not
-cite the result. The reviewer reads the wrapper and tries it on a case that
-must fail.
+The [check runner](../docs/adr/0005-check-run-store.md) judges the exit code
+and any declared JUnit file. It does not read the verdict. It keeps command
+output only on failure.
+
+If the tool breaks these rules, add a small wrapper to the project.
+The reviewer reads the wrapper and tries it on a case that must fail.
+
+With or without a wrapper, write a verdict file in `AI_FACTORY_CHECK_OUT`.
+Record the property, verdict and tool version. Include counts, bounds and
+seed where applicable. Without that file, do not cite the result.
 
 ## Report the run
 

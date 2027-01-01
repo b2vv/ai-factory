@@ -72,12 +72,16 @@ class AssuranceTests(unittest.TestCase):
                      "if the method counts cases, require at least the stated minimum of evaluated cases.",
                      "exit nonzero for an unknown verdict, a timeout, zero cases or a missing harness.",
                      "if you claim fresh generation, replaying saved seeds alone must also give a nonzero exit.",
+                     "the [check runner](../docs/adr/0005-check-run-store.md) judges the exit code "
+                     "and any declared junit file.",
+                     "it does not read the verdict.",
+                     "it keeps command output only on failure.",
                      "if the tool breaks these rules, add a small wrapper to the project.",
-                     "the runner keeps command output only on failure.",
-                     "have the wrapper write the property, verdict, counts, bounds, tool version and seed "
-                     "to a file in the folder the runner supplies through `ai_factory_check_out`.",
-                     "without that file, do not cite the result.",
-                     "the reviewer reads the wrapper and tries it on a case that must fail.")
+                     "the reviewer reads the wrapper and tries it on a case that must fail.",
+                     "with or without a wrapper, write a verdict file in `ai_factory_check_out`.",
+                     "record the property, verdict and tool version.",
+                     "include counts, bounds and seed where applicable.",
+                     "without that file, do not cite the result.")
         gates = read("rules/repo-standards-manifest.md").split("### Machine gates")[1].split("### ")[0]
         self.anchors(gates, "for a listed command agreed as evidence for a named property, "
                      "follow [check the verdict](assurance.md#check-the-verdict).")
