@@ -194,6 +194,19 @@
   },
   "storage": {
    "about": "the conversation archive server",
+   "separate": [
+    {
+     "about": "real PostgreSQL and MongoDB, needs Docker",
+     "command": "bash packages/storage/runtime/storage/deploy/test/run-integration.sh",
+     "paths": [
+      "packages/storage/runtime/storage/cmd/",
+      "packages/storage/runtime/storage/internal/",
+      "packages/storage/runtime/storage/go.mod",
+      "packages/storage/runtime/storage/go.sum",
+      "packages/storage/runtime/storage/deploy/test/"
+     ]
+    }
+   ],
    "paths": [
     "packages/storage/",
     "tests/storage_source.py",

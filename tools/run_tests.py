@@ -10,6 +10,7 @@ tests/modules.json maps paths and suites to modules. The package checks and the 
 run every time. Python suites run on a package view of a checkout (manifest-listed files only), those of packages/NAME
 on the view of that package, in parallel parts;
 timing-sensitive suites run alone at the end. No model sessions or product repositories.
+After the result, the runner lists the checks you still need to run separately before landing.
 
 Exit: 0 passed, 1 failed, 3 blocked (a tool or its offline modules are missing; not a pass), 2 nothing was tested.
 """
@@ -213,7 +214,7 @@ def version(text):
 
 def go_child(job):
     """The hermetic Go unit suite of a module, offline. The Go binary is AI_FACTORY_GO if set, else `go` on PATH.
-    Storage integration and e2e suites (real PG/Mongo) are not run here; see deploy/test in the server module."""
+    See the module's separate entries in tests/modules.json for checks that need real databases."""
     module, notes = Path(job['path']), []
     go = shutil.which(os.environ.get('AI_FACTORY_GO') or 'go')
     if not go:
@@ -477,6 +478,8 @@ def main(argv=None, source=SOURCE):
                 print(f'{name:<16} {module["about"]}')
                 for suite in module['suites']:
                     print(f'{"":<18}{suite}')
+                for entry in module.get('separate', []):
+                    print(f'{"":<18}Separate: {entry["command"]} ({entry["about"]})')
             return 0
         if bool(args.changed) == bool(args.module) or args.jobs < 1:
             raise Refused('choose --changed BASE, --module NAME (repeatable) or --list; there is no run of everything')
@@ -503,7 +506,12 @@ def main(argv=None, source=SOURCE):
             began = time.monotonic()
             runner.finish('package checks', 'FAIL' if problems else 'OK', problems, 0, 0)
             runner.run(files)
-        return summary(runner.results, time.monotonic() - began, logs)
+        code = summary(runner.results, time.monotonic() - began, logs)
+        for name in dict.fromkeys(picked):
+            for entry in modules[name].get('separate', []):
+                if changed is None or any(covers(pattern, path) for pattern in entry['paths'] for path in changed):
+                    print(f'STILL TO RUN before landing, not part of this result: {entry["command"]} ({entry["about"]})')
+        return code
     except Refused as error:
         print(f'NOT RUN: {error}')
         return 2

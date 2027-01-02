@@ -26,6 +26,7 @@ class ModuleMap(unittest.TestCase):
         self.modules = self.plan['modules']
         listed = {row['path'] for row in json.loads((ROOT / rt.MANIFEST).read_text())['files']} | {rt.MANIFEST, rt.CHECKSUMS}
         source = Path(os.environ.get('AI_FACTORY_SOURCE') or ROOT)
+        self.source = source
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.views = {**rt.make_views(source, Path(os.path.realpath(tmp.name))), '': ROOT}
@@ -64,6 +65,28 @@ class ModuleMap(unittest.TestCase):
             self.assertEqual(rt.owner(self.modules, server + '/go.mod'), 'storage')
         for suite in ('go:runtime/web-to-md', 'go:runtime/dashboard', 'node:runtime/dashboard'):
             self.assertIn(suite, self.modules[rt.owner(self.modules, suite.split(':')[1] + '/x')]['suites'])
+
+    def test_separate_checks_cover_the_integration_tests(self):
+        if not (self.source / 'packages').is_dir():
+            self.skipTest('exported core has no packages')
+        for name, module in self.modules.items():
+            for check in module.get('separate', []):
+                for path in check['paths']:
+                    target = self.source / path
+                    self.assertTrue(target.is_dir() if path.endswith('/') else target.is_file(), path)
+                    self.assertEqual(name, rt.owner(self.modules, path), path)
+                shell, script = check['command'].split()
+                self.assertEqual('bash', shell)
+                self.assertIn('-tags integration', (self.source / script).read_text())
+        tagged = [p for p in (self.source / 'packages').rglob('*.go')
+                  if '//go:build integration' in p.read_text().splitlines()]
+        self.assertTrue(tagged)
+        for file in tagged:
+            path = file.relative_to(self.source).as_posix()
+            owner = rt.owner(self.modules, path)
+            self.assertIsNotNone(owner, path)
+            checks = self.modules[owner].get('separate', [])
+            self.assertTrue(any(rt.covers(pattern, path) for check in checks for pattern in check['paths']), path)
 
     def test_every_named_suite_exists(self):
         rt.chosen_files(self.views, self.plan['always'] + [s for m in self.modules.values() for s in m['suites']])
@@ -251,6 +274,54 @@ class PackageSuites(Tree):
         self.assertEqual(1, code)
         self.assertIn('so not tested: packages/extra/new.txt', out)
         self.assertNotIn('packages/extra/data.txt', out)
+
+
+class Separate(Tree):
+    reminder = 'STILL TO RUN before landing, not part of this result: bash check.sh (needs Docker)'
+
+    def setUp(self):
+        super().setUp()
+        self.map['modules']['one']['separate'] = [
+            {'command': 'bash check.sh', 'about': 'needs Docker', 'paths': ['one/a.txt']}]
+        self.save()
+
+    def test_changed_paths_include_the_old_name(self):
+        self.put('one/kept.txt', 'edited')
+        self.assertNotIn('STILL TO RUN', self.run_main('--changed', 'HEAD')[1])
+        self.put('one/a.txt', 'edited')
+        code, out = self.run_main('--changed', 'HEAD')
+        self.assertEqual(0, code, out)
+        self.assertEqual(self.reminder, out.splitlines()[-1])
+        (self.root / 'one/a.txt').rename(self.root / 'two/moved.txt')
+        self.save()
+        code, out = self.run_main('--changed', 'HEAD')
+        self.assertEqual(0, code, out)
+        self.assertEqual(self.reminder, out.splitlines()[-1])
+
+    def test_deleted_file(self):
+        (self.root / 'one/a.txt').unlink()
+        self.save()
+        code, out = self.run_main('--changed', 'HEAD')
+        self.assertEqual(0, code, out)
+        self.assertEqual(self.reminder, out.splitlines()[-1])
+
+    def test_named_module_preserves_each_result(self):
+        for result, expected in (('PASS', 0), ('BLOCKED', 3), ('FAIL', 1)):
+            if result == 'BLOCKED':
+                self.map['needs'] = {'no-such-tool': ['t/test_one.py']}
+                self.save()
+            if result == 'FAIL':
+                self.put('t/test_one.py', 'import no_such_module\n')
+            code, out = self.run_main('--module', 'one', '--module', 'one')
+            self.assertEqual(expected, code, out)
+            self.assertTrue(out.splitlines()[-2].startswith(result), out)
+            self.assertEqual(self.reminder, out.splitlines()[-1])
+            self.assertEqual(1, out.count(self.reminder))
+
+    def test_list_shows_the_command_under_its_module(self):
+        code, out = self.run_main('--list')
+        self.assertEqual(0, code, out)
+        self.assertIn('bash check.sh', out.split('two ', 1)[0])
 
 
 class Run(Tree):
