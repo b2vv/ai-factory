@@ -123,7 +123,7 @@
     },
     {
       "path": "PROVENANCE.md",
-      "sha256": "fe6ca7b694a1b97dd50ed98d9c63d407159ecacec4e1dfbe47f1170f9e9088be",
+      "sha256": "8888029ef08cd6aa18b36d744d383a4d1ef2fa3dcafb9b6ce73861424c896ef2",
       "component": "core"
     },
     {
@@ -2308,7 +2308,7 @@
     },
     {
       "path": "tests/projects/test_project_archive.py",
-      "sha256": "1cb400659b395ccdba5b8e0800c7543e5ca8e36a05b8c9bbf959773236cdae9e",
+      "sha256": "354ad2be2f41c7ed2da9c045d9e663fb82f05e153c3a560edb2f996197361498",
       "component": "core"
     },
     {
@@ -2418,7 +2418,7 @@
     },
     {
       "path": "tools/project_archive.py",
-      "sha256": "71c022b24b373c1b7750283cd3b10313bb601dd82aa1b7a39b424576c0241f06",
+      "sha256": "f6e91327ac0f565c4d42e4e0e00ed1b7e01d5f2144fcb9c82c300e4418f86ebc",
       "component": "core"
     },
     {
@@ -2583,7 +2583,7 @@
     },
     {
       "path": "tests/projects/test_enrolment_retry.py",
-      "sha256": "2db7b56f82eb17f5eaeae00cab70bc6c65d1e9df2046212ee7fd405168be2b8a",
+      "sha256": "d27a048631975c1dcae487a65784600fa0625a49c386e13688d7c7256d6c4fc6",
       "component": "core"
     },
     {
@@ -2708,7 +2708,7 @@
     },
     {
       "path": "tests/bootstrap/test_host_check.py",
-      "sha256": "9be8fce217225de2ce561ef0b5520b53504070a323be3f81f6987cfb04a43d13",
+      "sha256": "0eac838bd6a06e8dee769f7b9a74a1bab79012a762741c1f1caf35757d40bbec",
       "component": "core"
     },
     {

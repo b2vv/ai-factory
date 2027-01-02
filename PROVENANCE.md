@@ -624,3 +624,9 @@ The first-party search client requests event order with an intake fallback
 from storage 0.12.0. It reports intake order when an older server rejects
 the field. The search rule, guide, fixtures and client documentation follow
 this change. Current file digests are in `provenance/search-client.json`.
+
+## Record times for new archive projects
+
+The first-party project installer warns when the archive reports that a new
+project needs offline metadata activation or omits the record_times field.
+Storage 0.13.0 supplies the field.

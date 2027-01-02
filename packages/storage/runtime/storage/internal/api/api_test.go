@@ -69,6 +69,40 @@ func do(t *testing.T, method, url string, hdr map[string]string, body any) (int,
 
 func opHdr() map[string]string { return map[string]string{"X-Operator-Secret": opSecret} }
 
+func TestProjectRecordTimes(t *testing.T) {
+	for _, ready := range []bool{false, true} {
+		dir := t.TempDir()
+		initDir(t, dir)
+		ctl, err := control.Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer ctl.Close()
+		srv := api.New(ctl, config.Default(), "operator", opSecret)
+		srv.SetRecordTimes(ready)
+		for _, want := range []int{201, 400} {
+			req := httptest.NewRequest("POST", "/v1/projects", bytes.NewBufferString(`{"UUID":"p"}`))
+			req.Header.Set("X-Operator-Secret", opSecret)
+			w := httptest.NewRecorder()
+			srv.Handler().ServeHTTP(w, req)
+			var reply map[string]any
+			if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil || w.Code != want {
+				t.Fatal(w.Code, reply, err)
+			}
+			if want == 201 && (reply["record_times"] != ready || reply["uuid"] != "p") {
+				t.Fatal(reply)
+			}
+			if want == 400 && reply["error"] != "registry: project already exists" {
+				t.Fatal(reply)
+			}
+		}
+		_, active, err := ctl.ArchiveState("p")
+		if err != nil || active != ready {
+			t.Fatal(active, err)
+		}
+	}
+}
+
 func TestHealthOpen(t *testing.T) {
 	dir := t.TempDir()
 	initDir(t, dir)

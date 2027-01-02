@@ -549,7 +549,23 @@ is never truncated. Current authorization and retention are reapplied under the
 final authority fence. This is a live read, not a cross-request snapshot or proof
 of capture completeness. Existing record bytes and identity are unchanged.
 
-## Explicit archive metadata activation
+## Archive metadata activation
+
+With MongoDB and PostgreSQL enabled, startup prepares both metadata schemas
+when the project registry is empty. With existing projects it only checks the
+schemas. POST /v1/projects returns `record_times` in the 201 response. When both
+backends are enabled and both schemas were ready at startup, a single control
+entry creates the project and its complete empty epoch. With `record_times: true`,
+the archive records intake time from the first capture even if the source omits
+event time. Recent search can return 503 until the index worker catches up.
+With `record_times: false`, use the offline migration below to activate metadata.
+Existing projects keep their current mode. Reusing a UUID returns 400 with
+“already exists”. Older servers refuse the new control entry on replay.
+
+Logical restore refuses projects with active metadata. A single such project
+prevents restoring the entire mixed snapshot, and a plain snapshot cannot be
+restored into a UUID minted with active metadata. Use the coordinated cold set
+described below.
 
 The versioned envelope stores metadata outside the original Record. Historical
 Record bytes, identity and RecordHash are unchanged. A source generation and
@@ -560,7 +576,7 @@ file time or migration time. Native adapters without reliable event timestamps
 continue to produce unknown source time.
 
 The WAL reads mixed legacy F and v2 G frames; G CRC binds the version. A durable
-control migration witness protects compatibility even after intake reclamation.
+mint or migration entry protects compatibility even after intake reclamation.
 Migration 0003 additionally makes older PG readers refuse. An old image cannot
 be used as an in-place downgrade after activation.
 

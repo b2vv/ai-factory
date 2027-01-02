@@ -76,6 +76,7 @@ const (
 	kArchiveBegin      mutationKind = "archive_metadata_v2_begin"
 	kWorkflowPrepare   mutationKind = "workflow_prepare"
 	kWorkflowFlip      mutationKind = "workflow_flip"
+	kMintArchive       mutationKind = "mint_archive_project"
 	kMint              mutationKind = "mint_project"
 	kEnroll            mutationKind = "enroll_location"
 	kSetConsent        mutationKind = "set_consent"
@@ -490,6 +491,20 @@ func (d *Durable) apply(actor registry.Principal, m mutation) error {
 		return d.applyWorkflowPrepare(m.Workflow)
 	case kWorkflowFlip:
 		return d.applyWorkflowFlip(actor, m.Workflow)
+	case kMintArchive:
+		if !validArchiveGeneration(m.ArchiveGeneration) || d.ArchiveMetadataActiveUnderAuthority(m.UUID) {
+			return errors.New("control: invalid archive mint")
+		}
+		if err := d.reg.MintProject(actor, m.UUID, m.Label); err != nil {
+			return err
+		}
+		if err := d.applyArchiveBegin(m.UUID, m.ArchiveGeneration); err != nil {
+			return err
+		}
+		state := d.archiveStates[m.UUID]
+		state.MigrationComplete = true
+		d.archiveStates[m.UUID] = state
+		return nil
 	case kMint:
 		return d.reg.MintProject(actor, m.UUID, m.Label)
 	case kEnroll:
@@ -658,6 +673,15 @@ func (d *Durable) ready() error {
 // ---- authority-GRANTING mutations: persist BEFORE applying ----
 
 func (d *Durable) MintProject(actor registry.Principal, uuid, label string) error {
+	return d.mintProject(actor, uuid, label, false)
+}
+
+// MintArchiveProject commits the project and its empty epoch in one WAL frame.
+func (d *Durable) MintArchiveProject(actor registry.Principal, uuid, label string) error {
+	return d.mintProject(actor, uuid, label, true)
+}
+
+func (d *Durable) mintProject(actor registry.Principal, uuid, label string, recordTimes bool) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if err := d.ready(); err != nil {
@@ -676,6 +700,16 @@ func (d *Durable) MintProject(actor registry.Principal, uuid, label string) erro
 		return err
 	}
 	m := mutation{Kind: kMint, UUID: uuid, Label: label}
+	if recordTimes {
+		if d.ArchiveMetadataActiveUnderAuthority(uuid) {
+			return errors.New("control: archive epoch already exists")
+		}
+		generation, err := newKey()
+		if err != nil {
+			return err
+		}
+		m.Kind, m.ArchiveGeneration = kMintArchive, generation
+	}
 	if err := d.persist(m); err != nil {
 		return err
 	}

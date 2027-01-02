@@ -286,7 +286,10 @@ class Server:
 
     def mint(self, ident, label, explicit):
         code, d = self.operator('/v1/projects', {'UUID': ident, 'Label': label})
-        if code == 201: return 'minted'
+        if code == 201:
+            if d.get('record_times') is not True:
+                print('This project lacks record times. Ask the archive operator to run the offline metadata upgrade.', file=sys.stderr)
+            return 'minted'
         if code == 400 and 'already exists' in str(d.get('error', '')):
             if not explicit: raise Blocked('archive project id already exists; pass --id to reuse it deliberately')
             return 'existing'

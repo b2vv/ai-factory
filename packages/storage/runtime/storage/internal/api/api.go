@@ -51,6 +51,7 @@ import (
 // RE-CHECKED under mutate after measuring, so a revoke/barrier/purge that completed while a
 // request was measuring cannot be bypassed.
 type Server struct {
+	recordTimes bool
 	// Trusted verification clock dependency; nil uses wall UTC. Configure before
 	// concurrent use; it is not exposed through HTTP or runtime configuration.
 	summaryProofClock func() time.Time
@@ -439,6 +440,9 @@ func mutationError(w http.ResponseWriter, err error) {
 	}
 }
 
+// SetRecordTimes enables metadata for new projects after startup verified both schemas.
+func (s *Server) SetRecordTimes(ready bool) { s.recordTimes = ready }
+
 func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 	if !s.requireOperator(w, r) {
 		return
@@ -449,11 +453,15 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.withMutation(w, func(w http.ResponseWriter) {
-		if err := s.ctl.MintProject(s.operatorPrincipal(), body.UUID, body.Label); err != nil {
+		mint := s.ctl.MintProject
+		if s.recordTimes {
+			mint = s.ctl.MintArchiveProject
+		}
+		if err := mint(s.operatorPrincipal(), body.UUID, body.Label); err != nil {
 			mutationError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusCreated, map[string]string{"uuid": body.UUID})
+		writeJSON(w, http.StatusCreated, map[string]any{"uuid": body.UUID, "record_times": s.recordTimes})
 	})
 }
 

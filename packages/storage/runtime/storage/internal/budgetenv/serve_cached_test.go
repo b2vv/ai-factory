@@ -3,6 +3,7 @@ package budgetenv
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -290,7 +291,37 @@ func TestCachedMeasurementCannotBeSpentTwice(t *testing.T) {
 	}
 }
 
-// Outside cached mode (operator commands) every sample still measures now.
+// Simulate source and index reservations for a migration batch.
+func TestMigrationInventoryPasses(t *testing.T) {
+	fixClock(t)
+	for _, cached := range []bool{false, true} {
+		f := &fakeBackends{total: 1000}
+		env := newTestEnv(t, f)
+		if cached {
+			if err := env.ServeCached(nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+		const records = 32
+		for i := 0; i < records; i++ {
+			for _, kind := range []string{"archive-source-v2", "archive-index-v2"} {
+				if err := env.Ledger.Reserve(budget.Evidence{Kind: kind, KeyHash: fmt.Sprint(i), PayloadHash: "fixture"}, 64); err != nil {
+					t.Fatal(err)
+				}
+				if err := env.Ledger.Finish(); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		passes := f.calls.Load()
+		t.Logf("cached=%t, %d records, %d backend passes", cached, records, passes)
+		if cached && passes != 1 || !cached && passes < records {
+			t.Fatal("unexpected inventory passes", passes)
+		}
+	}
+}
+
+// Outside cached mode every sample still measures now.
 func TestUncachedSampleMeasuresEveryTime(t *testing.T) {
 	f := &fakeBackends{total: 7}
 	env := newTestEnv(t, f)

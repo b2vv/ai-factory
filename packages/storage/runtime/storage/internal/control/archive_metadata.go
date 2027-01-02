@@ -7,8 +7,7 @@ import (
 	"unicode/utf8"
 )
 
-// ArchiveState is control authority for an explicitly activated metadata epoch.
-// This API is not wired to the running server or operator activation yet.
+// ArchiveState records an epoch created at mint or by offline migration.
 type ArchiveState struct {
 	ProjectionCancellationBytes int64 `json:",omitempty"`
 	ProjectionCancelled         bool  `json:",omitempty"`

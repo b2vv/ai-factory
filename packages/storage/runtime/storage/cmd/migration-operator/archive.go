@@ -17,6 +17,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strconv"
 )
@@ -60,6 +61,11 @@ func runArchiveMigration(state, project, path string, out io.Writer) error {
 		return err
 	}
 	defer env.Close()
+	if err := env.ServeCached(func(format string, args ...any) {
+		fmt.Fprintf(os.Stderr, "migration-operator: "+format+"\n", args...)
+	}); err != nil {
+		return err
+	}
 	if err := d.AttachBudget(env.DetachLedger()); err != nil {
 		return err
 	}

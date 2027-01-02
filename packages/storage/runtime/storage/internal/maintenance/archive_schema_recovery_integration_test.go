@@ -17,6 +17,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -26,8 +27,15 @@ func TestArchiveSchemaIntentCrashRecovery(t *testing.T) {
 	if uri == "" || os.Getenv("PG_DSN") == "" {
 		t.Skip("isolated real databases required")
 	}
-	for _, phase := range []string{"before-ddl", "mongo-only", "both-ready", "source-intent", "index-intent", "schema-conflict", "without-pg", "schema-capacity"} {
+	for _, phase := range []string{
+		"startup-before-ddl", "startup-mongo-only", "startup-both-ready",
+		"startup-schema-conflict", "startup-source-intent", "startup-disabled",
+		"before-ddl", "mongo-only", "both-ready", "source-intent", "index-intent",
+		"schema-conflict", "without-pg", "schema-capacity",
+	} {
 		t.Run(phase, func(t *testing.T) {
+			startup := strings.HasPrefix(phase, "startup-")
+			phase := strings.TrimPrefix(phase, "startup-")
 			ctx := context.Background()
 			dsn := isolatedDSN(t)
 			db := fmt.Sprintf("schema_retry_%d", time.Now().UnixNano())
@@ -59,11 +67,13 @@ func TestArchiveSchemaIntentCrashRecovery(t *testing.T) {
 				t.Fatal(e)
 			}
 			op := registry.Principal{Kind: registry.Operator}
-			if e = d.MintProject(op, "p", "fixture"); e != nil {
-				t.Fatal(e)
-			}
-			if e = d.BeginArchiveMigration(op, "p", "g"); e != nil {
-				t.Fatal(e)
+			if !startup {
+				if e = d.MintProject(op, "p", "fixture"); e != nil {
+					t.Fatal(e)
+				}
+				if e = d.BeginArchiveMigration(op, "p", "g"); e != nil {
+					t.Fatal(e)
+				}
 			}
 			env, e := budgetenv.Open(state, &cfg)
 			if e != nil {
@@ -106,12 +116,19 @@ func TestArchiveSchemaIntentCrashRecovery(t *testing.T) {
 				migrationPG = nil
 			}
 			evidence := budget.Evidence{Kind: "archive-schema-v2", KeyHash: migrationHash("p"), PayloadHash: migrationHash(fmt.Sprintf("metadata-v2:pg=%t", migrationPG != nil))}
+			if startup {
+				evidence = startupSchema
+			}
 			cost := archive.SchemaLogicalBytes()
 			if migrationPG != nil {
 				cost += workflow.SchemaLogicalBytes()
 			}
 			if phase == "source-intent" || phase == "index-intent" {
-				if e = PrepareArchiveSchema(ctx, d, op, "p", source, migrationPG); e != nil {
+				if startup {
+					if ready, err := StartArchiveSchema(ctx, d, source, pg); err != nil || !ready {
+						t.Fatal(ready, err)
+					}
+				} else if e = PrepareArchiveSchema(ctx, d, op, "p", source, migrationPG); e != nil {
 					t.Fatal(e)
 				}
 				evidence = budget.Evidence{Kind: "archive-source-v2", KeyHash: "fixture", PayloadHash: "fixture"}
@@ -119,10 +136,15 @@ func TestArchiveSchemaIntentCrashRecovery(t *testing.T) {
 					evidence.Kind = "archive-index-v2"
 				}
 			}
-			if e = d.WithArchiveWriter(op, "p", func(*control.ArchiveTransaction) error { return d.ReserveIdentifiedExternal(evidence, cost) }); e != nil {
+			if startup {
+				e = d.WithStableAuthority(op, func(*registry.Registry) error { return d.ReserveIdentifiedExternal(evidence, cost) })
+			} else {
+				e = d.WithArchiveWriter(op, "p", func(*control.ArchiveTransaction) error { return d.ReserveIdentifiedExternal(evidence, cost) })
+			}
+			if e != nil {
 				t.Fatal(e)
 			}
-			if phase != "before-ddl" && phase != "without-pg" {
+			if phase != "before-ddl" && phase != "disabled" && phase != "without-pg" {
 				if e = source.EnsureMetadataSchema(); e != nil {
 					t.Fatal(e)
 				}
@@ -160,7 +182,21 @@ func TestArchiveSchemaIntentCrashRecovery(t *testing.T) {
 			if e = d.AttachBudget(ledger); e != nil {
 				t.Fatal(e)
 			}
-			e = PrepareArchiveSchema(ctx, d, op, "p", source, migrationPG)
+			if startup {
+				if phase == "disabled" {
+					if _, err := StartArchiveSchema(ctx, d, source, nil); err == nil || !reflect.DeepEqual(before, d.Budget().Snapshot().Pending) {
+						t.Fatal("disabled PG consumed startup evidence")
+					}
+					return
+				}
+				var ready bool
+				ready, e = StartArchiveSchema(ctx, d, source, pg)
+				if e == nil && !ready {
+					t.Fatal("schemas unavailable after recovery")
+				}
+			} else {
+				e = PrepareArchiveSchema(ctx, d, op, "p", source, migrationPG)
+			}
 			if phase == "schema-conflict" {
 				if e == nil || !reflect.DeepEqual(before, d.Budget().Snapshot().Pending) {
 					t.Fatal("conflicting schema cleared reservation", e)
@@ -186,6 +222,12 @@ func TestArchiveSchemaIntentCrashRecovery(t *testing.T) {
 			}
 			if len(d.Budget().Snapshot().Pending) != 0 {
 				t.Fatal("schema recovery left intent")
+			}
+			if startup {
+				if ready, err := StartArchiveSchema(ctx, d, source, pg); err != nil || !ready || len(d.Budget().Snapshot().Pending) != 0 {
+					t.Fatal(ready, err)
+				}
+				return
 			}
 			if e = PrepareArchiveSchema(ctx, d, op, "p", source, migrationPG); e != nil || len(d.Budget().Snapshot().Pending) != 0 {
 				t.Fatal("schema retry not idempotent", e)

@@ -9,6 +9,23 @@ import (
 	"testing"
 )
 
+// The budgetenv sampler tests count backend passes. Guard the CLI wiring too:
+// installing the cache after the migration loop would still scan for every row.
+func TestArchiveMigrationCachesBeforeFirstWrite(t *testing.T) {
+	source, err := os.ReadFile("archive.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, run, found := strings.Cut(string(source), "func runArchiveMigration(")
+	if !found {
+		t.Fatal("missing migration entry point")
+	}
+	setup, _, attached := strings.Cut(run, "d.AttachBudget(")
+	if !attached || !strings.Contains(setup, "env.ServeCached(") {
+		t.Fatal("migration must cache inventory before attaching the ledger")
+	}
+}
+
 func TestArchiveMigrationRequiresExplicitApplyAndWindow(t *testing.T) {
 	for _, flags := range [][]string{{"-archive-metadata-v2"}, {"-archive-metadata-v2", "-apply"}, {"-archive-metadata-v2", "-exclusive-window"}} {
 		state := filepath.Join(t.TempDir(), "absent")

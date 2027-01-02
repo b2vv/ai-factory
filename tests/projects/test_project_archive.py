@@ -5,7 +5,7 @@ loopback port with a synthetic operator token; launchctl is a recording fake. Sk
 """
 import argparse
 import importlib.util
-from contextlib import redirect_stdout
+from contextlib import redirect_stdout, redirect_stderr
 import io
 import json
 import os
@@ -61,6 +61,20 @@ def factory_binary():
         if r.returncode != 0: raise RuntimeError('go build failed: ' + r.stderr[-2000:])
         BUILD['path'] = out
     return BUILD['path']
+
+
+class MintTimes(unittest.TestCase):
+    def test_record_times_warning(self):
+        server = A.Server({'endpoint': 'fixture', 'operator_secret_file': 'unused'})
+        for reply in ({}, {'record_times': False}, {'record_times': True}):
+            warning = io.StringIO()
+            with self.subTest(reply=reply), redirect_stderr(warning), \
+                    patch.object(server, 'operator', return_value=(201, reply)):
+                self.assertEqual('minted', server.mint('p', 'p', False))
+                lines = warning.getvalue().splitlines()
+                self.assertEqual(0 if reply.get('record_times') else 1, len(lines))
+                if lines:
+                    self.assertIn('offline metadata upgrade', lines[0])
 
 
 @native_trust

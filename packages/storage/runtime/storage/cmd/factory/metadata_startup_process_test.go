@@ -42,7 +42,7 @@ type metadataProcessFixture struct {
 	index                    *search.Store
 }
 
-func metadataFixture(t *testing.T) *metadataProcessFixture {
+func emptyMetadataFixture(t *testing.T) *metadataProcessFixture {
 	t.Helper()
 	ctx := context.Background()
 	uri, dsn := os.Getenv("MONGO_URI"), os.Getenv("PG_DSN")
@@ -80,12 +80,22 @@ func metadataFixture(t *testing.T) *metadataProcessFixture {
 	f.cfg.PostgresEnabled = true
 	f.cfg.PostgresDSN = u.String()
 	f.cfg.CaptureEnabled = true
-	f.source, e = archive.OpenMongo(ctx, uri, db, "archive")
+	writeFile0600(t, f.token, `{"id":"operator","secret":"smoke-secret"}`)
+	f.writeConfig(t)
+	return f
+}
+
+func metadataFixture(t *testing.T) *metadataProcessFixture {
+	t.Helper()
+	f := emptyMetadataFixture(t)
+	ctx := context.Background()
+	var e error
+	f.source, e = archive.OpenMongo(ctx, f.cfg.MongoURI, f.cfg.MongoDB, f.cfg.MongoCollection)
 	if e != nil {
 		t.Fatal(e)
 	}
 	t.Cleanup(func() { f.source.Close() })
-	pg, e := workflow.OpenPostgres(ctx, u.String())
+	pg, e := workflow.OpenPostgres(ctx, f.cfg.PostgresDSN)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -125,7 +135,7 @@ func metadataFixture(t *testing.T) *metadataProcessFixture {
 	if e = maintenance.PrepareArchiveSchema(ctx, f.ctl, op, "p", f.source, pg); e != nil {
 		t.Fatal(e)
 	}
-	f.index, e = search.Open(ctx, u.String())
+	f.index, e = search.Open(ctx, f.cfg.PostgresDSN)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -150,8 +160,6 @@ func metadataFixture(t *testing.T) *metadataProcessFixture {
 	if e = search.MarkRequired(f.state); e != nil {
 		t.Fatal(e)
 	}
-	writeFile0600(t, f.token, `{"id":"operator","secret":"smoke-secret"}`)
-	f.writeConfig(t)
 	return f
 }
 func (f *metadataProcessFixture) writeConfig(t *testing.T) {
@@ -246,6 +254,59 @@ func metadataGet(t *testing.T, addr, path string) (int, map[string]any) {
 	}
 	return resp.StatusCode, body
 }
+
+func TestProcessArchiveStartupMint(t *testing.T) {
+	f := emptyMetadataFixture(t)
+	bin := buildFactory(t, t.TempDir())
+	initState(t, bin, f.state)
+	addr, stop := f.start(t, bin)
+	client := http.Client{Timeout: 3 * time.Second}
+	post := func(path, body string, want int) map[string]any {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPost, "http://"+addr+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("X-Operator-Secret", "smoke-secret")
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var result map[string]any
+		if err := json.NewDecoder(resp.Body).Decode(&result); err != nil || resp.StatusCode != want {
+			t.Fatalf("%s: HTTP %d, %v, %v", path, resp.StatusCode, result, err)
+		}
+		return result
+	}
+	project := post("/v1/projects", `{"UUID":"p","Label":"fixture"}`, 201)
+	if project["record_times"] != true {
+		t.Fatal(project)
+	}
+	stop()
+	addr, _ = f.start(t, bin)
+	post("/v1/consent", `{"project":"p","provider":"synthetic","capability":"capture","enabled":true}`, 200)
+	post("/v1/grants", `{"principal_id":"reader","kind":"agent","projects":["p"],"ops":["archive.query","search"],"secret":"synthetic-reader"}`, 201)
+	capture := post("/v1/capture", `{"project":"p","provider":"synthetic","source_instance":"source","messages":[{"session_id":"s","message_id":"m","text":"needle"}]}`, 200)
+
+	if capture["accepted"] != float64(1) {
+		t.Fatal(capture)
+	}
+
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		code, result := metadataGet(t, addr, "/v1/search/query?project=p&q=needle&sort=recent&time_field=conversation_time")
+		hits, _ := result["hits"].([]any)
+		if code == 200 && len(hits) == 1 {
+			return
+		}
+		if time.Now().After(deadline) || (code != 503 && code != 200) {
+			t.Fatalf("recent search: HTTP %d, %v", code, result)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
 func TestProcessMetadataStartupRecovery(t *testing.T) {
 	if os.Getenv("MONGO_URI") == "" || os.Getenv("PG_DSN") == "" {
 		t.Skip("isolated real databases required")

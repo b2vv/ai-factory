@@ -273,6 +273,34 @@ func TestRevokePersistFailureStaysDenied(t *testing.T) {
 	}
 }
 
+func TestArchiveMintReplay(t *testing.T) {
+	dir := t.TempDir()
+	d := mustInit(t, dir)
+	if err := d.MintArchiveProject(registry.Principal{}, "unauthorized", ""); err == nil {
+		t.Fatal("unauthorized mint")
+	}
+	if err := d.MintArchiveProject(operator(), "", ""); err == nil {
+		t.Fatal("empty UUID")
+	}
+	if err := d.MintArchiveProject(operator(), "p", "first"); err != nil {
+		t.Fatal(err)
+	}
+	first, ok, err := d.ArchiveState("p")
+	if err != nil || !ok || !first.MigrationComplete || first.Version != 2 || first.NextOrdinal != 1 || first.CommittedOrdinal != 0 || first.Generation == "" {
+		t.Fatal(first, err)
+	}
+	if err := d.MintArchiveProject(operator(), "p", "second"); err == nil || err.Error() != "registry: project already exists" {
+		t.Fatal(err)
+	}
+	d.Close()
+	reopened := mustOpen(t, dir)
+	defer reopened.Close()
+	got, ok, err := reopened.ArchiveState("p")
+	if err != nil || !ok || got != first || !reopened.Registry().HasProject("p") {
+		t.Fatal(got, err)
+	}
+}
+
 // D: a rejected mint (duplicate or empty UUID) must leave NO durable record, so a restart
 // replays cleanly instead of re-applying a poison record and becoming unstartable.
 func TestMintValidationLeavesNoPoisonRecord(t *testing.T) {

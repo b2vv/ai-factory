@@ -28,6 +28,7 @@ import (
 	"aifactory.local/storage/internal/config"
 	"aifactory.local/storage/internal/control"
 	"aifactory.local/storage/internal/ingest"
+	"aifactory.local/storage/internal/maintenance"
 	"aifactory.local/storage/internal/meter"
 	"aifactory.local/storage/internal/registry"
 	"aifactory.local/storage/internal/search"
@@ -209,8 +210,9 @@ func run() error {
 	if budgetEnv != nil {
 		// The full backend inventory takes longer than a request may wait: measure it
 		// in the background and admit against the latest fresh measurement plus the
-		// bytes reserved since (fail-closed when none is fresh). A failed first pass
-		// does not stop the server; capture stays refused until a pass succeeds.
+		// bytes reserved since (fail-closed when none is fresh). After a failed first
+		// pass, the server refuses capture until a fresh measurement succeeds.
+		// If schema preparation needs a reservation, startup can fail. Restart to retry.
 		logf := func(format string, args ...any) { fmt.Fprintf(os.Stderr, "factory: "+format+"\n", args...) }
 		if err := budgetEnv.ServeCached(logf); err != nil {
 			logf("WARNING: first capacity measurement failed; capture refused until one succeeds: %v", err)
@@ -218,6 +220,13 @@ func run() error {
 		srv.SetSharedUsageMeter(budgetEnv.Usage)
 	} else {
 		srv.SetSharedUsageMeter(func() (config.Usage, error) { return measureUsage(stateDir, ingWalDir, mongoStore, pgStore) })
+	}
+	if budgetEnv != nil {
+		ready, err := maintenance.StartArchiveSchema(pingCtx, ctl, mongoStore, pgStore)
+		if err != nil {
+			return err
+		}
+		srv.SetRecordTimes(ready)
 	}
 	var ing *ingest.Ingestor
 	if cfg.MongoEnabled {

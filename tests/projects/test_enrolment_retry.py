@@ -47,7 +47,11 @@ def event(real, name):
             os.kill(os.getpid(), signal.SIGKILL)
         if name == 'request' and args[1] == 'POST':
             with open(log, 'a') as f: f.write(json.dumps([args[2], args[3]]) + chr(10))
-        return real(*args, **kwargs)
+        result = real(*args, **kwargs)
+        # The local server has no databases. Model a prepared archive after the real write.
+        if name == 'request' and args[1:3] == ('POST', '/v1/projects') and result[0] == 201:
+            return 201, dict(result[1], record_times=True)
+        return result
     return call
 for name in ('replace', 'unlink'): setattr(os, name, event(getattr(os, name), name))
 P.k.rename_exclusive = event(P.k.rename_exclusive, 'rename')

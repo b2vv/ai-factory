@@ -156,8 +156,10 @@ class ArchiveStub(table.FakeArchive):
             self.reply(dict(receipts=[json.dumps([ident, src, session, msg])], accepted=1, committed=1, redactions=[]))
         elif self.path == '/v1/grants':
             self.reply(dict(principal_id=body['principal_id'], epoch=1), 201)
+        elif self.path == '/v1/projects':
+            self.reply(dict(record_times=True), 201)
         else:
-            self.reply({}, 201 if self.path == '/v1/projects' else 200)
+            self.reply({})
 
 
 class Installed(unittest.TestCase):
