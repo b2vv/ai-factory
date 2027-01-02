@@ -193,13 +193,15 @@ def ask(folder, state, e, args, line):
             raise Failed('container removed')
         c = e['containers'][name]
         if args[3] in ('{{json .}}', '[{{json .Id}},{{json .State}},{{json .Mounts}}]'):
-            mounts = [dict(Type='bind' if v.startswith('/') else 'volume', Source=v, Destination=d,
+            mounts = [dict(Type='bind' if v.startswith('/') else 'volume', Source=v, Destination=d, RW=d not in c.get('ro', []),
                            Name='' if v.startswith('/') else v) for v, d in c['mounts']]
+            if name.endswith('-factory') and args[3] == '{{json .}}':
+                mounts.append(dict(Type='tmpfs', Destination='/tmp', RW=True))
             details = dict(Status=c['state'], StartedAt=c.get('started', 'old'),
                            FinishedAt=c.get('finished', 'never'), Health=c.get('health'))
             if args[3] != '{{json .}}':
                 return json.dumps([c['id'], details, mounts])
-            return json.dumps(dict(Id=c['id'], Path=c.get('path'), Args=c.get('args', []), Mounts=mounts,
+            return json.dumps(dict(Id=c['id'], Image=c.get('image_id'), Path=c.get('path'), Args=c.get('args', []), Mounts=mounts,
                                    Config=dict(Env=c.get('env', [])), NetworkSettings=dict(Ports=c.get('ports', {})),
                                    HostConfig=dict(RestartPolicy=dict(Name=c.get('restart_policy', 'no'))),
                                    State=details))
@@ -234,7 +236,11 @@ def act(folder, state, name, args, data):
         e['images'][tag] = {'arch': found['--platform'][0].split('/')[1], 'labels': labels_of(found),
                             'id': 'sha256:' + hashlib.sha256(tag.encode()).hexdigest()}
     elif verb == 'save':
+        if len(args) > 2:
+            return b'IMAGES' + json.dumps({tag: e['images'][tag] for tag in args[1:]}).encode()
         return b'IMAGE' + json.dumps([args[1], e['images'][args[1]]]).encode()
+    elif verb == 'load' and data.startswith(b'IMAGES'):
+        e['images'].update(json.loads(data[6:]))
     elif verb == 'load' and len(args) == 1:
         tag, image = json.loads(data[len(b'IMAGE'):])
         e['images'][tag] = image
@@ -272,7 +278,7 @@ def act(folder, state, name, args, data):
                 wait(c['port'], True)
     elif verb == 'rm' and len(args) == 2:
         key = named(e['containers'], args[1])
-        assert e['containers'][key]['state'] == 'created'
+        assert e['containers'][key]['state'] in ('created', 'exited', 'dead')
         del e['containers'][key]
     elif args[:2] == ['rm', '-f']:
         kill(e['containers'].pop(named(e['containers'], args[2])))
@@ -346,6 +352,11 @@ def act(folder, state, name, args, data):
         files['budget.bin'] = {'text': ''}
     elif verb == 'compose':
         found, rest = options(args[1:], (), ('-p', '-f'))
+        if rest == ['up', '-d', '--no-deps', '--pull', 'never', 'factory']:
+            model = json.loads(Path(found['-f'][0]).read_text())
+            model['services'] = {'factory': model['services']['factory']}
+            up(folder, state, name, found['-p'][0], model, False)
+            return b''
         if rest not in (['up', '-d', '--pull', 'never'], ['up', '-d', '--pull', 'never', '--no-recreate']):
             raise Unknown(rest)
         up(folder, state, name, found['-p'][0], json.loads(Path(found['-f'][0]).read_text()), '--no-recreate' in rest)
@@ -394,6 +405,9 @@ def up(folder, state, name, project, model, preserve):
                 'networks': [model['networks'][n]['name'] for n in s['networks']],
                 'mounts': [mount(e, model['volumes'][v.split(':')[0]]['name'] + ':' + v.split(':', 1)[1]) for v in s['volumes']],
                 'state': 'running', 'status': 'Up 1 second (healthy)' if service != 'factory' else 'Up 1 second'}
+        if service == 'factory':
+            c.update(image_id=e['images'][s['image']]['id'], args=s['command'],
+                     ro=[v.split(':')[1] for v in s['volumes'] if v.endswith(':ro')])
         if service in ('postgres', 'mongo'):
             marker = 'PG_VERSION' if service == 'postgres' else 'WiredTiger'
             e['volumes'][c['mounts'][0][0]]['files'].setdefault(marker, {'text': 'version'})

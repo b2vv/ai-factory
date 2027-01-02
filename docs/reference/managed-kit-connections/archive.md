@@ -45,5 +45,50 @@ network for the images and the Go modules; Go and Node are not needed on the hos
 - An unfinished archive (PARTIAL) that you do not want to finish where it is can be removed by hand too. In its Docker context, remove
   the containers, then the networks, then the volumes that carry the label `ai-factory.archive=RUN` (RUN as above), then
   `~/.ai-factory-archive`. Setup never connects a project to an unfinished archive, so its next run can create one elsewhere.
-- A kit update leaves both managed and external archive servers as they are. The whole `setup` command was run on a real Docker engine
+- Use `update-archive` separately to change the managed server. A kit update leaves external servers alone. The whole `setup` command was run on a real Docker engine
   in a virtual machine on macOS (arm64), without any worker; native Linux, WSL2 and amd64 were not tried yet.
+
+
+## Update the archive server
+
+Run this from the source checkout for an archive that setup created or restore rebuilt.
+Set SOURCE to that checkout, FACTORY_HOME to your home, KIT to the installed kit and SET
+to the full [backup directory](backup.md). Use absolute paths. The archive must already
+have held a project. Use a set from this run and release with an observed clean stop
+in the last 24 hours. Keep both databases running.
+
+Close agents and pause workers. Connect no projects until the command finishes.
+A new project can prevent the old server from starting. The server goes offline briefly.
+Each project queue refuses new turns at 1,000 items or 32 MiB.
+
+```sh
+python3 -B "$SOURCE/tools/bootstrap_host.py" update-archive --home "$FACTORY_HOME" --kit "$KIT" --backup "$SET"
+python3 -B "$SOURCE/tools/bootstrap_host.py" update-archive --home "$FACTORY_HOME" --kit "$KIT" --backup "$SET" --apply --preview-id "$PREVIEW" --exclusive-window
+```
+
+The command works only between releases whose update and return were tried, today from
+storage 0.12.0 to 0.13.0. For another pair it says that the pair is not approved.
+
+The last run prints one result:
+
+- `UPDATED`: the archive runs the new server.
+- `NOOP`: it already ran this release.
+- `BLOCKED` with "The old server is back": the update failed and the archive works as before.
+- `BLOCKED` with the state HEALTHY and another reason: the archive works. Preview again to see which server runs.
+- `BLOCKED` with the state UPDATING: the archive needs the return below. `RETURNED` ends it.
+
+Read the preview and set PREVIEW to its ID before the second command. Skip that command
+for NOOP. Only the server changes. If the switch fails, the command tries to bring the old
+server back. If the record says UPDATING, keep agents and workers paused. Do not run
+`compose down`. The return needs both original database containers. If one has stopped,
+run the `docker --context NAME start CONTAINER` command in the error message. Preview the return.
+Use its new ID even if the earlier preview approved the update.
+
+```sh
+python3 -B "$SOURCE/tools/bootstrap_host.py" update-archive --home "$FACTORY_HOME" --kit "$KIT"
+python3 -B "$SOURCE/tools/bootstrap_host.py" update-archive --home "$FACTORY_HOME" --kit "$KIT" --apply --preview-id "$PREVIEW" --exclusive-window
+```
+
+If the return keeps failing, preserve the archive folder and volumes before you
+[restore the set](restore.md) to an empty target. Restore also gives you the old
+release after a successful update. It loses turns saved after the backup.

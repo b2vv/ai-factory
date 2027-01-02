@@ -221,10 +221,17 @@ RESTORE_LABEL = 'ai-factory.restore'
 RESTORING = ('FILLING', 'FILLED')
 
 
+UPDATE_WARNING = 'Do not run compose down while the archive is UPDATING.'
+RESUME_UPDATE = (UPDATE_WARNING + ' Run bootstrap_host.py update-archive --home HOME --kit KIT '
+                 'to preview the return to the old server.')
+
+
 def available_record(folder):
     record = read_record(folder)
     if record and record.get('state') in RESTORING:
         raise Blocked(RESUME_RESTORE)
+    if record and record.get('state') == 'UPDATING':
+        raise Blocked(RESUME_UPDATE)
     return record
 
 
@@ -240,11 +247,13 @@ def read_record(folder):
         return None
     pending = isinstance(doc, dict) and doc.get('state') in RESTORING
     required = KEYS | {'restore'} if pending else KEYS
+    if isinstance(doc, dict) and doc.get('state') == 'UPDATING':
+        required = KEYS | {'previous'}
     optional = {'server_flags'}
     if pending:
         optional.update(('set_sha256', 'copy_credentials', 'imported_from'))
     if (not isinstance(doc, dict) or doc.get('schema') != 1
-            or doc.get('state') not in ('STARTED', 'HEALTHY') + RESTORING
+            or doc.get('state') not in ('STARTED', 'HEALTHY', 'UPDATING') + RESTORING
             or ('server_flags' in doc and doc['server_flags'] != ['-session-extracts'])
             or not required <= doc.keys() <= required | optional
             or ('copy_credentials' in doc and doc['copy_credentials'] is not True)
@@ -256,6 +265,17 @@ def read_record(folder):
             or {k: type(v) for k, v in doc['images']['server'].items()} != {'tag': str, 'id': str}
             or not all(isinstance(doc[k], str) for k in ('kit', 'context', 'endpoint', 'engine_id', 'release'))):
         raise Blocked(RECORD + ' is not a record of this command')
+    if 'previous' in doc:
+        previous = doc['previous']
+        if (not isinstance(previous, dict) or set(previous) != {'images', 'release', 'postgres', 'mongo'}
+                or not isinstance(previous['release'], str) or not isinstance(previous['images'], dict)
+                or set(previous['images']) != set(doc['images'])
+                or not isinstance(previous['images']['server'], dict)
+                or {k: type(v) for k, v in previous['images']['server'].items()} != {'tag': str, 'id': str}
+                or any(previous['images'][db] != doc['images'][db] or not isinstance(previous[db], list)
+                       or len(previous[db]) != 2 or not all(isinstance(x, str) and x for x in previous[db])
+                       for db in ('postgres', 'mongo'))):
+            raise Blocked('invalid previous archive in ' + RECORD)
     if 'imported_from' in doc:
         import archive_import
         archive_import.validate(doc['imported_from'])
@@ -666,7 +686,10 @@ def build(home, folder, root, package, target):
 def sweep(folder):
     """Remove the temporary files of an interrupted write. Called under the archive lock."""
     for stray in folder.glob('.kit-*'):
-        os.unlink(stray)
+        if stray.is_symlink() or not stray.is_dir():
+            stray.unlink()
+        else:
+            shutil.rmtree(stray)
 
 
 def healthy(folder, record):
@@ -832,6 +855,8 @@ def probe(home, root, evidence=(), context=None, new=False, port=None, docker=No
         record = read_record(folder)
         if record and record['state'] in RESTORING:
             return dict(row('CONFLICT', RESUME_RESTORE), refused=RESUME_RESTORE)
+        if record and record['state'] == 'UPDATING':
+            return dict(row('CONFLICT', RESUME_UPDATE), refused=RESUME_UPDATE)
         config = projects.private_json(Path(root) / kit.STATE / archive.CONFIG)
         if record is None:
             return None if config is not None else fresh(home, folder, list(evidence), context, new, port or urllib.parse.urlsplit(

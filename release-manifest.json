@@ -339,7 +339,7 @@
     {
       "path": "docs/reference/managed-kit-connections/archive.md",
       "component": "core",
-      "sha256": "a7fc377ab7dd039daa070f7c77b676b7707d16f860e7e8c1a65cdf7d2b8d1797"
+      "sha256": "d936c01487f5e1690b4e5a289e4f306301e59dde69d8d6ac942c3952baf270a9"
     },
     {
       "path": "docs/reference/managed-kit-connections/backup.md",
@@ -2233,7 +2233,7 @@
     },
     {
       "path": "tests/modules.json",
-      "sha256": "c98e455735534fdbedc9ecfe697473c9f24faeeb536cf72332a6f2e5ef5f876d",
+      "sha256": "3c07cbf5c54ada04b3e200e46e6c264d9ee39535cff54c9dfbce3b64124bee48",
       "component": "core"
     },
     {
@@ -2648,7 +2648,7 @@
     },
     {
       "path": "tools/bootstrap_host.py",
-      "sha256": "331f28d7a1414fa98f57419e4ff83d0524b6594d4e772b314ebfc6a57428d053",
+      "sha256": "3c549ae9d49fa0b328052f6a60c86e4533a3d8fb76eacc09d8dc074fc908e428",
       "component": "core"
     },
     {
@@ -2678,17 +2678,17 @@
     },
     {
       "path": "tools/archive_init.py",
-      "sha256": "10559b4f2dbbb2e20dfd4bc3defefdb5cd98fe6947bc087a7dd393051791808e",
+      "sha256": "1f1024e300fa921989dd8892534d45fdd7c6b1fc1a11591cb13aeb9286c81c10",
       "component": "core"
     },
     {
       "path": "tools/archive_backup.py",
-      "sha256": "c6c8e9fd58fb0036755924d90570c5306162abe1b46812c2461ff1bec1000597",
+      "sha256": "503f25dde50f655e9fec4c478bfbda8ca0213e1881fe936455744603582af75c",
       "component": "core"
     },
     {
       "path": "tools/archive_import.py",
-      "sha256": "8b24520d10d0f64dca0cc2a01a68977cca366bc1e1d67326978974ae2654c74b",
+      "sha256": "01a749d6e0a7e388292206ea0b2ea532be64eea72ea6c42772f6f709ebecb08c",
       "component": "core"
     },
     {
@@ -2718,7 +2718,7 @@
     },
     {
       "path": "tests/bootstrap/docker_fake.py",
-      "sha256": "0449b93ab45e34e525ca7feb9640b7770161944dad5019ff0597acffd10eb606",
+      "sha256": "04d8db6e29899e39a17c85667971f8eb6b5db05e04cd03f3b4141c7ad41340e0",
       "component": "core"
     },
     {
@@ -2865,6 +2865,16 @@
       "path": "rules/reference/agent-stream-to-file/background.md",
       "component": "core",
       "sha256": "99bd4fce1b4bb0bb5ab39498903e564e81e7d35f29bac7d89e0b0ddd139cb5fb"
+    },
+    {
+      "path": "tools/archive_update.py",
+      "sha256": "af45469cc64bb87e4e4781cd64c147c48c0943b7ec6efdac17b536e22da89b06",
+      "component": "core"
+    },
+    {
+      "path": "tests/bootstrap/test_archive_update.py",
+      "sha256": "1af5e37f33d26cf0b144ac62739407763f673deec699ab8bce04427f18f8ea55",
+      "component": "core"
     }
   ]
 }

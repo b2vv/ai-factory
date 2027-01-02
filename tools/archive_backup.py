@@ -84,10 +84,10 @@ def inspect_container(engine, name, ident, archive):
         current = engine.listed('container')
         if name not in current and all(item[2] != ident for item in current.values()):
             return None
-    raise Blocked('cannot check containers using the archive; repeat the preview')
+    raise init.Unavailable('cannot check containers using the archive; repeat the preview')
 
 
-def containers(engine, record, notes=None):
+def containers(engine, record, notes=None, *, recovering=False):
     """Map each service to its id, state and last start, including exited containers."""
     init.only_ours(engine, record['run'])
     here = engine.listed('container')
@@ -113,7 +113,7 @@ def containers(engine, record, notes=None):
         state, _, health = state.partition(':')
         if name in ours:
             command = shlex.join(['docker', '--context', engine.context, 'stop', name])
-            if state not in ('running', 'exited', 'created'):
+            if state not in ('running', 'exited', 'created') and not (recovering and name == init.named('factory')):
                 raise Blocked('stop the unstable container first: ' + command)
             if notes is not None and state == 'running' and health == 'unhealthy':
                 notes.append('To stop the unhealthy container before backup, run ' + command)
@@ -406,7 +406,10 @@ def backup(a):
 
 def run(a):
     try:
-        if a.command == 'import':
+        if a.command == 'update-archive':
+            import archive_update
+            result = archive_update.run(a)
+        elif a.command == 'import':
             import archive_import
             result = archive_import.run(a)
         else:
@@ -686,8 +689,10 @@ def check_objects(engine, record):
 
 
 def restore_preview(home, root, source, context):
-    saved, digest, manifest = verify_set(source)
     folder = init.folder_of(home)
+    if os.path.lexists(folder / init.RECORD) and init.read_record(folder)['state'] == 'UPDATING':
+        raise Blocked(init.RESUME_UPDATE)
+    saved, digest, manifest = verify_set(source)
     notes = [RESTORE_WARNING, 'Clean stop: ' + manifest['clean_stop']]
     if host.inside_same(source, folder) or host.inside_same(folder, source):
         raise Blocked('keep the backup set outside the archive')

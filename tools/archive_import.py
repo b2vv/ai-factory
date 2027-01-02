@@ -300,9 +300,11 @@ def bind_size(factory, path):
 
 
 def preview(a, home, root):
+    folder = init.folder_of(home)
+    if os.path.lexists(folder / init.RECORD) and init.read_record(folder)['state'] == 'UPDATING':
+        raise init.Blocked(init.RESUME_UPDATE)
     manifest = init.storage_manifest()
     require(manifest.is_file(), 'the storage package is missing: run import from a checkout of the repository')
-    folder = init.folder_of(home)
     require(root.is_dir() and not os.path.lexists(folder / init.RECORD) and not init.without_record(folder),
             'import needs a kit and no managed archive')
     dest = backup.destination(a.to, folder, root)

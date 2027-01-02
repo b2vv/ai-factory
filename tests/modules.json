@@ -74,6 +74,7 @@
     "tools/setup_host.py",
     "tools/archive_init.py",
     "tools/archive_backup.py",
+    "tools/archive_update.py",
     "tools/archive_import.py",
     "tools/dashboard_init.py",
     "tests/bootstrap/"
@@ -209,6 +210,7 @@
     "tests/collection/test_storage_acceptance.py",
     "tests/packages/test_storage.py",
     "tests/bootstrap/test_archive_init.py",
+    "tests/bootstrap/test_archive_update.py",
     "tests/bootstrap/test_setup_table.py::SetupTableTests.test_a_new_archive_that_is_possible_or_waits",
     "tests/bootstrap/test_bootstrap_host.py::BootstrapHostTests.test_preview_writes_nothing",
     "tests/bootstrap/test_setup_apply.py::Apply.test_archive_build_from_package",

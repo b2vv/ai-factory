@@ -377,7 +377,7 @@ def why(exc):
     """A reason without file names or file contents the exception may quote."""
     if isinstance(exc, OSError):
         return exc.strerror or type(exc).__name__
-    if type(exc) is ValueError or type(exc).__name__ in ('Blocked', 'InterpreterTrustError'):  # the kit's own messages
+    if type(exc) is ValueError or type(exc).__name__ in ('Blocked', 'Unavailable', 'InterpreterTrustError'):  # the kit's own messages
         return str(exc)
     return 'unreadable or unexpected data (%s)' % type(exc).__name__
 
@@ -1257,6 +1257,14 @@ def main(argv=None):
     p.add_argument('--apply', action='store_true')
     p.add_argument('--preview-id')
     p.add_argument('--exclusive-window', action='store_true')
+    p = sub.add_parser('update-archive', help='update the managed archive server or resume its return')
+    p.add_argument('--home', required=True)
+    p.add_argument('--kit', required=True)
+    p.add_argument('--backup')
+    p.add_argument('--json', action='store_true')
+    p.add_argument('--apply', action='store_true')
+    p.add_argument('--preview-id')
+    p.add_argument('--exclusive-window', action='store_true')
     p = sub.add_parser('restore', help='restore an archive backup from setup')
     p.add_argument('--home', required=True)
     p.add_argument('--kit', required=True)
@@ -1292,7 +1300,7 @@ def main(argv=None):
     p.add_argument('--exclusive-window', action='store_true')
     a = parser.parse_args(argv)
     try:
-        if a.command in ('backup', 'restore', 'import'):
+        if a.command in ('backup', 'restore', 'import', 'update-archive'):
             import archive_backup
             return archive_backup.run(a)
         if a.command == 'check':
